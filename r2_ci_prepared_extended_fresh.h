@@ -135,7 +135,7 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_observe(R2
     if(frame->kind!=R2_CI_MANIFEST_SOURCE || !read || !r2_ci_prepared_aux_connections(p))
         return R2_CI_PREPARED_EXT_FRESH_ERROR;
     const R2CIRevision *r=&frame->data.source.observed;R2EvidenceScopedPage page={0};
-    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_using(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_proof_using(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         &r->key,read,native,0,1,&out->evidence,&page);
     const R2CIPreparedEvidence *v=&out->evidence;int malformed=0;
     if(rc==R2_CI_PREPARED_EVIDENCE_RECORDED && v->resolution==R2_CI_RESOLVED &&

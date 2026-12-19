@@ -81,8 +81,8 @@ static inline R2CIPreparedKnowledgeSweepStatus r2_ci_prepared_knowledge_sweep_tx
  * cumulative source restarts the sweep (original semantics); bounded
  * operations still inspect later sources for a known obsolete witness.
  * A yield/recovery does not consume the current slot. */
-static inline R2CIPreparedKnowledgeSweepStatus r2_ci_prepared_knowledge_sweep_step(sqlite3 *source,
-    sqlite3 *knowledge,const R2CIPreparedManifest *m,const R2CIKnowledgeOperation *o,R2CIPreparedKnowledgeSweep *s,
+static inline R2CIPreparedKnowledgeSweepStatus r2_ci_prepared_knowledge_sweep_step_proof(sqlite3 *source,
+    sqlite3 *knowledge,const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2CIKnowledgeOperation *o,R2CIPreparedKnowledgeSweep *s,
     R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context)
 {
     if(!s || !read || !r2_ci_prepared_knowledge_operation_bound(m,o) ||
@@ -94,7 +94,7 @@ static inline R2CIPreparedKnowledgeSweepStatus r2_ci_prepared_knowledge_sweep_st
         r2_ci_prepared_knowledge_sweep_reset(s);return R2_CI_PREPARED_KSWEEP_WAIT;
     }
     R2CIPreparedKnowledgeDependency w={0};
-    R2CIPreparedKnowledgeDependencyStatus rc=r2_ci_prepared_knowledge_dependency_refresh(source,knowledge,m,o,
+    R2CIPreparedKnowledgeDependencyStatus rc=r2_ci_prepared_knowledge_dependency_refresh_proof(source,knowledge,m,proof,o,
         s->next,read,context,yield,yield_context,&w);
     switch(rc) {
         case R2_CI_PREPARED_KDEP_READY:
@@ -112,4 +112,8 @@ static inline R2CIPreparedKnowledgeSweepStatus r2_ci_prepared_knowledge_sweep_st
     if(!s->unavailable) return R2_CI_PREPARED_KSWEEP_READY;
     r2_ci_prepared_knowledge_sweep_reset(s);return R2_CI_PREPARED_KSWEEP_WAIT;
 }
+static inline R2CIPreparedKnowledgeSweepStatus r2_ci_prepared_knowledge_sweep_step(sqlite3 *source,
+    sqlite3 *knowledge,const R2CIPreparedManifest *m,const R2CIKnowledgeOperation *o,R2CIPreparedKnowledgeSweep *s,
+    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context)
+{return r2_ci_prepared_knowledge_sweep_step_proof(source,knowledge,m,NULL,o,s,read,context,yield,yield_context);}
 #endif

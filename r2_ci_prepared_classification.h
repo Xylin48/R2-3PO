@@ -160,7 +160,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_CLASS_PROGRESS;
     if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_CLASS_ERROR;
-    R2CIPreparedReasonBasis basis={0};R2CIPreparedBasisStatus fresh=r2_ci_prepared_reason_basis_refresh(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedReasonBasis basis={0};R2CIPreparedBasisStatus fresh=r2_ci_prepared_reason_basis_refresh_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r.decision.considered,r.decision.considered_count,read,source,yield,yield_context,&basis);
     if(fresh==R2_CI_PREPARED_BASIS_ERROR) return R2_CI_PREPARED_CLASS_ERROR;
     if(fresh==R2_CI_PREPARED_BASIS_WAIT) return R2_CI_PREPARED_CLASS_WAIT;

@@ -93,8 +93,8 @@ static inline int r2_ci_prepared_knowledge_dependency_check(sqlite3 *knowledge,v
  * validation from cumulative mirror validation. A single call observes
  * at most one retained dependency and allocates no canonical reference.
  * A later publication must recheck all witnesses under one current cut. */
-static inline R2CIPreparedKnowledgeDependencyStatus r2_ci_prepared_knowledge_dependency_refresh(sqlite3 *source,
-    sqlite3 *knowledge,const R2CIPreparedManifest *m,const R2CIKnowledgeOperation *o,size_t slot,
+static inline R2CIPreparedKnowledgeDependencyStatus r2_ci_prepared_knowledge_dependency_refresh_proof(sqlite3 *source,
+    sqlite3 *knowledge,const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2CIKnowledgeOperation *o,size_t slot,
     R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIPreparedKnowledgeDependency *out)
 {
     if(!out) return R2_CI_PREPARED_KDEP_ERROR;
@@ -109,7 +109,7 @@ static inline R2CIPreparedKnowledgeDependencyStatus r2_ci_prepared_knowledge_dep
     if(d.expanded) memcpy(d.expanded_digest,o->expanded.digest,32);
     R2EvidenceScopedPage page={0};
     /* Give an accepted decision the same retry semantics as extended delivery. */
-    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_using(source,knowledge,m,
+    R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_proof_using(source,knowledge,m,proof,
         &r->key,read,context,0,1,&d.observed,&page);
     const R2CIPreparedEvidence *v=&d.observed;
     int malformed=0;
@@ -136,9 +136,13 @@ static inline R2CIPreparedKnowledgeDependencyStatus r2_ci_prepared_knowledge_dep
         return R2_CI_PREPARED_KDEP_WAIT;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_KDEP_YIELDED;
     R2CIPreparedKnowledgeDependencyCheck c={m,o,&d,R2_CI_PREPARED_KDEP_ERROR};
-    int n=r2_ci_prepared_read_current(source,knowledge,m,r2_ci_prepared_knowledge_dependency_check,&c);
+    int n=r2_ci_prepared_read_current_proof(source,knowledge,m,proof,r2_ci_prepared_knowledge_dependency_check,&c);
     if(n) return n==-2?R2_CI_PREPARED_KDEP_RECOVERY_REQUIRED:
         n==1?R2_CI_PREPARED_KDEP_WAIT:R2_CI_PREPARED_KDEP_ERROR;
     *out=d;return c.status;
 }
+static inline R2CIPreparedKnowledgeDependencyStatus r2_ci_prepared_knowledge_dependency_refresh(sqlite3 *source,
+    sqlite3 *knowledge,const R2CIPreparedManifest *m,const R2CIKnowledgeOperation *o,size_t slot,
+    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIPreparedKnowledgeDependency *out)
+{return r2_ci_prepared_knowledge_dependency_refresh_proof(source,knowledge,m,NULL,o,slot,read,context,yield,yield_context,out);}
 #endif

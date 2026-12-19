@@ -123,7 +123,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
         r2_ci_prepared_knowledge_sweep_reset(sweep);return R2_CI_PREPARED_KLANE_ERROR;
     }
     if(yield && yield(yield_context)) return R2_CI_PREPARED_KLANE_YIELDED;
-    R2CIPreparedKnowledgeSweepStatus fresh=r2_ci_prepared_knowledge_sweep_step(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedKnowledgeSweepStatus fresh=r2_ci_prepared_knowledge_sweep_step_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         &o,sweep,read,source,yield,yield_context);
     switch(fresh) {
         case R2_CI_PREPARED_KSWEEP_ADVANCED: return R2_CI_PREPARED_KLANE_SWEEP_ADVANCED;

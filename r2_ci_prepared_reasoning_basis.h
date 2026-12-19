@@ -79,8 +79,8 @@ static inline int r2_ci_prepared_reason_basis_check(sqlite3 *knowledge,void *con
  * classification refresh. Stop on a known obsolete turn, but continue
  * past unavailable ones to discover later known changes. No payload is
  * retained, no disposition is written, and native I/O is outside locks. */
-static inline R2CIPreparedBasisStatus r2_ci_prepared_reason_basis_refresh(sqlite3 *source,sqlite3 *knowledge,
-    const R2CIPreparedManifest *m,const R2CIRevision *retained,size_t count,R2CISourceReader read,void *context,
+static inline R2CIPreparedBasisStatus r2_ci_prepared_reason_basis_refresh_proof(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2CIRevision *retained,size_t count,R2CISourceReader read,void *context,
     int (*yield)(void *),void *yield_context,R2CIPreparedReasonBasis *out)
 {
     if(!out) return R2_CI_PREPARED_BASIS_ERROR;
@@ -91,7 +91,7 @@ static inline R2CIPreparedBasisStatus r2_ci_prepared_reason_basis_refresh(sqlite
     for(size_t i=0;i<count;i++) {
         if(yield && yield(yield_context)) return R2_CI_PREPARED_BASIS_YIELDED;
         R2CIPreparedEvidence v={0};R2EvidenceScopedPage page={0};
-        R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_using(source,knowledge,m,
+        R2CIPreparedEvidenceStatus rc=r2_ci_prepared_evidence_observe_proof_using(source,knowledge,m,proof,
             &retained[i].key,read,context,0,1,&v,&page);
         int complete=v.has_revision && page.page.count==1 && r2_ci_turn_valid(page.page.records);
         r2_evidence_scoped_release(&page);
@@ -110,9 +110,13 @@ static inline R2CIPreparedBasisStatus r2_ci_prepared_reason_basis_refresh(sqlite
     if(!ready && !b.obsolete_slot) return R2_CI_PREPARED_BASIS_WAIT;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_BASIS_YIELDED;
     R2CIPreparedBasisCheck c={m,&b,R2_CI_PREPARED_BASIS_ERROR};
-    int rc=r2_ci_prepared_read_current(source,knowledge,m,r2_ci_prepared_reason_basis_check,&c);
+    int rc=r2_ci_prepared_read_current_proof(source,knowledge,m,proof,r2_ci_prepared_reason_basis_check,&c);
     if(rc) return rc==-2?R2_CI_PREPARED_BASIS_RECOVERY_REQUIRED:
         rc==1?R2_CI_PREPARED_BASIS_WAIT:R2_CI_PREPARED_BASIS_ERROR;
     *out=b;return c.status;
 }
+static inline R2CIPreparedBasisStatus r2_ci_prepared_reason_basis_refresh(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,const R2CIRevision *retained,size_t count,R2CISourceReader read,void *context,
+    int (*yield)(void *),void *yield_context,R2CIPreparedReasonBasis *out)
+{return r2_ci_prepared_reason_basis_refresh_proof(source,knowledge,m,NULL,retained,count,read,context,yield,yield_context,out);}
 #endif

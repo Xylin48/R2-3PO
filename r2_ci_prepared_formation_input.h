@@ -21,14 +21,14 @@ typedef struct {
     int valid;
 } R2CIPreparedFormationWitness;
 
-static inline R2CIFormationPreparation r2_ci_prepared_formation_source_observed(sqlite3 *source,sqlite3 *knowledge,
-    const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
+static inline R2CIFormationPreparation r2_ci_prepared_formation_source_observed_proof(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2EvidenceKey *key,R2CISourceReader read,void *context,
     R2CIRevision *out,char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length,R2CIPreparedFormationWitness *witness)
 {
     *out=(R2CIRevision){0};text[0]=0;*length=0;
     if(witness) *witness=(R2CIPreparedFormationWitness){0};
     R2CIPreparedEvidence v={0};R2EvidenceScopedPage p={0};
-    R2CIPreparedEvidenceStatus status=r2_ci_prepared_evidence_observe(source,knowledge,m,key,read,context,1,&v,&p);
+    R2CIPreparedEvidenceStatus status=r2_ci_prepared_evidence_observe_proof(source,knowledge,m,proof,key,read,context,1,&v,&p);
     R2CIFormationPreparation result=R2_CI_FORMATION_WAIT;
     if(status==R2_CI_PREPARED_EVIDENCE_ERROR) result=R2_CI_FORMATION_ERROR;
     else if(status==R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED) result=R2_CI_FORMATION_RECOVERY_REQUIRED;
@@ -52,6 +52,10 @@ static inline R2CIFormationPreparation r2_ci_prepared_formation_source_observed(
     r2_evidence_scoped_release(&p);return result;
 }
 
+static inline R2CIFormationPreparation r2_ci_prepared_formation_source_observed(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
+    R2CIRevision *out,char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length,R2CIPreparedFormationWitness *witness)
+{return r2_ci_prepared_formation_source_observed_proof(source,knowledge,m,NULL,key,read,context,out,text,length,witness);}
 static inline R2CIFormationPreparation r2_ci_prepared_formation_source(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,const R2EvidenceKey *key,R2CISourceReader read,void *context,
     R2CIRevision *out,char text[R2_CI_FORMATION_TEXT_BYTES+1],size_t *length)
@@ -77,8 +81,8 @@ static inline int r2_ci_prepared_formation_check_tx(sqlite3 *knowledge,void *con
 /* The caller supplies an already selected exact queue offer. No queue
  * disposition or inference happens here. Yield only outside transactions;
  * partial observations can remain durable, but partial text never escapes. */
-static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare_observed(sqlite3 *source,sqlite3 *knowledge,
-    const R2CIPreparedManifest *m,const R2CIFormationOffer *offer,R2CISourceReader read,void *context,
+static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare_observed_proof(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,const R2CIFormationOffer *offer,R2CISourceReader read,void *context,
     int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIPreparedFormationWitness *witness)
 {
     if(!out) return R2_CI_FORMATION_ERROR;
@@ -90,16 +94,20 @@ static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare_observed
     for(size_t i=0;i<2;i++) {
         if(yield && yield(yield_context)) return R2_CI_FORMATION_YIELDED;
         R2EvidenceKey key={offer->generation,R2_EVIDENCE_LIFE_LOG,i?offer->turn:offer->prior};
-        R2CIFormationPreparation rc=r2_ci_prepared_formation_source_observed(source,knowledge,m,&key,read,context,&v.receipts[i],v.user[i],&v.lengths[i],witness);
+        R2CIFormationPreparation rc=r2_ci_prepared_formation_source_observed_proof(source,knowledge,m,proof,&key,read,context,&v.receipts[i],v.user[i],&v.lengths[i],witness);
         if(rc!=R2_CI_FORMATION_READY) return rc;
     }
     if(yield && yield(yield_context)) return R2_CI_FORMATION_YIELDED;
     R2CIPreparedFormationCheck check={m,&v};
-    int rc=r2_ci_prepared_read_current(source,knowledge,m,r2_ci_prepared_formation_check_tx,&check);
+    int rc=r2_ci_prepared_read_current_proof(source,knowledge,m,proof,r2_ci_prepared_formation_check_tx,&check);
     if(rc) return rc==-2?R2_CI_FORMATION_RECOVERY_REQUIRED:
         rc==1?R2_CI_FORMATION_WAIT:R2_CI_FORMATION_ERROR;
     *out=v;return R2_CI_FORMATION_READY;
 }
+static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare_observed(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,const R2CIFormationOffer *offer,R2CISourceReader read,void *context,
+    int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIPreparedFormationWitness *witness)
+{return r2_ci_prepared_formation_prepare_observed_proof(source,knowledge,m,NULL,offer,read,context,yield,yield_context,out,witness);}
 static inline R2CIFormationPreparation r2_ci_prepared_formation_prepare(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,const R2CIFormationOffer *offer,R2CISourceReader read,void *context,
     int (*yield)(void *),void *yield_context,R2CIFormationInput *out)

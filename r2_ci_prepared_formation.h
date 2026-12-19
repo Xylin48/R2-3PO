@@ -102,8 +102,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observe
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_FORM_ACKED;
     if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_FORM_ERROR;
-    R2CIFormationInput value={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare_observed(p->episodic,p->knowledge,
-        &p->manifest,&offer,read,context,yield,yield_context,&value,witness);
+    R2CIFormationInput value={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare_observed_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&offer,read,context,yield,yield_context,&value,witness);
     if(prepared!=R2_CI_FORMATION_READY) return r2_ci_prepared_formation_preparation_status(prepared);
     R2CIFormationOffer actual={0};
     n=r2_ci_prepared_formation_offer_read(p,id,&actual);
@@ -150,8 +149,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_accept(R2CIPr
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_FORM_ACKED;
     if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_FORM_ERROR;
-    R2CIFormationInput current={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare(p->episodic,p->knowledge,
-        &p->manifest,&in->offer,read,context,NULL,NULL,&current);
+    R2CIFormationInput current={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare_observed_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&in->offer,read,context,NULL,NULL,&current,NULL);
     if(prepared!=R2_CI_FORMATION_READY) {
         if(prepared==R2_CI_FORMATION_STALE || prepared==R2_CI_FORMATION_TOO_LARGE) return R2_CI_PREPARED_FORM_RECONSIDER;
         return r2_ci_prepared_formation_preparation_status(prepared);
