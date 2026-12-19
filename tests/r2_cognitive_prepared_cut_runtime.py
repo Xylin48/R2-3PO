@@ -68,6 +68,37 @@ def run(binary):
             db.execute(f"UPDATE {CURSORS[role]} SET after_id=?,digest=?", (after, seal))
 
         check()
+        # Verify the unchanged external digest format, not merely equal
+        # hashes on two roles. Exercise the full signed-SQLite integer
+        # range, binary hex (including high bytes), and conditional nulls.
+        maximum = (1 << 63) - 1
+        mixed_token = bytes(range(240, 256))
+        for db in dbs:
+            db.execute("INSERT INTO ci_ref VALUES(?,?,6,?)",
+                       (maximum, mixed_token, maximum))
+            db.execute("INSERT INTO ci_owner_probe VALUES(7,?,3,NULL)", (maximum,))
+            db.execute("INSERT INTO ci_owner_probe VALUES(6,1,5,?)", (mixed_token,))
+            db.executemany("INSERT INTO ci_source_revision VALUES(?,?,?,?,?,?,?,?,?)", [
+                (mixed_token, 7, 1, maximum, 0, 3, 0, 1, None),
+                (mixed_token, 7, 2, maximum, maximum, 2, 2, 1, None),
+                (mixed_token, 7, 3, maximum, maximum, 1, 1, 1, bytes(32)),
+            ])
+        mixed_base = rows_hash(source, schema)
+        assert mixed_base != base and mixed_base == rows_hash(target, schema)
+        record["delivery"][-1] = mixed_base.hex()
+        manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
+        for i, db in enumerate(dbs):
+            db.execute(f"UPDATE {CURSORS[i]} SET base_hash=?,digest=?", (mixed_base, mixed_base))
+        check()
+        for i, db in enumerate(dbs):
+            db.execute("DELETE FROM ci_ref WHERE id=?", (maximum,))
+            db.execute("DELETE FROM ci_owner_probe WHERE owner IN (6,7)")
+            db.execute("DELETE FROM ci_source_revision WHERE generation=?", (mixed_token,))
+            db.execute(f"UPDATE {CURSORS[i]} SET base_hash=?,digest=?", (base, base))
+        record["delivery"][-1] = base.hex()
+        manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
+        assert rows_hash(source, schema) == rows_hash(target, schema) == base
+        check()
         check(1, mode="read")
         target.execute("UPDATE ci_ref SET native_id=4")
         check(1)
@@ -131,6 +162,32 @@ def run(binary):
         target.execute(f"UPDATE {CURSORS[1]} SET schema_hash=?", (base,))
         check(1)
         target.execute(f"UPDATE {CURSORS[1]} SET schema_hash=?", (schema,))
+        # Matching invalid native values must still fail at a nonzero
+        # cut, where equal canonical hashes alone would otherwise suffice.
+        for change, repair in (
+            (("UPDATE ci_ref SET generation=?", (bytes(16),)),
+             ("UPDATE ci_ref SET generation=?", (TOKENS[0],))),
+            (("UPDATE ci_ref SET generation=?", (b"x" * 15,)),
+             ("UPDATE ci_ref SET generation=?", (TOKENS[0],))),
+            (("UPDATE ci_ref SET native_id=?", (1.5,)),
+             ("UPDATE ci_ref SET native_id=5", ())),
+            (("UPDATE ci_ref SET native_id=?", ("not an integer",)),
+             ("UPDATE ci_ref SET native_id=5", ())),
+            (("UPDATE ci_owner_probe SET generation=NULL", ()),
+             ("UPDATE ci_owner_probe SET generation=?", (TOKENS[0],))),
+            (("UPDATE ci_source_revision SET revision=2", ()),
+             ("UPDATE ci_source_revision SET revision=1", ())),
+            (("UPDATE ci_source_revision SET known=0", ()),
+             ("UPDATE ci_source_revision SET known=1", ())),
+            (("UPDATE ci_source_revision SET digest=NULL", ()),
+             ("UPDATE ci_source_revision SET digest=?", (b"d" * 32,))),
+        ):
+            for db in dbs:
+                db.execute(*change)
+            check(1)
+            for db in dbs:
+                db.execute(*repair)
+        check(after=2)
         # Even externally resealed catalog and cursor schema claims cannot
         # authorize a schema that differs from the independent projection seal.
         target.execute("ALTER TABLE ci_ref ADD COLUMN extra INTEGER")
