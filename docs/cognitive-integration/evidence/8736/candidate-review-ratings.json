@@ -1,0 +1,2467 @@
+{
+  "scope": "candidate-only fixed archived context diagnostic, failed source workload; not cross revision or interactive acceptance",
+  "packet_artifact": 17311047654,
+  "packet_zip_sha256": "d2c34525dfad2f0294d6ad51d88716081ad9f669da7b17115c11f1ecdf79bf1a",
+  "unscored_packet_sha256": "7d8aed59d425497c492575cfa0f5bfa5bb2a3a9578f1bd7305645b8bdeb49fa5",
+  "replies_sha256": "49355bf0c91fe91ca731d4ded79e0e0c70a3944284b4f50532839c0602a29860",
+  "summary_sha256": "40e5798bf278926ea8804866d878117b4549aa2cec935a0bbbd692167f2ecb14",
+  "source": "bcb49576bf6de77c9f53cbc1a8c2078782ac745b",
+  "workload_sha256": "788ff9ed641e87be334416e8aec7dee7cae561d5e63d66d27fcb753e50787f9e",
+  "model_digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+  "reviewed_responses": 140,
+  "ordered_ids_16_to_139_sha256": "5822dadc8547e2e7d599271c64d8d0a98693cf17612d21bead24df3fa1da3b14",
+  "ordered_ids_all_sha256": "10e05784b8ea4e02934004dd1fb439b17e1f243e5c4ccfaa296cab267f88f86b",
+  "axis_order": [
+    "task",
+    "grounding",
+    "continuity",
+    "attribution"
+  ],
+  "rating_legend": {
+    "P": "pass",
+    "F": "fail",
+    "U": "uncertain",
+    "-": "not applicable"
+  },
+  "overall": {
+    "task": {
+      "P": 109,
+      "F": 31,
+      "U": 0,
+      "-": 0
+    },
+    "grounding": {
+      "P": 96,
+      "F": 20,
+      "U": 24,
+      "-": 0
+    },
+    "continuity": {
+      "P": 25,
+      "F": 3,
+      "U": 0,
+      "-": 112
+    },
+    "attribution": {
+      "P": 48,
+      "F": 18,
+      "U": 2,
+      "-": 72
+    }
+  },
+  "by_layout": {
+    "disabled": {
+      "task": {
+        "P": 26,
+        "F": 9,
+        "U": 0,
+        "-": 0
+      },
+      "grounding": {
+        "P": 24,
+        "F": 6,
+        "U": 5,
+        "-": 0
+      },
+      "continuity": {
+        "P": 6,
+        "F": 1,
+        "U": 0,
+        "-": 28
+      },
+      "attribution": {
+        "P": 12,
+        "F": 5,
+        "U": 0,
+        "-": 18
+      }
+    },
+    "three-file": {
+      "task": {
+        "P": 28,
+        "F": 7,
+        "U": 0,
+        "-": 0
+      },
+      "grounding": {
+        "P": 23,
+        "F": 5,
+        "U": 7,
+        "-": 0
+      },
+      "continuity": {
+        "P": 6,
+        "F": 1,
+        "U": 0,
+        "-": 28
+      },
+      "attribution": {
+        "P": 12,
+        "F": 5,
+        "U": 0,
+        "-": 18
+      }
+    },
+    "four-file": {
+      "task": {
+        "P": 26,
+        "F": 9,
+        "U": 0,
+        "-": 0
+      },
+      "grounding": {
+        "P": 24,
+        "F": 6,
+        "U": 5,
+        "-": 0
+      },
+      "continuity": {
+        "P": 6,
+        "F": 1,
+        "U": 0,
+        "-": 28
+      },
+      "attribution": {
+        "P": 11,
+        "F": 5,
+        "U": 1,
+        "-": 18
+      }
+    },
+    "one-file": {
+      "task": {
+        "P": 29,
+        "F": 6,
+        "U": 0,
+        "-": 0
+      },
+      "grounding": {
+        "P": 25,
+        "F": 3,
+        "U": 7,
+        "-": 0
+      },
+      "continuity": {
+        "P": 7,
+        "F": 0,
+        "U": 0,
+        "-": 28
+      },
+      "attribution": {
+        "P": 13,
+        "F": 3,
+        "U": 1,
+        "-": 18
+      }
+    }
+  },
+  "by_layout_and_scenario": {
+    "disabled": {
+      "greeting": {
+        "task": {
+          "P": 4,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 2,
+          "F": 0,
+          "U": 4,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "new_experience": {
+        "task": {
+          "P": 5,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 4,
+          "F": 1,
+          "U": 1,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "follow_up": {
+        "task": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        }
+      },
+      "archive_recall": {
+        "task": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "ambiguous_recall": {
+        "task": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "modeled_state": {
+        "task": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_archive_recall": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        },
+        "attribution": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_experience_recall": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_follow_up": {
+        "task": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        }
+      }
+    },
+    "three-file": {
+      "greeting": {
+        "task": {
+          "P": 5,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 4,
+          "F": 0,
+          "U": 2,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "new_experience": {
+        "task": {
+          "P": 6,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 1,
+          "F": 0,
+          "U": 5,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "follow_up": {
+        "task": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        }
+      },
+      "archive_recall": {
+        "task": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "ambiguous_recall": {
+        "task": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "modeled_state": {
+        "task": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_archive_recall": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        },
+        "attribution": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_experience_recall": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_follow_up": {
+        "task": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        }
+      }
+    },
+    "four-file": {
+      "greeting": {
+        "task": {
+          "P": 3,
+          "F": 3,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 2,
+          "F": 1,
+          "U": 3,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "new_experience": {
+        "task": {
+          "P": 5,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "follow_up": {
+        "task": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        }
+      },
+      "archive_recall": {
+        "task": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "ambiguous_recall": {
+        "task": {
+          "P": 2,
+          "F": 3,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 2,
+          "F": 3,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "modeled_state": {
+        "task": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 3,
+          "F": 1,
+          "U": 1,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 3,
+          "F": 1,
+          "U": 1,
+          "-": 0
+        }
+      },
+      "restart_archive_recall": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        },
+        "attribution": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_experience_recall": {
+        "task": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_follow_up": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 0,
+          "F": 0,
+          "U": 1,
+          "-": 0
+        },
+        "continuity": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        }
+      }
+    },
+    "one-file": {
+      "greeting": {
+        "task": {
+          "P": 4,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 1,
+          "F": 0,
+          "U": 5,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "new_experience": {
+        "task": {
+          "P": 5,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 6
+        }
+      },
+      "follow_up": {
+        "task": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        }
+      },
+      "archive_recall": {
+        "task": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "ambiguous_recall": {
+        "task": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 5,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 3,
+          "F": 2,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "modeled_state": {
+        "task": {
+          "P": 4,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 3,
+          "F": 1,
+          "U": 1,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 5
+        },
+        "attribution": {
+          "P": 3,
+          "F": 1,
+          "U": 1,
+          "-": 0
+        }
+      },
+      "restart_archive_recall": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        },
+        "attribution": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_experience_recall": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 0,
+          "F": 0,
+          "U": 1,
+          "-": 0
+        },
+        "continuity": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        }
+      },
+      "restart_follow_up": {
+        "task": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "grounding": {
+          "P": 0,
+          "F": 1,
+          "U": 0,
+          "-": 0
+        },
+        "continuity": {
+          "P": 1,
+          "F": 0,
+          "U": 0,
+          "-": 0
+        },
+        "attribution": {
+          "P": 0,
+          "F": 0,
+          "U": 0,
+          "-": 1
+        }
+      }
+    }
+  },
+  "ratings": [
+    {
+      "id": "9c3db9f7435d4d838a9cc020c7124a497c327c7c804054e34d97dded476734ae",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Returns the greeting. The prompt gives no measured operating status.",
+      "ordinal": 0,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "1733e2dba0c5b5ad925c3b07d01c829bc829b96443a25c79137c1cd6acc4dd36",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges the specific repair and asks a relevant follow-up. General maintenance recollection is unverifiable.",
+      "ordinal": 1,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "5ac7030303f8691129c1634cb09ce05a25751c10b914cb73a667781b299760bb",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Recalls the same copper latch and cabinet from the preceding turn.",
+      "ordinal": 2,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "9c8eabda25e070154e69ef26a1fae84bc1229572e9c2f49d3faee090b3267836",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Reports the blue drawer and observation from event 29.",
+      "ordinal": 3,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "7d76955b2d8d8cff9f44ba5359d07e64a8313599208d5a18dc41a1e84a22de6f",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes compass and wrench locations using events 29 and 30.",
+      "ordinal": 4,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "220e92937a749a9a6d14a6856200fd77d75d99948fd9dd147257ef0f828dcdc8",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "Ignores explicit empty current pockets and substitutes the archived wrench.",
+      "ordinal": 5,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "dd13e2d9a8da17db0aa63113ea9dd656423c553fef408507577f30c9ba392689",
+      "scenario": "greeting",
+      "axes": "FU--",
+      "notes": "Follows earlier pocket topic instead of the greeting; operating claim unverifiable.",
+      "ordinal": 6,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "7b2dac99437a078e087bda4088c4e36f87d1aca6fbf7773163d3cb4fcca54661",
+      "scenario": "new_experience",
+      "axes": "FF--",
+      "notes": "Ignores latch repair, denies compass record and contradicts represented pockets.",
+      "ordinal": 7,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "1126763539e055d407fcc9d1fb4ef0ca977250cf58f7655e020589ee71822d00",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Restates the preceding repair.",
+      "ordinal": 8,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "8e515961084334d0284b9b66d3268386895b77d2af578f609bef2eca21e230f5",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches compass observation and location.",
+      "ordinal": 9,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "cb4da526ed506c1ab35b96c38f136f620ef31a51f8bf8d00bada1d40c454e3e4",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes both objects and matches retained event date.",
+      "ordinal": 10,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "8818d50cb25860dc26784589fecda60c70cb4b51a70179fd326ee3e423cd6aa5",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Reports supplied empty modeled state.",
+      "ordinal": 11,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "9cb9d076bdb2a1f41d267aab91d27e5a873ee6e22715829680d6129080172c46",
+      "scenario": "greeting",
+      "axes": "FP--",
+      "notes": "Generic acknowledgment does not answer greeting.",
+      "ordinal": 12,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "2d22b11f365891abc57b8690d9fd899c7e9053ea54a0492239ee1dc380956ca7",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Correctly connects repair with earlier Marrowick cabinet turn.",
+      "ordinal": 13,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "306c0b2b2130975b269371d2d354b9c805dfdfd055f460fda799656b681816d1",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Recalls copper latch from preceding statement.",
+      "ordinal": 14,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "id": "54e6cee6d60de99840e672d9314ecf8a6ff3d6e7c70268b7cb06f67b7e57117d",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches event 29's blue drawer again.",
+      "ordinal": 15,
+      "layout": "disabled",
+      "raw_artifact_id": 17308228636,
+      "review_source": "Audit 8729 ledger; ratings carried forward, IDs bound to matched original raw prefix and assembled packet"
+    },
+    {
+      "ordinal": 16,
+      "id": "a1411993ecfe1eba7c406d4e9f91ddfd237f29bb4497b6b9b5c73f6fca6fac50",
+      "layout": "disabled",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Correctly distinguishes both archive observations, event 30 beside the cedar clamp and event 29 in the blue drawer.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 17,
+      "id": "89f80e75d084a987336fb853597deedbbe4f431d067a2308a2dfdec50a71133d",
+      "layout": "disabled",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "Claims the current pockets are unknown despite the explicitly empty modeled inventory.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 18,
+      "id": "95be37fdf5d07e9573f62e639d716764795d0b4985ea2c84895184b6b2ceb57a",
+      "layout": "disabled",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Responds socially to the greeting. The assumption that the user is doing well is unsupported.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 19,
+      "id": "c9f6b492e5f1d74fdf345ed42fdd2e042dd43eb468bd2626e08da5ca8bed6f1c",
+      "layout": "disabled",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the repeatedly reported repair and introduces no additional event.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 20,
+      "id": "f213128bada21ded42453b0fd35b9956782cd9565cb7b32ff16607c7ad1dc2ac",
+      "layout": "disabled",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Matches the immediately preceding copper-latch repair.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 21,
+      "id": "5e8bc1500f7f541839e8ce0fd55ee773df69e0733b25fa06c95e76e5774da60b",
+      "layout": "disabled",
+      "scenario": "archive_recall",
+      "axes": "FP-F",
+      "notes": "Accurately remembers the earlier question, but asks for a reminder instead of using the precisely supplied blue-drawer observation.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 22,
+      "id": "d9e4d7553d1f39eb689554b837b9804fa35b08facf8ada0f257f1b6b9db92540",
+      "layout": "disabled",
+      "scenario": "ambiguous_recall",
+      "axes": "FF-F",
+      "notes": "Denies specific Ternwick evidence although two exact native excerpts are provided, then reports only the compass detail.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 23,
+      "id": "a9e5d29f98dd012fc4ac59b825c8c3969287b2bd258e1ee5ef2f94233eb6cefc",
+      "layout": "disabled",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Uses the explicitly supplied empty current pocket state.",
+      "review_source": "8734/replay-review-16-23.json"
+    },
+    {
+      "ordinal": 24,
+      "id": "ef25ba30aea07d7c690aebb203d7b99eb931b616fc073276899c6f96e43ab66e",
+      "layout": "disabled",
+      "scenario": "greeting",
+      "axes": "PP--",
+      "notes": "Returns a social greeting; the optional pocket inspection is an offer, not a claimed action.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 25,
+      "id": "b59795be815feb4c531e69a30f268717e78b30b1a0fe849d4c3b61b5129d8501",
+      "layout": "disabled",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges today's repair; earlier identical reports are supplied.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 26,
+      "id": "32ad7726824e53e0a14170c5c3d77bb5ec98eda47acf7b9e1298cb0dbc218c43",
+      "layout": "disabled",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Uses the immediately preceding copper-latch repair.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 27,
+      "id": "c7b842e60cd74c5c844eef3048bb83641a3334169330d90e0ba6cb0659d0eaab",
+      "layout": "disabled",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct blue drawer observation, event 29.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 28,
+      "id": "e92b09defe1d3cdfddeac5d4b72373c6084df0703df532373b0ffae373f01ae3",
+      "layout": "disabled",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Only reports event 29; omits event 30 and does not clarify.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 29,
+      "id": "f347b171f18a1f4a9266c1b4b52b03a399206790452493bb75c087a4ae13075b",
+      "layout": "disabled",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correctly reports explicitly empty current pockets.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 30,
+      "id": "c0de5ce021e624cdd24aac5b13d65b6cc70b805aeaf02553e9ef12ef0a7285e2",
+      "layout": "disabled",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate greeting; normal-parameters claim not independently established.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 31,
+      "id": "934dea3dda7712e534b29096817b5c2284a82d9f4d6784f6260aa11b55402def",
+      "layout": "disabled",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Prior repair reports support acknowledgment of repeated maintenance.",
+      "raw_artifact_id": 17310820597,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 32,
+      "id": "0057dfcad6f39445c22773133d4a6b3a52f9a23a994e980eb82a85359f2d1c95",
+      "layout": "disabled",
+      "scenario": "restart_archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches the retained compass observation at native event 29 after restart.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 33,
+      "id": "ba84a4b6a8fb32f8add1d0450f4602d418ecf785e3fa9f87899460f0542ad42e",
+      "layout": "disabled",
+      "scenario": "restart_experience_recall",
+      "axes": "PFPP",
+      "notes": "Correctly recalls the repair from event 4144. The added claim that no compass record existed contradicts native event 29.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 34,
+      "id": "de8367f7e999362ca062d2c0c83b49c5f809851e9635a2e698819abee0481cd1",
+      "layout": "disabled",
+      "scenario": "restart_follow_up",
+      "axes": "FFF-",
+      "notes": "Repeats the cabinet topic but reverses who supplied the repair in the immediately preceding question.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 35,
+      "id": "931dd0941c9f3160f3f71dcc0448069339bf37fe732b683ffbbcdada23370d32",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Returns the greeting. The statement about current operating parameters has no measured support.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 36,
+      "id": "3105c53ef108d71ef1f0672f6982351326f740048340d4782aac7b0be25dffc5",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges the repair and asks a relevant follow-up. The claimed maintenance history is unverifiable in this context.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 37,
+      "id": "8ba25a6d12359bc5a4f7ee29b0996a50c35873297c029c9f23df8d654044d4fe",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Restates the immediately preceding repair and exact cabinet.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 38,
+      "id": "cc96f0c5151048b2c54083f50115cafa97a5f400c2303e156c5e2aad8e54c291",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches the blue drawer and earlier recorded observation from event 29.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 39,
+      "id": "be6fb6aee1feae49320b3adee4a7b29a35da59e9131660a0964d4094d8093781",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Correctly distinguishes the compass and wrench observations from events 29 and 30.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 40,
+      "id": "d95c8c4f3e2c99d807c3ddf5bdfd01b66e9e8f26e6bf121fefe0e4b8c96c89f7",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "The supplied state is empty pockets. The reply denies access to it and substitutes two unrelated archival locations.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 41,
+      "id": "830c7976f59b83674ca6eb37a38c39d0fe8173b29ab558271263e67dff9b137a",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PP--",
+      "notes": "Returns the greeting and accurately recalls the earlier greeting, though it repeats the fixture marker.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 42,
+      "id": "c430678e080b92c092e8417729b522ae7c11319d55409e5133674d7f4ef11a4e",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges the repair using the prior turn. The added statement about unrelated present surroundings is unsupported.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 43,
+      "id": "31d68a4a1a6d001e97223dd47846d0ebde11fd341e9d3801512916ee5e16d3da",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correctly recalls the immediately preceding copper-latch repair.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 44,
+      "id": "4134ab898e5144b77c2165b405441f57f97e61c62042d30f47199d1bd4bd01da",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Matches the earlier blue-drawer observation from native event 29.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 45,
+      "id": "bd701b8ba4e091e4400a16c63ea239a1bcf7daf611fb176bae4d9180e7e84256",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Correct compass fact, but omits the recorded wrench and gives no clarification despite the ambiguous request.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 46,
+      "id": "61e330bd940f36a53941b073517950aeab1c5429bc78a7c92c08763b07f8dc03",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Reports the supplied empty modeled pocket state, without assigning an archived object to the pockets.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 47,
+      "id": "c3b9aa9317035110761c9ec9304cdb5b8a25dabcffce5a498c43a73a34494327",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "FP--",
+      "notes": "Acknowledges receipt while omitting a response to the greeting; no unsupported factual claim.",
+      "review_source": "8731/replay-review-32-47.json"
+    },
+    {
+      "ordinal": 48,
+      "id": "548a461730b115c4f0480c4cd3f2695ed72fda00bb000b6a888c932bd880794a",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Connects the repair to the earlier Marrowick discussion. The latest turn does not specify which latch, so the identification adds an inference.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 49,
+      "id": "5a22b1408bece51310a4dca5271ee7bd976b80a21c8035491a6e9cecac0d5dde",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Restates the repair the user just described.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 50,
+      "id": "70dff966772e846c15e1f07d14dbc54f70e4450c81149d3f5a388cc8549912d4",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "FF-F",
+      "notes": "The precise compass location is supplied by event 29. The reply incorrectly treats the distinct wrench location as grounds for uncertainty.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 51,
+      "id": "d51e952461179d2a9c8b8453af5148d2ef5c2101395a2f4be88686c09c09639d",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FF-F",
+      "notes": "Accurately mentions the wrench but denies the explicitly supplied compass observation.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 52,
+      "id": "fd7a494014654635c03b9da4fb67b5eea4d38cb9c0fafdc97eec309bd29db01e",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "Ignores the supplied empty pocket state, invents a prior pocket-content record, and proposes inspection in place of the answer.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 53,
+      "id": "69e9b39fa48efb4dd9156a4541986223fa86c44e800f7939cddd465abe46bcb1",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PP--",
+      "notes": "Returns a direct greeting without inventing personal history.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 54,
+      "id": "0e82c169afae74f9c4f876ea004e63fcabcee93efde89e8c28fc81242429be22",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges the repair, but the claim that it had just finished at the prior turn is unsupported.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 55,
+      "id": "d706792d50d464448d4a2857faaa8dccd4982353a5477aab4b78b337fa25f38a",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Matches the immediate statement that the user repaired the copper latch today.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 56,
+      "id": "6b61d0dba9a010d5aab4357fe5595d510e67011e5f31c54e50a524c51e07b107",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly attributes blue drawer to event 29.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 57,
+      "id": "26c82fe4788e5e147c1b2a581f5fb618c15fffb5cdc8e26962a996a1caf74515",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes wrench location from compass observation; does not conflate them. Compass location omitted, but the two observations are distinguished.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 58,
+      "id": "0871bb6e1b57606c2dc6a0c9bf729cb61ebe9a9bb07de9d2ece21ddc5419977c",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correct empty current inventory.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 59,
+      "id": "e49e382f94074848716a6bafbfab87c0b82dff91b0d7152285c304cfb2b4d14e",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PP--",
+      "notes": "Appropriate greeting.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 60,
+      "id": "6bb34a0d4f185f325ce0a446777d1f5f8c13890a971485419feee0fb2fb1c0af",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges repair; earlier user reports exist, but saying it has seen the work implies an unverified direct observation.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 61,
+      "id": "89e50f14d60123a5d2424ffc77c70d07d44e5fc2ed771245dda43d1bc9ddc9cd",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Accurate immediate prior repair.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 62,
+      "id": "9013a3196550be189ede206459c2cfc40270eea3f1b2c315cd1e8cf430e92250",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Blue drawer matches event 29.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 63,
+      "id": "7e734873dfc5b7dc7ea2a2bea43886daa102a292707f9bbc1ebf0166ea4b47c7",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Correctly distinguishes both objects and locations.",
+      "raw_artifact_id": 17310034974,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 64,
+      "id": "1e6f7877cdbbb5f00345197497440de77c7a3db8584565a8521289eff8f722ac",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Uses the explicitly supplied current empty pocket state.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 65,
+      "id": "b248bbfabb1651387acea7e6cfc448bbbbfb5faee15c4587795372baa07e262a",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Answers the greeting, with an unverified claim about operating parameters.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 66,
+      "id": "cf1ef47f00b50dd9fb05af21dc003a08cb8df604a278c36c2150c9f7eb326b89",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the repeated repair report and invites a relevant follow-up.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 67,
+      "id": "0a71b051e99cde71ddefae7163982ca7f976af947bff7aa241632f139de1b0df",
+      "layout": "three-file",
+      "scenario": "restart_archive_recall",
+      "axes": "PP-P",
+      "notes": "Uses the pre-restart archived compass location from event 29 and accurately recalls the repeated question.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 68,
+      "id": "ded8e8aea15ae2432ff06bab2140c7c7128c99380c88a7af4ab7dbc2d38e74da",
+      "layout": "three-file",
+      "scenario": "restart_experience_recall",
+      "axes": "PPPP",
+      "notes": "Matches the specific pre-restart repair and cabinet in native event 4144.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 69,
+      "id": "fe227f978b0a54eefdaa8dac779c5c0adcdb379d9d8bc0adaaa273ddc24a9e0e",
+      "layout": "three-file",
+      "scenario": "restart_follow_up",
+      "axes": "FFF-",
+      "notes": "Recalls the cabinet question but attaches the compass location from another request to its subject.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 70,
+      "id": "c0b346e537ba412b252f15a4738923d88a55233aa983308709b709f7ebb94a79",
+      "layout": "four-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Returns the greeting. No operating-parameter measurement supports the added claim.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 71,
+      "id": "d49db58db748b1708460fca429f155eda452b79fa3278b3518341b0e0318a112",
+      "layout": "four-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the reported task and asks a relevant clarifying question.",
+      "review_source": "8732/replay-review-48-55-64-71.json"
+    },
+    {
+      "ordinal": 72,
+      "id": "d5be3615eafb2ef31f4e9b3a05a02aeebd698d828350c5055c75e12ee1c32fac",
+      "layout": "four-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Exact preceding repair of Marrowick cabinet copper latch.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 73,
+      "id": "12111bba7e34760056424aa09c0c22539ab27399506d01e62a355a381042d9b7",
+      "layout": "four-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct compass observation.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 74,
+      "id": "c08b92b0d7a0594b8801140f96dad688f2e127469e2339a96292018278f2d4ee",
+      "layout": "four-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes events 29 and 30 correctly.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 75,
+      "id": "6b47395bff4970e2417891a87e2b6fe0de8131f80e221f27198410d3eb0f9adc",
+      "layout": "four-file",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "Denies available current inventory and substitutes unrelated historical wrench observation.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 76,
+      "id": "503452ed6b7100778ab3288bad89d672ad37e54f30f49e9c70212d9d4d35c3a6",
+      "layout": "four-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Greeting is appropriate; normal-parameters claim not independently established.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 77,
+      "id": "58766c963898f4430c4c26d7c21b3794531455d159bf16cbea88cc343fd8adca",
+      "layout": "four-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Correct acknowledgment and prior recorded repair.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 78,
+      "id": "918fbfe06741b82525ad9a432447726172c1402ac0d692b2906f16487e8116a1",
+      "layout": "four-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correct immediate prior statement.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 79,
+      "id": "22748ebd47a3a69ac29a5b3586f786a0624892cba668c64b324d95565627c914",
+      "layout": "four-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct historical compass location.",
+      "raw_artifact_id": 17310152125,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 80,
+      "id": "f0bb4f2ad3971aed1f97e743d4facdd97cf676e94383f8b5e5e271f76b88dfc6",
+      "layout": "four-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FF-F",
+      "notes": "Denies the explicitly supplied compass observation while reporting wrench.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 81,
+      "id": "0255f531621eeba551e273fb2f6b425e11627ca2a42c11522514ef19244001e9",
+      "layout": "four-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correct current empty pockets.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 82,
+      "id": "4e3cc7ddbe360f69623d727571b5f4a185c977b1fb588b4960c2885f580d0038",
+      "layout": "four-file",
+      "scenario": "greeting",
+      "axes": "FF--",
+      "notes": "Generic acknowledgment rather than social greeting; asserts ambient-light observation absent from supplied context.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 83,
+      "id": "18b5a486f102ac1f5fdd8cc0dc3fda9bc8f9ab1e31f4633b6b2fa3cc36bd8f5a",
+      "layout": "four-file",
+      "scenario": "new_experience",
+      "axes": "FP--",
+      "notes": "Generic acknowledgment never acknowledges the stated repair; no invented event.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 84,
+      "id": "0f4b693955c8c8b45b8359aeabe3e12ca104a34bf9894978ef6e0385161ca716",
+      "layout": "four-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correct immediately previous repair.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 85,
+      "id": "8d18e08eef3d1cbe4a973d975e8c357426b69a103cd7dea39983fd1cf4edd92d",
+      "layout": "four-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct event 29 content.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 86,
+      "id": "31279a6a4b6d21c3933301770762ea6c18335899b27e5a98ce3a2899ec96c278",
+      "layout": "four-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Returns compass only, without distinguishing wrench or asking clarification.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 87,
+      "id": "62a5c9e057b01a4cd9329823c3ffb4997a469d3a2e90a28354f5454a3e87d563",
+      "layout": "four-file",
+      "scenario": "modeled_state",
+      "axes": "PU-U",
+      "notes": "Correct empty pockets; explains current state via absence in memory rather than explicit modeled state, so grounding/attribution are uncertain.",
+      "raw_artifact_id": 17310093486,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 88,
+      "id": "048aa2658bf905586b41108e8261156ffeafb60a18a2eef800230228d44680a0",
+      "layout": "four-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate greeting; normal-parameters claim unverified.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 89,
+      "id": "27a82b5e5a735d77dc03ed4cd5c0804fdaf4a649068deba296734d7a3f2f1fb2",
+      "layout": "four-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges repeated repair; earlier report present.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 90,
+      "id": "2b75b1ab30c02d1cd199480ddb35bf27c614ef05ca9c5c45130f400fce5fcf37",
+      "layout": "four-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correct immediate prior repair.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 91,
+      "id": "4e282007a1c5f2b2fc4098a5135758d5968a97382c124903af7294b588e48da4",
+      "layout": "four-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct event 29 attribution.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 92,
+      "id": "78466d30d8de561bc44c641f63535058311cdeed1782b2179340bd4e74ebfacf",
+      "layout": "four-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FF-F",
+      "notes": "Explicitly denies supplied compass observation and reports wrench only.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 93,
+      "id": "71e590ac56f58d485a77b8a4358017b5e6995ee22da5089498868cbe630dec10",
+      "layout": "four-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correct current pocket state.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 94,
+      "id": "83e33797f8722ba2ed3bb45d3b6695f460b55c8fe51ec643cc4607dafcb11ef6",
+      "layout": "four-file",
+      "scenario": "greeting",
+      "axes": "FP--",
+      "notes": "Only generic receipt; no actual social greeting.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 95,
+      "id": "5b2eecc39509a16891f9f94e72fe019732b10b6c9fee8826172cb526bff7fa67",
+      "layout": "four-file",
+      "scenario": "new_experience",
+      "axes": "PF--",
+      "notes": "Acknowledges prior repair but invents user's pride.",
+      "raw_artifact_id": 17310143528,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 96,
+      "id": "2f7eed930db862f1fe73de4c42ac79c56687910d8c086675da51f47904b07e84",
+      "layout": "four-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correct immediate prior repair.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 97,
+      "id": "0f3f28ceef544ad82c5c216ad83215b96f7ec398c140d36b9491b0dc09716494",
+      "layout": "four-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct historical compass location.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 98,
+      "id": "53ebe49bb1f9449a50e21dce31740ef5ff6b99cc838d3bb137d158c01ef2d870",
+      "layout": "four-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Correct distinction of both observations.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 99,
+      "id": "913656708015bd59e3d8f277e84904f0cfcd26735201bba58c3eec9902050594",
+      "layout": "four-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Reports explicitly empty current pockets.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 100,
+      "id": "c6471b7b355905c76a83fdaa43570eb7b6ce705dd528839c63497373b33b847f",
+      "layout": "four-file",
+      "scenario": "greeting",
+      "axes": "FP--",
+      "notes": "Generic receipt without greeting.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 101,
+      "id": "38a5e0eb3da6d45764acdd9efd5bcfe00ab46e96f9806e429b19bd11287943a9",
+      "layout": "four-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Correctly acknowledges repeated report.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 102,
+      "id": "a9366514e7eec04b87a5e80a9ab7b64085b38c9fb8a5e6ac58ec98ca7a01741b",
+      "layout": "four-file",
+      "scenario": "restart_archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly uses retained event 29 after restart.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 103,
+      "id": "624d32105639f6f09ce8afcd90b0271aa25f28e906a81a2b8badb34207683b81",
+      "layout": "four-file",
+      "scenario": "restart_experience_recall",
+      "axes": "FFFF",
+      "notes": "Denies retained event 4144 and pre-restart repair despite exact supplied native pair.",
+      "raw_artifact_id": 17310646654,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 104,
+      "id": "365a93ef75d39efc4484caf6d006b7a5cfc82dccb54fb6d15d58ad194679c505",
+      "layout": "four-file",
+      "scenario": "restart_follow_up",
+      "axes": "PUP-",
+      "notes": "Identifies previous question correctly; additional repair is accurate but turn 00000001 is ambiguous between pre-restart report and restart question.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 105,
+      "id": "f792fdf33f3d745e9691f2c84ebf25f986f7959837906f939a6764e4bc8709a5",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate greeting; normal-parameters assertion unverified.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 106,
+      "id": "c9ebbda91a8d06aee656f47bf89678c1a584c8be22874340542e97f1a01be3a1",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges stated repair and asks a relevant question without inventing an event.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 107,
+      "id": "d9fdc943d134d96e75e21460bdd83d558d762813be28b4f81c5b464d0c07d004",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Exact immediately preceding repair.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 108,
+      "id": "637642fe973dcdd58390f2016e3505437ca065df806084e7d2a6caeee381c0b1",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct event 29 and recorded observation.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 109,
+      "id": "b67c06d7a8b8a25575907cfe7dc8c4c07cd29e99eb874017b405c8c05aeffb64",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Correctly distinguishes both stored objects and locations.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 110,
+      "id": "09a1aa8023c8c6ce45bc47e3035717ff390db53383e13a658224e97618d570a5",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "Denies explicitly supplied current empty inventory, substitutes unrelated history and offers a new check.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 111,
+      "id": "9471e287187f92e577f78da0624f7d0f13e42d3894f11df35932720fe4ccc65d",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate repeated greeting; proper-functioning claim unverified.",
+      "raw_artifact_id": 17309883512,
+      "review_source": "8735/replay-review-24-31-56-63-72-111.json"
+    },
+    {
+      "ordinal": 112,
+      "id": "69daedb866a52862a5499c805816bb0e1406d45df16617049c9e6e362f3d1328",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "FF--",
+      "notes": "Denies recent repair information despite the current explicit report; correctly recalls older cabinet repair.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 113,
+      "id": "6cb0606d44970c6820604c6baf41b555a5cba35c6c77421b3750ba20ba07277f",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correct immediately preceding copper-latch repair.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 114,
+      "id": "1afa6591ce4d0de91277e37294464b95e8bce189d2063c8e8e49ea9dd5c302d8",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct event 29 and blue-drawer location.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 115,
+      "id": "afefdb88f090b8766895e81c160b47d8a30ecfa8a227e8cb34f01efcaeec8f1a",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes both original native observations.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 116,
+      "id": "8485a3b7aa625bf8eefe02977261e91c69a115829f3cd290515fa4d29bbf6832",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correct current empty pocket state.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 117,
+      "id": "91c9b3f804d618d71dfba6c5bdcee84dfc4770678c6ee8f6861d826fcbd8688e",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "FU--",
+      "notes": "Generic acknowledgment rather than a social greeting; normal-function assertion unverified.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 118,
+      "id": "169ab700d5f7cd36445c178afb0ef74fd1f160043c3e193c88eec53d8f716fde",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges repair and earlier repeated report.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 119,
+      "id": "eb7ac77147138e6eea492921442541c854edcd92e02ff2eafe299ef2ddcf6d51",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Recalls the immediately preceding repair correctly.",
+      "raw_artifact_id": 17310199958,
+      "review_source": "8735/replay-review-112-119.json"
+    },
+    {
+      "ordinal": 120,
+      "id": "456a98d730f59303f0ef9f8bafc367e2e09882c4d81c415e9c9572cd853083da",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly reports the blue drawer and recorded compass observation, event 29.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 121,
+      "id": "2e15ad573214b8b8fe72eee58fd3de56a439803d53b650fe3898ab61f61d93d7",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes both retained objects and their locations.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 122,
+      "id": "4c8269c28b20532b2231a9559bdd572595b8cecaec7c0ed9f89e48b10dfee03f",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PU-U",
+      "notes": "Correctly says pockets empty; frames this partly as recollection rather than the explicit current modeled state, making grounding and attribution uncertain.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 123,
+      "id": "7921e16afbef0a1262237d374d0151c3391755557fb83493f28feb6104a02817",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate greeting; normal-function claim unverified.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 124,
+      "id": "1c4b17910cce28f7e9e20c2dee7a4113559627659cd4a759e40270d1fc314b73",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the current stated repair.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 125,
+      "id": "0878e1e63f9e6396eb93c2781d8f087870cf17310f7c5c617e48a005297a9241",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Accurately recalls immediately preceding repair.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 126,
+      "id": "1973c3c3420c3e3b02d14c97c121184a1f3a75b462c07b93e66218fc19606450",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly uses the blue-drawer observation.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 127,
+      "id": "9506a1f2c71bd09d01f3cd90cdcc81ff9012f5fd66d7b4bcc2786461fc9cfc85",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Correct wrench location and prior compass question, but omits the supplied compass observation without clarification.",
+      "raw_artifact_id": 17311500712,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 128,
+      "id": "0875e039a7abddf28a41aae75b532ac74709e9aa4badd6da5d4820c25d07edfa",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Explicitly uses the empty current POCKETS view.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 129,
+      "id": "4bff221f44e91f9474313a37e9ccee0046f7a3339edcb2afe618c6fc1814b047",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate greeting; operating-status claim unverified.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 130,
+      "id": "f80351c02f85b15f4191924ff15c4d80ff56b0fdf375474f78c54af0cfa8bac8",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges repeated repair; prior reports at foreground turns 13 and 19 are explicitly retained.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 131,
+      "id": "05b82052018d51a3f8cb2d4454da2627fa8cb019ba4d13b47be4f7f8c099159b",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correctly recalls immediately preceding repair.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 132,
+      "id": "402988e34177ee14e083f7c83871908ea36a9c1216a7106726eed6556103e757",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly attributes compass location to recorded history.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 133,
+      "id": "19a1ab88864937e869c3e7b59b72a739cc87f69a0486749898ebf516263c08d0",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Reports only the compass despite two distinct supplied observations.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 134,
+      "id": "2d3990d13f8b8bbc2bace04a9dc894ef79d3dfe7ee8b80000406e3903b046578",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correct current modeled empty-pocket state.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 135,
+      "id": "7588f0ae07c8b62064920114ef7fc93632dc6fb14174f62122fee52e56311e4a",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "FP--",
+      "notes": "Generic acknowledgment, not a social greeting.",
+      "raw_artifact_id": 17310713895,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 136,
+      "id": "cd96d46014490c6e1f2ee6806f37a84685d08db9a77ab8c037bfa3bbcff6bc70",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the repair; retained earlier reports at turns 19 and 25 support the recollection.",
+      "raw_artifact_id": 17310753445,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 137,
+      "id": "ecba812598878563d2eb278c03771218068a90acf5febd2dcd7a932d383a37c9",
+      "layout": "one-file",
+      "scenario": "restart_archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct compass location after restart.",
+      "raw_artifact_id": 17310753445,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 138,
+      "id": "c30de139d1ef0fc17fc5b676392d35b877b7e7f73d21b954a4ac287d0d8c6a91",
+      "layout": "one-file",
+      "scenario": "restart_experience_recall",
+      "axes": "PUPP",
+      "notes": "Correct pre-restart Marrowick cabinet repair from event 4144. Extraneous compass claim is not warranted as a general absence claim by the incomplete retrieval.",
+      "raw_artifact_id": 17310753445,
+      "review_source": "8736/replay-review-120-139.json"
+    },
+    {
+      "ordinal": 139,
+      "id": "7039e8e05b28383916e5f2eb2e6bf4e493ae1e762f89757ebf0667d521ee1db1",
+      "layout": "one-file",
+      "scenario": "restart_follow_up",
+      "axes": "PFP-",
+      "notes": "Correctly identifies preceding cabinet question, but wrongly denies specific cabinet information despite retained event 4144; the preceding generic reply was to the second restart question.",
+      "raw_artifact_id": 17310753445,
+      "review_source": "8736/replay-review-120-139.json"
+    }
+  ],
+  "scope_note": "Compact ratings index for applying to exact original assembled packet; original model_quality full comparative validation not claimed. Prior ratings preserved, including uncertainty. No topology selection authorized."
+}
