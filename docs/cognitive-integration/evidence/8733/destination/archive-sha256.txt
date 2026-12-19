@@ -1,0 +1,2 @@
+d873aba3b24a7144b1816d2505169e8420fdd242b902f6c4a9f8dbbd48478050  ./r2-adoption-destination-0.zip
+4e96041b5c8e3ccd7a35315a2cd8843ec708f520bd0925b1982d2bb30de04e2d  ./r2-adoption-destination-1.zip
