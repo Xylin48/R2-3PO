@@ -1,0 +1,77 @@
+name: Verify and preserve newly terminal Phase G evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-and-readback-8738.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify original archives and inspect both cold-warm matrices
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stage="$RUNNER_TEMP/r2-8738"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8738"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r name id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            printf '%s  %s\n' "$digest" "$name.zip" | sha256sum -c -
+            unzip -q "$name.zip" -d "$name"
+            mkdir "$name/receipt"
+            tar -xf "$(find "$name" -maxdepth 1 -name '*.tar.xz')" -C "$name/receipt"
+            cp "$name.zip" "$dest/"
+          done <<'ARTIFACTS'
+          current-cut-8737-1 17314761498 18991201d82efbb2a978484d98967cb91a8814a2fad84d22b110ff019b21af72
+          current-cut-8737-0 17313908171 5c52dfaf2a84ead2ee30af0c865769ad62caab22f1aee2f384df79152a51fa68
+          phase-g-cross 17314196967 7bbdbbf82e626b839f88422dc734a16b0c2a59df0d8c2832fd8d10ac6026bd42
+          ARTIFACTS
+          for name in current-cut-8737-0 current-cut-8737-1; do
+            root="$name/receipt"
+            test "$(cat "$root/source-revision")" = 0efc58402638da617abeaccd0d69963558a9b951
+            test "$(cat "$root/open-state-blob")" = 582bb9573850e8fe1a3a0cb2a628a31dea74dc0f
+            test "$(cat "$root/fixture-exit-status")" = 0
+            test "$(cat "$root/host-build-exit-status")" = 0
+            sha=$(awk '/STRICT PREPARED HOST BUILD/{print $NF}' "$root/host-build.log")
+            printf '%s  %s\n' "$sha" "$root/host/r2-offline-conversation" | sha256sum -c -
+            grep -E 'PASS|cases|visits' "$root/fixtures.log" | tail -20
+          done
+          test "$(cat phase-g-cross/receipt/candidate)" = 957f9265eea609ed31e85db90c40c09966a9161e
+          test "$(cat phase-g-cross/receipt/exit-status)" = 2
+          cp "$(find phase-g-cross/receipt -name workload-progress.json -print -quit)" "$dest/corrected-workload-progress.json"
+          a=$(find "$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8737" -name '*17310875006*' -print -quit)
+          if [[ -n "$a" ]]; then
+            printf '%s  %s\n' 2c5a3271d99e35693c93903965c39d86e88195a8afca9ac07969f23c794952cb "$a" | sha256sum -c -
+            mkdir original
+            unzip -q "$a" -d original
+            mkdir original/receipt
+            tar -xf "$(find original -maxdepth 1 -name '*.tar.xz')" -C original/receipt
+            test "$(cat original/receipt/exit-status)" = 2
+            cp "$(find original/receipt -name workload-progress.json -print -quit)" "$dest/original-workload-progress.json"
+          fi
+          python3 - "$dest" <<'PY'
+          from pathlib import Path
+          import collections, json, sys
+          for path in sorted(Path(sys.argv[1]).glob('*-workload-progress.json')):
+              data=json.loads(path.read_text())
+              print(path.name, 'revisions', data['revisions'], 'status', data['status'])
+              print('planned',len(data['planned']),'completed',len(data['results']),'failures',len(data['failures']))
+              print('failure causes',collections.Counter((r['stage'],r.get('type'),str(r.get('message',''))[:140]) for r in data['failures']))
+              print('acceptance',data['acceptance_errors'])
+              for r in data['results']:
+                  if r['enabled']:
+                      print('delivery',r['source'],r['physical_layout'],r['observer'],r.get('cache_state'),r.get('drained'),r.get('drained_at_last_live_sample'))
+          PY
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact current-cut regressions and corrected paired V40 evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
