@@ -1,0 +1,199 @@
+{
+  "audit": 8746,
+  "run": 50502675085,
+  "scope": "Independent read-only archive inspection of original hosted jobs, not fresh acceptance execution",
+  "verification": "All four ZIP SHA-256 and CRC checks matched. Recomputed exact complete native conversation receipts from the saved owners including immutable row digest, allocation and archive IDs, compared original seed rows and generation, complete cohort partition, binary and transport hashes, foreground control/context digests and exact 36 request/reply pairs with phase membership, durable decision state and matching destination manifest/seal/operation, 53 destination source rows, ordered assessed roots and synthesis ranges, and both clean shutdown logs. For deferred cases also matched original before-stop/reopened prefix, deferral event 35 receipt 17, seal/digest/generation, retry receipt 54, all 16 preserved prefix rows, and next root 36. Quick checks on all saved workspace databases passed. This is scoped independent readback; original matrix comparison not rerun. Four-file cut readback records actual failed state.",
+  "cases": [
+    {
+      "id": 17315799925,
+      "zip_sha256": "03dcbddd55c7ba405aaf1c4512c067708393e398351fde04d8833245b8ec99e5",
+      "scenario": "full-review",
+      "sanitize": false,
+      "source": "be44115cff5c385d723983306eff2aa3eea90d2e",
+      "matrix_exit": 1,
+      "matrix_sha256": "95977e3c0dd8c2c8188ade77ee77f242b989208eada9c982832fc10491ca823c",
+      "passed_case": {
+        "layout": "three-file",
+        "result_sha256": "e7a2957324501a5bc447ee838d4a839d36bda5c6d0ac87a86299c74d6a137641",
+        "transcript_sha256": "cbd3f7900a82d0940ffdf421b0a7cf18cdbac990281c126260f747c21b435c8b",
+        "binary_sha256": "57ffef68765ea6ce538444ed362f32d0178a75acfcf22792e309d25ff988da52",
+        "native_generation": "a7452b40e2b741951d5e1db882afed52",
+        "native_rows": 4232,
+        "seed_rows": 54,
+        "exact_foreground_pairs": 36,
+        "assessment_counts": [
+          53
+        ],
+        "synthesis_pages": 27,
+        "decision_receipt": 81,
+        "decision_seal": "524b1a7fd584dd758cb2ffe10860ec4717fbfbc3f7078b54cb8d61739c949efb",
+        "destination_sources": 53,
+        "thread_version": 83,
+        "clean_shutdown": true,
+        "deferral_restart_verified": false
+      },
+      "failed_case": {
+        "layout": "four-file",
+        "turn_receipts": 334,
+        "groups": 1483,
+        "head": 2755,
+        "ack": 2754,
+        "ack_digest": "c7a8d825d52e6d2149c26487c8010423032fc3c89dc373b36d2030a1ea6d43bd",
+        "applied": 2754,
+        "applied_digest": "c7a8d825d52e6d2149c26487c8010423032fc3c89dc373b36d2030a1ea6d43bd",
+        "thread_version": 8,
+        "assessments": 7,
+        "synthesis": 0,
+        "deferrals": 0,
+        "decisions": 0
+      },
+      "one_file": "not reached"
+    },
+    {
+      "id": 17316673546,
+      "zip_sha256": "3ad8345af9eba2fd195946551f6e20a3c7cceb52929cf9129ff721d7d97f266a",
+      "scenario": "full-review",
+      "sanitize": true,
+      "source": "be44115cff5c385d723983306eff2aa3eea90d2e",
+      "matrix_exit": 1,
+      "matrix_sha256": "24a3024ace3e2829beb72867db201a2dc805535c5ca91bcebe39d86c5b0a8ea9",
+      "passed_case": {
+        "layout": "three-file",
+        "result_sha256": "0fe90128986cd95537414bc497326ffe87bdf74c946994d75228799c571b58be",
+        "transcript_sha256": "db4b587db5d9ff4c0441acadbd5e1c222bccb6fbbe425407bcc00689a5ae76de",
+        "binary_sha256": "7772cfa7d425e3067b431f5333f60c118960e797e7dcf1c8ad9f57fd9d86830c",
+        "native_generation": "3379adbe2064f4d2ffe3a76814ccd754",
+        "native_rows": 4232,
+        "seed_rows": 54,
+        "exact_foreground_pairs": 36,
+        "assessment_counts": [
+          53
+        ],
+        "synthesis_pages": 27,
+        "decision_receipt": 81,
+        "decision_seal": "bb97e1880bfc522fc62088e33487948a6e1a31f5f5492e6af075fdfa1bbf1249",
+        "destination_sources": 53,
+        "thread_version": 83,
+        "clean_shutdown": true,
+        "deferral_restart_verified": false
+      },
+      "failed_case": {
+        "layout": "four-file",
+        "turn_receipts": 192,
+        "groups": 874,
+        "head": 1679,
+        "ack": 1679,
+        "ack_digest": "60a8f42231ca04e4cdaccaa4bec16ee72b3d49e2deb3f6437dd07d282ca356bd",
+        "applied": 1679,
+        "applied_digest": "60a8f42231ca04e4cdaccaa4bec16ee72b3d49e2deb3f6437dd07d282ca356bd",
+        "thread_version": 4,
+        "assessments": 3,
+        "synthesis": 0,
+        "deferrals": 0,
+        "decisions": 0
+      },
+      "one_file": "not reached"
+    },
+    {
+      "id": 17317081170,
+      "zip_sha256": "f2cd60618e749acd2d403b8039b922545cdfe59c3cb702b72cbdd6f1042d3606",
+      "scenario": "deferred-review",
+      "sanitize": true,
+      "source": "be44115cff5c385d723983306eff2aa3eea90d2e",
+      "matrix_exit": 1,
+      "matrix_sha256": "a5995f8c743af6bcc0a1f910ba75fb5cdfe66d0f83b5e6125aa62f9ea4bd4e18",
+      "passed_case": {
+        "layout": "three-file",
+        "result_sha256": "19f624168095dfbc4bac46784baa9d7d97c1e7d0d5e62c635de747f3619f1864",
+        "transcript_sha256": "64ff4db39a88a01bde66b17f0f92ecb5619b14950ce89ff270b609c314b7f6de",
+        "binary_sha256": "8677ff847464f750c87476bf73e9d20cfca75149304d0343914c5b754406e07a",
+        "native_generation": "d63e63876402bd5b5af5355b06a9779d",
+        "native_rows": 4232,
+        "seed_rows": 54,
+        "exact_foreground_pairs": 36,
+        "assessment_counts": [
+          52,
+          53
+        ],
+        "synthesis_pages": 27,
+        "decision_receipt": 135,
+        "decision_seal": "fd840173e26b69fc50d5567f8fb5ee3b6fb7f1cf160bcfab0994fed6742a9c0a",
+        "destination_sources": 53,
+        "thread_version": 137,
+        "clean_shutdown": true,
+        "deferral_restart_verified": true
+      },
+      "failed_case": {
+        "layout": "four-file",
+        "turn_receipts": 177,
+        "groups": 792,
+        "head": 1466,
+        "ack": 1466,
+        "ack_digest": "ab743353481537dd9bfabc064dd8dc014435480265db2fa8c69a7d2271ebedc1",
+        "applied": 1466,
+        "applied_digest": "ab743353481537dd9bfabc064dd8dc014435480265db2fa8c69a7d2271ebedc1",
+        "thread_version": 6,
+        "assessments": 5,
+        "synthesis": 0,
+        "deferrals": 0,
+        "decisions": 0
+      },
+      "one_file": "not reached"
+    },
+    {
+      "id": 17317320036,
+      "zip_sha256": "f7df29cfb4d2f6be1d1d5e057cbf8682de78969a6f87bb76d67e9e01ec3c68ec",
+      "scenario": "deferred-review",
+      "sanitize": false,
+      "source": "be44115cff5c385d723983306eff2aa3eea90d2e",
+      "matrix_exit": 1,
+      "matrix_sha256": "5f9f59db73ac8b97edb521be34ce6bf3b32ed8d379a042740db315df29788ac7",
+      "passed_case": {
+        "layout": "three-file",
+        "result_sha256": "2e946ee4c8f9f11ef365b9885e0fad0ba5cf3570014e8466ef019a4efdc96cdf",
+        "transcript_sha256": "4949d8aa7570d7d1e16899c12d72e2686513c92cd07fb72b1ac7fa01402fb8f7",
+        "binary_sha256": "90c2e280b8cda2a0d735862d543b876032423a03d423d53434223df9d2190923",
+        "native_generation": "40b06b5520abf967c81611e7d9e5115f",
+        "native_rows": 4232,
+        "seed_rows": 54,
+        "exact_foreground_pairs": 36,
+        "assessment_counts": [
+          52,
+          53
+        ],
+        "synthesis_pages": 27,
+        "decision_receipt": 135,
+        "decision_seal": "a218178cf56df7052477027830ac2bcacb7b422d3a0a6ed0e9464d0fa7cd15da",
+        "destination_sources": 53,
+        "thread_version": 137,
+        "clean_shutdown": true,
+        "deferral_restart_verified": true
+      },
+      "failed_case": {
+        "layout": "four-file",
+        "turn_receipts": 415,
+        "groups": 1780,
+        "head": 3204,
+        "ack": 3204,
+        "ack_digest": "69b586c81ca5edef3f57034f8f2f3d4f163ba27a996faf89b1fb9ee939cd7c20",
+        "applied": 3204,
+        "applied_digest": "69b586c81ca5edef3f57034f8f2f3d4f163ba27a996faf89b1fb9ee939cd7c20",
+        "thread_version": 12,
+        "assessments": 11,
+        "synthesis": 0,
+        "deferrals": 0,
+        "decisions": 0
+      },
+      "one_file": "not reached"
+    }
+  ],
+  "progress": {
+    "individual_cases_per_build": 17,
+    "matched_cases_per_build": 15,
+    "formal_gates": 9,
+    "executed_groups": 49,
+    "partial_groups": 5,
+    "blocked_groups": 1
+  },
+  "interpretation": "Both three-file deferred cases are newly qualifying individual cases, previously observed full cases reproduced. Four-file misses precede synthesis and decision, and deferred failures precede the required deferral. One-file not reached on this earlier fail-fast source. Do not treat these as final matrix passes or infer deadlock. Latest streamed prefix correction at c0b45783 is not present in this archive."
+}
