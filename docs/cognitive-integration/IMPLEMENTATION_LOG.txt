@@ -1591,3 +1591,7 @@ Audit 8741 — Exact prepared regression verdicts and comparative replay refusal
 Audit 8742 — Original 0efc584 current-cut SQLite profile
 - Original 50501759742 completed all four profiles, terminal exit 2. Three-file drained 4096 historical, 128 appended, 35 foreground and two pending turns in the existing window; four-file 58/49/12 and one-file 664/128/35. Four-file projection stopped current at 855/855/855. Exact raw ZIP and independent restart counters are retained under evidence/8742.
 - Previous current-cut deferred cases reached 127 ordinary and 130 leak-enabled before deadlines. The newer source correction has its own fresh original matrix. G08/G11 remain open, formal acceptance 9/11, source 55/55, prerequisites 49 executed, 5 partial, 1 blocked.
+
+Audit 8743 — Verified successor SQLite profiling
+- 50502288129 on f9c555effd8cfa6ad067f2307476e90480bd6ef5 completed four layout observations and returned verdict exit 2. Actual historic acknowledgements were 2997 three-file, 55 four-file and 493 one-file. Four-file stopped at ACK=apply 816, head 817, with 11/35 foreground acknowledgements. Retained original raw ZIP and exact SQLite measurements under evidence/8742.
+- Existing paired model-control result and open gate status preserved. Source 55/55, formal acceptance 9/11, prerequisite groups 49 executed, 5 partial, 1 blocked.
