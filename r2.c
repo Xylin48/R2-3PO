@@ -18245,6 +18245,9 @@ static void *post_turn_scheduler(void *opaque)
                 continue;
             }
             const uint64_t cognitive_started = r2_log_elapsed_ms();
+            const R2CIOptionalCount *reasoning =
+                &cognitive.observation.optional[R2_CI_OPTIONAL_REASONING];
+            const uint64_t before_preparation = reasoning->preparation_progress;
             /* Every used optional unit is followed by ordinary maintenance.
                Rotate preparation as well as inference: a long deterministic
                audit must not monopolize formation, or vice versa. The two
@@ -18332,14 +18335,17 @@ static void *post_turn_scheduler(void *opaque)
                 if (elapsed < turn_slice_started || elapsed - turn_slice_started >= R2_CI_TURN_SLICE_MS)
                     break;
                 turn_backlog = r2_ci_scheduler_has_turn_backlog(&cognitive);
-                if (!turn_backlog && !r2_ci_scheduler_has_extended_delivery(&cognitive))
+                if (!turn_backlog && !r2_ci_scheduler_has_extended_delivery(&cognitive) &&
+                    !r2_ci_concept_source_pending(&cognitive.recurrent.selection))
                     break;
             }
             const uint64_t cognitive_finished = r2_log_elapsed_ms();
             if (!interrupted && !r2_cognitive_scheduler_yield(NULL) &&
                 cognitive_finished >= cognitive_started)
                 cognitive_pause_ms = r2_ci_scheduler_pause_ms(cognitive_finished - cognitive_started,
-                    r2_ci_scheduler_has_turn_backlog(&cognitive), advanced, 0);
+                    r2_ci_scheduler_has_turn_backlog(&cognitive) ||
+                    r2_ci_concept_source_pending(&cognitive.recurrent.selection) ||
+                    reasoning->preparation_progress != before_preparation, advanced, 0);
             if (cognitive_trace) {
                 cognitive_metrics.slices++;
                 cognitive_metrics.fast_slices += cognitive_pause_ms < R2_CI_IDLE_PAUSE_MS;

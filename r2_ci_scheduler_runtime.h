@@ -990,7 +990,7 @@ static inline int r2_ci_scheduler_has_extended_delivery(const R2CISchedulerRunti
 }
 
 /* The ordinary native worker still checks at its original one-second
- * cadence. Known turn work may receive another bounded cognitive slice
+ * cadence. Known turn or reasoning work may receive another bounded cognitive slice
  * after a shorter pause, only when the previous slice advanced the
  * scheduler without a failure or foreground yield. This is a provisional
  * idle duty policy, not a real-time CPU limit: an in-flight SQLite unit

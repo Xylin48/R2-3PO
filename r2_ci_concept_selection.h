@@ -21,6 +21,13 @@ typedef struct {
     unsigned preparation_units;
 } R2CIConceptSelection;
 
+/* A selected refresh already owns a bounded source list. It can use the
+ * cooperative slice while idle, with the regular lane rotation intact. */
+static inline int r2_ci_concept_source_pending(const R2CIConceptSelection *selection)
+{
+    return selection->thread && selection->result == R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+
 /* Successful audit and manifest steps keep the same checkpoint. Allow
  * one bounded run of preparation visits before rotating to other work.
  * Each caller still runs ordinary maintenance between these visits. */
