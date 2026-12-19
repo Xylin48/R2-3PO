@@ -46,8 +46,12 @@ def exercise(binary, seed, journal, mode):
                     str(split / "episodic.db"), str(split / "knowledge.db"), str(native_path)]
 
             def native_bytes():
-                return tuple(hashlib.sha256(p.read_bytes()).digest() if p.exists() else None
-                             for p in (native_path, Path(str(native_path) + "-wal")))
+                wal = Path(str(native_path) + "-wal")
+                # A WAL-mode read can materialize an empty sidecar. Every
+                # durable byte in the main file and any WAL must match.
+                payload = wal.read_bytes() if wal.exists() else b""
+                return (hashlib.sha256(native_path.read_bytes()).digest(),
+                        hashlib.sha256(payload).digest() if payload else None)
 
             ledger = target.execute("SELECT * FROM ci_candidate_evidence ORDER BY 1,2").fetchall()
             before = work.execute("SELECT count(*) FROM ci_concept_reasoning").fetchone()[0]
