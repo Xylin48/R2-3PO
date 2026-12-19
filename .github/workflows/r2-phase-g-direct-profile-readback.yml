@@ -1,0 +1,63 @@
+name: Preserve and read the original direct-recurrent SQLite profile
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-direct-profile-readback.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify original profile artifact and decode measured completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8742"
+          mkdir -p "$dest" "$RUNNER_TEMP/r2-profile-8742"
+          cd "$RUNNER_TEMP/r2-profile-8742"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17316570341/zip" > profile.zip
+          printf '%s  %s\n' "1b1732449e2e04a4b6864cbe7ba9860151c6a2fff9a0d2dfe477d4964f42a174" profile.zip | sha256sum -c -
+          unzip -q profile.zip
+          tar -xf phase-g-sqlite-profile.tar.xz
+          test "$(cat candidate)" = f9c555effd8cfa6ad067f2307476e90480bd6ef5
+          python3 -B - "$dest" <<'PY'
+          from pathlib import Path
+          import hashlib, json, re, sys
+          runs=Path('run')
+          data=json.loads((runs/'workload-progress.json').read_text())
+          results=[]
+          for r in data['results']:
+              layout=r.get('physical_layout')
+              item=dict(layout=layout,drained=r.get('drained'),drained_at_last_live_sample=r.get('drained_at_last_live_sample'),
+                  projection=r.get('closed_projection'),scheduler=r.get('scheduler'))
+              final=r.get('final_progress') or r.get('final') or {}
+              item['cohorts']=final.get('cohorts',{})
+              if r['enabled']:
+                  path=runs/'1'/f'{layout}-endpoints'/'restart.log'
+                  payload=path.read_bytes()
+                  parts=[dict(re.findall(r'(\w+)=([\w-]+)',line)) for line in payload.decode(errors='replace').splitlines()
+                    if line.startswith('[R2 SQLite Profile] role=derived-')]
+                  assert parts, path
+                  item['restart_log_sha256']=hashlib.sha256(payload).hexdigest()
+                  item['roles']=parts
+                  item['derived_vm_steps']=sum(int(p['vm_steps']) for p in parts)
+                  item['derived_statement_count']=sum(int(p['statements']) for p in parts)
+              results.append(item)
+              print('profile',layout,item.get('derived_vm_steps'),item.get('derived_statement_count'),
+                    {k:q['acknowledged'] for k,q in item['cohorts'].items()})
+          result=dict(source=Path('candidate').read_text().strip(),exit_status=int(Path('exit-status').read_text()),
+              status=data['status'],acceptance_errors=data.get('acceptance_errors',data.get('execution',{}).get('acceptance_errors')),
+              results=results)
+          print('verdict',result['exit_status'],result['acceptance_errors'])
+          (Path(sys.argv[1])/'f9c555e-profile-readback.json').write_text(json.dumps(result,indent=2)+'\n')
+          PY
+          cp profile.zip "$dest/f9c555e-original-sqlite-profile.zip"
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain direct-recurrent profile and exact fixed-budget readback'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
