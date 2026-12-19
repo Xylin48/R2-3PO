@@ -1,0 +1,69 @@
+name: Preserve and inspect Phase G evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-evidence-8720.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify the original artifact bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/phase-g-preserve"
+          mkdir -p "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17304878720/zip" > "$stage/pending.zip"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17305107815/zip" > "$stage/prepared.zip"
+          cd "$stage"
+          printf '%s  %s\n' '9f886a5e7d7c824f85dff1010ad13c281cc0e518091a1fee09123b058554d634' pending.zip '338fa40d0d45999867e1a96536279f094730758c43edef5acdcf5ded0d19c49f' prepared.zip | sha256sum -c -
+          unzip -q pending.zip
+          unzip -q prepared.zip
+          sha256sum ./*.tar.xz
+      - name: Inspect the failed archive replay readback
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/phase-g-preserve"
+          mkdir "$stage/prepared"
+          tar -xf "$stage/phase-g-prepared.tar.xz" -C "$stage/prepared"
+          python3 - "$stage/prepared/run" <<'PY'
+          import json, sqlite3, sys
+          from contextlib import closing
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          def rows(path, sql, args=()):
+              with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+                  return db.execute(sql, args).fetchall()
+          for trial in sorted(root.glob('failure-*')):
+              workspace = trial / 'workspace'
+              memory = workspace / 'R2' / 'r2_memory.db'
+              if not memory.is_file():
+                  continue
+              marker = 'Phase G fixture accepted turn with refused archive publication'
+              native = rows(memory, 'select event_id, memory_saved from r2_log_conversations join r2_log_events on r2_log_events.id=event_id where user_text=?', (marker,))
+              queue = workspace / ('cognitive-single/roles.db' if 'one-file' in trial.name else 'cognitive-queue.db')
+              index = workspace / ('cognitive-prepared/episodic.db' if 'four-file' in trial.name else 'cognitive-single/roles.db' if 'one-file' in trial.name else 'cognitive-index.db')
+              for event, memory_saved in native:
+                  table = {
+                      'revision': rows(index, 'select observation, revision, status, hex(digest) from ci_source_revision where owner=2 and native_id=?', (event,)),
+                      'jobs': rows(queue, 'select revision, state, episode, hex(digest) from ci_job where owner=2 and native_id=? order by revision', (event,)),
+                      'receipts': rows(index, 'select revision, episode, hex(digest) from ci_turn_receipt where owner=2 and native_id=? order by revision', (event,)),
+                  }
+                  print(json.dumps({'layout': trial.name, 'event': event, 'memory_saved':memory_saved, **table}))
+          PY
+      - name: Store exact original artifact payloads
+        shell: bash
+        run: |
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          mkdir -p docs/cognitive-integration/evidence/8720
+          cp "$RUNNER_TEMP/phase-g-preserve/phase-g-pending-san.tar.xz" docs/cognitive-integration/evidence/8720/
+          cp "$RUNNER_TEMP/phase-g-preserve/phase-g-prepared.tar.xz" docs/cognitive-integration/evidence/8720/
+          git add docs/cognitive-integration/evidence/8720
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve qualifying pending and original prepared host failure evidence'
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
