@@ -1,0 +1,95 @@
+name: Apply and authenticate the original pending adoption from its stopped host
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-adoption-destination-resume.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  resume:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["0", "1"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 11
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 25d885470f9c09a3245c1a0bb4cb81914d560e2c
+          persist-credentials: false
+      - name: Verify the original frame bytes and observe live publication and ACK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_TEST_COGNITIVE: "1"
+          R2_TEST_SANITIZERS: ${{ matrix.sanitizer }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          stage="$RUNNER_TEMP/r2-destination-resume"
+          mkdir -p "$stage/core"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17308804864/zip" > original.zip
+          printf '%s  %s\n' 9e56eb5a66e1f3b4e4ebae23360d85e770fe419ed690777664feb7bbc4fec080 original.zip | sha256sum -c -
+          unzip -q original.zip
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          python3 -B - <<'PY'
+          from contextlib import closing
+          from pathlib import Path
+          import subprocess
+          from r2_cognitive_compatibility import ro, await_condition, native_snapshot
+          from r2_cognitive_mixed_extended import APPLIED, PENDING, extended_status
+          import r2_offline_conversation_integration as fixture
+          root=Path.cwd()
+          base=root/'core'
+          binary=fixture.compile_core(base,accelerate_reflection=False,accelerate_cognitive_model=True)
+          workspace=base/'workspace'
+          subprocess.run(['tar','-xf',str(root/'stopped-state.tar.xz'),'-C',str(workspace)],check=True)
+          def one(path,sql):
+              with closing(ro(workspace/path)) as db:
+                  return db.execute(sql).fetchone()
+          assert one('cognitive-workspace.db','SELECT id,version FROM ci_thread')==(1,82)
+          assert one('cognitive-workspace.db','SELECT count(*) FROM ci_extended_frame_v1')==(80,)
+          assert one('cognitive-index.db','SELECT count(*) FROM ci_extended_frame_v1')==(0,)
+          assert extended_status(workspace)==(PENDING,0,0)
+          before,generation=native_snapshot(workspace)
+          server,thread=fixture.serve()
+          log=base/'resume.log'
+          try:
+              env=fixture.runtime_environment(workspace,f'http://127.0.0.1:{server.server_port}',8192)
+              env['R2_COGNITIVE_SCHEDULER_TRACE']='1'
+              with log.open('w') as output:
+                  process=subprocess.Popen([binary],cwd=workspace,env=env,stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,text=True)
+                  try:
+                      await_condition(process,log,lambda: 'R2-3PO ONLINE' in log.read_text(),90)
+                      await_condition(process,log,lambda: extended_status(workspace)==(APPLIED,1,53),330,poll_interval=2)
+                  finally:
+                      process.stdin.write('exit\n')
+                      process.stdin.flush()
+                      if process.wait(30)!=0: raise RuntimeError(log.read_text())
+                      process.stdin.close()
+              end,generation_after=native_snapshot(workspace)
+              assert generation==generation_after and all(end[n]==before[n] for n in range(19,72))
+              assert one('cognitive-index.db','SELECT count(*) FROM ci_extended_frame_v1')==(80,)
+              assert '[R2-3PO shut down.]' in log.read_text()
+              print('APPLIED',extended_status(workspace),flush=True)
+              for line in log.read_text().splitlines():
+                  if line.startswith(('[R2 Cognitive Scheduler]', '[R2 Scheduler Optional]')):
+                      print(line)
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(3)
+              subprocess.run(['tar','-C',str(workspace),'-cJf',str(base/'stopped-state.tar.xz'),'.'],check=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-adoption-destination-${{ matrix.sanitizer }}
+          path: |
+            ${{ runner.temp }}/r2-destination-resume/core/resume.log
+            ${{ runner.temp }}/r2-destination-resume/core/stopped-state.tar.xz
