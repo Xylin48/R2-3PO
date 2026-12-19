@@ -1,0 +1,62 @@
+{
+  "audit": 8746,
+  "scope": "Readback of existing separately instrumented stopped four-file sample, not an original fresh workload or throughput comparison",
+  "profile": {
+    "run": 50505077710,
+    "job": 155836729835,
+    "artifact": 17316497349,
+    "zip_sha256": "65d175a20a2fb1a68e4a2eb823af2c68d5632ad0b12b3488d1d9600e4fba363c",
+    "resume_log_sha256": "1d8772735913bc770589261dd114c20344363be60012f763a59c6fc3097547da",
+    "instrumentation_diff_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+    "runtime_source": "be44115cff5c385d723983306eff2aa3eea90d2e",
+    "original_stopped_artifact": 17316122744,
+    "observation_seconds": 65,
+    "clean_shutdown": true,
+    "statement_sample": {
+      "source_revision_projection": {
+        "episodic_vm_steps": 40364244,
+        "knowledge_vm_steps": 40364244,
+        "calls_per_role": 1337,
+        "episodic_elapsed_ns": 3132000000,
+        "knowledge_elapsed_ns": 3225000000
+      },
+      "reference_projection": {
+        "episodic_vm_steps": 17936527,
+        "knowledge_vm_steps": 17936527,
+        "calls_per_role": 1337,
+        "episodic_elapsed_ns": 1362000000,
+        "knowledge_elapsed_ns": 1345000000
+      },
+      "target_receipt_walk": {
+        "vm_steps": 14719691,
+        "calls": 1361,
+        "elapsed_ns": 1593000000
+      }
+    },
+    "limitations": "Instrumentation selected statements with at least 32 VM steps and truncated SQL labels to 239 bytes; not exhaustive per-statement cost accounting. The exact observed projection row encoding templates correspond to r2_ci_prepared_rows_hash_tx. No performance verdict for c0b45783."
+  },
+  "comparison": {
+    "frozen_baseline": "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc",
+    "candidate": "c0b4578364ae60ccd98a5adc648f55e01fe32f55",
+    "baseline_core_blob": "fceb2698bf00fb6531bfcf1572f8f8b33253842e",
+    "candidate_core_blob": "f1ec64e0cb381ac80e8ae02914b4b1e29591dd69",
+    "baseline_fit_lines": [
+      4617,
+      4636
+    ],
+    "candidate_fit_lines": [
+      4653,
+      4672
+    ],
+    "baseline_final_reservation_lines": [
+      5340,
+      5391
+    ],
+    "candidate_final_reservation_lines": [
+      5447,
+      5498
+    ],
+    "finding": "Both revisions retain the same adaptive required-input fit, including preceding exchange reservation and final preservation fallback, reducing num_predict to preserve complete required input. Both use the same query-dependent conversation_reply_token_budget. Only R2_OLLAMA_NUM_CTX configures this context control in their core environment reads; no common runtime num_predict override was found. Current strict evaluate_cross_revision requires context coverage on baseline as well as candidate, live drain on every enabled trial, matched actual foreground control hashes, current four-file cuts. Prior exact paired readbacks show all 12 baseline context failures independent of current candidate. A candidate-only edit cannot change frozen historical retrieval. Do not normalize away actual controls, alter baseline, truncate essential context or silently weaken comparison criteria. No new full V40 run submitted before resolving this known mismatch."
+  },
+  "next": "Preserve exact original comparison contract. Inspect current G08 matrix after terminal publication. If current prefix correction remains insufficient, use observed typed-row projection encoding cost to target the existing current-cut path while preserving exact canonical digest/validation and the original tests. G11 still requires a qualifying paired plan; a different matched experimental configuration or treatment of the known historical failures needs explicit reconciliation with the creator and workbook, not a source-only pass claim."
+}
