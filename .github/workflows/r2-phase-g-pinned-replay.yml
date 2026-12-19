@@ -1,0 +1,79 @@
+name: Run original pinned model replay after Phase G V40
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-pinned-replay.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      OLLAMA_HOST: 127.0.0.1:11434
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: aee829f18550e0a264f55bbdd87d2e657315e387
+          persist-credentials: false
+      - name: Install the verified local text model
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay"
+          mkdir -p "$stage"/{server,source,replay}
+          export OLLAMA_MODELS="$stage/models"
+          curl --fail --location --retry 3 -o "$stage/ollama-linux.tar.zst" https://ollama.com/download/ollama-linux-amd64.tar.zst
+          sha256sum "$stage/ollama-linux.tar.zst" > "$stage/server-download.sha256"
+          tar --zstd -xf "$stage/ollama-linux.tar.zst" -C "$stage/server"
+          "$stage/server/bin/ollama" serve > "$stage/server.log" 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS "$OLLAMA_HOST/api/version" > "$stage/version.json"; then break; fi
+            sleep 1
+          done
+          "$stage/server/bin/ollama" pull llama3.1:8b >/dev/null 2>&1
+          curl -fsS "$OLLAMA_HOST/api/tags" > "$stage/tags.json"
+          jq -e '.models[] | select(.name == "llama3.1:8b" and .digest == "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e" and .details.quantization_level == "Q4_K_M")' "$stage/tags.json"
+          lscpu > "$stage/cpu.txt"
+      - name: Wait for the archived controlled cross-revision V40 verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay"
+          for i in {1..240}; do
+            job=$(gh api "/repos/$GITHUB_REPOSITORY/actions/jobs/155747435187")
+            if [[ $(jq -r .status <<< "$job") == completed ]]; then
+              jq -er 'select(.conclusion == "success") | .conclusion' <<< "$job"
+              break
+            fi
+            sleep 45
+          done
+          artifacts=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50476003158/artifacts")
+          record=$(jq -ce '.artifacts[] | select(.name == "phase-g-cross" and .expired == false)' <<< "$artifacts")
+          id=$(jq -r .id <<< "$record")
+          digest=$(jq -r .digest <<< "$record")
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$stage/cross.zip"
+          printf '%s  %s\n' "${digest#sha256:}" "$stage/cross.zip" | sha256sum -c -
+          unzip -q "$stage/cross.zip" -d "$stage"
+          tar -xf "$stage/phase-g-cross.tar.xz" -C "$stage/source"
+          find "$stage/source" -name workload-progress.json -maxdepth 4
+      - name: Run existing replay and assemble the independent review input
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay"
+          cross="$stage/source/run/run"
+          python3 -B tests/r2_cognitive_model_replay.py --workload-root "$cross" --output-dir "$stage/replay" --model llama3.1:8b --digest 46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e
+          python3 -B tests/r2_cognitive_model_quality.py --workload-root "$cross" --replay-root "$stage/replay" --output "$stage/review-unscored.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-phase-g-pinned-model-replay
+          path: |
+            ${{ runner.temp }}/r2-replay/replay
+            ${{ runner.temp }}/r2-replay/review-unscored.json
+            ${{ runner.temp }}/r2-replay/server-download.sha256
+            ${{ runner.temp }}/r2-replay/version.json
+            ${{ runner.temp }}/r2-replay/tags.json
+            ${{ runner.temp }}/r2-replay/cpu.txt
+            ${{ runner.temp }}/r2-replay/server.log
