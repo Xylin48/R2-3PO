@@ -58,27 +58,7 @@ jobs:
             (
               sleep 180
               if [[ -s "$result/legacy-enrolled.log" && ! -s "$result/upgrade.log" ]]; then
-                for pid in $(pgrep -f '[/]r2_compat_old-on          python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
-          status=${PIPESTATUS[0]}
-          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
-          if [[ -s "$R2_EVIDENCE_DIR/legacy-threads.log" ]]; then cat "$R2_EVIDENCE_DIR/legacy-threads.log"; fi
-          exit "$status"
-      - name: Package evidence from the private fixture
-        if: always()
-        shell: bash
-        run: |
-          if [[ -d "$R2_EVIDENCE_DIR" ]]; then
-            XZ_OPT=-1 tar --exclude=run/old --exclude=run/new --exclude=run/candidate --exclude=run/baseline -cJf "$RUNNER_TEMP/phase-g-$WORKLOAD.tar.xz" -C "$R2_EVIDENCE_DIR" .
-          fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: phase-g-${{ matrix.case }}
-          path: ${{ runner.temp }}/phase-g-${{ matrix.case }}.tar.xz
-          if-no-files-found: warn
-          compression-level: 0
-          retention-days: 7
- || true); do
+                for pid in $(pgrep -f '[/]old-on$' || true); do
                   sudo gdb -q -batch -p "$pid" -ex 'thread apply all bt' > "$R2_EVIDENCE_DIR/legacy-threads.log" 2>&1 || true
                 done
               fi
@@ -88,6 +68,7 @@ jobs:
           python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
           status=${PIPESTATUS[0]}
           printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          if [[ -s "$R2_EVIDENCE_DIR/legacy-threads.log" ]]; then cat "$R2_EVIDENCE_DIR/legacy-threads.log"; fi
           exit "$status"
       - name: Package evidence from the private fixture
         if: always()
