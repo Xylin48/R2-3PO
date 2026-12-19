@@ -1,0 +1,36 @@
+name: Preserve actual model replies from the interrupted original replay
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-model-prefix.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  prefix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read and retain the existing exact model response prefix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replies-prefix"
+          mkdir "$stage"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17308228636/zip" > r2-candidate-replay-prefix.zip
+          printf '%s  %s\n' 9cf17f0cafc6169d280223e7c3c380bcdce16a82f7e23360a0defb129bd30473 r2-candidate-replay-prefix.zip | sha256sum -c -
+          unzip -q r2-candidate-replay-prefix.zip
+          file=$(find . -name model-replies.jsonl -type f -print -quit)
+          jq -c '{scenario,marker:.request_receipt.marker,context_checks,native_sources,response:.response.message.content,measurements}' "$file"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8729/model"
+          mkdir -p "$dest"
+          cp r2-candidate-replay-prefix.zip "$dest/"
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve the exact 16 completed local-model replies'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
