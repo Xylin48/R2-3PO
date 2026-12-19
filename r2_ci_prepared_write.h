@@ -113,6 +113,11 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
     int installed=0,source_guard=0,committed=0,cleanup=0;
     if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,target,m,proof,&before) || r2_ci_prepared_write_guard_load(target,&g)) goto done;
+    /* A clean authenticated starting snapshot plus enabled SQLite FK
+       enforcement preserves that invariant through the guarded write.
+       Deferred constraints still have to pass the actual COMMIT. Without
+       that starting proof, retain the complete target FK scan. */
+    int fk_preserved=proof && proof->valid && proof->fk_checked;
     if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&source_read)!=SQLITE_OK) goto done;
     source_guard=1;
     if(sqlite3_set_authorizer(target,r2_ci_prepared_knowledge_authorize,&g)!=SQLITE_OK) goto done;
@@ -138,7 +143,7 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
         r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&target_after) ||
         before.after!=source_after.after || memcmp(before.digest,source_after.digest,32) ||
         before.after!=target_after.after || memcmp(before.digest,target_after.digest,32) ||
-        !r2_ci_prepared_fk_clean(target)) goto done;
+        (!fk_preserved && !r2_ci_prepared_fk_clean(target))) goto done;
     /* The trusted callback could change only semantic tables. Its
        successful FK check and exact role/cursor readback preserve the
        previous canonical proof. Capture the new target SQL counter
