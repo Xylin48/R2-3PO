@@ -1,0 +1,76 @@
+name: R2 Phase G disposable acceptance
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-compat-cycle-8722.yml]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        case: [compat, compat-san]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      WORKLOAD: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 2c2d5f8ec585595711d919c9fa83366fa18fabc1
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Select the disposable evidence directory
+        run: printf 'R2_EVIDENCE_DIR=%s\n' "$RUNNER_TEMP/r2-phase-g-evidence" >> "$GITHUB_ENV"
+      - name: Run the original workbook workload
+        shell: bash
+        run: |
+          mkdir -p "$R2_EVIDENCE_DIR/run"
+          candidate=$(git rev-parse HEAD)
+          test "$candidate" = 2c2d5f8ec585595711d919c9fa83366fa18fabc1
+          git cat-file -e d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc^{commit}
+          printf '%s\n' "$candidate" > "$R2_EVIDENCE_DIR/candidate"
+          python3 --version
+          cc --version
+          pkg-config --modversion sqlite3 libpulse libpulse-simple libcurl json-c openssl
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          result="$R2_EVIDENCE_DIR/run"
+          sanitize=()
+          if [[ "$WORKLOAD" == *-san ]]; then sanitize=(--sanitize); fi
+          v40=(--layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180)
+          case "$WORKLOAD" in
+            compat|compat-san) workload=(tests/r2_cognitive_compatibility.py --candidate "$candidate" --native-owners --migration-closure --progress-timeout 900 "${sanitize[@]}" --output-dir "$result") ;;
+            pending-san) workload=(tests/r2_cognitive_pending_compatibility.py --candidate "$candidate" --sanitize --output-dir "$result") ;;
+            prepared|prepared-san) workload=(tests/r2_cognitive_prepared_host_runtime.py --candidate "$candidate" "${sanitize[@]}" --output-dir "$result") ;;
+            native|native-san) workload=(tests/r2_cognitive_full_native_checkpoint.py --candidate "$candidate" "${sanitize[@]}" --output-dir "$result") ;;
+            relocated|relocated-san) workload=(tests/r2_cognitive_restore_runtime.py --candidate "$candidate" "${sanitize[@]}" --output-dir "$result") ;;
+            adoption|adoption-san) workload=(tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" "${sanitize[@]}" --output-dir "$result") ;;
+            cross) workload=(tests/r2_cognitive_cross_revision_workload.py --candidate "$candidate" --cache-protocol paired --output-dir "$result" -- "${v40[@]}" --repeat 2 --drain-observer paired) ;;
+            sqlite-profile) workload=(tests/r2_cognitive_reproducible_workload.py --candidate "$candidate" -- "${v40[@]}" --repeat 1 --drain-observer endpoints --sqlite-profile --output-dir "$result") ;;
+          esac
+          set +e
+          python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          exit "$status"
+      - name: Package evidence from the private fixture
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d "$R2_EVIDENCE_DIR" ]]; then
+            XZ_OPT=-1 tar --exclude=run/old --exclude=run/new --exclude=run/candidate --exclude=run/baseline -cJf "$RUNNER_TEMP/phase-g-$WORKLOAD.tar.xz" -C "$R2_EVIDENCE_DIR" .
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-g-${{ matrix.case }}
+          path: ${{ runner.temp }}/phase-g-${{ matrix.case }}.tar.xz
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7
