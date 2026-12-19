@@ -4,7 +4,8 @@
 #include "r2_ci_audit_epoch.h"
 
 /* Reuse only an unchanged, completely validated aggregate snapshot.
- * This cache does not authorize canonical membership, retry, synthesis
+ * The deferral lane includes exact rationale and seal verification.
+ * This cache alone does not authorize canonical membership, synthesis
  * or adoption. A changed epoch/scope still executes the original
  * aggregate readers. No writes from ordinary progress reads. */
 static inline int r2_ci_extended_progress_cache_hash(const char *domain,
@@ -34,7 +35,7 @@ static inline int r2_ci_extended_progress_cache_scope_named(sqlite3 *work,R2CISt
     if(r2_ci_extended_pass_fence_tx(work,p,version,&fields[1]) ||
         r2_ci_scalar(work,"PRAGMA main.schema_version;",&fields[2])) return -1;
     return r2_ci_extended_progress_cache_hash(names==R2_CI_STAGE_NAMES_LEGACY?
-        "R2-CI-disposition-scope-v1":"R2-CI-workspace-disposition-scope-v1",p->session.seed,p->chain,
+        "R2-CI-disposition-scope-v2":"R2-CI-workspace-disposition-scope-v2",p->session.seed,p->chain,
         fields,sizeof(fields)/sizeof(fields[0]),out);
 }
 

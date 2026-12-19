@@ -431,7 +431,6 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save_mode(const R2CI
         }
         if(d->extended_retry) {
             if(!r2_ci_extended_retry_allowed(&extended)) {result=R2_CI_CONCEPT_RETRY;goto finish;}
-            if(r2_ci_extended_retry_deferrals_tx(db,&extended.progress)) goto finish;
         }
         if(extended.progress.retry.version && (d->extended_slot || d->extended_deferred_slot)) {
             size_t slot=d->extended_slot?d->extended_slot:d->extended_deferred_slot;

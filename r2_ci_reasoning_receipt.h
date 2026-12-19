@@ -590,8 +590,7 @@ static inline R2CIConceptResult r2_ci_reasoning_save(const R2CICoordinator *bind
             if(!r2_ci_extended_retry_allowed(&extended)) return R2_CI_CONCEPT_RETRY;
             if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_CONCEPT_ERROR;
             int64_t epoch=0;
-            int valid=!r2_ci_audit_epoch(work,selection->thread,&epoch) && epoch==extended_epoch &&
-                !r2_ci_extended_retry_deferrals_tx(work,&extended.progress);
+            int valid=!r2_ci_audit_epoch(work,selection->thread,&epoch) && epoch==extended_epoch;
             if(r2_ci_finish(work,valid)) return R2_CI_CONCEPT_ERROR;
         }
         if(extended.progress.retry.version && (d->extended_slot || d->extended_deferred_slot)) {

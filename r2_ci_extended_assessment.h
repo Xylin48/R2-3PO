@@ -3,7 +3,6 @@
 #include "r2_ci_extended_rebuild.h"
 #include "r2_input.h"
 
-#define R2_CI_EXTENDED_NOTE 192
 typedef struct {
     int64_t ordinal,ref,receipt,version;
     size_t slot;
@@ -537,81 +536,6 @@ static inline int r2_ci_extended_assessment_append_tx(sqlite3 *work,const R2CITh
     const R2CIConceptReview *review,const R2CIExtendedAttention *expected,const R2CIRevision *source,
     size_t slot,int kind,const char *note)
 {return r2_ci_extended_assessment_append_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,t,review,expected,source,slot,kind,note);}
-typedef struct {
-    int64_t fence,ref,ordinal,version,receipt,slot;
-} R2CIExtendedDeferral;
-
-static inline int r2_ci_extended_deferral_hash(const R2CIExtendedSession *session,
-    const R2CIExtendedDeferral *row,const R2CIRevision *source,const char *note,unsigned char seal[32])
-{
-    EVP_MD_CTX *ctx=EVP_MD_CTX_new();
-    if(!ctx) return -1;
-    const char domain[]="R2-CI-extended-deferral-v1";
-    const int64_t numbers[]={session->thread,row->fence,row->ref,row->ordinal,row->version,
-        row->receipt,row->slot,source->key.id,source->observation,source->revision};
-    unsigned int bytes=0;
-    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
-        r2_ci_concept_hash_bytes(ctx,domain,sizeof(domain)-1) &&
-        r2_ci_concept_hash_bytes(ctx,session->target.bytes,16) &&
-        r2_ci_concept_hash_bytes(ctx,session->journal.bytes,16) &&
-        r2_ci_concept_hash_bytes(ctx,session->review,32) &&
-        r2_ci_concept_hash_bytes(ctx,source->key.generation.bytes,16) &&
-        r2_ci_concept_hash_bytes(ctx,source->digest,32);
-    for(size_t i=0;ok && i<sizeof(numbers)/sizeof(numbers[0]);i++)
-        ok=r2_ci_digest_u64(ctx,(uint64_t)numbers[i]);
-    ok=ok && r2_ci_concept_hash_bytes(ctx,note,strlen(note)) &&
-        EVP_DigestFinal_ex(ctx,seal,&bytes)==1 && bytes==32;
-    EVP_MD_CTX_free(ctx);
-    return ok?0:-1;
-}
-
-/* Older workspaces may have no seal table. Prepare one lookup for
- * a traversal, and keep the legacy result distinct from a match. */
-static inline int r2_ci_extended_deferral_seal_prepare(sqlite3 *work,sqlite3_stmt **st)
-{
-    *st=NULL;
-    int64_t present=0;
-    if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' "
-        "AND name='ci_extended_deferral_seal_v1';",&present)) return -1;
-    int flag=r2_ci_extended_deferral_seal_flag(work);
-    if(flag<0) return -1;
-    char *sql=sqlite3_mprintf("SELECT %s,%s FROM main.ci_extended_deferred_v1 d WHERE d.receipt=?1;",
-        flag?"d.seal_required":"0",present?
-        "(SELECT s.seal FROM main.ci_extended_deferral_seal_v1 s WHERE s.receipt=d.receipt)":"NULL");
-    if(!sql) return -1;
-    int rc=sqlite3_prepare_v2(work,sql,-1,st,NULL);
-    sqlite3_free(sql);
-    return rc==SQLITE_OK?0:-1;
-}
-
-static inline int r2_ci_extended_deferral_seal_check(sqlite3_stmt *st,int64_t receipt,
-    const unsigned char expected[32])
-{
-    if(!st) return -1;
-    int rc=sqlite3_bind_int64(st,1,receipt);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=-1;
-    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
-        int required=sqlite3_column_int(st,0);
-        if(required==0 && sqlite3_column_type(st,1)==SQLITE_NULL) found=0;
-        else if(required==0 || required==1) {
-            unsigned char seal[32];
-            if(!r2_ci_extended_blob(st,1,seal,32) && !memcmp(seal,expected,32)) found=1;
-        }
-        rc=sqlite3_step(st);
-    }
-    return sqlite3_reset(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
-}
-
-static inline int r2_ci_extended_deferral_seal_tx(sqlite3 *work,int64_t receipt,
-    const unsigned char expected[32])
-{
-    sqlite3_stmt *st=NULL;
-    int result=r2_ci_extended_deferral_seal_prepare(work,&st)?-1:
-        r2_ci_extended_deferral_seal_check(st,receipt,expected);
-    return sqlite3_finalize(st)==SQLITE_OK?result:-1;
-}
-
 static inline int r2_ci_extended_deferral_seal_insert_tx(sqlite3 *work,const R2CIExtendedSession *session,
     const R2CIExtendedDeferral *row,const R2CIRevision *source,const char *note)
 {
@@ -715,51 +639,10 @@ static inline int r2_ci_extended_retry_allowed(const R2CIExtendedAttention *a)
         p->done>=0 && p->done<p->session.total && p->deferred==p->session.total-p->done;
 }
 
-/* Check the exact rationale of each deferral before authorizing reuse
- * of the pass. Aggregated progress verifies receipt attribution and
- * ordering, but cannot establish the content of an earlier rationale.
- * Stream the rows in ordinal order without materializing the ledger. */
+/* Exact diagnostic for a previously selected deferral prefix. Normal
+ * retry authorization consumes the verified progress in its snapshot. */
 static inline int r2_ci_extended_retry_deferrals_tx(sqlite3 *work,const R2CIExtendedProgress *p)
-{
-    if(!work || sqlite3_get_autocommit(work) || !p || p->deferred<=0) return -1;
-    sqlite3_stmt *st=NULL,*seals=NULL;
-    if(r2_ci_extended_deferral_seal_prepare(work,&seals)) {
-        sqlite3_finalize(seals);return -1;
-    }
-    int rc=sqlite3_prepare_v2(work,
-        "SELECT ref,ordinal,version,receipt,slot,generation,native_id,observation,revision,digest,note "
-        "FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND review=?2 AND fence=?3 ORDER BY ordinal;",
-        -1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,p->session.thread);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,2,p->session.review,32,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,p->deferred_fence);
-    int64_t seen=0;
-    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
-        R2CIExtendedDeferral row={.fence=p->deferred_fence,.ref=sqlite3_column_int64(st,0),
-            .ordinal=sqlite3_column_int64(st,1),.version=sqlite3_column_int64(st,2),
-            .receipt=sqlite3_column_int64(st,3),.slot=sqlite3_column_int64(st,4)};
-        R2CIRevision source={.key={.owner=R2_EVIDENCE_LIFE_LOG,.id=sqlite3_column_int64(st,6)},
-            .observation=sqlite3_column_int64(st,7),.revision=sqlite3_column_int64(st,8)};
-        const char *note=sqlite3_column_type(st,10)==SQLITE_TEXT?(const char *)sqlite3_column_text(st,10):NULL;
-        int length=sqlite3_column_bytes(st,10);
-        unsigned char seal[32];
-        int valid=seen<p->deferred && row.ordinal==seen+1 && row.ref>0 &&
-            row.version>row.fence && row.receipt>0 && row.slot>=1 && row.slot<=3 &&
-            source.revision>0 && source.observation>=source.revision &&
-            !r2_ci_extended_blob(st,5,source.key.generation.bytes,16) && r2_evidence_key_valid(&source.key) &&
-            !r2_ci_extended_blob(st,9,source.digest,32) && note && length>0 &&
-            length<=R2_CI_EXTENDED_NOTE && !memchr(note,0,(size_t)length) && r2_input_is_utf8(note);
-        const int columns[]={0,1,2,3,4,6,7,8};
-        for(size_t i=0;valid && i<sizeof(columns)/sizeof(columns[0]);i++)
-            valid=sqlite3_column_type(st,columns[i])==SQLITE_INTEGER;
-        if(!valid || r2_ci_extended_deferral_hash(&p->session,&row,&source,note,seal) ||
-            r2_ci_extended_deferral_seal_check(seals,row.receipt,seal)<0) {rc=SQLITE_ERROR;break;}
-        seen++;
-    }
-    int seals_done=sqlite3_finalize(seals);
-    return sqlite3_finalize(st)==SQLITE_OK && seals_done==SQLITE_OK &&
-        rc==SQLITE_DONE && seen==p->deferred?0:-1;
-}
+{return p?r2_ci_extended_deferral_rationales_tx(work,p,0,p->deferred):-1;}
 
 static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNames names,const R2CIThread *t,
     const R2CIConceptReview *review,const R2CIExtendedAttention *expected)
@@ -771,10 +654,9 @@ static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNa
     R2CIExtendedProgress p={0};
     if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&p)!=1 ||
         !r2_ci_extended_progress_same(&p,&expected->progress)) return -1;
-    /* Revalidate the original deferral rationales in the transaction
-       that publishes their retry. Caller preflight and epoch guards
-       cannot replace the shared writer's own semantic check. */
-    if(r2_ci_extended_retry_deferrals_tx(work,&p)) return -1;
+    /* The snapshot-local progress check above owns the rationale proof:
+       a current cache was built by bounded exact pages or checked appends,
+       and the legacy cold path validates the same bytes before returning. */
     int64_t basis=0;
     if(r2_ci_extended_gap_fence_tx(work,&p.session,t->version-1,&basis)) return -1;
     sqlite3_int64 writes_before=sqlite3_total_changes64(work);
@@ -796,12 +678,11 @@ static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNa
     /* The marker must not mutate the first pass. The preceding full
        proof is still exact in this transaction if only the marker was
        written. Extra changes include trigger/FK writes (a replacement
-       still counts its insert); in that case check every rationale again. */
-    int other_writes=sqlite3_total_changes64(work)-writes_before!=1;
+       still counts its insert); reject and roll back the retry in that case. */
+    if(sqlite3_total_changes64(work)-writes_before!=1) return -1;
     R2CIExtendedProgress before={0},saved={0};
     if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&before)!=1 ||
-        !r2_ci_extended_progress_same(&p,&before) ||
-        (other_writes && r2_ci_extended_retry_deferrals_tx(work,&before))) return -1;
+        !r2_ci_extended_progress_same(&p,&before)) return -1;
     return r2_ci_extended_progress_named_tx(work,names,t->id,t->version,review,&saved)==1 &&
         saved.retry.version==t->version && saved.retry.basis_fence==basis &&
         saved.retry.prior_start==(p.done?p.session.start:0) &&

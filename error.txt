@@ -363,6 +363,12 @@ AUDIT 8757 — SOURCE INTEGRATION CHECKPOINT
 
 Reconciled the reviewed source pins for the G02 runtime/owner catalogues with the Phase G branch. The remaining inherited formation-result pin was stale after 8749; the recorded diff changes source validation and publication checks, with the original DDL unchanged. Source repair counts remain 10/13 confirmed and 9/9 conditional dispositions. Independently actionable parts of E001, E003 and E006 were advanced but full source closure was not established for those entries. The return handoff specifies the remaining exact paths and verification scope. No formal gate credit or runtime claim.
 
+AUDIT 8758 — EXACT DEFERRAL PROOF IN THE EXISTING BOUNDED REBUILD
+
+E003 — SOURCE REPAIRED for normally initialized stores. The same ordinal-range reader now verifies precise deferral rationale bytes and their required seals before its bounded prefix advances. Existing cold workspace reconstruction persists that prefix with the pass, schema and workspace audit epoch. Marked sealed records cannot pass on a missing seal, and older unmarked records retain the prior attribution contract. The cache/rebuild scope domain is revised so an old structural-only cache cannot authorize a retry. Incremental appends inherit only checked progress and verify the new row; a full legacy cold read performs the same exact checks. Original, prepared and one-file save preflights consume the exact verified progress already returned by their selection/recheck path. The common retry writer rechecks the same progress under its write transaction and rejects ancillary writes by the marker rather than rewalking all rationales. Source-only diagnostic verification remains available for old/stopped data.
+
+Strict C11 syntax checks passed on the staged dependency snapshot for original and prepared scheduler, single-file binding, and extended semantic fixtures. No fixture execution or formal credit. Running source counts: 11/13 confirmed defects repaired and 9/9 conditional dispositions. E001 and E006 remain partial.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes

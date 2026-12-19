@@ -116,8 +116,7 @@ static inline int r2_ci_prepared_reasoning_save_tx(R2CIPreparedConnections *p,vo
          memcmp(verified.extended_offer.seal,d->extended_offer.seal,32))) ||
         !r2_ci_cumulative_assessments_valid(s,&verified.cumulative,d->considered,d->considered_count,d->assessments))
         return 0;
-    if(d->extended_retry && (!r2_ci_extended_retry_allowed(&verified.extended) ||
-        r2_ci_extended_retry_deferrals_tx(p->work,&verified.extended.progress))) return 0;
+    if(d->extended_retry && !r2_ci_extended_retry_allowed(&verified.extended)) return 0;
     if(verified.extended.progress.retry.version && (d->extended_slot || d->extended_deferred_slot) &&
         !r2_ci_extended_prior_same(&verified.extended_prior,&d->extended_prior)) return 0;
     if((d->extended_slot || d->extended_deferred_slot) &&
