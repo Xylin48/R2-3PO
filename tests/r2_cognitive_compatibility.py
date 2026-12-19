@@ -1217,7 +1217,10 @@ def main() -> int:
                         help="Also seed a legacy diary and exercise one exact write and explicit diary per transition")
     parser.add_argument("--migration-closure", action="store_true",
                         help="Require legacy duplicate and disabled-history recovery; retain the actual catalog and exercise detached native/derived refusal and recovery")
-    parser.add_argument("--progress-timeout", type=int, default=600,
+    # The pinned baseline scans one native event per source-lane visit.
+    # With the full legacy action and duplicate seed, 600 seconds ended
+    # on event 68 of 69 before the action and Diary checks could start.
+    parser.add_argument("--progress-timeout", type=int, default=900,
                         help="Seconds allowed for each newly persisted turn to be consolidated "
                              "by the legacy one-unit scheduler")
     args = parser.parse_args()
