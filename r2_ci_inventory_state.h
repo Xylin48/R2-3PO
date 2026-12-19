@@ -11,12 +11,14 @@
 #define R2_CI_INV_BUMP "UPDATE ci_history_epoch SET serial=serial+1 WHERE id=1;"
 #define R2_CI_INV_SERIAL "(SELECT serial FROM ci_history_epoch WHERE id=1)"
 #define R2_CI_INV_STAMP(ID) "INSERT INTO ci_inventory_extra_epoch(candidate,serial) VALUES(" ID "," R2_CI_INV_SERIAL ") ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial;"
-#define R2_CI_INV_REF(ROW) "(SELECT id FROM ci_ref WHERE generation=" ROW ".generation AND owner=" ROW ".owner AND native_id=" ROW ".native_id)"
-#define R2_CI_INV_DEPENDENTS(ROW) \
+#define R2_CI_INV_REF_KEY(ROW) "(generation=" ROW ".generation AND owner=" ROW ".owner AND native_id=" ROW ".native_id)"
+#define R2_CI_INV_REF(ROW) "(SELECT id FROM ci_ref WHERE " R2_CI_INV_REF_KEY(ROW) ")"
+#define R2_CI_INV_REFS "(SELECT id FROM ci_ref WHERE " R2_CI_INV_REF_KEY("old") " OR " R2_CI_INV_REF_KEY("new") ")"
+#define R2_CI_INV_DEPENDENTS(REFS) \
     "INSERT INTO ci_inventory_extra_epoch(candidate,serial) SELECT candidate," R2_CI_INV_SERIAL " FROM (" \
-    "SELECT id AS candidate FROM ci_candidate WHERE subject=" R2_CI_INV_REF(ROW) \
-    " UNION SELECT id FROM ci_candidate WHERE object=" R2_CI_INV_REF(ROW) \
-    " UNION SELECT candidate FROM ci_candidate_cue WHERE source=" R2_CI_INV_REF(ROW) \
+    "SELECT id AS candidate FROM ci_candidate WHERE subject IN " REFS \
+    " UNION SELECT id FROM ci_candidate WHERE object IN " REFS \
+    " UNION SELECT candidate FROM ci_candidate_cue WHERE source IN " REFS \
     ") WHERE 1 ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial;"
 #define R2_CI_INV_OFFER(ROW) \
     "INSERT INTO ci_inventory_extra_epoch(candidate,serial) SELECT DISTINCT candidate," R2_CI_INV_SERIAL \
@@ -71,14 +73,15 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         "CREATE INDEX IF NOT EXISTS main.ci_inventory_source_page ON ci_inventory_source(candidate,epoch,source);"
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_cue_offer ON ci_candidate_cue(queue,offer,candidate);"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_insert AFTER INSERT ON ci_source_revision "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS("new") " END;"
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REF("new")) " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_delete AFTER DELETE ON ci_source_revision "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS("old") " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_update AFTER UPDATE ON ci_source_revision "
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REF("old")) " END;"
+        "DROP TRIGGER IF EXISTS main.ci_inventory_revision_update;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_update_v2 AFTER UPDATE ON ci_source_revision "
         "WHEN new.generation IS NOT old.generation OR new.owner IS NOT old.owner OR new.native_id IS NOT old.native_id "
         "OR new.revision IS NOT old.revision OR new.status IS NOT old.status OR new.known IS NOT old.known "
         "OR new.format IS NOT old.format OR new.digest IS NOT old.digest "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS("old") R2_CI_INV_DEPENDENTS("new") " END;"
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REFS) " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_insert AFTER INSERT ON ci_candidate_cue "
         "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("new.candidate") " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_delete AFTER DELETE ON ci_candidate_cue "
@@ -97,6 +100,8 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
 #undef R2_CI_INV_BUMP
 #undef R2_CI_INV_SERIAL
 #undef R2_CI_INV_STAMP
+#undef R2_CI_INV_REF_KEY
+#undef R2_CI_INV_REFS
 #undef R2_CI_INV_REF
 #undef R2_CI_INV_DEPENDENTS
 #undef R2_CI_INV_OFFER

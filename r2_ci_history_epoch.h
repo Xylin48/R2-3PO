@@ -14,11 +14,13 @@
 #define R2_CI_EPOCH_BARRIER "UPDATE ci_history_epoch_barrier SET serial=" R2_CI_EPOCH_SERIAL " WHERE id=1;"
 #define R2_CI_EPOCH_STAMP(ID) "INSERT INTO ci_history_candidate_epoch(candidate,serial) VALUES(" ID "," R2_CI_EPOCH_SERIAL ") " \
     "ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial;"
-#define R2_CI_EPOCH_REF(ROW) "(SELECT id FROM ci_ref WHERE generation=" ROW ".generation AND owner=" ROW ".owner AND native_id=" ROW ".native_id)"
-#define R2_CI_EPOCH_DEPENDENTS(ROW) \
+#define R2_CI_EPOCH_REF_KEY(ROW) "(generation=" ROW ".generation AND owner=" ROW ".owner AND native_id=" ROW ".native_id)"
+#define R2_CI_EPOCH_REF(ROW) "(SELECT id FROM ci_ref WHERE " R2_CI_EPOCH_REF_KEY(ROW) ")"
+#define R2_CI_EPOCH_REFS "(SELECT id FROM ci_ref WHERE " R2_CI_EPOCH_REF_KEY("old") " OR " R2_CI_EPOCH_REF_KEY("new") ")"
+#define R2_CI_EPOCH_DEPENDENTS(REFS) \
     "INSERT INTO ci_history_candidate_epoch(candidate,serial) SELECT candidate," R2_CI_EPOCH_SERIAL " FROM (" \
-    "SELECT candidate FROM ci_candidate_evidence WHERE evidence=" R2_CI_EPOCH_REF(ROW) \
-    " UNION SELECT candidate FROM ci_candidate_evidence WHERE root=" R2_CI_EPOCH_REF(ROW) \
+    "SELECT candidate FROM ci_candidate_evidence WHERE evidence IN " REFS \
+    " UNION SELECT candidate FROM ci_candidate_evidence WHERE root IN " REFS \
     ") WHERE 1 ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial;"
 
 static inline int r2_ci_history_epoch_read_tx(sqlite3 *db,int64_t candidate,int64_t *out)
@@ -70,14 +72,15 @@ static inline int r2_ci_history_epoch_init(sqlite3 *db)
         "DROP TRIGGER IF EXISTS main.ci_hist_epoch_ref_update;"
         "DROP TRIGGER IF EXISTS main.ci_hist_epoch_ref_delete;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_revision_insert AFTER INSERT ON ci_source_revision "
-        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS("new") " END;"
+        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REF("new")) " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_revision_delete AFTER DELETE ON ci_source_revision "
-        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS("old") " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_revision_update AFTER UPDATE ON ci_source_revision "
+        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REF("old")) " END;"
+        "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v2_revision_update;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v3_revision_update AFTER UPDATE ON ci_source_revision "
         "WHEN new.generation IS NOT old.generation OR new.owner IS NOT old.owner OR new.native_id IS NOT old.native_id "
         "OR new.revision IS NOT old.revision OR new.status IS NOT old.status OR new.known IS NOT old.known "
         "OR new.format IS NOT old.format OR new.digest IS NOT old.digest "
-        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS("old") R2_CI_EPOCH_DEPENDENTS("new") " END;"
+        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REFS) " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_owner_insert AFTER INSERT ON ci_owner_probe WHEN new.owner IN(2,5) "
         "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_BARRIER " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_owner_delete AFTER DELETE ON ci_owner_probe WHEN old.owner IN(2,5) "
@@ -106,6 +109,8 @@ static inline int r2_ci_history_epoch_init(sqlite3 *db)
     return r2_ci_finish(db,ok);
 }
 #undef R2_CI_EPOCH_DEPENDENTS
+#undef R2_CI_EPOCH_REF_KEY
+#undef R2_CI_EPOCH_REFS
 #undef R2_CI_EPOCH_REF
 #undef R2_CI_EPOCH_STAMP
 #undef R2_CI_EPOCH_BARRIER

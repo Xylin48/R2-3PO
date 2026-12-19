@@ -351,6 +351,14 @@ E003 — PARTIAL. The shared retry writer still verifies all exact historical ra
 
 Verification: strict core syntax passed for disabled, original, prepared and one-file configurations on the staged dependency snapshot. Source-only, no ranking benchmark, fixture execution or gate promotion. Running counts: 10/13 confirmed source repairs (E003 remains partial) and 9/9 conditional dispositions. Remaining confirmed E001/E003/E006.
 
+AUDIT 8756 — REMOVE DUPLICATE READ PROOFS AND INVALIDATION FANOUT WRITES
+
+E001 — PARTIAL. A prepared current-cut read authenticates the exact source and destination once, then authorizes read-only access on both connections for its trusted callback. It checks the original transaction modes, that both change counters stayed unchanged, that no authorizer denied an operation, and that no statements escaped before releasing the snapshots. This removes the redundant history/current-row verification in an unchanged transaction across foreground context, source/discovery, formation, history and reasoning read callers. The foreground path still performs two independent full proofs around native evidence I/O. Prepared writes and recovery still perform independent checks across real mutations. Work remains history-dependent across dispatches and on the first proof of each snapshot.
+
+E006 — PARTIAL. The original history and extra inventory triggers now compute the union of candidate dependencies of both changed source keys and stamp each candidate once per ledger with the same serial. An ordinary same-key content revision avoids an entire duplicate dependency traversal and set of writes; different old/new keys still invalidate both dependency sets. The existing predicate still excludes observation-only increments. Initializers replace the old UPDATE trigger names transactionally; inserts and deletes still stamp their one key. The exact catalog declares the replacement trigger programs. Fanout still grows with the number of distinct affected candidates; no authorization rule was weakened to hide that cost.
+
+Verification: strict original, prepared and single-file scheduler plus candidate-history and extended-semantic fixture syntax passed against the staged dependency snapshot. No runtime or acceptance execution. Running counts: 10/13 confirmed source repairs and 9/9 conditional dispositions. E001, E003 and E006 are still partial. The independent bounded proofs and per-source invalidation remain to be implemented.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes
