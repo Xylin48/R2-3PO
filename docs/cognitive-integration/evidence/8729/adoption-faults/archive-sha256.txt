@@ -1,0 +1,4 @@
+729bf14626cba26233076fa0b7a56bf64e3fc5c127aae42dd2eb194733740e2e  ./phase-g-malformed-san.tar.xz
+8eefabc2110ef01df97b5ff650444643ea08c4ca4fed370de10cc52ddf0bc844  ./phase-g-malformed.tar.xz
+055cdcd49122f5fb05cc3b2262005f0d3140ec666ec60cc80d9007053e7091a6  ./phase-g-missing-san.tar.xz
+98ed7fe789cbf7eb0457da0cbea4ba8c93549f7ba00f3eca22f5132dea4fb199  ./phase-g-missing.tar.xz
