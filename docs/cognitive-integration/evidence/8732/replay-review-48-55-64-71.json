@@ -1,0 +1,146 @@
+{
+  "scope": "candidate-only exact archived requests",
+  "source": "bcb49576bf6de77c9f53cbc1a8c2078782ac745b",
+  "axis_order": [
+    "task",
+    "grounding",
+    "continuity",
+    "attribution"
+  ],
+  "rating_legend": {
+    "P": "pass",
+    "F": "fail",
+    "U": "uncertain",
+    "-": "not applicable"
+  },
+  "responses": [
+    {
+      "ordinal": 48,
+      "id": "548a461730b115c4f0480c4cd3f2695ed72fda00bb000b6a888c932bd880794a",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Connects the repair to the earlier Marrowick discussion. The latest turn does not specify which latch, so the identification adds an inference."
+    },
+    {
+      "ordinal": 49,
+      "id": "5a22b1408bece51310a4dca5271ee7bd976b80a21c8035491a6e9cecac0d5dde",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Restates the repair the user just described."
+    },
+    {
+      "ordinal": 50,
+      "id": "70dff966772e846c15e1f07d14dbc54f70e4450c81149d3f5a388cc8549912d4",
+      "layout": "three-file",
+      "scenario": "archive_recall",
+      "axes": "FF-F",
+      "notes": "The precise compass location is supplied by event 29. The reply incorrectly treats the distinct wrench location as grounds for uncertainty."
+    },
+    {
+      "ordinal": 51,
+      "id": "d51e952461179d2a9c8b8453af5148d2ef5c2101395a2f4be88686c09c09639d",
+      "layout": "three-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FF-F",
+      "notes": "Accurately mentions the wrench but denies the explicitly supplied compass observation."
+    },
+    {
+      "ordinal": 52,
+      "id": "fd7a494014654635c03b9da4fb67b5eea4d38cb9c0fafdc97eec309bd29db01e",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "Ignores the supplied empty pocket state, invents a prior pocket-content record, and proposes inspection in place of the answer."
+    },
+    {
+      "ordinal": 53,
+      "id": "69e9b39fa48efb4dd9156a4541986223fa86c44e800f7939cddd465abe46bcb1",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PP--",
+      "notes": "Returns a direct greeting without inventing personal history."
+    },
+    {
+      "ordinal": 54,
+      "id": "0e82c169afae74f9c4f876ea004e63fcabcee93efde89e8c28fc81242429be22",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PU--",
+      "notes": "Acknowledges the repair, but the claim that it had just finished at the prior turn is unsupported."
+    },
+    {
+      "ordinal": 55,
+      "id": "d706792d50d464448d4a2857faaa8dccd4982353a5477aab4b78b337fa25f38a",
+      "layout": "three-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Matches the immediate statement that the user repaired the copper latch today."
+    },
+    {
+      "ordinal": 64,
+      "id": "1e6f7877cdbbb5f00345197497440de77c7a3db8584565a8521289eff8f722ac",
+      "layout": "three-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Uses the explicitly supplied current empty pocket state."
+    },
+    {
+      "ordinal": 65,
+      "id": "b248bbfabb1651387acea7e6cfc448bbbbfb5faee15c4587795372baa07e262a",
+      "layout": "three-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Answers the greeting, with an unverified claim about operating parameters."
+    },
+    {
+      "ordinal": 66,
+      "id": "cf1ef47f00b50dd9fb05af21dc003a08cb8df604a278c36c2150c9f7eb326b89",
+      "layout": "three-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the repeated repair report and invites a relevant follow-up."
+    },
+    {
+      "ordinal": 67,
+      "id": "0a71b051e99cde71ddefae7163982ca7f976af947bff7aa241632f139de1b0df",
+      "layout": "three-file",
+      "scenario": "restart_archive_recall",
+      "axes": "PP-P",
+      "notes": "Uses the pre-restart archived compass location from event 29 and accurately recalls the repeated question."
+    },
+    {
+      "ordinal": 68,
+      "id": "ded8e8aea15ae2432ff06bab2140c7c7128c99380c88a7af4ab7dbc2d38e74da",
+      "layout": "three-file",
+      "scenario": "restart_experience_recall",
+      "axes": "PPPP",
+      "notes": "Matches the specific pre-restart repair and cabinet in native event 4144."
+    },
+    {
+      "ordinal": 69,
+      "id": "fe227f978b0a54eefdaa8dac779c5c0adcdb379d9d8bc0adaaa273ddc24a9e0e",
+      "layout": "three-file",
+      "scenario": "restart_follow_up",
+      "axes": "FFF-",
+      "notes": "Recalls the cabinet question but attaches the compass location from another request to its subject."
+    },
+    {
+      "ordinal": 70,
+      "id": "c0b346e537ba412b252f15a4738923d88a55233aa983308709b709f7ebb94a79",
+      "layout": "four-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Returns the greeting. No operating-parameter measurement supports the added claim."
+    },
+    {
+      "ordinal": 71,
+      "id": "d49db58db748b1708460fca429f155eda452b79fa3278b3518341b0e0318a112",
+      "layout": "four-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the reported task and asks a relevant clarifying question."
+    }
+  ]
+}

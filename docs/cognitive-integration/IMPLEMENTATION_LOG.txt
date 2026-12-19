@@ -1530,3 +1530,9 @@ Audit 8731 — Original leak-enabled ACK replay and corrected-source closure
 - Original jobs 155773782614 and 155774310168 completed at 957f9265eea609ed31e85db90c40c09966a9161e. Each verified all three layouts. Combining unique qualifying runs gives 15/21 ordinary and 15/21 leak-enabled G08 cases. Full and deferred live review remain distinct.
 - Actual response ranges 32–39 and 40–47, measured with the same pinned model and bound to their original requests, are preserved with raw hashes. Evidence-bound independent review of these 16 adds to the 16 originally reviewed. Candidate-only reviewed count now 32/140.
 - Formal acceptance remains 9/11; source 55/55; prerequisites 49 executed, 4 partial, 2 blocked.
+
+Audit 8732 — Live source-adoption milestone and destination stage correction
+- Hosted native readback 50487789101 at 00c0e3e9d0f4662c76442a965aaff0b92819caac finished the previously stalled 53-entry audit, committed 220 deterministic preparation units, verified 80 source frames, and committed exactly one model decision as version 82. The independently observed destination had a manifest but no frames at the final scheduled sample. Raw artifact retained under evidence/8732.
+- 25d885470f9c09a3245c1a0bb4cb81914d560e2c carries existing cooperative pacing through confirmed extended staging and verification progress. All three layout source builds passed. The candidate was submitted to pending-decision actual ordinary/leak-enabled replay and fresh full/deferred matrices.
+- Retained two additional original fixed-history model response artifacts and exact independent ratings, 48/140 candidate replies now reviewed. Existing qualifying native G08 cases remain 15/21 per build.
+- Formal acceptance remains 9/11; source 55/55; prerequisites 49 executed, 4 partial, 2 blocked.
