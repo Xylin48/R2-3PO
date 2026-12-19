@@ -1,0 +1,2 @@
+44b8aaaf28461b84a63712b337ba150bbed9f9d59d18396a3a458c249aa934fa  phase-g-adoption.tar.xz
+d87539d71220a3998589f388e0ee76a4d5e9a9cdb9fbd9aeec61644684adc7e1  phase-g-adoption-san.tar.xz
