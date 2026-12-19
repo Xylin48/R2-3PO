@@ -35,7 +35,7 @@ jobs:
           50501607749-phase-g-deferred-review.zip 17315861956 71bd75f948dc754411681e5816a5085ddd8f69bbda6ee179c22294d94b4c9cd6
           ARTIFACTS
           mkdir -p "$stage/source"
-          git archive 0efc58402638da617abeaccd0d69963558a9b951 | tar -x -C "$stage/source"
+          git -C "$GITHUB_WORKSPACE" archive 0efc58402638da617abeaccd0d69963558a9b951 | tar -x -C "$stage/source"
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$stage/source/tests" python3 -B - "$dest" <<'PY'
           import hashlib, json, pathlib, re, sqlite3, subprocess, sys, tarfile, zipfile
           from r2_cognitive_mixed_adoption_matrix import verify_retained_native, verify_trial_transcript
