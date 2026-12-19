@@ -1,0 +1,43 @@
+name: Preserve original adoption stalls and the live scheduler trace
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-adoption-diagnostics.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and preserve six original artifact ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-adopt-diagnostics"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8730/adoption"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+            unzip -tq "$file"
+            cp "$file" "$dest/"
+          done <<'ARTIFACTS'
+          50485002314-phase-g-deferred-review.zip 17309495911 880ba16ac7884264cfa6cb75f800c760a9e6580d32d37b7f8fef8255a6bf28f7
+          50485002314-phase-g-deferred-review-san.zip 17309118754 5e93dd837c14e761eae914fb7206c7d011775b08f8f68b2dd78d75b6c0d21829
+          50485002314-phase-g-full-review-san.zip 17309063535 c16f3ba18b35aad88ea34a61de14dd0724ef949e677fd48946d202785ece9e66
+          50485002314-phase-g-full-review.zip 17308852879 4deda2ca91c9c3d07474ba3d7c20bd1181d80fe7be94761eaaf3a34f8b3901c0
+          50486052208-r2-full-review-stopped-resume.zip 17309158071 254922ec3ef0bedd84bff4ef4b5ddac7a1c5d03b996ecdb4a46bc535547b2e2b
+          50486628034-r2-full-review-stopped-resume.zip 17308479128 e48cabc297c4c9d35515bc15e6c82b450f925737dbe38d1809eb66ca5f579024
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original adoption stalls and live scheduler trace'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
