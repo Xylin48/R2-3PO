@@ -368,7 +368,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
             R2CIExtendedOffer offer={0};
             R2CIPreparedExtendedBuildStatus b=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
             if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE) {
-                if(host_policy) r2_ci_recurrent_release_concept(&s->core.recurrent);
+                if(host_policy && r2_ci_concept_preparation_rotate(v))
+                    r2_ci_recurrent_release_concept(&s->core.recurrent);
                 return R2_CI_PREPARED_TICK_PROGRESS;
             }
             if(b==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;

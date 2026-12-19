@@ -18,7 +18,16 @@ typedef struct {
     R2CIExtendedAttention extended;
     R2CIExtendedGapCursor gap_cursor,root_cursor[2];
     R2CIConceptRefreshResult result;
+    unsigned preparation_units;
 } R2CIConceptSelection;
+
+/* Successful audit and manifest steps keep the same checkpoint. Allow
+ * one bounded run of preparation visits before rotating to other work.
+ * Each caller still runs ordinary maintenance between these visits. */
+static inline int r2_ci_concept_preparation_rotate(R2CIConceptSelection *selection)
+{
+    return ++selection->preparation_units >= R2_CI_TICK_MAX;
+}
 
 /* The legacy work snapshot is independent of the index snapshot. Pin
  * both persisted halves in that snapshot, including same-version forks. */

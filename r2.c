@@ -17968,7 +17968,7 @@ static int r2_cognitive_reasoning_tick_impl(R2CISchedulerRuntime *runtime,
                 runtime->index, s->thread, s->version) == 1;
         if (advanced) {
             metric->preparation_progress++;
-            r2_ci_recurrent_release_concept(r);
+            if (r2_ci_concept_preparation_rotate(s)) r2_ci_recurrent_release_concept(r);
             return 1;
         }
     }

@@ -218,7 +218,11 @@ static int r2_single_host_reasoning_tick_impl(R2SingleHostExperiment *h,uint64_t
             if(!advanced && audit==R2_CI_EXT_AUDIT_COMPLETE)
                 advanced=r2_ci_single_file_stage_build(h->db,&h->expected,v->selection.thread,
                     v->selection.version,manifest)==1;
-            if(advanced) {metric->preparation_progress++;goto release;}
+            if(advanced) {
+                metric->preparation_progress++;
+                if(r2_ci_concept_preparation_rotate(&v->selection)) goto release;
+                pthread_mutex_unlock(&single_host_lock);return 1;
+            }
         }
     }
     if(continuation.thread.stage>0 && continuation.thread.state!=R2_CI_THREAD_SUSPENDED &&
