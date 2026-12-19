@@ -26,7 +26,7 @@ static inline R2CIPreparedReasonVisitStatus r2_ci_prepared_reason_visit_excludin
         (kind!=R2_CI_REASON_VISIT_CLASSIFICATION && kind!=R2_CI_REASON_VISIT_KNOWLEDGE && kind!=R2_CI_REASON_VISIT_EXTENDED) ||
         (excluded && kind!=R2_CI_REASON_VISIT_EXTENDED) || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_VISIT_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_VISIT_YIELDED;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_REASON_VISIT_ERROR:R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_REASON_VISIT_WAIT;

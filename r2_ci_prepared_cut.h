@@ -283,4 +283,126 @@ static inline int r2_ci_prepared_current_tx(sqlite3 *source,sqlite3 *target,
         !r2_ci_prepared_current_rows_tx(source,target,m,a.after)) return -1;
     *out=a;return 0;
 }
+
+/* Reuse an independently authenticated current cut only while the
+ * SAME exclusively owned SQLite handles observe unchanged database
+ * versions. This is disposable connection-lifetime evidence, never an
+ * on-disk seal, a substitute for opening/restart verification, or proof
+ * against raw-file tampering. A mutation or unsupported file-control
+ * operation falls back to the complete current_tx proof.
+ *
+ * PRAGMA data_version detects other SQLite connections' commits;
+ * SQLITE_FCNTL_DATA_VERSION also detects the current pager's changes.
+ * total_changes covers same-connection SQL writes before commit. The
+ * schema cookie and independently sealed role identities are rechecked
+ * in the new snapshots. Counters alone never authorize a cursor. */
+typedef struct {
+    sqlite3_int64 changes;
+    int64_t external,schema;
+    unsigned int pager;
+} R2CIPreparedCutVersion;
+typedef struct {
+    sqlite3 *source,*target;
+    R2CIPreparedManifest manifest;
+    R2CIPreparedCursor cursor;
+    R2CIPreparedCutVersion version[2];
+    int valid,fk_checked;
+} R2CIPreparedCutProof;
+static inline void r2_ci_prepared_cut_proof_clear(R2CIPreparedCutProof *p)
+{if(p) *p=(R2CIPreparedCutProof){0};}
+static inline int r2_ci_prepared_cut_pragma_tx(sqlite3 *db,const char *sql,int64_t *out)
+{
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER;
+    int64_t value=ok?sqlite3_column_int64(st,0):0;
+    if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    *out=value;return 0;
+}
+static inline int r2_ci_prepared_cut_version_tx(sqlite3 *db,R2CIPreparedCutVersion *out)
+{
+    R2CIPreparedCutVersion v={0};
+    if(!db || sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")==SQLITE_TXN_NONE ||
+        !r2_ci_prepared_scalar(db,"PRAGMA read_uncommitted;",0) ||
+        r2_ci_prepared_cut_pragma_tx(db,"PRAGMA main.data_version;",&v.external) ||
+        r2_ci_prepared_cut_pragma_tx(db,"PRAGMA main.schema_version;",&v.schema)) return -1;
+#ifdef SQLITE_FCNTL_DATA_VERSION
+    if(sqlite3_file_control(db,"main",SQLITE_FCNTL_DATA_VERSION,&v.pager)!=SQLITE_OK) return -1;
+#else
+    return -1;
+#endif
+    v.changes=sqlite3_total_changes64(db);
+    if(v.changes<0) return -1;
+    *out=v;return 0;
+}
+static inline int r2_ci_prepared_cut_version_equal(const R2CIPreparedCutVersion *a,const R2CIPreparedCutVersion *b)
+{return a->changes==b->changes && a->external==b->external && a->schema==b->schema && a->pager==b->pager;}
+/* Role reads pin the current snapshots BEFORE sampling their versions.
+ * The source reservation prevents another source writer from racing the
+ * head. The target is a stable SQLite read or write snapshot. */
+static inline int r2_ci_prepared_cut_proof_snapshot_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *out)
+{
+    if(!out || !source || !target || source==target || !m ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_get_autocommit(target)) return -1;
+    R2CIPreparedCutProof p={.source=source,.target=target,.manifest=*m};
+    R2CIPreparedCursor b={0};int64_t head=0;
+    if(r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&p.cursor) ||
+        r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&b) ||
+        r2_ci_prepared_group_head_tx(source,&head) || p.cursor.after!=head ||
+        p.cursor.after!=b.after || memcmp(p.cursor.digest,b.digest,32) ||
+        r2_ci_prepared_cut_version_tx(source,&p.version[0]) ||
+        r2_ci_prepared_cut_version_tx(target,&p.version[1])) return -1;
+    p.valid=1;*out=p;return 0;
+}
+static inline int r2_ci_prepared_cut_proof_hit_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,int need_fk,R2CIPreparedCursor *out)
+{
+    if(!p || !p->valid) return 0;
+    R2CIPreparedCutProof now={0};
+    if(p->source!=source || p->target!=target || !m || memcmp(&p->manifest,m,sizeof(*m)) ||
+        r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&now) ||
+        p->cursor.after!=now.cursor.after || memcmp(p->cursor.digest,now.cursor.digest,32) ||
+        !r2_ci_prepared_cut_version_equal(&p->version[0],&now.version[0]) ||
+        !r2_ci_prepared_cut_version_equal(&p->version[1],&now.version[1])) {
+        r2_ci_prepared_cut_proof_clear(p);return 0;
+    }
+    if(need_fk && !p->fk_checked) return 0;
+    if(out) *out=p->cursor;
+    return 1;
+}
+/* Only the owner that just completed the full proof may call record.
+ * Keep the original before/after snapshot samples equal. If a version
+ * cannot be obtained, the successful operation remains successful but
+ * no reusable proof is installed. */
+static inline void r2_ci_prepared_cut_proof_record_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,const R2CIPreparedCutProof *before,
+    const R2CIPreparedCursor *verified,int fk_checked)
+{
+    if(!p) return;
+    r2_ci_prepared_cut_proof_clear(p);
+    R2CIPreparedCutProof now={0};
+    if(!before || !before->valid || !verified ||
+        r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&now) ||
+        before->source!=now.source || before->target!=now.target ||
+        memcmp(&before->manifest,&now.manifest,sizeof(now.manifest)) ||
+        before->cursor.after!=now.cursor.after || memcmp(before->cursor.digest,now.cursor.digest,32) ||
+        verified->after!=now.cursor.after || memcmp(verified->digest,now.cursor.digest,32) ||
+        !r2_ci_prepared_cut_version_equal(&before->version[0],&now.version[0]) ||
+        !r2_ci_prepared_cut_version_equal(&before->version[1],&now.version[1])) return;
+    now.fk_checked=fk_checked;*p=now;
+}
+static inline int r2_ci_prepared_current_proof_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,R2CIPreparedCursor *out)
+{
+    if(!out) return -1;
+    if(r2_ci_prepared_cut_proof_hit_tx(source,target,m,p,0,out)) return 0;
+    R2CIPreparedCutProof before={0};
+    if(p) (void)r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&before);
+    int rc=r2_ci_prepared_current_tx(source,target,m,out);
+    if(rc) r2_ci_prepared_cut_proof_clear(p);
+    else r2_ci_prepared_cut_proof_record_tx(source,target,m,p,&before,out,0);
+    return rc;
+}
 #endif

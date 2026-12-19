@@ -70,7 +70,7 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_concept_discovery(R2CIP
         R2_CI_PREPARED_CANDIDATE_PENDING:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
         R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
     R2CIPreparedConceptDiscovery c={.p=p,.quota=quota,.scan=*scan,.limit=limit};
-    int rc=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_concept_discovery_read,&c);
+    int rc=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_discovery_read,&c);
     if(rc==-2 || c.cleanup) return R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED;
     if(rc<0) return R2_CI_PREPARED_CANDIDATE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;

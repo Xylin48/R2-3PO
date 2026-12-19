@@ -244,7 +244,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_check(R2CIPrepa
     R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
     if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut;
     R2CIPreparedSelectionCheck c={.p=p,.quota=quota,.selection=s,.status=R2_CI_PREPARED_CONCEPT_ERROR,.finish=finish};
-    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_selection_check_read,&c);
+    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_selection_check_read,&c);
     if(n==-2 || c.cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
     if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(!n && finish) *out=c.review;

@@ -48,12 +48,12 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_step(R2CIPreparedConnecti
     *out=(R2CIPreparedCueReport){0};
     if(!r2_ci_prepared_formation_connections(p)) return R2_CI_PREPARED_CUE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CUE_YIELDED;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
         R2_CI_PREPARED_CUE_ERROR:R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CUE_WAIT;
     R2CIPreparedCueContext select={.manifest=&p->manifest,.semantic=-1};
-    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_cue_select_callback,&select);
     if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
         return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
@@ -63,7 +63,7 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_step(R2CIPreparedConnecti
     if(!select.value.candidate) return R2_CI_PREPARED_CUE_IDLE;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CUE_YIELDED;
     R2CIPreparedCueContext apply={.manifest=&p->manifest,.candidate=select.value.candidate,.semantic=-1};
-    rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_apply_callback,&apply);
+    rc=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_cue_apply_callback,&apply);
     if(rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
         return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(rc==R2_CI_PREPARED_WRITE_FAILED && apply.semantic==1) return R2_CI_PREPARED_CUE_RETRY;

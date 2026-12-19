@@ -57,7 +57,7 @@ static inline int r2_ci_prepared_knowledge_operation_read(R2CIPreparedConnection
     R2CIPreparedCursor cut={0};R2CIPreparedAuxBinding binding={0};int n=-1;
     if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
         sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_current_tx(p->episodic,p->knowledge,&p->manifest,&cut) &&
+        !r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut) &&
         sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&binding))
         n=r2_ci_prepared_knowledge_operation_read_tx(p->work,&p->manifest,id,&o,&found);

@@ -159,7 +159,7 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step
     if(!quota || !pending || pending->receipt<=0 || !fresh || !read || !r2_ci_prepared_aux_connections(p))
         return R2_CI_PREPARED_EXT_FRESH_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_FRESH_YIELDED;
-    R2CIPreparedOpenState open_state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open_state=r2_ci_prepared_connections_state(p);
     if(open_state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_EXT_FRESH_ERROR:R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
     if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_FRESH_WAIT;
@@ -169,7 +169,7 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step
         return R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_EXT_FRESH_ERROR;
     R2CIPreparedExtendedSelect c={.p=p,.quota=quota,.pending=pending,.fresh=fresh};
-    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_extended_select_callback,&c);
+    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_extended_select_callback,&c);
     if(n || c.cleanup) return n==-2 || c.cleanup?R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED:
         n==1?R2_CI_PREPARED_EXT_FRESH_WAIT:R2_CI_PREPARED_EXT_FRESH_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_FRESH_YIELDED;
@@ -193,7 +193,7 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step
         }
     }
     R2CIPreparedExtendedAdvance a={.p=p,.quota=quota,.pending=pending,.selection=&c.selection,.observation=observed,.semantic=-1};
-    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         publish?r2_ci_prepared_extended_publish_callback:r2_ci_prepared_extended_advance_callback,&a);
     int cleanup=a.work_owned && r2_ci_prepared_rollback_owned(p->work);
     if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
@@ -257,7 +257,7 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_flight_resu
     if(!quota || !r2_ci_prepared_extended_flight_valid(flight) || !flight->active ||
         !read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_LANE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_LANE_YIELDED;
-    R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open=r2_ci_prepared_connections_state(p);
     if(open==R2_CI_PREPARED_OPEN_INVALID) {
         if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
         r2_ci_prepared_extended_flight_clear(flight);return R2_CI_PREPARED_EXT_LANE_ERROR;

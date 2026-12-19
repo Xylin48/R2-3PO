@@ -146,7 +146,7 @@ static inline R2CIPreparedJobStatus r2_ci_prepared_consolidation_step(R2CIPrepar
     R2CIPreparedAuxBinding binding={0};
     if(r2_ci_prepared_aux_binding(p,quota,&binding)) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) {

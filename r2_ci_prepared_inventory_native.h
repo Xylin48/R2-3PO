@@ -46,7 +46,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_inventory_native_step
     R2CIPreparedMaintenanceStatus s=r2_ci_prepared_maint_cut(p);
     if(s!=R2_CI_PREPARED_MAINT_PROGRESS) return s;
     R2CIPreparedInventoryNative c={.manifest=&p->manifest,.candidate=candidate,.now=now,.semantic=R2_CI_INV_SWEEP_ERROR};
-    R2CIPreparedWriteResult n=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedWriteResult n=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_inventory_native_prepare,&c);
     if(n==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || n==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
         return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;
@@ -83,7 +83,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_inventory_native_step
     if(s!=R2_CI_PREPARED_MAINT_PROGRESS) return s;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_MAINT_YIELDED;
     c.semantic=R2_CI_INV_SWEEP_ERROR;
-    n=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+    n=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_inventory_native_record,&c);
     if(n==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || n==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
         return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;

@@ -78,7 +78,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CI
                 if(cut!=R2_CI_PREPARED_MAINT_PROGRESS) return cut;
                 if(yield && yield(yield_ctx)) return R2_CI_PREPARED_MAINT_YIELDED;
                 R2CIPreparedEpochDrain drain={.manifest=&p->manifest,.result=-1};
-                R2CIPreparedWriteResult n=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+                R2CIPreparedWriteResult n=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
                     r2_ci_prepared_epoch_drain_callback,&drain);
                 if(n==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED ||
                     n==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;
@@ -114,7 +114,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CI
         }
     } else if(lane==R2_CI_PREPARED_MAINT_HISTORY) {
         R2CIPreparedHistoryDue due={.p=p,.quota=quota,.candidate=candidate,.now=now};
-        int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_history_due_read,&due);
+        int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_history_due_read,&due);
         if(n || due.cleanup){
             if(n==-2 || due.cleanup){*cursor=before;return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;}
             return R2_CI_PREPARED_MAINT_ERROR;
@@ -122,7 +122,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CI
         if(due.proof_needed) {
             if(yield && yield(yield_ctx)) {*cursor=before;return R2_CI_PREPARED_MAINT_YIELDED;}
             R2CIPreparedEpochDrain proof={.manifest=&p->manifest,.candidate=candidate,.result=-1};
-            R2CIPreparedWriteResult w=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+            R2CIPreparedWriteResult w=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
                 r2_ci_prepared_epoch_drain_callback,&proof);
             if(w==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || w==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
                 *cursor=before;return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;

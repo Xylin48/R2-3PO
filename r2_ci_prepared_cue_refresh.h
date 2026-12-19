@@ -69,7 +69,7 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_cue_refresh(R2CIPrepare
         R2_CI_PREPARED_CANDIDATE_PENDING:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
         R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
     R2CIPreparedCueRefresh c={.p=p,.quota=quota,.scan=*scan};
-    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_refresh_read,&c);
+    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_cue_refresh_read,&c);
     if(n || c.cleanup) return n==-2 || c.cleanup?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
     if(!c.found) {*scan=c.scan;*out=c.cue;return R2_CI_PREPARED_CANDIDATE_IDLE;}
@@ -100,7 +100,7 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_cue_refresh(R2CIPrepare
     }
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
     c.check=1;
-    n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_refresh_read,&c);
+    n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_cue_refresh_read,&c);
     if(n || c.cleanup) return n==-2 || c.cleanup?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:
         n==1?R2_CI_PREPARED_CANDIDATE_RETRY:R2_CI_PREPARED_CANDIDATE_ERROR;
     if(revised_turn) {
@@ -110,7 +110,7 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_cue_refresh(R2CIPrepare
                 R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
         /* Admission is durable independently of selection. A replacement
            activation must still not escape as a current result. */
-        n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_refresh_read,&c);
+        n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_cue_refresh_read,&c);
         if(n || c.cleanup) return n==-2 || c.cleanup?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:
             n==1?R2_CI_PREPARED_CANDIDATE_RETRY:R2_CI_PREPARED_CANDIDATE_ERROR;
     }

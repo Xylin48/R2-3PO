@@ -132,7 +132,7 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_history_scan(R2CIPrep
     R2CIPreparedMaintenanceStatus cut=r2_ci_prepared_maint_cut(p);
     if(cut!=R2_CI_PREPARED_MAINT_PROGRESS) return cut;
     R2CIPreparedHistoryScan c={.p=p,.quota=quota,.candidate=candidate,.now=now,.repeat=repeat};
-    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_history_plan_read,&c);
+    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_history_plan_read,&c);
     if(n || c.cleanup) return n==-2 || c.cleanup?R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED:R2_CI_PREPARED_MAINT_ERROR;
     if(c.status==R2_CI_PREPARED_MAINT_IDLE) {*out=c.next;return c.status;}
     if(c.selected) {

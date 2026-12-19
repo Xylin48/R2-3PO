@@ -114,7 +114,7 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
     *out=(R2CIExtendedOffer){0};
     if(!quota || thread<=0 || version<=0 || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_BUILD_YIELDED;
-    R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open=r2_ci_prepared_connections_state(p);
     if(open==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED;
     if(open!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_BUILD_WAIT;
     sqlite3 *source=p->episodic,*knowledge=p->knowledge,*work=p->work;

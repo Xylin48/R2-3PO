@@ -111,7 +111,7 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     *out=(R2CIFormationInput){0};*report=(R2CIPreparedFormationLaneReport){0};
     if(!cursor || cursor->after<0 || cursor->through<cursor->after || !read || !r2_ci_prepared_formation_connections(p)) return R2_CI_PREPARED_LANE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_LANE_YIELDED;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
         R2_CI_PREPARED_LANE_ERROR:R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) {

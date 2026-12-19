@@ -97,18 +97,22 @@ static inline int r2_ci_prepared_rollback_owned(sqlite3 *db)
  * Failed/uncertain commit is never an ACK. Distinguish successful target
  * commit followed by failed source release, so callers cannot assume the
  * publication was undone. No queue or workspace receipt is advanced here. */
-static inline R2CIPreparedWriteResult r2_ci_prepared_write_current(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,R2CIPreparedKnowledgeWrite write,void *context)
+static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeWrite write,void *context)
 {
     if(!source || !target || source==target || !m || !write ||
         !sqlite3_get_autocommit(source) || !sqlite3_get_autocommit(target) ||
-        sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL)) return R2_CI_PREPARED_WRITE_FAILED;
-    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_WRITE_FAILED;
+        sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL)) {
+        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_WRITE_FAILED;
+    }
+    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_WRITE_FAILED;
+    }
     R2CIPreparedCursor before={0},source_after={0},target_after={0};
     R2CIPreparedWriteGuard g={0};R2CIPreparedReadGuard source_read={0};
     int installed=0,source_guard=0,committed=0,cleanup=0;
     if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_tx(source,target,m,&before) || r2_ci_prepared_write_guard_load(target,&g)) goto done;
+        r2_ci_prepared_current_proof_tx(source,target,m,proof,&before) || r2_ci_prepared_write_guard_load(target,&g)) goto done;
     if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&source_read)!=SQLITE_OK) goto done;
     source_guard=1;
     if(sqlite3_set_authorizer(target,r2_ci_prepared_knowledge_authorize,&g)!=SQLITE_OK) goto done;
@@ -135,14 +139,39 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current(sqlite3 *sour
         before.after!=source_after.after || memcmp(before.digest,source_after.digest,32) ||
         before.after!=target_after.after || memcmp(before.digest,target_after.digest,32) ||
         !r2_ci_prepared_fk_clean(target)) goto done;
-    if(sqlite3_exec(target,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(target)) committed=1;
+    /* The trusted callback could change only semantic tables. Its
+       successful FK check and exact role/cursor readback preserve the
+       previous canonical proof. Capture the new target SQL counter
+       and the OLD external data-version in the owned write snapshot.
+       After commit, update only the pager counter: a separate writer
+       between commit and the next snapshot must change data_version
+       and invalidate reuse. Do not certify an unguarded mutation. */
+    R2CIPreparedCutVersion changed={0};
+    int reusable=proof && proof->valid &&
+        !r2_ci_prepared_cut_version_tx(target,&changed) &&
+        changed.external==proof->version[1].external && changed.schema==proof->version[1].schema;
+    if(sqlite3_exec(target,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(target)) {
+        committed=1;
+#ifdef SQLITE_FCNTL_DATA_VERSION
+        if(reusable && sqlite3_total_changes64(target)==changed.changes &&
+            sqlite3_file_control(target,"main",SQLITE_FCNTL_DATA_VERSION,&changed.pager)==SQLITE_OK)
+            proof->version[1]=changed;
+        else r2_ci_prepared_cut_proof_clear(proof);
+#else
+        (void)reusable;r2_ci_prepared_cut_proof_clear(proof);
+#endif
+    }
 done:
     if(installed && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(source_guard && sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) cleanup=1;
     r2_ci_prepared_write_guard_free(&g);
     if(r2_ci_prepared_rollback_owned(target)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    if(cleanup || !committed) r2_ci_prepared_cut_proof_clear(proof);
     if(committed) return cleanup?R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_WRITE_COMMITTED;
     return cleanup?R2_CI_PREPARED_WRITE_CLEANUP_FAILED:R2_CI_PREPARED_WRITE_FAILED;
 }
+static inline R2CIPreparedWriteResult r2_ci_prepared_write_current(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedKnowledgeWrite write,void *context)
+{return r2_ci_prepared_write_current_proof(source,target,m,NULL,write,context);}
 #endif

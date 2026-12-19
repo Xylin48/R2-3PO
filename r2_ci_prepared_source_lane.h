@@ -62,7 +62,7 @@ static inline int r2_ci_prepared_source_snapshot(R2CIPreparedConnections *p,cons
     *out=(R2CITurnScan){0};*manual=0;
     if(id<0 || !r2_ci_prepared_aux_connections(p) || !r2_ci_prepared_job_coordinator(p,owner)) return -1;
     R2CIPreparedSourceSnapshot c={.p=p,.owner=owner,.requested=id};
-    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_source_snapshot_read,&c);
+    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_source_snapshot_read,&c);
     if(n || c.cleanup) return n==-2 || c.cleanup?-2:-1;
     if(c.found) {*out=c.scan;*manual=c.manual;}
     return c.found;
@@ -79,7 +79,7 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_preflight(R2CIP
     if(!r2_ci_prepared_source_state_valid(s) || !r2_ci_prepared_aux_connections(p) ||
         !r2_ci_prepared_job_coordinator(p,owner)) return R2_CI_PREPARED_SOURCE_LANE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_SOURCE_LANE_YIELDED;
-    R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open=r2_ci_prepared_connections_state(p);
     return open==R2_CI_PREPARED_OPEN_CURRENT?R2_CI_PREPARED_SOURCE_LANE_PROGRESS:
         open==R2_CI_PREPARED_OPEN_INVALID?(r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_SOURCE_LANE_ERROR:R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED):R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
 }
@@ -225,7 +225,7 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_gap(R2CIPrepare
     R2CIPreparedSourceLaneStatus rc=r2_ci_prepared_source_preflight(p,owner,s,yield,yield_ctx);
     if(rc!=R2_CI_PREPARED_SOURCE_LANE_PROGRESS) return rc;
     R2CIPreparedGapDue due={.p=p};
-    int probe=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_gap_due_read,&due);
+    int probe=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_gap_due_read,&due);
     if(probe) return probe==-2?R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED:R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
     if(!due.pending) return R2_CI_PREPARED_SOURCE_LANE_IDLE;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_SOURCE_LANE_YIELDED;

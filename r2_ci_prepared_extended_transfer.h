@@ -60,7 +60,7 @@ static inline int r2_ci_prepared_extended_read(R2CIPreparedConnections *p,const 
     R2CIPreparedCursor cut={0};R2CIPreparedAuxBinding binding={0};int n=-1;
     if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
         sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_current_tx(p->episodic,p->knowledge,&p->manifest,&cut) &&
+        !r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut) &&
         sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&binding))
         n=r2_ci_prepared_extended_read_tx(p->work,&p->manifest,id,&v,&s,&found);
@@ -151,7 +151,7 @@ static inline R2CIPreparedExtendedStageStatus r2_ci_prepared_extended_stage_step
 {
     if(!quota || id<=0 || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_STAGE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_STAGE_YIELDED;
-    R2CIPreparedOpenState open_state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open_state=r2_ci_prepared_connections_state(p);
     if(open_state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_EXT_STAGE_ERROR:R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
     if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_STAGE_WAIT;
@@ -165,7 +165,7 @@ static inline R2CIPreparedExtendedStageStatus r2_ci_prepared_extended_stage_step
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT || state!=R2_CI_KINTENT_PENDING) return R2_CI_PREPARED_EXT_STAGE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_STAGE_YIELDED;
     R2CIPreparedExtendedCopy c={.p=p,.quota=quota,.pending=&pending,.status=R2_CI_PREPARED_EXT_STAGE_ERROR};
-    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedWriteResult rc=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_extended_copy_callback,&c);
     int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
     if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)

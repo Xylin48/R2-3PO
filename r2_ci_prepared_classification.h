@@ -53,7 +53,7 @@ static inline int r2_ci_prepared_classification_read(R2CIPreparedConnections *p,
     R2CIReasoningReceipt r={0};R2CIPreparedCursor cut={0};R2CIPreparedAuxBinding binding={0};int n=-1;
     if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
         sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_current_tx(p->episodic,p->knowledge,&p->manifest,&cut) &&
+        !r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut) &&
         sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&binding))
         n=r2_ci_prepared_classification_read_tx(p->work,&p->manifest,id,&r);
@@ -144,7 +144,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
     if(!out) return R2_CI_PREPARED_CLASS_ERROR;
     *out=(R2CIPreparedClassificationReport){.state=R2_CI_REASON_PENDING};
     if(!quota || id<=0 || !read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CLASS_ERROR;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_CLASS_ERROR:R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CLASS_WAIT;
@@ -169,7 +169,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
     int published=0,review_obsolete=0;
     if(fresh==R2_CI_PREPARED_BASIS_READY) {
         R2CIPreparedClassificationPublish c={.p=p,.quota=quota,.receipt=&r,.basis=&basis,.semantic=-1};
-        R2CIPreparedWriteResult written=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_classification_publish_callback,&c);
+        R2CIPreparedWriteResult written=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_classification_publish_callback,&c);
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
         if(cleanup || written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
             return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;

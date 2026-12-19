@@ -99,7 +99,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
     if(!out) return R2_CI_PREPARED_KLANE_ERROR;
     *out=(R2CIPreparedKnowledgeLaneReport){.state=R2_CI_KINTENT_PENDING};
     if(id<=0 || !quota || !sweep || !read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_KLANE_ERROR;
-    R2CIPreparedOpenState open_state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open_state=r2_ci_prepared_connections_state(p);
     if(open_state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_KLANE_ERROR:R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
     if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_KLANE_WAIT;
@@ -137,7 +137,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
     int published=0,rejected=0;
     if(fresh==R2_CI_PREPARED_KSWEEP_READY) {
         R2CIPreparedKnowledgePublish c={.p=p,.quota=quota,.operation=&o,.sweep=sweep,.semantic=-1};
-        R2CIPreparedWriteResult rc=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+        R2CIPreparedWriteResult rc=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
             r2_ci_prepared_knowledge_publish_callback,&c);
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
         if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {

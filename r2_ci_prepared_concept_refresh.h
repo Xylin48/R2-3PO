@@ -33,7 +33,7 @@ static inline int r2_ci_prepared_concept_bound(R2CIPreparedConnections *p,const 
 static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_cut(R2CIPreparedConnections *p)
 {
     if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CONCEPT_ERROR;
-    R2CIPreparedOpenState s=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState s=r2_ci_prepared_connections_state(p);
     return s==R2_CI_PREPARED_OPEN_CURRENT?R2_CI_PREPARED_CONCEPT_PROGRESS:
         s==R2_CI_PREPARED_OPEN_INVALID?(r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED):R2_CI_PREPARED_CONCEPT_PENDING;
 }
@@ -60,7 +60,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_begin(R2CIPrepare
     R2CIPreparedConceptStatus status=r2_ci_prepared_concept_cut(p);
     if(status!=R2_CI_PREPARED_CONCEPT_PROGRESS) return status;
     R2CIPreparedConceptBegin c={.p=p,.candidate=candidate,.comparison_after=comparison_after,.after=after};
-    int rc=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_concept_begin_read,&c);
+    int rc=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_begin_read,&c);
     if(rc) return rc==1?R2_CI_PREPARED_CONCEPT_ABSENT:rc==-2?R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:R2_CI_PREPARED_CONCEPT_ERROR;
     *out=c.refresh;return R2_CI_PREPARED_CONCEPT_PROGRESS;
 }
@@ -87,7 +87,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_finish(R2CIPrepar
     R2CIPreparedConceptStatus status=r2_ci_prepared_concept_cut(p);
     if(status!=R2_CI_PREPARED_CONCEPT_PROGRESS) return status;
     R2CIPreparedConceptFinish c={.p=p,.refresh=r,.result=R2_CI_CONCEPT_REFRESH_ERROR};
-    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_concept_finish_read,&c);
+    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_finish_read,&c);
     if(n) return n==-2?R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:n<0?R2_CI_PREPARED_CONCEPT_ERROR:
         c.result==R2_CI_CONCEPT_REFRESH_ABSENT?R2_CI_PREPARED_CONCEPT_ABSENT:R2_CI_PREPARED_CONCEPT_RETRY;
     *out=c.review;return R2_CI_PREPARED_CONCEPT_COMPLETE;
@@ -109,7 +109,7 @@ static inline int r2_ci_prepared_concept_receipt_read(sqlite3 *knowledge,void *c
 static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_feedback(R2CIPreparedConnections *p,const R2CIRevision *revision)
 {
     R2CIPreparedConceptReceipt c={.source=p->episodic,.manifest=&p->manifest,.revision=revision};
-    int n=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_concept_receipt_read,&c);
+    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_receipt_read,&c);
     if(n) return n==1?R2_CI_PREPARED_CONCEPT_RETRY:n==-2?R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:R2_CI_PREPARED_CONCEPT_ERROR;
     if(c.found) return R2_CI_PREPARED_CONCEPT_PROGRESS;
     int64_t job=0;

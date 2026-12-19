@@ -39,11 +39,11 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_reconcile(R2CIPreparedCon
     *out=(R2CIPreparedCueReport){0};
     if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CUE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CUE_YIELDED;
-    R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open=r2_ci_prepared_connections_state(p);
     if(open==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_CUE_ERROR:R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(open!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CUE_WAIT;
     R2CIPreparedCueWrite c={0};
-    R2CIPreparedWriteResult n=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedWriteResult n=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_cue_select_write,&c);
     if(n==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || n==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
         return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
@@ -55,7 +55,7 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_reconcile(R2CIPreparedCon
     /* Selection already committed. Do not rewind it on foreground yield. */
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CUE_PROGRESS;
     c.result=-1;
-    n=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_apply_write,&c);
+    n=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_cue_apply_write,&c);
     if(n==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || n==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
         return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(n!=R2_CI_PREPARED_WRITE_COMMITTED) return c.result==1?R2_CI_PREPARED_CUE_WAIT:R2_CI_PREPARED_CUE_ERROR;

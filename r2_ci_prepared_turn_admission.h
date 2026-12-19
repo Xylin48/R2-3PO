@@ -171,7 +171,7 @@ static inline int r2_ci_prepared_turn_scan_step(R2CIPreparedConnections *p,int64
     if(id<=0 || !read) return -1;
     int ready=r2_ci_prepared_turn_queue_check(p);
     if(ready!=1) return ready==-2?2:-1;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?-1:2;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return 2;
     R2CIPreparedScanWrite c={.p=p};memcpy(c.queue.bytes,p->manifest.token[R2_CI_PREPARED_QUEUE_TOKEN],16);

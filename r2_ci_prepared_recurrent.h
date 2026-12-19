@@ -57,7 +57,7 @@ static inline int r2_ci_prepared_recurrent_init(R2CIPreparedConnections *p,const
     R2CIPreparedAuxBinding aux={0};
     if(!quota || !claim_owner || !r2_evidence_generation_valid(claim_owner) ||
         r2_ci_prepared_aux_binding(p,quota,&aux) ||
-        r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest)==R2_CI_PREPARED_OPEN_INVALID) return -1;
+        r2_ci_prepared_connections_state(p)==R2_CI_PREPARED_OPEN_INVALID) return -1;
     R2CIPreparedRecurrent v={0};
     v.recurrent.maintenance=r2_ci_prepared_extended_binding(&p->manifest);
     v.recurrent.maintenance.claim_owner=*claim_owner;
@@ -76,7 +76,7 @@ static inline int r2_ci_prepared_recurrent_init(R2CIPreparedConnections *p,const
 static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_projection(R2CIPreparedConnections *p,
     R2CIYield yield,void *yield_ctx,R2CIPreparedRecurrentReport *out)
 {
-    R2CIPreparedOpenState open=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState open=r2_ci_prepared_connections_state(p);
     if(open==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_TICK_ERROR:R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
     if(open==R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_TICK_IDLE;
@@ -137,7 +137,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
         if(yield && yield(yield_ctx)) {t->yielded=1;break;}
         if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         /* A preceding unit can have published canonical changes. */
-        R2CIPreparedOpenState cut=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+        R2CIPreparedOpenState cut=r2_ci_prepared_connections_state(p);
         if(cut==R2_CI_PREPARED_OPEN_INVALID) {
             if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             t->blocked|=R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION;break;

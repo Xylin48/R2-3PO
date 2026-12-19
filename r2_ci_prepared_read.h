@@ -7,15 +7,17 @@
  * native/model I/O or retained statements. Return 0 success, 1 semantic
  * retry/absence, -1 failure, -2 cleanup failure. */
 typedef int (*R2CIPreparedKnowledgeRead)(sqlite3 *,void *);
-static inline int r2_ci_prepared_read_current(sqlite3 *source,sqlite3 *knowledge,
-    const R2CIPreparedManifest *m,R2CIPreparedKnowledgeRead read,void *context)
+static inline int r2_ci_prepared_read_current_proof(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeRead read,void *context)
 {
     if(!m || !read || !r2_ci_prepared_delivery_connections(source,knowledge) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+        r2_ci_prepared_cut_proof_clear(proof);return -1;
+    }
     R2CIPreparedCursor before={0};R2CIPreparedReadGuard guard={0};
     int source_guard=0,knowledge_guard=0,cleanup=0,status=-1;
     if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_tx(source,knowledge,m,&before) ||
+        r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before) ||
         sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&guard)!=SQLITE_OK) goto done;
     source_guard=1;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_read_authorize,&guard)!=SQLITE_OK) goto done;
@@ -37,6 +39,10 @@ done:
     if(source_guard && sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(proof);
     return cleanup?-2:status;
 }
+static inline int r2_ci_prepared_read_current(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,R2CIPreparedKnowledgeRead read,void *context)
+{return r2_ci_prepared_read_current_proof(source,knowledge,m,NULL,read,context);}
 #endif

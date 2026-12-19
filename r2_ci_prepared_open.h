@@ -15,6 +15,7 @@ typedef struct {
     sqlite3 *work,*queue,*episodic,*knowledge;
     R2CIStoreLocks locks;
     R2CIPreparedManifest manifest;
+    R2CIPreparedCutProof cut_proof; /* disposable, owned by these exact handles */
     int opened;
     R2CIPreparedOpenState state;
 } R2CIPreparedConnections;
@@ -27,7 +28,7 @@ static inline int r2_ci_prepared_connections_close(R2CIPreparedConnections *p)
     if(!p) return -1;
     sqlite3 **db[]={&p->knowledge,&p->episodic,&p->queue,&p->work};
     for(size_t i=0;i<4;i++) if(*db[i] && (!sqlite3_get_autocommit(*db[i]) || sqlite3_next_stmt(*db[i],NULL))) return -1;
-    p->opened=0;
+    p->opened=0;r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     for(size_t i=0;i<4;i++) if(*db[i]) {
         if(sqlite3_close(*db[i])!=SQLITE_OK) return -1;
         *db[i]=NULL;
@@ -84,14 +85,21 @@ static inline int r2_ci_prepared_aux_snapshot(sqlite3 *db,const R2CIPreparedMani
 /* Validate the legal restart states without applying, repairing or ACKing
  * anything. In a pending prefix the final current-cut check is deferred
  * until all pending groups have been delivered. */
-static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,int full_history)
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,int full_history,R2CIPreparedCutProof *proof)
 {
     if(!m || !r2_ci_prepared_delivery_connections(source,target) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_OPEN_INVALID;
+        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_OPEN_INVALID;
+    }
     R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
     R2CIPreparedCursor a={0},b={0};R2CIPreparedGroup g={0};int64_t head=0;
+    R2CIPreparedCutProof sampled={0};
     if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    if(!full_history && r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,1,&a)) {
+        state=R2_CI_PREPARED_OPEN_CURRENT;goto done;
+    }
+    if(proof) (void)r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&sampled);
     int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
     if(next<0 || !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) ||
         (full_history && r2_ci_prepared_history_tx(source,m,head))) goto done;
@@ -103,7 +111,10 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *s
          * same growing receipt chain a second time in this idle probe.
          * Still validate the actual canonical rows on BOTH roles, and
          * require the sealed seed at zero, as current_tx does. */
-        if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) state=R2_CI_PREPARED_OPEN_CURRENT;
+        if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) {
+            state=R2_CI_PREPARED_OPEN_CURRENT;
+            r2_ci_prepared_cut_proof_record_tx(source,target,m,proof,&sampled,&a,1);
+        }
     } else if(r2_ci_prepared_cursor_group(&b,&g)) {
         if(!r2_ci_prepared_group_images_tx(source,target,m,&g,0) &&
             (g.last!=head || r2_ci_prepared_same_rows_tx(source,target,m))) state=R2_CI_PREPARED_OPEN_REPLAY;
@@ -128,12 +139,21 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *s
 done:
     {int a_rc=r2_ci_prepared_rollback_owned(target),b_rc=r2_ci_prepared_rollback_owned(source);
     if(a_rc || b_rc) state=R2_CI_PREPARED_OPEN_INVALID;}
+    if(state!=R2_CI_PREPARED_OPEN_CURRENT) r2_ci_prepared_cut_proof_clear(proof);
     return state;
 }
-/* Recurrent lane checks retain the existing limited validation. The full
- * retained history is authenticated once at initial prepared opening. */
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,int full_history)
+{return r2_ci_prepared_open_state_proof_checked(source,target,m,full_history,NULL);}
+/* Standalone/borrowed callers keep complete current-cut checks. The
+ * existing connection owner may reuse an unchanged authenticated cut. */
 static inline R2CIPreparedOpenState r2_ci_prepared_open_state(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m)
 {return r2_ci_prepared_open_state_checked(source,target,m,0);}
+static inline R2CIPreparedOpenState r2_ci_prepared_connections_state(R2CIPreparedConnections *p)
+{
+    if(!p || !p->opened) return R2_CI_PREPARED_OPEN_INVALID;
+    return r2_ci_prepared_open_state_proof_checked(p->episodic,p->knowledge,&p->manifest,0,&p->cut_proof);
+}
 /* Explicit existing-only prepared connection ownership. The manifest and
  * four native witness tokens must come from independent configuration,
  * never from the candidate files. Native lock held by caller throughout.
@@ -160,7 +180,7 @@ static inline int r2_ci_prepared_connections_open(R2CIPreparedConnections *p,
     if(r2_ci_store_paths_check_prepared(paths,current) || r2_ci_native_paths_exclude(native,current,4)) goto fail;
     for(size_t i=0;i<4;i++) if(!r2_ci_store_paths_same_main(&initial[i],&current[i],0)) goto fail;
     if(r2_ci_prepared_aux_snapshot(p->work,m,quota,0) || r2_ci_prepared_aux_snapshot(p->queue,m,quota,1)) goto fail;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state_checked(p->episodic,p->knowledge,m,1);
+    R2CIPreparedOpenState state=r2_ci_prepared_open_state_proof_checked(p->episodic,p->knowledge,m,1,&p->cut_proof);
     if(state==R2_CI_PREPARED_OPEN_INVALID) goto fail;
     p->manifest=*m;p->state=state;p->opened=1;return 0;
 fail:

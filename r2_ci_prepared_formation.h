@@ -86,7 +86,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observe
     if(witness) *witness=(R2CIPreparedFormationWitness){0};
     if(!read || !r2_ci_prepared_formation_connections(p)) return R2_CI_PREPARED_FORM_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_FORM_YIELDED;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
         R2_CI_PREPARED_FORM_ERROR:R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_FORM_WAIT;
@@ -142,7 +142,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_accept(R2CIPr
     *out=(R2CIFormationResult){0};
     if(!r2_ci_prepared_formation_connections(p) || !read || !r2_ci_formation_decision_valid(in,decision) ||
         !r2_ci_prepared_formation_offer_bound(&p->manifest,&in->offer)) return R2_CI_PREPARED_FORM_ERROR;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
         R2_CI_PREPARED_FORM_ERROR:R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_FORM_WAIT;
@@ -162,7 +162,7 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_accept(R2CIPr
     if(n!=1 || !r2_ci_formation_offer_same(&in->offer,&actual) ||
         actual.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_FORM_ERROR;
     R2CIPreparedFormationPublish publish={.manifest=&p->manifest,.input=in,.current=&current,.decision=decision,.semantic=-1};
-    R2CIPreparedWriteResult written=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+    R2CIPreparedWriteResult written=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_formation_publish_callback,&publish);
     if(written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(written==R2_CI_PREPARED_WRITE_FAILED && publish.semantic==1) return R2_CI_PREPARED_FORM_RECONSIDER;

@@ -32,7 +32,7 @@ static inline int r2_ci_prepared_turn_context(R2CIPreparedConnections *p,
     if(!r2_ci_prepared_aux_connections(p) || !observed || !count ||
         count>R2_CI_CONTEXT_OBSERVED_CUES || !read) return -1;
     R2CIPreparedTurnContextBinding before={.manifest=&p->manifest},after={.manifest=&p->manifest};
-    if(r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,
+    if(r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_turn_cut_read,&before)) return -1;
     R2CIIndexTokens tokens=r2_ci_prepared_knowledge_tokens(&p->manifest);
     R2CITurnConceptContext v={0};
@@ -40,7 +40,7 @@ static inline int r2_ci_prepared_turn_context(R2CIPreparedConnections *p,
         generation,ids,count,observed,count,read,source,r2_ci_prepared_turn_cut_bound_tx,&before,
         R2_CI_MANIFEST_NAMES_LEGACY,&tokens,&v);
     if(n<0 || !r2_ci_prepared_aux_connections(p) ||
-        r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,
+        r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
             r2_ci_prepared_turn_cut_read,&after)) return -1;
     if(!r2_ci_prepared_cursor_equal(&before.cut,&after.cut)) return 0;
     if(n==1) *out=v;

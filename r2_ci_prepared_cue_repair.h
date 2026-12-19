@@ -48,12 +48,12 @@ static inline R2CIPreparedCueRepairStatus r2_ci_prepared_cue_repair_one(R2CIPrep
     *out=(R2CIPreparedCueRepair){0};
     if(candidate<=0 || !read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CUE_REPAIR_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CUE_REPAIR_YIELDED;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
         R2_CI_PREPARED_CUE_REPAIR_ERROR:R2_CI_PREPARED_CUE_REPAIR_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_CUE_REPAIR_WAIT;
     R2CIPreparedCueMissing missing={.manifest=&p->manifest,.candidate=candidate};
-    int found=r2_ci_prepared_read_current(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_cue_missing_tx,&missing);
+    int found=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_cue_missing_tx,&missing);
     if(found==-2) return R2_CI_PREPARED_CUE_REPAIR_RECOVERY_REQUIRED;
     if(found<0) return R2_CI_PREPARED_CUE_REPAIR_ERROR;
     if(found) return R2_CI_PREPARED_CUE_REPAIR_IDLE;
