@@ -1,0 +1,3 @@
+5c52dfaf2a84ead2ee30af0c865769ad62caab22f1aee2f384df79152a51fa68  ./current-cut-8737-0.zip
+18991201d82efbb2a978484d98967cb91a8814a2fad84d22b110ff019b21af72  ./current-cut-8737-1.zip
+7bbdbbf82e626b839f88422dc734a16b0c2a59df0d8c2832fd8d10ac6026bd42  ./phase-g-cross.zip
