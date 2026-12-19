@@ -1,0 +1,41 @@
+name: Preserve exact Audit 8746 full and deferred review archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-adoption-8746.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact original full and deferred review artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-adoption-8746"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8746/raw"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.zip"
+            printf '%s  %s\n' "$digest" "$file.zip" | sha256sum -c -
+            unzip -tq "$file.zip"
+            cp "$file.zip" "$dest/"
+          done <<'ARTIFACTS'
+          full-review 17315799925 03dcbddd55c7ba405aaf1c4512c067708393e398351fde04d8833245b8ec99e5
+          full-review-san 17316673546 3ad8345af9eba2fd195946551f6e20a3c7cceb52929cf9129ff721d7d97f266a
+          deferred-review 17317320036 f7df29cfb4d2f6be1d1d5e057cbf8682de78969a6f87bb76d67e9e01ec3c68ec
+          deferred-review-san 17317081170 f2cd60618e749acd2d403b8039b922545cdfe59c3cb702b72cbdd6f1042d3606
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original Audit 8746 full and deferred review verdicts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
