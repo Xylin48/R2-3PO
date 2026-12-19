@@ -1,0 +1,59 @@
+name: Verify Phase G recall correction and rerun SQLite profiling
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-recall-profile-8724.yml]
+permissions:
+  contents: read
+jobs:
+  workload:
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [recall-diagnostic, sqlite-profile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      WORKLOAD: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: bcb49576bf6de77c9f53cbc1a8c2078782ac745b
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original compiler dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Run the original V40 scenario and restart inventory
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-8724-profile"
+          mkdir -p "$stage/run"
+          case "$WORKLOAD" in
+            sqlite-profile) options=(--drain-seconds 180 --resource-baseline-window --sqlite-profile) ;;
+            recall-diagnostic) options=(--drain-seconds 0) ;;
+          esac
+          set +e
+          python3 -B tests/r2_cognitive_reproducible_workload.py --candidate bcb49576bf6de77c9f53cbc1a8c2078782ac745b -- --layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --history 4096 --turns 32 --batch 4 --context 8192 --repeat 1 --drain-observer endpoints "${options[@]}" --output-dir "$stage/run" > "$stage/report.json" 2> "$stage/launcher.log"
+          status=$?
+          set -e
+          printf '%s\n' "$status" > "$stage/exit-status"
+          jq -c '{driver_exit_code,acceptance_errors, failures:.result.execution.failures,mismatches:.result.comparison.mismatches, trials:[.result.results[] | {layout:.physical_layout,drained,drained_at_last_live_sample,uncovered:[.foreground_requests[] | select(.scenario.passed != true) | {marker,checks:.scenario.checks}]}]}' "$stage/report.json"
+          if [[ "$WORKLOAD" == recall-diagnostic ]]; then
+            jq -e '.result.results | length == 4 and all(.[]; (.foreground_requests | length == 35 and all(.[]; .scenario.passed == true)))' "$stage/report.json"
+          else
+            exit "$status"
+          fi
+      - name: Package retained original output
+        if: always()
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-8724-profile"
+          if [[ -d "$stage" ]]; then XZ_OPT=-1 tar -cJf "$RUNNER_TEMP/phase-g-$WORKLOAD-8724.tar.xz" -C "$stage" .; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-g-${{ matrix.case }}-8724
+          path: ${{ runner.temp }}/phase-g-${{ matrix.case }}-8724.tar.xz
+          compression-level: 0
