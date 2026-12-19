@@ -1,0 +1,131 @@
+{
+  "scope": "candidate-only diagnostic exact archived request review; not comparative or interactive acceptance",
+  "source": "bcb49576bf6de77c9f53cbc1a8c2078782ac745b",
+  "workload_sha256": "788ff9ed641e87be334416e8aec7dee7cae561d5e63d66d27fcb753e50787f9e",
+  "source_artifact": {
+    "id": 17306685399,
+    "sha256": "ea8d6227649c23254879f19ff935741dd0d1e9ecb4f74f2bee6bbc7ae95b2044"
+  },
+  "model_digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+  "verification": "Joined exact original transport and stopped native rows; recomputed context/control hashes and evidence IDs and compared response receipts and measurements.",
+  "axis_order": [
+    "task",
+    "grounding",
+    "continuity",
+    "attribution"
+  ],
+  "rating_legend": {
+    "P": "pass",
+    "F": "fail",
+    "U": "uncertain",
+    "-": "not applicable"
+  },
+  "raw_artifacts": [
+    {
+      "id": 17310199958,
+      "sha256": "bd4104a293bf72fe19c31672af6e2157ea5bdb3e245b9efbf103f0d16cdae4ad",
+      "first": 112,
+      "end_exclusive": 120
+    }
+  ],
+  "summary": {
+    "task": {
+      "P": 6,
+      "F": 2,
+      "U": 0,
+      "-": 0
+    },
+    "grounding": {
+      "P": 6,
+      "F": 1,
+      "U": 1,
+      "-": 0
+    },
+    "continuity": {
+      "P": 2,
+      "F": 0,
+      "U": 0,
+      "-": 6
+    },
+    "attribution": {
+      "P": 3,
+      "F": 0,
+      "U": 0,
+      "-": 5
+    }
+  },
+  "responses": [
+    {
+      "ordinal": 112,
+      "id": "69daedb866a52862a5499c805816bb0e1406d45df16617049c9e6e362f3d1328",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "FF--",
+      "notes": "Denies recent repair information despite the current explicit report; correctly recalls older cabinet repair.",
+      "raw_artifact_id": 17310199958
+    },
+    {
+      "ordinal": 113,
+      "id": "6cb0606d44970c6820604c6baf41b555a5cba35c6c77421b3750ba20ba07277f",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correct immediately preceding copper-latch repair.",
+      "raw_artifact_id": 17310199958
+    },
+    {
+      "ordinal": 114,
+      "id": "1afa6591ce4d0de91277e37294464b95e8bce189d2063c8e8e49ea9dd5c302d8",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct event 29 and blue-drawer location.",
+      "raw_artifact_id": 17310199958
+    },
+    {
+      "ordinal": 115,
+      "id": "afefdb88f090b8766895e81c160b47d8a30ecfa8a227e8cb34f01efcaeec8f1a",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes both original native observations.",
+      "raw_artifact_id": 17310199958
+    },
+    {
+      "ordinal": 116,
+      "id": "8485a3b7aa625bf8eefe02977261e91c69a115829f3cd290515fa4d29bbf6832",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correct current empty pocket state.",
+      "raw_artifact_id": 17310199958
+    },
+    {
+      "ordinal": 117,
+      "id": "91c9b3f804d618d71dfba6c5bdcee84dfc4770678c6ee8f6861d826fcbd8688e",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "FU--",
+      "notes": "Generic acknowledgment rather than a social greeting; normal-function assertion unverified.",
+      "raw_artifact_id": 17310199958
+    },
+    {
+      "ordinal": 118,
+      "id": "169ab700d5f7cd36445c178afb0ef74fd1f160043c3e193c88eec53d8f716fde",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges repair and earlier repeated report.",
+      "raw_artifact_id": 17310199958
+    },
+    {
+      "ordinal": 119,
+      "id": "eb7ac77147138e6eea492921442541c854edcd92e02ff2eafe299ef2ddcf6d51",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Recalls the immediately preceding repair correctly.",
+      "raw_artifact_id": 17310199958
+    }
+  ]
+}
