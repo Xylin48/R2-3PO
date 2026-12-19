@@ -12,7 +12,7 @@ import re
 
 # Exact reviewed candidate source blobs, reconciled through Audit 870tx.
 SOURCE_BLOBS = {
-    "r2.c": "cd30223c3ae34fb4a477a73c46f57601aebaa2fa",
+    "r2.c": "8e7a002ba1e5352c3839e33bd9cd8e7b712058f4",
     "Log.c": "2be668e7e4136ddeeb7a2cca08cb8a40c831da18",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",

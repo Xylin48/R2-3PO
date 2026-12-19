@@ -8123,9 +8123,10 @@ static char *r2_associative_prioritize(char *combined,const char *query,
         memmove(&words[0][2],&words[0][1],(counts[0]-2)*sizeof(words[0][0]));
         words[0][1]=last;
     }
-    /* Two literal and two interpreted opportunities, then a chance for
-       each earlier exchange. Exhausted or duplicate groups cost no slot. */
-    static const unsigned order[]={0,0,1,2,1,3,4,5};
+    /* Give the first interpreted cue the first history opportunity. Broad
+       literal matches can otherwise consume the bounded older-source
+       samples before the planner's specific subject is consulted. */
+    static const unsigned order[]={1,0,0,2,1,3,4,5};
     while(selected<R2_TURN_HISTORY_SEARCHES) {
         size_t before=selected;
         for(size_t i=0;i<sizeof(order)/sizeof(order[0]) && selected<R2_TURN_HISTORY_SEARCHES;i++) {
@@ -8499,7 +8500,8 @@ static R2HistoryCueResult r2_collect_life_history_cue(const char *keyword, int i
         R2_CI_CONTEXT_CUES-first;
     int cognitive = observe_cues && atomic_load(&cognitive_context_ready);
     int rc = earlier ? r2_log_search_earlier_record_observed(keyword, include_operational,
-        selection->ids, selection->count, &found, &generation, r2_history_observe_cue, observed) :
+        selection->ids, selection->count, &found, cognitive ? &generation : NULL,
+        cognitive && observe_limit ? r2_history_observe_cue : NULL, observed) :
         r2_log_search_additional_records_observed(keyword, 3, include_operational,
             selection->ids, selection->count, &found,
             cognitive ? &generation : NULL, cognitive ? observe_limit : 0,
@@ -8521,9 +8523,10 @@ static R2HistoryCueResult r2_collect_life_history_cue(const char *keyword, int i
     }
 #else
     (void)observe_cues;
-    (void)earlier;
-    int rc = r2_log_search_additional_records(keyword, 3, include_operational,
-        selection->ids, selection->count, &found);
+    int rc = earlier ? r2_log_search_earlier_record_observed(keyword, include_operational,
+        selection->ids, selection->count, &found, NULL, NULL, NULL) :
+        r2_log_search_additional_records(keyword, 3, include_operational,
+            selection->ids, selection->count, &found);
 #endif
     if (rc != 0) {
         r2_log_release_records(&found);
@@ -8565,8 +8568,8 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
                                     int search_limit, int include_operational,
                                     int observe_cues, R2HistorySelection *selection)
 {
+    int earlier_remaining = observe_cues ? 2 : 0;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-    int earlier_remaining = 2;
     _Static_assert(R2_RECALL_HISTORY_SEARCHES+2<=R2_CI_CONTEXT_LATE_CUES,
         "late recall observations cover the bounded search count");
 #endif
@@ -8583,14 +8586,10 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
            cannot safely extend this selection. */
         if (result == R2_HISTORY_CUE_UNAVAILABLE) continue;
         if (result < 0) { ++i; break; }
-#ifdef R2_ENABLE_COGNITIVE_INTEGRATION
-        /* Preserve recent matches while giving older native evidence a
-           bounded route back into an exact-key concept lookup. Reserve
-           up to two supplemental direct matches for incomplete cues. */
-        if (result == R2_HISTORY_CUE_INCOMPLETE && earlier_remaining && observe_cues &&
-            r2_evidence_generation_valid(&selection->cognitive_generation) &&
-            (selection->count < R2_CI_CONTEXT_CUES ||
-             selection->late_count < R2_CI_CONTEXT_LATE_CUES)) {
+        /* Earlier native recall is available independently of derived-store
+           enrollment. Preserve recent matches and sample at most two older
+           direct matches from incomplete cues. */
+        if (result == R2_HISTORY_CUE_INCOMPLETE && earlier_remaining) {
             --earlier_remaining;
             /* A supplemental failure leaves the already incomplete cue
                intact. A conflicting generation ends the entire selection. */
@@ -8601,7 +8600,6 @@ static void r2_collect_life_history(const char *const *keywords, size_t count,
                 break;
             }
         }
-#endif
     }
     for (; i < count; ++i) {
         if (r2_history_keyword_searchable(keywords[i])) {
