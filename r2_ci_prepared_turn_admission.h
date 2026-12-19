@@ -38,7 +38,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
     memcpy(target.bytes,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16);
     R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;int64_t job=0;R2CIJob verified={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
-    if(sqlite3_exec(k,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_tx(s,k,&p->manifest,&cut) ||
+    if(sqlite3_exec(k,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&cut) ||
         r2_ci_prepared_aux_source_tx(s,&p->manifest) || r2_ci_registry_dependency_tx(s,input)!=R2_CI_RESOLVED ||
         r2_ci_revision_read_tx(s,&input->key,&latest)!=1 || latest.observation<input->observation ||
         !r2_ci_revision_matches(input,&latest) || sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
@@ -125,7 +125,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_scan_write(R2CIPreparedSca
 {
     if(!c || !r2_ci_prepared_aux_connections(c->p) || c->queue_owned) return R2_CI_PREPARED_SOURCE_FAILED;
     R2CIPreparedGroup group={0};
-    R2CIPreparedSourceResult rc=r2_ci_prepared_write_source(c->p->episodic,c->p->knowledge,&c->p->manifest,
+    R2CIPreparedSourceResult rc=r2_ci_prepared_write_source_proof(c->p->episodic,c->p->knowledge,&c->p->manifest,&c->p->cut_proof,
         r2_ci_prepared_scan_write_tx,c,&group);
     if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
         R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;

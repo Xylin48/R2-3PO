@@ -153,7 +153,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
     int ki=0,wi=0,committed=0,cleanup=0,state_before=0,state_after=0;
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_aux_source_tx(source,m) || sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_tx(source,knowledge,m,&before) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_current_proof_tx(source,knowledge,m,&p->cut_proof,&before) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&binding) ||
         r2_ci_prepared_reason_ack_state_tx(work,kind,receipt,&state_before) ||
         (state_before!=1 && state_before!=2) ||

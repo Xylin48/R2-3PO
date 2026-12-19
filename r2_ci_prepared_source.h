@@ -151,8 +151,8 @@ static inline int r2_ci_prepared_stage_group_tx(sqlite3 *db,const R2CIPreparedMa
 /* Source writer first; target writer is only a rollback-only constraint
  * preview held through source commit. Publication/ACK remains independent.
  * Comparing all canonical rows also rejects uncaptured source mutations. */
-static inline R2CIPreparedSourceResult r2_ci_prepared_write_source(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out)
+static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out)
 {
     if(!out) return R2_CI_PREPARED_SOURCE_FAILED;
     *out=(R2CIPreparedGroup){0};
@@ -160,7 +160,9 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source(sqlite3 *sour
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_SOURCE_FAILED;
     R2CIPreparedCursor cut={0};R2CIPreparedGroup group={0};int committed=0;
     R2CIPreparedSourceResult status=R2_CI_PREPARED_SOURCE_FAILED;
-    if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_tx(source,target,m,&cut)) goto done;
+    if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(source,target,m,proof,&cut)) goto done;
+    /* Source publication or its rollback preview can change either version. */
+    r2_ci_prepared_cut_proof_clear(proof);
     int rc=r2_ci_prepared_stage_group_tx(source,m,write,context,&group);
     if(rc<0 || (rc && r2_ci_prepared_group_images_tx(source,target,m,&group,1)) ||
         !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) || !r2_ci_prepared_same_rows_tx(source,target,m)) goto done;
@@ -170,7 +172,11 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source(sqlite3 *sour
 done:
     {int a=r2_ci_prepared_rollback_owned(target),b=r2_ci_prepared_rollback_owned(source);
     if(a || b) status=committed?R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;}
+    r2_ci_prepared_cut_proof_clear(proof);
     if(committed) *out=group;
     return status;
 }
+static inline R2CIPreparedSourceResult r2_ci_prepared_write_source(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out)
+{return r2_ci_prepared_write_source_proof(source,target,m,NULL,write,context);}
 #endif

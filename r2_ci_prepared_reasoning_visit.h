@@ -37,7 +37,7 @@ static inline R2CIPreparedReasonVisitStatus r2_ci_prepared_reason_visit_excludin
     memcpy(workspace.bytes,p->manifest.token[R2_CI_PREPARED_WORK_TOKEN],16);
     int n=-1;
     if(!r2_ci_prepared_aux_source_tx(source,&p->manifest) &&
-        sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_current_tx(source,knowledge,&p->manifest,&cut) &&
+        sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_current_proof_tx(source,knowledge,&p->manifest,&p->cut_proof,&cut) &&
         sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&binding))
         n=r2_ci_reasoning_visit_query_excluding(work,kind,kind==R2_CI_REASON_VISIT_EXTENDED?&workspace:NULL,
             excluded,&next.after,&next.through,&id);

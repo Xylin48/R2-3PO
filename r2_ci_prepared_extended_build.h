@@ -125,7 +125,7 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
     R2CIExtendedOffer offer={0};int ki=0,wi=0,cleanup=0;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_tx(source,knowledge,&p->manifest,&before) ||
+        r2_ci_prepared_current_proof_tx(source,knowledge,&p->manifest,&p->cut_proof,&before) ||
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&initial)) goto done;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_extended_build_authorize,&kg)!=SQLITE_OK) goto done;

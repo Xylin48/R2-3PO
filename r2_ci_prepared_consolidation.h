@@ -153,7 +153,7 @@ static inline R2CIPreparedConsolidationStatus r2_ci_prepared_consolidation_proce
     if(r2_ci_prepared_job_snapshot(p,job->id,&actual,&receipt)!=1 || !r2_ci_job_same_claim(job,&actual)) goto done;
     R2CIPreparedTurnPublication publication={.manifest=&p->manifest,.input=&job->input,.observed=&v.revision,.payload=&page};
     R2CIPreparedGroup group={0};
-    R2CIPreparedSourceResult written=r2_ci_prepared_write_source(p->episodic,p->knowledge,&p->manifest,r2_ci_prepared_turn_publish,&publication,&group);
+    R2CIPreparedSourceResult written=r2_ci_prepared_write_source_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_turn_publish,&publication,&group);
     if(written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED) {result=R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;goto done;}
     if(written!=R2_CI_PREPARED_SOURCE_COMMITTED && written!=R2_CI_PREPARED_SOURCE_NO_GROUP) goto done;
     /* A committed reference group may still be pending; the exact episode

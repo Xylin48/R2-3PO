@@ -72,7 +72,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_feed_write(R2CIPreparedFee
 {
     if(!c || c->queue_owned || !r2_ci_prepared_aux_connections(c->p) || !r2_ci_prepared_job_coordinator(c->p,c->owner)) return R2_CI_PREPARED_SOURCE_FAILED;
     R2CIPreparedGroup group={0};
-    R2CIPreparedSourceResult rc=r2_ci_prepared_write_source(c->p->episodic,c->p->knowledge,&c->p->manifest,r2_ci_prepared_feed_write_tx,c,&group);
+    R2CIPreparedSourceResult rc=r2_ci_prepared_write_source_proof(c->p->episodic,c->p->knowledge,&c->p->manifest,&c->p->cut_proof,r2_ci_prepared_feed_write_tx,c,&group);
     if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
         R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
     c->queue_owned=0;return rc;
@@ -119,7 +119,7 @@ static inline int r2_ci_prepared_gap_repair(R2CIPreparedConnections *p,const R2C
     if(!read || !cursor || !r2_ci_prepared_job_coordinator(p,owner)) return -1;
     int ready=r2_ci_prepared_turn_queue_check(p);
     if(ready!=1) return ready==-2?2:-1;
-    R2CIPreparedOpenState state=r2_ci_prepared_open_state(p->episodic,p->knowledge,&p->manifest);
+    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
     if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?-1:2;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) return 2;
     R2CIPreparedFeedWrite c={.p=p,.owner=owner,.bounds=bounds,.cursor=*cursor,.mode=4};R2EvidenceKey key={0};
