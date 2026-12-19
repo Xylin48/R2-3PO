@@ -1,0 +1,69 @@
+name: Reconcile failed Phase G paired workload conditions
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-paired-verdict-readback.yml]
+permissions:
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compare original retained database, model and projection receipts
+        shell: bash
+        run: |
+          export PHASE_G_READBACK="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8738"
+          python3 -B - <<'PY'
+          import ast, collections, hashlib, json, os, tarfile, zipfile
+          from pathlib import Path
+          root=Path(os.environ['PHASE_G_READBACK'])
+          commits=[('original','../8737/raw/github-actions-artifact-17310875006.zip'),
+                   ('corrected','phase-g-cross.zip')]
+          result={}
+          def sha(path):
+              with path.open('rb') as stream:
+                  return hashlib.file_digest(stream,'sha256').hexdigest()
+          for label,archive in commits:
+              data=json.loads((root/f'{label}-workload-progress.json').read_text())
+              index={x['result_index']:x for x in data['comparison']['mismatches']}
+              context_bad=set()
+              for error in data['acceptance_errors']:
+                  if error.startswith('actual context coverage incomplete: '):
+                      item=ast.literal_eval(error.split(': ',1)[1])
+                      context_bad.add((item['trial'],item['source'],item['physical_layout'],item['observer'],item['cache_state']))
+              control_patterns=collections.Counter()
+              with zipfile.ZipFile(root/archive) as zipped, zipped.open(zipped.namelist()[0]) as stream:
+                  transcripts=[]
+                  with tarfile.open(fileobj=stream,mode='r|xz') as tar:
+                      for member in tar:
+                          if member.isfile() and member.name.endswith('/model-transcript.json'):
+                              record=json.load(tar.extractfile(member))
+                              selected=[row['request'] for row in record['records'] if row['stage']=='foreground_answer']
+                              if selected:
+                                  control_patterns[(member.name,tuple(r.get('options',{}).get('num_predict') for r in selected))]+=1
+              ref=data['results'][0]['foreground_requests']
+              rows=[]
+              for i,r in enumerate(data['results']):
+                  key=(r['trial'],r['source'],r['physical_layout'],r['drain_observer'] if r['enabled'] else 'poll',r['cache_state'])
+                  changes=[x['marker'] for x,y in zip(r['foreground_requests'],ref) if x.get('control_sha256')!=y.get('control_sha256')]
+                  cut=r.get('closed_projection')
+                  rows.append(dict(trial=i,identity=key,context_complete=key not in context_bad,
+                     drained=r.get('drained'),live_drained=r.get('drained_at_last_live_sample'),
+                     control_mismatches=changes,comparison=index.get(i,{}).get('reasons',[]),
+                     projection=cut,folder_receipt=r.get('query_native_event'),
+                     final_cohorts=(r.get('final_progress') or r.get('final') or {}).get('cohorts')))
+              result[label]=dict(source=data['revisions'],raw_report_sha256=sha(root/f'{label}-workload-progress.json'),status=data['status'],rows=rows,
+                  original_errors=data['acceptance_errors'],
+                  predict_patterns=[dict(path=path,num_predict=pred,count=count) for (path,pred),count in sorted(control_patterns.items())])
+              print(label,'cases',len(rows),'transcripts',len(control_patterns),'context defects',len(context_bad))
+              print('comparison',collections.Counter(reason for r in rows for reason in r['comparison']))
+              print('projection',[(r['trial'],r['projection']['acknowledged'],r['projection']['applied'],r['projection']['head']) for r in rows if r['projection']])
+              print('num_predict differing patterns',collections.Counter(pred for path,pred in control_patterns))
+          (root/'paired-verdict-readback.json').write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
+          PY
+          git add "$PHASE_G_READBACK/paired-verdict-readback.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Record exact paired V40 outcome and original transport control differences'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
