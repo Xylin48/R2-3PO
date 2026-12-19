@@ -26,15 +26,18 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/r2-source" 2c2d5f8ec585595711d919c9fa83366fa18fabc1
           sudo apt-get update -qq
           sudo apt-get install -y -qq gdb libpulse0 libcurl4t64 libjson-c5 libsqlite3-0
-          mkdir -p "$RUNNER_TEMP/r2-legacy"/{original,reproduction}
+          mkdir -p "$RUNNER_TEMP/r2-legacy/original" "$RUNNER_TEMP/r2-phase-g-evidence/run"
           tar -xf docs/cognitive-integration/evidence/8720/phase-g-compat.tar.xz -C "$RUNNER_TEMP/r2-legacy/original"
           (
-            sleep 105
+            for delay in 65 60 60; do
+              sleep "$delay"
+              python3 -c 'import sqlite3,sys; d=sqlite3.connect(sys.argv[1]); print(d.execute("select after_id,through_id,done from ci_turn_scan").fetchall())' "file:$RUNNER_TEMP/r2-phase-g-evidence/run/workspace/cognitive-index.db?mode=ro" >> "$RUNNER_TEMP/r2-legacy/feed.log" 2>&1 || true
+            done
             for pid in $(pgrep -f '[/]old-on$' || true); do
               sudo gdb -q -batch -p "$pid" -ex 'thread apply all bt' > "$RUNNER_TEMP/r2-legacy/legacy-threads.log" 2>&1 || true
             done
           ) </dev/null >/dev/null 2>&1 &
-          trap 'test ! -f "$RUNNER_TEMP/r2-legacy/legacy-threads.log" || cat "$RUNNER_TEMP/r2-legacy/legacy-threads.log"' EXIT
+          trap 'for file in "$RUNNER_TEMP/r2-legacy/"*.log; do if [[ -r "$file" ]]; then cat "$file"; fi; done' EXIT
           export PYTHONPATH="$RUNNER_TEMP/r2-source/tests"
           python3 -u -B - "$RUNNER_TEMP/r2-legacy" <<'PY'
           import os, sys
@@ -42,6 +45,7 @@ jobs:
           import r2_cognitive_compatibility as driver
           root = Path(sys.argv[1])
           source = root / "original"
+          reproduction = root.parent / "r2-phase-g-evidence" / "run"
           binaries = {}
           for name in ("old-on", "old-off"):
               binary, = [path for path in source.rglob(name) if path.is_file()]
@@ -63,7 +67,7 @@ jobs:
           driver.fixture.runtime_environment = runtime_environment
           driver.run_case = run_case
           try:
-              driver.matrix(root / "reproduction", binaries, 210, True, close_migration=True)
+              driver.matrix(reproduction, binaries, 235, True, close_migration=True)
           except KeyError as error:
               if error.args != ("new-on",):
                   raise
@@ -76,5 +80,5 @@ jobs:
         with:
           name: r2-legacy-${{ matrix.reasoning }}
           path: |
-            ${{ runner.temp }}/r2-legacy/reproduction
-            ${{ runner.temp }}/r2-legacy/legacy-threads.log
+            ${{ runner.temp }}/r2-phase-g-evidence/run
+            ${{ runner.temp }}/r2-legacy/*.log
