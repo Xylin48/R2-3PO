@@ -1,0 +1,83 @@
+name: Trace the original extended audit on the stopped adoption copy
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-adoption-audit-probe.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: aee829f18550e0a264f55bbdd87d2e657315e387
+          persist-credentials: false
+      - name: Run original audit and stage calls on an isolated stopped copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev libssl-dev libjson-c-dev
+          stage="$RUNNER_TEMP/r2-adoption-audit"
+          mkdir "$stage"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307503767/zip" > original.zip
+          printf '%s  %s\n' ccece24513b4475437b5a2a3f3a901a352cc9bbc4964f160a845bca8cd80e745 original.zip | sha256sum -c -
+          unzip -q original.zip
+          tar -xf phase-g-adoption.tar.xz
+          cd run/run/full-review/three-file/workspace
+          python3 - <<'PY'
+          import sqlite3
+          paths = ['cognitive-workspace.db', 'cognitive-index.db']
+          tables = ('ci_thread','ci_extended_audit_cursor','ci_extended_audit_epoch','ci_inventory_meta','ci_inventory_batch','ci_extended_session')
+          for path in paths:
+              with sqlite3.connect(path) as db:
+                  for table in tables:
+                      if db.execute('select 1 from sqlite_schema where name=?',(table,)).fetchone():
+                          print(path, table, db.execute('select * from '+table+' limit 8').fetchall())
+          PY
+          cat > "$stage/audit.c" <<'C'
+          #include "r2_ci_extended_audit_cursor.h"
+          #include "r2_ci_extended_stage.h"
+          #include <stdio.h>
+          int main(void)
+          {
+              sqlite3 *work = NULL, *queue = NULL, *index = NULL;
+              if (sqlite3_open_v2("cognitive-workspace.db", &work, SQLITE_OPEN_READWRITE, NULL) ||
+                  sqlite3_open_v2("cognitive-queue.db", &queue, SQLITE_OPEN_READWRITE, NULL) ||
+                  sqlite3_open_v2("cognitive-index.db", &index, SQLITE_OPEN_READWRITE, NULL)) return 1;
+              if (sqlite3_exec(work, "PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;", NULL, NULL, NULL) ||
+                  sqlite3_exec(queue, "PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;", NULL, NULL, NULL) ||
+                  sqlite3_exec(index, "PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;", NULL, NULL, NULL)) return 2;
+              R2CICoordinator binding = {0};
+              if (r2_ci_coordinator_binding(work, queue, index, &binding)) return 3;
+              R2CIExtendedAudit audit = {0};
+              int64_t version = 0, thread = 0;
+              if (r2_ci_scalar(work,"SELECT id FROM ci_thread;",&thread) ||
+                  r2_ci_scalar(work,"SELECT version FROM ci_thread;",&version)) return 4;
+              R2CIExtendedAuditResult initial = r2_ci_extended_audit_begin(&binding,work,queue,index,thread,version,&audit);
+              printf("begin=%d version=%lld total=%lld sources=%lld\n", (int)initial,
+                     (long long)version, (long long)audit.expected.done, (long long)audit.catalog.sources);
+              for (int i=0; i<290; ++i) {
+                  int advanced = 0;
+                  int result = r2_ci_extended_audit_durable_step(&binding,work,queue,index,thread,version,&advanced);
+                  if (i<4 || i%10==0 || !advanced) printf("audit step %d result=%d advanced=%d\n",i,result,advanced);
+                  if (!advanced) {
+                      if (result != R2_CI_EXT_AUDIT_COMPLETE) break;
+                      for (int frame=0;frame<290;++frame) {
+                          int staged = r2_ci_extended_stage_step(&binding,work,queue,index,thread,version);
+                          if (frame<4 || frame%10==0 || staged!=1) printf("stage step %d result=%d\n",frame,staged);
+                          if (staged!=1) break;
+                      }
+                      break;
+                  }
+              }
+              return sqlite3_close(index) || sqlite3_close(queue) || sqlite3_close(work);
+          }
+          C
+          cc -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I "$GITHUB_WORKSPACE" "$stage/audit.c" -lsqlite3 -lcrypto -ljson-c -o "$stage/audit"
+          "$stage/audit"
