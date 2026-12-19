@@ -1,0 +1,114 @@
+{
+  "audit": 8735,
+  "scope": "read-only inspection of existing hosted output; no new execution, no gate promotion",
+  "cross": {
+    "run": 50476003158,
+    "job": 155747435187,
+    "candidate": "aee829f18550e0a264f55bbdd87d2e657315e387",
+    "baseline": "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc",
+    "artifact": 17310875006,
+    "artifact_sha256": "2c5a3271d99e35693c93903965c39d86e88195a8afca9ac07969f23c794952cb",
+    "report_path": "./run/run/workload-progress.json",
+    "report_sha256": "fbb8a78b2da833eb14ed2c9310f2a6bb29d350a901b9498e72d1a697f1274432",
+    "status": "failed",
+    "exit": 2,
+    "planned": 40,
+    "completed": 40,
+    "execution_failures": 0,
+    "enabled_trials": 32,
+    "live_drained": 0,
+    "acceptance_errors": {
+      "context_coverage_incomplete": 40,
+      "enabled_live_drain_incomplete": 32,
+      "cross_revision_corpus_or_model_controls_differ": 1,
+      "four_file_projection_incomplete": 1
+    },
+    "foreground": {
+      "requests": 1400,
+      "baseline": 420,
+      "candidate": 980,
+      "baseline_missing_compass_text_pair": 16,
+      "candidate_missing_compass_text_pair": 32,
+      "all_40_transcripts_read": true,
+      "comparison_mismatches": 33,
+      "only_recorded_mismatch_reason": "foreground request order or model controls differ",
+      "actual_control_difference": "Only options.num_predict varies among 13 actual transport control configurations; 1208 requests at 1024 and 192 at reduced caps. The other recorded options and transport controls match.",
+      "num_predict_counts": {
+        "557": 30,
+        "581": 32,
+        "651": 5,
+        "661": 27,
+        "665": 32,
+        "702": 2,
+        "719": 32,
+        "839": 1,
+        "865": 8,
+        "883": 8,
+        "906": 7,
+        "975": 8,
+        "1024": 1208
+      }
+    },
+    "closed_projection": {
+      "current": [
+        13,
+        14,
+        15,
+        33,
+        34
+      ],
+      "pending": [
+        12,
+        31,
+        32
+      ],
+      "missing": []
+    },
+    "comparative_replay": {
+      "run": 50478288567,
+      "job": 155754557199,
+      "exit": 4,
+      "artifact": 17310233954,
+      "artifact_sha256": "554d2b73d2fb2e33a62451635c743c4bdb19e116162417d8175ac6f9cbc90255",
+      "status": "failed waiting for successful cross workload; no comparative responses scored"
+    }
+  },
+  "deferred": {
+    "run": 50488579027,
+    "candidate": "25d885470f9c09a3245c1a0bb4cb81914d560e2c",
+    "wait_seconds": 900,
+    "results": [
+      {
+        "mode": "ordinary",
+        "job": 155785998820,
+        "artifact": 17311085340,
+        "sha256": "429851addb29d4c52aef4c97f4b39084550718f183dba9d2ac208db6b51202c1",
+        "last_model_request_elapsed_ns": 1043310592750
+      },
+      {
+        "mode": "sanitizer",
+        "job": 155785998997,
+        "artifact": 17310254923,
+        "sha256": "f36e3a20aaeaf72022c42d17d648263091017e5513a1a4fcb6454caefcb91632",
+        "last_model_request_elapsed_ns": 1001905143448
+      }
+    ],
+    "both": {
+      "layout": "three-file",
+      "exit": 1,
+      "first_pass_assessments": 52,
+      "deferral_rows": 1,
+      "retry_rows": 1,
+      "second_pass_assessments": 53,
+      "second_pass_synthesis_pages": 27,
+      "integrated_rationales": 53,
+      "thread_version": 135,
+      "adoption_decisions": 0,
+      "extended_results": 0,
+      "source_manifest_rows": 0,
+      "stopped_after_last_synthesis": true
+    },
+    "interpretation": "Await-condition expired in both runs after the final committed synthesis; no evidence of a stalled final decision because no post-synthesis decision request occurred before stop. Keep original deadline and acceptance criteria; examine exact stopped continuation using existing harness, preserving the original failed verdict."
+  },
+  "limitations": "Archive bytes were downloaded and SHA-256 checked where listed as inspected; replay preflight artifact digest is from hosted job log. Raw archives remain hosted artifacts and must be retained durably before expiry. No physical execution, inference, or new CI run initiated."
+}
