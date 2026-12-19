@@ -1,0 +1,93 @@
+name: Verify and preserve the exact current-cut G08 matrix
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-8744-matrix.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify source-bound G08 trial results and persist original ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-adopt-diagnostics"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8744/original-matrix"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+            unzip -tq "$file"
+            cp "$file" "$dest/"
+          done <<'ARTIFACTS'
+          50501607749-phase-g-full-review-san.zip 17316212603 dbeeb3c2d867db97d978277cc1e9200f9edb4f71af395de4ce5c522502d28e26
+          50501607749-phase-g-full-review.zip 17316122744 3fa0a1160cc453d351d2472d2b8433575a262ef6c44e5ff4963ea60655cf23ac
+          50501607749-phase-g-deferred-review-san.zip 17316011022 c2dd68a77f54a33195709452404b9bae3b01cc3db0885b04102d07b79b449169
+          50501607749-phase-g-deferred-review.zip 17315861956 71bd75f948dc754411681e5816a5085ddd8f69bbda6ee179c22294d94b4c9cd6
+          ARTIFACTS
+          mkdir -p "$stage/source"
+          git archive 0efc58402638da617abeaccd0d69963558a9b951 | tar -x -C "$stage/source"
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$stage/source/tests" python3 -B - "$dest" <<'PY'
+          import hashlib, json, pathlib, re, sqlite3, subprocess, sys, tarfile, zipfile
+          from r2_cognitive_mixed_adoption_matrix import verify_retained_native, verify_trial_transcript
+          from r2_cognitive_mixed_extended import semantic_path
+          dest=pathlib.Path(sys.argv[1])
+          result={}
+          for artifact in sorted(dest.glob('*.zip')):
+              mode=artifact.stem.split('-phase-g-',1)[1]
+              scenario=mode.removesuffix('-san')
+              root=pathlib.Path.cwd()/mode
+              root.mkdir()
+              with zipfile.ZipFile(artifact) as z:
+                  z.extractall(root)
+              with tarfile.open(next(root.glob('*.tar.xz'))) as t:
+                  t.extractall(root,filter='data')
+              row={"artifact":artifact.name,"sha256":hashlib.file_digest(artifact.open('rb'),'sha256').hexdigest(),
+                   "version":"0efc58402638da617abeaccd0d69963558a9b951", "sanitize":mode.endswith('-san'), "layouts":{}}
+              for trial in sorted((root/'run/run'/scenario).iterdir()):
+                  if trial.name not in ('three-file','four-file','one-file'):
+                      continue
+                  sample={}
+                  row['layouts'][trial.name]=sample
+                  if (trial/'result.json').is_file():
+                      accepted=json.loads((trial/'result.json').read_text())
+                      verify_retained_native(trial,accepted,6,None)
+                      verify_trial_transcript(trial,accepted,full_review=True,defer_review=scenario=='deferred-review')
+                      sample['individual_original_verifiers']='pass'
+                      sample['binary_sha256']=accepted['binary_sha256']
+                  else:
+                      sample['individual_original_verifiers']='no completed trial'
+                  for log in sorted(trial.glob('phase-*.log')):
+                      lines=log.read_text(errors='replace')
+                      sample[log.name]={
+                          'last_checkpoint':next(iter(reversed(re.findall(r'Concept thread \d+ checkpoint (\d+) committed',lines))),None),
+                          'orderly_shutdown':'[R2-3PO shut down.]' in lines}
+                  workspace=trial/'workspace'
+                  dbpath=semantic_path(workspace,'workspace',trial.name)
+                  if dbpath.is_file():
+                      with sqlite3.connect(f'{dbpath.as_uri()}?mode=ro',uri=True) as db:
+                          sample['integrity']=db.execute('pragma quick_check').fetchall()
+                          sample['thread']=db.execute('select id,version from ci_thread').fetchall()
+                          sample['assessments']=db.execute('select count(*) from ci_extended_assessment').fetchone()[0]
+                          sample['synthesis']=db.execute('select count(*) from ci_extended_synthesis').fetchone()[0]
+              result[mode]=row
+          output=dest/'original-matrix-readback.json'
+          output.write_text(json.dumps(result,indent=2,sort_keys=True)+'\n')
+          print(output.read_text())
+          PY
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original adoption stalls and live scheduler trace'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
