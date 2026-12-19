@@ -247,6 +247,11 @@ class TopologyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 native_catalog_completeness({}, OWNERS)
 
+    def test_initializer_catalog_is_bound_to_current_source(self):
+        from r2_cognitive_runtime_objects import source_receipt
+        receipt = source_receipt(Path(__file__).resolve().parents[1])
+        self.assertEqual(receipt["status"], "matched", receipt["differences"])
+
     def test_independent_catalog_cli_uses_explicit_candidate_and_native_scope(self):
         import io
         from contextlib import redirect_stdout, redirect_stderr

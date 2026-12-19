@@ -410,8 +410,11 @@ def execute(base, revision, args):
     scenarios = args.scenario or list(SCENARIOS)
     append_receipt(evidence, {"status": "started", "revision": revision,
                    "sanitize": args.sanitize, "scenarios": scenarios, "layouts": LAYOUTS})
-    server, thread = fixture.serve()
+    server = thread = None
+    stage = "model-server-start"
     try:
+        server, thread = fixture.serve()
+        stage = "matrix"
         url = f"http://127.0.0.1:{server.server_port}"
         common = {}
         outputs = {}
@@ -453,16 +456,28 @@ def execute(base, revision, args):
             verify_common(current)
         write_json(base / "matrix-result.json", {"revision": revision, "sanitize": args.sanitize,
                    "scenarios": outputs, "scope": "actual original host, scripted semantic model, common installed source"})
-        append_receipt(evidence, {"status": "passed", "revision": revision, "scenarios": scenarios})
     except BaseException as error:
-        append_receipt(evidence, {"status": "failed", "type": type(error).__name__, "message": str(error)})
+        append_receipt(evidence, {"status": "failed", "stage": stage,
+                                  "type": type(error).__name__, "message": str(error)})
         raise
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=3)
-        if thread.is_alive():
-            raise RuntimeError("fixture model server did not terminate")
+        active_error = sys.exc_info()[1]
+        if server is not None:
+            try:
+                try:
+                    server.shutdown()
+                finally:
+                    server.server_close()
+                thread.join(timeout=3)
+                if thread.is_alive():
+                    raise RuntimeError("fixture model server did not terminate")
+            except Exception as error:
+                append_receipt(evidence, {"status": "failed", "stage": "model-server-cleanup",
+                                          "type": type(error).__name__, "message": str(error)})
+                if active_error is None:
+                    raise
+                active_error.add_note("Model fixture cleanup failed: " + str(error))
+    append_receipt(evidence, {"status": "passed", "revision": revision, "scenarios": scenarios})
 
 
 def verify_semantic_matrix_transcripts(base, report, revision, scenarios, sanitize):
