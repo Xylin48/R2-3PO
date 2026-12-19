@@ -12,13 +12,88 @@ static const char *const r2_ci_prepared_columns[][9]={
     {"owner","observation","status","generation"},
     {"generation","owner","native_id","observation","revision","status","known","format","digest"}
 };
-#define R2_CI_PREPARED_CELL(c) "json_array(typeof(" #c "),CASE WHEN typeof(" #c ")='blob' THEN hex(" #c ") ELSE " #c " END)"
+/* Read native typed cells directly. Their canonical encoding is still
+ * the original compact JSON typed-row image, not a new digest format.
+ * The event journal continues to use its independent JSON validator. */
 static const char *const r2_ci_prepared_rows[]={
-    "SELECT json_array(" R2_CI_PREPARED_CELL(id) "," R2_CI_PREPARED_CELL(generation) "," R2_CI_PREPARED_CELL(owner) "," R2_CI_PREPARED_CELL(native_id) ") FROM main.ci_ref ORDER BY id;",
-    "SELECT json_array(" R2_CI_PREPARED_CELL(owner) "," R2_CI_PREPARED_CELL(observation) "," R2_CI_PREPARED_CELL(status) "," R2_CI_PREPARED_CELL(generation) ") FROM main.ci_owner_probe ORDER BY owner;",
-    "SELECT json_array(" R2_CI_PREPARED_CELL(generation) "," R2_CI_PREPARED_CELL(owner) "," R2_CI_PREPARED_CELL(native_id) "," R2_CI_PREPARED_CELL(observation) "," R2_CI_PREPARED_CELL(revision) "," R2_CI_PREPARED_CELL(status) "," R2_CI_PREPARED_CELL(known) "," R2_CI_PREPARED_CELL(format) "," R2_CI_PREPARED_CELL(digest) ") FROM main.ci_source_revision ORDER BY generation,owner,native_id;"
+    "SELECT id,generation,owner,native_id FROM main.ci_ref ORDER BY id;",
+    "SELECT owner,observation,status,generation FROM main.ci_owner_probe ORDER BY owner;",
+    "SELECT generation,owner,native_id,observation,revision,status,known,format,digest FROM main.ci_source_revision ORDER BY generation,owner,native_id;"
 };
-#undef R2_CI_PREPARED_CELL
+
+static inline int r2_ci_prepared_sql_int(sqlite3_stmt *st,int col,int64_t lo,int64_t hi)
+{
+    if(sqlite3_column_type(st,col)!=SQLITE_INTEGER) return 0;
+    int64_t n=sqlite3_column_int64(st,col);return n>=lo && n<=hi;
+}
+static inline int r2_ci_prepared_sql_blob(sqlite3_stmt *st,int col,int n,int token)
+{
+    if(sqlite3_column_type(st,col)!=SQLITE_BLOB || sqlite3_column_bytes(st,col)!=n) return 0;
+    const unsigned char *p=sqlite3_column_blob(st,col);if(!p) return 0;
+    unsigned char any=0;for(int i=0;i<n;i++) any|=p[i];
+    return !token || any;
+}
+static inline int r2_ci_prepared_sql_row_valid(sqlite3_stmt *st,size_t entity)
+{
+    if(entity==0) return sqlite3_column_count(st)==4 &&
+        r2_ci_prepared_sql_int(st,0,1,INT64_MAX) && r2_ci_prepared_sql_blob(st,1,16,1) &&
+        r2_ci_prepared_sql_int(st,2,1,6) && r2_ci_prepared_sql_int(st,3,1,INT64_MAX);
+    if(entity==1) {
+        if(sqlite3_column_count(st)!=4 || !r2_ci_prepared_sql_int(st,0,1,7) ||
+            !r2_ci_prepared_sql_int(st,1,1,INT64_MAX) || !r2_ci_prepared_sql_int(st,2,1,6)) return 0;
+        int64_t status=sqlite3_column_int64(st,2);
+        return (status==1 || status==3 || status==5 || status==6) &&
+            (r2_ci_prepared_sql_blob(st,3,16,1) || (status!=1 && sqlite3_column_type(st,3)==SQLITE_NULL));
+    }
+    if(entity!=2 || sqlite3_column_count(st)!=9 ||
+        !r2_ci_prepared_sql_blob(st,0,16,1) || !r2_ci_prepared_sql_int(st,1,1,7) ||
+        !r2_ci_prepared_sql_int(st,2,1,INT64_MAX) || !r2_ci_prepared_sql_int(st,3,1,INT64_MAX) ||
+        !r2_ci_prepared_sql_int(st,4,0,sqlite3_column_int64(st,3)) ||
+        !r2_ci_prepared_sql_int(st,5,1,6) || !r2_ci_prepared_sql_int(st,6,0,2) ||
+        !r2_ci_prepared_sql_int(st,7,1,1)) return 0;
+    int64_t revision=sqlite3_column_int64(st,4),status=sqlite3_column_int64(st,5),known=sqlite3_column_int64(st,6);
+    return ((known==0)==(revision==0)) && (status!=1 || known==1) && (status!=2 || known==2) &&
+        (known==1?r2_ci_prepared_sql_blob(st,8,32,0):sqlite3_column_type(st,8)==SQLITE_NULL);
+}
+/* After type/range validation, at most nine cells, two fixed blobs and
+ * seven 19-digit nonnegative integers fit in 512 bytes. Check each append
+ * anyway; malformed/unsupported rows cannot contribute to a seal. */
+static inline int r2_ci_prepared_sql_row_hash(EVP_MD_CTX *ctx,sqlite3_stmt *st,size_t entity)
+{
+    if(!r2_ci_prepared_sql_row_valid(st,entity)) return 0;
+    static const char hex[]="0123456789ABCDEF";
+    char row[512];size_t used=0;row[used++]='[';
+    int cols=sqlite3_column_count(st);
+    for(int i=0;i<cols;i++) {
+        if(used+1>=sizeof(row)) return 0;
+        if(i) row[used++]=',';
+        int n=0;
+        switch(sqlite3_column_type(st,i)) {
+        case SQLITE_INTEGER:
+            n=snprintf(row+used,sizeof(row)-used,"[\"integer\",%" PRId64 "]",(int64_t)sqlite3_column_int64(st,i));
+            if(n<0 || (size_t)n>=sizeof(row)-used) return 0;
+            used+=(size_t)n;break;
+        case SQLITE_BLOB: {
+            int bytes=sqlite3_column_bytes(st,i);
+            const unsigned char *p=sqlite3_column_blob(st,i);
+            static const char prefix[]="[\"blob\",\"";
+            if(!p || bytes<0 || bytes>32 || sizeof(prefix)-1+(size_t)bytes*2+2>=sizeof(row)-used) return 0;
+            memcpy(row+used,prefix,sizeof(prefix)-1);used+=sizeof(prefix)-1;
+            for(int j=0;j<bytes;j++) {row[used++]=hex[p[j]>>4];row[used++]=hex[p[j]&15];}
+            row[used++]='"';row[used++]=']';break;
+        }
+        case SQLITE_NULL: {
+            static const char value[]="[\"null\",null]";
+            if(sizeof(value)-1>=sizeof(row)-used) return 0;
+            memcpy(row+used,value,sizeof(value)-1);used+=sizeof(value)-1;break;
+        }
+        default:return 0;
+        }
+    }
+    if(sizeof(row)-used<2) return 0;
+    row[used++]=']';row[used++]='\n';
+    return EVP_DigestUpdate(ctx,row,used)==1;
+}
 
 static inline int r2_ci_prepared_schema_hash_tx(sqlite3 *db,unsigned char out[32])
 {
@@ -64,9 +139,7 @@ static inline int r2_ci_prepared_rows_hash_tx(sqlite3 *db,const R2CIPreparedMani
         ok=EVP_DigestUpdate(ctx,name,strlen(name)+1)==1;
         sqlite3_stmt *st=NULL;int rc=ok?sqlite3_prepare_v2(db,r2_ci_prepared_rows[i],-1,&st,NULL):SQLITE_ERROR;
         if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
-            const unsigned char *raw=sqlite3_column_text(st,0);int n=sqlite3_column_bytes(st,0);
-            if(sqlite3_column_type(st,0)!=SQLITE_TEXT || !r2_ci_prepared_row_valid(raw,n,(int)i) ||
-                EVP_DigestUpdate(ctx,raw,(size_t)n)!=1 || EVP_DigestUpdate(ctx,"\n",1)!=1) {ok=0;break;}
+            if(!r2_ci_prepared_sql_row_hash(ctx,st,i)) {ok=0;break;}
         }
         ok=sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE;
     }
