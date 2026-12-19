@@ -119,13 +119,24 @@ static inline R2InputLineStatus
 r2_read_terminal_line(FILE *stream, int fd, char **buffer, size_t *capacity,
                       size_t max_bytes, size_t *out_length, int (*cancelled)(void))
 {
-    int flags = fcntl(fd, F_GETFL);
-    if (!cancelled || flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
+    if (!cancelled) {
+        errno = EINVAL;
         return R2_INPUT_LINE_IO_ERROR;
+    }
+    /* Retry interrupted descriptor operations here, not by starting a new
+     * line in the caller. A restoration failure after reading bytes must
+     * never cause the completed line to be silently abandoned and retried. */
+    int flags, rc;
+    do { flags = fcntl(fd, F_GETFL); } while (flags < 0 && errno == EINTR);
+    if (flags < 0) return R2_INPUT_LINE_IO_ERROR;
+    do { rc = fcntl(fd, F_SETFL, flags | O_NONBLOCK); }
+    while (rc < 0 && errno == EINTR);
+    if (rc < 0) return R2_INPUT_LINE_IO_ERROR;
     R2InputLineStatus status = r2_read_complete_line_internal(
         stream, buffer, capacity, max_bytes, out_length, fd, cancelled);
     int saved = errno;
-    if (fcntl(fd, F_SETFL, flags) < 0) return R2_INPUT_LINE_IO_ERROR;
+    do { rc = fcntl(fd, F_SETFL, flags); } while (rc < 0 && errno == EINTR);
+    if (rc < 0) return R2_INPUT_LINE_IO_ERROR;
     errno = saved;
     return status;
 }

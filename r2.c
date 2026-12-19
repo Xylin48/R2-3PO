@@ -2308,6 +2308,10 @@ static int r2_is_startup_memory_context(const char *content)
 
 static char *r2_format_startup_memory_context(const char *snapshot)
 {
+    if (!snapshot)
+        return strdup(R2_STARTUP_MEMORY_HEADING
+                      "Recent persistent memories could not be read at startup. "
+                      "Use successful current-turn retrieval for memory claims.");
     if (!*snapshot)
         return strdup(R2_STARTUP_MEMORY_HEADING
                       "No memory records were included in the startup snapshot. "
@@ -19176,6 +19180,7 @@ int r2_conversation(void)
 
     char *line = NULL;
     size_t line_capacity = 0;
+    int exit_status = 0;
 
     while (!shutting_down) {
         printf("You: ");
@@ -19190,11 +19195,8 @@ int r2_conversation(void)
         if (input_status == R2_INPUT_LINE_EOF)
             break;
         if (input_status == R2_INPUT_LINE_IO_ERROR) {
-            if (errno == EINTR) {
-                clearerr(stdin);
-                continue;
-            }
             fprintf(stderr, "[R2] Direct conversation input read failed.\n");
+            exit_status = -1;
             break;
         }
         if (input_status == R2_INPUT_LINE_TOO_LONG) {
@@ -19238,7 +19240,7 @@ int r2_conversation(void)
     }
 
     free(line);
-    return 0;
+    return exit_status;
 }
 /* ============================================================
    CORE INITIALIZATION / SHUTDOWN
@@ -19754,13 +19756,13 @@ int r2_init(void)
             MAX_STARTUP_MEMORIES
         );
 
-    const char *startup_snapshot = startup_memories ? startup_memories :
-        "Recent persistent memories could not be read at startup. "
-        "Use successful current-turn retrieval for memory claims.";
-    if (!startup_memories)
+    /* A successful empty snapshot is different from a failed read. Keep
+     * the retrieval outcome through context admission and startup completion. */
+    const int startup_snapshot_loaded = startup_memories != NULL;
+    if (!startup_snapshot_loaded)
         fprintf(stderr, "[R2 memory] Startup snapshot unavailable; current-turn retrieval remains active.\n");
 
-    char *startup_context = r2_format_startup_memory_context(startup_snapshot);
+    char *startup_context = r2_format_startup_memory_context(startup_memories);
     if (!startup_context) {
         free(startup_memories);
         R2_INIT_FAIL("out of memory while building startup memory context");
@@ -19894,8 +19896,8 @@ int r2_init(void)
 
 
 
+    startup_memory_loaded = startup_snapshot_loaded;
     core_initialized = 1;
-    startup_memory_loaded = 1;
 
     if (r2_log_is_initialized()) {
         r2_log_milestone("r2_first_successful_start",

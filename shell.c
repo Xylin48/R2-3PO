@@ -2955,6 +2955,7 @@ int r2_shell_run(void)
     size_t line_capacity = 0;
     sigset_t service_signals, original_mask, wait_mask;
     int service_signals_blocked = 0;
+    int exit_status = 0;
 
     const char *service_mode_value = getenv("R2_SERVICE_MODE");
     int service_mode = service_mode_value &&
@@ -3036,11 +3037,8 @@ int r2_shell_run(void)
             break;
         }
         if (input_status == R2_INPUT_LINE_IO_ERROR) {
-            if (errno == EINTR) {
-                clearerr(stdin);
-                continue;
-            }
             fprintf(stderr, "[R2 Shell] Failed to read input.\n");
+            exit_status = -1;
             break;
         }
         if (input_status == R2_INPUT_LINE_TOO_LONG) {
@@ -3069,10 +3067,13 @@ int r2_shell_run(void)
     tv_control_stop_server();
     free(line);
     shell_running = 0;
-    if (service_signals_blocked)
-        (void)sigprocmask(SIG_SETMASK, &original_mask, NULL);
+    if (service_signals_blocked &&
+        sigprocmask(SIG_SETMASK, &original_mask, NULL) != 0) {
+        fprintf(stderr, "[R2 Shell] Could not restore the service signal mask.\n");
+        exit_status = -1;
+    }
 
-    return 0;
+    return exit_status;
 }
 
 

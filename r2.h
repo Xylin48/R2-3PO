@@ -136,6 +136,7 @@ char *r2_recent_conversation_context_complete(const char *exclude_latest);
  *
  * This exists so the shell can enter normal conversation mode
  * without duplicating the conversation implementation.
+ * Returns 0 for normal exit, -1 for initialization or terminal I/O failure.
  */
 int r2_conversation(void);
 
@@ -208,11 +209,10 @@ int r2_save_memory(const char *memory, const char *category);
 
 
 /*
- * Load the startup memory set.
- *
- * R2 normally loads the newest startup memories during
- * initialization. This public function allows the shell to
- * request the operation without accessing the database directly.
+ * Report whether the startup memory snapshot was successfully read and
+ * admitted during initialization. This does not initiate a new database read.
+ * Returns 0 for a successful snapshot (including an empty snapshot), or
+ * -1 if it was unavailable or startup has not completed.
  */
 int r2_load_startup_memories(void);
 
