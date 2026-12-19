@@ -8,14 +8,24 @@ Living Colors repository, adapted specifically to standalone R2.
 The user has asked that this material be retained in the active R2 branch
 and used as the development reference for the Cognitive Integration Update.
 
-19 DECEMBER 2026 — CURRENT PHASE G EXECUTION REVIEW
+19 DECEMBER 2026 — CURRENT PHASE G MANUAL SOURCE REVIEW
 
-  Begin with R2_PHASE_G_RETURN_HANDOFF.md and the latest checkpoint
-  in PHASE_G_ACCEPTANCE_CLOSURE.md. Use PHASE_G_EXECUTION_TRACE.md for
-  the earlier source trace and the original five volumes for criteria.
-  Source implementation is 55/55 and formal acceptance is 9/11.
-  Only G08 and G11 remain open. The fixed prerequisite inventory is
+  The creator's latest instruction supersedes the previous execution-
+  centered progress methodology. Follow R2's actual source and state
+  transitions manually, from native experience to later reasoning and
+  retrieval. Do not use PR/CL/CI status or hosted acceptance percentages
+  as the measure of implementation correctness. Finish original
+  workbook source obligations before optional verification work.
+  Begin with Audit 8748 in PHASE_G_EXECUTION_TRACE.md, the current
+  PHASE_G_SOURCE_OBLIGATIONS.md and the original five volumes.
+  The fixed source-deliverable inventory is 55/55 implemented; repair
+  any concrete source defect without inventing extra requirements.
+  This is source completeness, not proof of correctness for all inputs.
+  Preserve the last documented executable evidence separately:
+  9/11 accepted; G08/G11 remain open for executable evidence,
   49 executed, 5 partial and 1 blocked. G12 remains deferred.
+  Do not launch further acceptance workloads in the source-only pass.
+  The creator retains final physical execution authority.
   The dated historical notes below describe their own checkpoints.
 
 READ IN ORDER
