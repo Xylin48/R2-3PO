@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 import hashlib
 from pathlib import Path
 
-REVIEWED_SOURCE = "8a0cd0c1e06a4af638d1914cd0c550c87b16e939"
+REVIEWED_SOURCE = "cc70aff4733f31ca3194f7cc02c2c0b39bea3b0e"
 
 # Pin the reviewed initializer sources, not the test driver's Git revision.
 # A different candidate must reconcile source changes before claiming G02.
@@ -50,9 +50,9 @@ SOURCE_BLOBS = {
     "r2_ci_prospective.h": "5f10ed813d42e1dc8a5c713a0b594c33320c4fef",
     "r2_ci_prospective_scan.h": "d0cf2accf7968891fed2ad6f72ec227fdd720eb4",
     "r2_ci_reasoning_receipt.h": "b24eac878dab77dc724020e433c47764adc9a103",
-    "r2_ci_registry.h": "78b135f141a230f223a52efcb7fe28ea1934cd56",
+    "r2_ci_registry.h": "d1e8e9cff2c3f4e09acaee5db07ca781987f1f94",
     "r2_ci_relation_sqlite.h": "251414921d4c83c865a086e850ee92125139391a",
-    "r2_ci_revision.h": "6bf4636c4fc94daad0e44e06fcb4d39d887ea483",
+    "r2_ci_revision.h": "4c3a1151ac67e73e7b8ef5511f67a1f720c54116",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_thread.h": "8945f3c3ec85f030586dd765817712de08c52745",
     "r2_ci_thread_reconcile.h": "40ec6b5a55715e9617c8e93d5181be3db1d8b091",
