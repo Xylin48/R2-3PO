@@ -7,17 +7,6 @@
  * native/model I/O or retained statements. Return 0 success, 1 semantic
  * retry/absence, -1 failure, -2 cleanup failure. */
 typedef int (*R2CIPreparedKnowledgeRead)(sqlite3 *,void *);
-typedef struct {int denied;} R2CIPreparedReadGuard;
-static inline int r2_ci_prepared_read_authorize(void *context,int action,
-    const char *first,const char *second,const char *schema,const char *program)
-{
-    (void)schema;(void)program;
-    R2CIPreparedReadGuard *g=context;
-    if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE ||
-        (action==SQLITE_PRAGMA && (r2_ci_prepared_identity_pragma(first,second) ||
-          (first && !second && !sqlite3_stricmp(first,"schema_version"))))) return SQLITE_OK;
-    g->denied=1;return SQLITE_DENY;
-}
 static inline int r2_ci_prepared_read_current(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,R2CIPreparedKnowledgeRead read,void *context)
 {

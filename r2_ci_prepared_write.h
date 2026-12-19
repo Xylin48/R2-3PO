@@ -55,6 +55,17 @@ static inline int r2_ci_prepared_identity_pragma(const char *first,const char *s
         !sqlite3_stricmp(first,"user_version") || !sqlite3_stricmp(first,"foreign_keys") ||
         !sqlite3_stricmp(first,"recursive_triggers") || !sqlite3_stricmp(first,"database_list"));
 }
+typedef struct {int denied;} R2CIPreparedReadGuard;
+static inline int r2_ci_prepared_read_authorize(void *context,int action,
+    const char *first,const char *second,const char *schema,const char *program)
+{
+    (void)schema;(void)program;
+    R2CIPreparedReadGuard *g=context;
+    if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE ||
+        (action==SQLITE_PRAGMA && (r2_ci_prepared_identity_pragma(first,second) ||
+          (first && !second && !sqlite3_stricmp(first,"schema_version"))))) return SQLITE_OK;
+    g->denied=1;return SQLITE_DENY;
+}
 static inline int r2_ci_prepared_knowledge_authorize(void *context,int action,
     const char *first,const char *second,const char *schema,const char *program)
 {
@@ -93,20 +104,41 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current(sqlite3 *sour
         !sqlite3_get_autocommit(source) || !sqlite3_get_autocommit(target) ||
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL)) return R2_CI_PREPARED_WRITE_FAILED;
     if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_WRITE_FAILED;
-    R2CIPreparedCursor before={0},after={0};R2CIPreparedWriteGuard g={0};int installed=0,committed=0,cleanup=0;
+    R2CIPreparedCursor before={0},source_after={0},target_after={0};
+    R2CIPreparedWriteGuard g={0};R2CIPreparedReadGuard source_read={0};
+    int installed=0,source_guard=0,committed=0,cleanup=0;
     if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_tx(source,target,m,&before) || r2_ci_prepared_write_guard_load(target,&g)) goto done;
+    if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&source_read)!=SQLITE_OK) goto done;
+    source_guard=1;
     if(sqlite3_set_authorizer(target,r2_ci_prepared_knowledge_authorize,&g)!=SQLITE_OK) goto done;
     installed=1;
+    sqlite3_int64 source_changes=sqlite3_total_changes64(source);
     int rc=write(target,context);
     if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     installed=0;
-    if(rc || g.denied || sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL) ||
-        sqlite3_txn_state(target,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_tx(source,target,m,&after) ||
-        before.after!=after.after || memcmp(before.digest,after.digest,32) || !r2_ci_prepared_fk_clean(target)) goto done;
+    if(sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
+    source_guard=0;
+    /* The source is still reserved and read-only. On the target, the
+       catalogued authorizer forbids writes to all canonical tables,
+       receipt/cursor tables and role identity, including trigger writes.
+       Thus the authenticated canonical rows and receipt prefix remain
+       unchanged in these same owned transactions. Retain independent
+       role/cursor identity and FK checks without rescanning the prefix. */
+    if(rc || g.denied || source_read.denied ||
+        sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL) ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
+        sqlite3_txn_state(target,"main")!=SQLITE_TXN_WRITE ||
+        sqlite3_total_changes64(source)!=source_changes ||
+        r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&source_after) ||
+        r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&target_after) ||
+        before.after!=source_after.after || memcmp(before.digest,source_after.digest,32) ||
+        before.after!=target_after.after || memcmp(before.digest,target_after.digest,32) ||
+        !r2_ci_prepared_fk_clean(target)) goto done;
     if(sqlite3_exec(target,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(target)) committed=1;
 done:
     if(installed && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) cleanup=1;
+    if(source_guard && sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) cleanup=1;
     r2_ci_prepared_write_guard_free(&g);
     if(r2_ci_prepared_rollback_owned(target)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
