@@ -1,5 +1,12 @@
 # Phase G individual source-obligation ledger — Audit 870t4
 
+## Current manual source reconciliation — Audit 8748
+
+The creator requires actual R2 source/state tracing rather than PR/CL/CI results as the development measure. See [manual execution trace](PHASE_G_EXECUTION_TRACE.md#audit-8748--creator-directed-manual-source-continuation). The original 55 source IDs below remain fixed. All 55 deliverable routes are implemented; this is a source-coverage measure and not a guarantee of defect-free execution. Current source correction anchor `ffc70254c2fd1804a16fc62f02621a1c3376a57e`. Three concrete corrections during manual continuation: G08.4 common retry writer verifies prior deferral rationales within publication; G08.1/G08.2 retained four-role adoption evidence reopens and verifies actual projection; G08.5/G11.6 real-model replay preserves the actual native observation phase partition. Current review followed G08-A3/A4/A5 and G11-A3/A6/A7 source routes; no additional independent missing source deliverable was identified in those inspected paths. No code was built or executed. Do not treat a complete source inventory as demonstrated runtime behavior, or an observed failure as a missing implementation without tracing its cause.
+
+Last recorded executable evidence is separately 9/11 gates, 49 executed/5 partial/1 blocked. Actual performance and model-quality observations remain empirical, not grounds for making up another source requirement or inflating development progress. G12 remains deferred. The older checkpoint and table below preserve historical source accounting.
+
+
 Reconciliation anchor: 2cb8767aac66081e968b0fe5899622033b7f72bd. Source updates through dc8062a459234e9f83d87dc8feb86e64b8c8f5c3. Fixed workbook sources: Volume III §§09,11–14; Volume V §§09–10 (V37–V40); PHASE_G_STORAGE_EVALUATION.md gate criteria (G01–G12). Historical review completed at 870t0; do not restart it.
 
 ## Accounting rule
