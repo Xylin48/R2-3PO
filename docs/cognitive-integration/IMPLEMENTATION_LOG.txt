@@ -1542,3 +1542,8 @@ Audit 8733 — Native destination adoption verified in both modes and catalog re
 - Reconciled the reviewed boundary source identities at exact r2.c blob c06169343cd42c1685245d860b1ad1fe75d81bff and r2_ci_scheduler_runtime.h blob 3c174eac2b871d487fce825eb37deb89432c40d9. Original seal 574d76b734f4e5d36226e628d891f7a013a7892633d3acc4c2fc7c970602f422 remains accepted, exact new source-bound report retained.
 - Fixed the detached migration inventory regression's missing native archive validator input and used the original receipt-preservation function. Topology inventories 11/11, application boundaries 4/4, migration inventory 3/3.
 - Formal acceptance remains 9/11, source 55/55, prerequisites 49 executed, 4 partial, 2 blocked.
+
+Audit 8734 — Further exact pinned replay and scoped native verification
+- Independently reviewed pinned candidate response ordinals 16–23 after the original request-16 timeout was recovered. Existing original artifact 17309304322 is checksum-bound to the individual reviews. Candidate sample now 56/140 reviewed.
+- At the final pacing code, both original detached native scheduler and extended semantic fixture jobs passed. Fresh original integrated review and paired V40 results remain pending.
+- Formal acceptance 9/11; source 55/55; prerequisites 49 executed, 4 partial and 2 blocked.

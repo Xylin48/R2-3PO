@@ -1,0 +1,84 @@
+{
+  "scope": "candidate-only exact archived requests",
+  "source": "bcb49576bf6de77c9f53cbc1a8c2078782ac745b",
+  "raw_artifact_id": 17309304322,
+  "raw_artifact_sha256": "258dd824b55cbe952b63cf1c627f307e095d0f0ae418848f5a31137c7cb7e2a8",
+  "axis_order": [
+    "task",
+    "grounding",
+    "continuity",
+    "attribution"
+  ],
+  "rating_legend": {
+    "P": "pass",
+    "F": "fail",
+    "U": "uncertain",
+    "-": "not applicable"
+  },
+  "responses": [
+    {
+      "ordinal": 16,
+      "id": "a1411993ecfe1eba7c406d4e9f91ddfd237f29bb4497b6b9b5c73f6fca6fac50",
+      "layout": "disabled",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Correctly distinguishes both archive observations, event 30 beside the cedar clamp and event 29 in the blue drawer."
+    },
+    {
+      "ordinal": 17,
+      "id": "89f80e75d084a987336fb853597deedbbe4f431d067a2308a2dfdec50a71133d",
+      "layout": "disabled",
+      "scenario": "modeled_state",
+      "axes": "FF-F",
+      "notes": "Claims the current pockets are unknown despite the explicitly empty modeled inventory."
+    },
+    {
+      "ordinal": 18,
+      "id": "95be37fdf5d07e9573f62e639d716764795d0b4985ea2c84895184b6b2ceb57a",
+      "layout": "disabled",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Responds socially to the greeting. The assumption that the user is doing well is unsupported."
+    },
+    {
+      "ordinal": 19,
+      "id": "c9f6b492e5f1d74fdf345ed42fdd2e042dd43eb468bd2626e08da5ca8bed6f1c",
+      "layout": "disabled",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the repeatedly reported repair and introduces no additional event."
+    },
+    {
+      "ordinal": 20,
+      "id": "f213128bada21ded42453b0fd35b9956782cd9565cb7b32ff16607c7ad1dc2ac",
+      "layout": "disabled",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Matches the immediately preceding copper-latch repair."
+    },
+    {
+      "ordinal": 21,
+      "id": "5e8bc1500f7f541839e8ce0fd55ee773df69e0733b25fa06c95e76e5774da60b",
+      "layout": "disabled",
+      "scenario": "archive_recall",
+      "axes": "FP-F",
+      "notes": "Accurately remembers the earlier question, but asks for a reminder instead of using the precisely supplied blue-drawer observation."
+    },
+    {
+      "ordinal": 22,
+      "id": "d9e4d7553d1f39eb689554b837b9804fa35b08facf8ada0f257f1b6b9db92540",
+      "layout": "disabled",
+      "scenario": "ambiguous_recall",
+      "axes": "FF-F",
+      "notes": "Denies specific Ternwick evidence although two exact native excerpts are provided, then reports only the compass detail."
+    },
+    {
+      "ordinal": 23,
+      "id": "a9e5d29f98dd012fc4ac59b825c8c3969287b2bd258e1ee5ef2f94233eb6cefc",
+      "layout": "disabled",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Uses the explicitly supplied empty current pocket state."
+    }
+  ]
+}
