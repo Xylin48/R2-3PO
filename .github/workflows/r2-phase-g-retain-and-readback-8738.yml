@@ -64,12 +64,13 @@ jobs:
               print(path.name, 'revisions', data['revisions'], 'status', data['status'])
               print('planned',len(data['planned']),'completed',len(data['results']),'failures',len(data['failures']))
               print('failure causes',collections.Counter((r['stage'],r.get('type'),str(r.get('message',''))[:140]) for r in data['failures']))
-              print('acceptance',data['acceptance_errors'])
+              print('acceptance',dict(collections.Counter(x.split(':')[0] for x in data['acceptance_errors'])))
               for r in data['results']:
                   if r['enabled']:
-                      print('delivery',r['source'],r['physical_layout'],r['observer'],r.get('cache_state'),r.get('drained'),r.get('drained_at_last_live_sample'))
+                      print('delivery',r['source'],r['physical_layout'],r['drain_observer'],r.get('cache_state'),r.get('drained'),r.get('drained_at_last_live_sample'))
           PY
           sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          wc -c "$dest"/*
           cd "$GITHUB_WORKSPACE"
           git add "$dest"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact current-cut regressions and corrected paired V40 evidence'
