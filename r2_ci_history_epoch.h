@@ -39,13 +39,115 @@ static inline int r2_ci_epoch_pending_present(sqlite3 *db)
     return 0;
 }
 
-/* This is an immediate, exact read fence, not a stale-cache hint. Inspect
- * pending changed keys newer than the direct stamp in descending order,
- * using indexed membership tests rather than walking candidate history.
- * The first matching serial is maximal. Drained keys disappear only
- * after all their dependents carry the same or a newer local stamp.
- * The number of pending changed keys can still grow under backlog;
- * cooperative draining below does not assert a constant read cost. */
+/* A checked-through certificate is only a derived proof of absence of
+ * unmaterialized changes through a serial. The candidate-local stamp is
+ * still the effective epoch; never use the global serial as that epoch.
+ * Membership changes and shared barriers allocate a newer direct stamp,
+ * which dominates every earlier certificate. */
+enum {R2_CI_EPOCH_READ_MAX=32,R2_CI_EPOCH_DEFERRED=-2};
+static inline int r2_ci_epoch_checked_present(sqlite3 *db)
+{
+    int64_t n=0;
+    if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_revision_epoch_checked';",&n) ||
+        (n!=0 && n!=1)) return -1;
+    return (int)n;
+}
+static inline int r2_ci_epoch_checked_tx(sqlite3 *db,int kind,int64_t candidate,int64_t upper,int64_t *out)
+{
+    *out=0;
+    int present=r2_ci_epoch_checked_present(db);
+    if(present<=0) return present;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
+        "SELECT through_serial FROM main.ci_revision_epoch_checked WHERE kind=?1 AND candidate=?2;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,kind);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t v=0;
+    if(rc==SQLITE_ROW) {
+        v=sqlite3_column_int64(st,0);
+        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && v>0 && v<=upper?sqlite3_step(st):SQLITE_ERROR;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    *out=v;return 0;
+}
+static inline int r2_ci_epoch_direct_tx(sqlite3 *db,int kind,int64_t candidate,int64_t *out)
+{
+    *out=0;
+    const char *sql=kind==1?
+        "SELECT max(b.serial,coalesce(c.serial,0)) FROM main.ci_history_epoch_barrier b "
+        "LEFT JOIN main.ci_history_candidate_epoch c ON c.candidate=?1 WHERE b.id=1;":
+        "SELECT max(b.serial,coalesce(c.serial,0)) FROM main.ci_history_epoch_barrier b "
+        "LEFT JOIN main.ci_inventory_extra_epoch c ON c.candidate=?1 WHERE b.id=1;";
+    if(!db || sqlite3_get_autocommit(db) || candidate<=0 || (kind!=1 && kind!=2)) return -1;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t v=0;
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+        v=sqlite3_column_int64(st,0);rc=sqlite3_step(st);
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || v<=0) return -1;
+    *out=v;return 0;
+}
+/* Indexed membership probes are independent of classification count. */
+static inline int r2_ci_epoch_member_tx(sqlite3 *db,int kind,int64_t candidate,int64_t ref)
+{
+    const char *sql=kind==1?
+        "SELECT EXISTS(SELECT 1 FROM main.ci_candidate_evidence INDEXED BY ci_candidate_evidence_cue WHERE evidence=?2 AND candidate=?1) OR "
+        "EXISTS(SELECT 1 FROM main.ci_candidate_evidence INDEXED BY ci_candidate_root_cue WHERE root=?2 AND candidate=?1);":
+        "SELECT EXISTS(SELECT 1 FROM main.ci_candidate WHERE id=?1 AND (subject=?2 OR object=?2)) OR "
+        "EXISTS(SELECT 1 FROM main.ci_candidate_cue INDEXED BY ci_candidate_cue_source WHERE source=?2 AND candidate=?1);";
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,ref);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int n=-1;
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+        n=sqlite3_column_int(st,0);
+        rc=(n==0 || n==1)?sqlite3_step(st):SQLITE_ERROR;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?n:-1;
+}
+/* The LIMIT is on changed keys BEFORE applying the membership predicate.
+ * Otherwise an absent match could still scan the entire pending ledger.
+ * Descending readers may stop at the first match (the exact maximum).
+ * Ascending maintenance scans a finite prefix, materializing its maximum.
+ * An extra row witnesses incomplete coverage; never certify its serial,
+ * including a two-key change with a shared serial at a page boundary. */
+static inline int r2_ci_epoch_scan_tx(sqlite3 *db,int kind,int64_t candidate,int64_t floor,
+    int64_t upper,int oldest,int64_t *match,int64_t *through)
+{
+    *match=0;*through=floor;
+    const char *sql=oldest?
+        "SELECT serial,ref FROM main.ci_revision_epoch_pending INDEXED BY ci_revision_epoch_pending_read "
+        "WHERE kind=?1 AND serial>?2 ORDER BY serial,ref LIMIT ?3;":
+        "SELECT serial,ref FROM main.ci_revision_epoch_pending INDEXED BY ci_revision_epoch_pending_read "
+        "WHERE kind=?1 AND serial>?2 ORDER BY serial DESC,ref DESC LIMIT ?3;";
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,kind);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,floor);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,R2_CI_EPOCH_READ_MAX+1);
+    unsigned seen=0;int more=0,ok=1,exact=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t serial=sqlite3_column_int64(st,0),ref=sqlite3_column_int64(st,1);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || serial<=floor || serial>upper ||
+            sqlite3_column_type(st,1)!=SQLITE_INTEGER || ref<=0) {ok=0;break;}
+        if(seen==R2_CI_EPOCH_READ_MAX) {
+            more=1;if(oldest) *through=serial-1;
+            break;
+        }
+        seen++;
+        int member=r2_ci_epoch_member_tx(db,kind,candidate,ref);
+        if(member<0) {ok=0;break;}
+        if(member) {
+            if(serial>*match) *match=serial;
+            if(!oldest) {exact=1;break;}
+        }
+    }
+    if(!more && rc==SQLITE_DONE) *through=upper;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok || (!more && !exact && rc!=SQLITE_DONE)) return -1;
+    return more;
+}
 static inline int r2_ci_epoch_pending_max_tx(sqlite3 *db,int kind,int64_t candidate,int64_t base,int64_t *out)
 {
     if(!out) return -1;
@@ -54,28 +156,96 @@ static inline int r2_ci_epoch_pending_max_tx(sqlite3 *db,int kind,int64_t candid
     int present=r2_ci_epoch_pending_present(db);
     if(present<0) return -1;
     if(!present) {*out=base;return 0;}
-    const char *sql=kind==1?
-        "SELECT p.serial FROM main.ci_revision_epoch_pending p INDEXED BY ci_revision_epoch_pending_read "
-        "WHERE p.kind=1 AND p.serial>?2 AND ("
-        "EXISTS(SELECT 1 FROM main.ci_candidate_evidence INDEXED BY ci_candidate_evidence_cue WHERE evidence=p.ref AND candidate=?1) OR "
-        "EXISTS(SELECT 1 FROM main.ci_candidate_evidence INDEXED BY ci_candidate_root_cue WHERE root=p.ref AND candidate=?1)) "
-        "ORDER BY p.serial DESC,p.ref DESC LIMIT 1;":
-        "SELECT p.serial FROM main.ci_revision_epoch_pending p INDEXED BY ci_revision_epoch_pending_read "
-        "WHERE p.kind=2 AND p.serial>?2 AND ("
-        "EXISTS(SELECT 1 FROM main.ci_candidate WHERE id=?1 AND (subject=p.ref OR object=p.ref)) OR "
-        "EXISTS(SELECT 1 FROM main.ci_candidate_cue INDEXED BY ci_candidate_cue_source WHERE source=p.ref AND candidate=?1)) "
-        "ORDER BY p.serial DESC,p.ref DESC LIMIT 1;";
-    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,base);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int64_t value=base;
-    if(rc==SQLITE_ROW) {
-        value=sqlite3_column_int64(st,0);
-        rc=sqlite3_column_type(st,0)==SQLITE_INTEGER && value>base?sqlite3_step(st):SQLITE_ERROR;
+    int64_t upper=0,checked=0;
+    if(r2_ci_scalar(db,"SELECT serial FROM main.ci_history_epoch WHERE id=1;",&upper) ||
+        upper<base || r2_ci_epoch_checked_tx(db,kind,candidate,upper,&checked)) return -1;
+    int64_t floor=base>checked?base:checked,match=0,through=0;
+    int n=r2_ci_epoch_scan_tx(db,kind,candidate,floor,upper,0,&match,&through);
+    if(n<0) return -1;
+    /* No negative witness is published on an incomplete search. A
+       caller requiring a current review must defer, not use an older
+       epoch or reinterpret uncertainty as a changed source. */
+    if(n && !match) return R2_CI_EPOCH_DEFERRED;
+    *out=match>base?match:base;return 0;
+}
+/* Return 1 or 2 only for a candidate whose exact proof needs another
+ * bounded page, 0 if both epoch reads are exact, -1 for actual failure.
+ * The inventory's effective base includes the exact history epoch. */
+static inline int r2_ci_epoch_candidate_proof_needed_tx(sqlite3 *db,int64_t candidate,int64_t *base)
+{
+    *base=0;
+    int present=r2_ci_epoch_pending_present(db);
+    if(present<=0) return present;
+    int64_t h=0,v=0,epoch=0,any=0;
+    if(r2_ci_scalar(db,"SELECT EXISTS(SELECT 1 FROM main.ci_revision_epoch_pending);",&any) ||
+        (any!=0 && any!=1)) return -1;
+    if(!any) return 0;
+    if(r2_ci_epoch_direct_tx(db,1,candidate,&h)) return -1;
+    int n=r2_ci_epoch_pending_max_tx(db,1,candidate,h,&epoch);
+    if(n==R2_CI_EPOCH_DEFERRED) {*base=h;return 1;}
+    if(n || r2_ci_scalar(db,"SELECT EXISTS(SELECT 1 FROM main.ci_revision_epoch_pending WHERE kind=2);",&any) ||
+        (any!=0 && any!=1)) return -1;
+    /* History-only initializers may have no inventory tables yet. No
+       inventory proof is needed until a kind-2 invalidation exists. */
+    if(!any) return 0;
+    if(r2_ci_epoch_direct_tx(db,2,candidate,&v)) return -1;
+    if(epoch>v) v=epoch;
+    n=r2_ci_epoch_pending_max_tx(db,2,candidate,v,&epoch);
+    if(n==R2_CI_EPOCH_DEFERRED) {*base=v;return 2;}
+    return n?-1:0;
+}
+/* One candidate proof page, committed by the existing knowledge owner.
+ * Advancing the proof does NOT advance an unrelated candidate's epoch.
+ * Coalesced or drained keys remain safe: newer serials are inspected
+ * subsequently, and retired keys have already stamped all members. */
+static inline int r2_ci_epoch_candidate_certify_owned_tx(sqlite3 *db,int64_t candidate)
+{
+    if(!db || candidate<=0 || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
+    int present=r2_ci_epoch_pending_present(db);
+    if(present<=0) return present;
+    present=r2_ci_epoch_checked_present(db);
+    if(present<=0) return present; /* older prepared catalogue: drain only */
+    int64_t base=0,upper=0,checked=0,match=0,through=0;
+    int kind=r2_ci_epoch_candidate_proof_needed_tx(db,candidate,&base);
+    if(kind<=0) return kind;
+    if(r2_ci_scalar(db,"SELECT serial FROM main.ci_history_epoch WHERE id=1;",&upper) ||
+        upper<base || r2_ci_epoch_checked_tx(db,kind,candidate,upper,&checked)) return -1;
+    int64_t floor=base>checked?base:checked;
+    if(r2_ci_epoch_scan_tx(db,kind,candidate,floor,upper,1,&match,&through)<0 || through<=floor) return -1;
+    sqlite3_stmt *st=NULL;int rc=SQLITE_OK;
+    if(match) {
+        rc=sqlite3_prepare_v2(db,kind==1?
+            "INSERT INTO main.ci_history_candidate_epoch(candidate,serial) VALUES(?1,?2) "
+            "ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial WHERE excluded.serial>ci_history_candidate_epoch.serial;":
+            "INSERT INTO main.ci_inventory_extra_epoch(candidate,serial) VALUES(?1,?2) "
+            "ON CONFLICT(candidate) DO UPDATE SET serial=excluded.serial WHERE excluded.serial>ci_inventory_extra_epoch.serial;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,match);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int64_t stamp=0;
+        if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE ||
+            r2_ci_epoch_direct_tx(db,kind,candidate,&stamp) || stamp<match) return -1;
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    *out=value;return 0;
+    st=NULL;rc=sqlite3_prepare_v2(db,
+        "INSERT INTO main.ci_revision_epoch_checked(kind,candidate,through_serial) VALUES(?1,?2,?3) "
+        "ON CONFLICT(kind,candidate) DO UPDATE SET through_serial=excluded.through_serial "
+        "WHERE excluded.through_serial>ci_revision_epoch_checked.through_serial;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,1,kind);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,candidate);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,through);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_DONE && sqlite3_changes(db)==1;
+    return sqlite3_finalize(st)==SQLITE_OK && ok &&
+        !r2_ci_epoch_checked_tx(db,kind,candidate,upper,&checked) && checked==through?1:-1;
+}
+static inline int r2_ci_epoch_candidate_certify_using(sqlite3 *db,int64_t candidate,
+    R2CIIndexBinding layout,const void *expected)
+{
+    if(!db || !sqlite3_get_autocommit(db) || (!layout && !r2_ci_schema_ready(db)) ||
+        sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int n=(!layout || layout(db,expected))?r2_ci_epoch_candidate_certify_owned_tx(db,candidate):-1;
+    if(n>=0 && layout && !layout(db,expected)) n=-1;
+    return r2_ci_finish(db,n>=0)?-1:n;
 }
 
 /* A scheduling hint only. A write owner must establish the actual
@@ -190,18 +360,8 @@ static inline int r2_ci_history_epoch_read_tx(sqlite3 *db,int64_t candidate,int6
     if(!out) return -1;
     *out=0;
     if(!db || sqlite3_get_autocommit(db) || candidate<=0) return -1;
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,
-        "SELECT max(b.serial,coalesce(c.serial,0)) FROM main.ci_history_epoch_barrier b "
-        "LEFT JOIN main.ci_history_candidate_epoch c ON c.candidate=?1 WHERE b.id=1;",
-        -1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t v=0;
-    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
-        v=sqlite3_column_int64(st,0);rc=sqlite3_step(st);
-    }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || v<=0) return -1;
+    if(r2_ci_epoch_direct_tx(db,1,candidate,&v)) return -1;
     return r2_ci_epoch_pending_max_tx(db,1,candidate,v,out);
 }
 static inline int r2_ci_history_epoch_init(sqlite3 *db)
@@ -225,6 +385,10 @@ static inline int r2_ci_history_epoch_init(sqlite3 *db)
         "PRIMARY KEY(kind,ref));"
         "CREATE INDEX IF NOT EXISTS main.ci_revision_epoch_pending_read ON ci_revision_epoch_pending(kind,serial DESC,ref DESC);"
         "CREATE INDEX IF NOT EXISTS main.ci_revision_epoch_pending_order ON ci_revision_epoch_pending(serial,kind,ref);"
+        "CREATE TABLE IF NOT EXISTS main.ci_revision_epoch_checked("
+        "kind INTEGER NOT NULL CHECK(kind IN(1,2)),candidate INTEGER NOT NULL CHECK(candidate>0),"
+        "through_serial INTEGER NOT NULL CHECK(typeof(through_serial)='integer' AND through_serial>0),"
+        "PRIMARY KEY(kind,candidate));"
         /* Replace only the experimental global-only epoch triggers.
            Existing source and classification tables remain untouched. */
         "DROP TRIGGER IF EXISTS main.ci_hist_epoch_revision_insert;"
@@ -277,7 +441,9 @@ static inline int r2_ci_history_epoch_init(sqlite3 *db)
         "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_BARRIER " END;",
         NULL,NULL,NULL)==SQLITE_OK;
     int64_t epoch=0;
-    if(ok) ok=!r2_ci_history_epoch_read_tx(db,1,&epoch);
+    /* Initialization is not a request for candidate 1's current proof.
+       A valid retained backlog may require multiple scheduler pages. */
+    if(ok) ok=!r2_ci_epoch_direct_tx(db,1,1,&epoch);
     return r2_ci_finish(db,ok);
 }
 #undef R2_CI_EPOCH_DEPENDENTS

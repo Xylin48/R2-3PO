@@ -102,7 +102,7 @@ typedef struct {
     int64_t intent_id;
     R2CIReasoningState intent_state;
     R2CIKnowledgeIntentState knowledge_state;
-    int epoch_drain; /* a durable invalidation page, not native/history coverage */
+    int epoch_drain,epoch_certified; /* invalidation/proof page, not native/history coverage */
     R2CIHistoryResult history_result;
     R2CIHistoryScan history;
     R2CIHistoryReduceResult reduction_result;
@@ -593,6 +593,20 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
     int visit=r2_ci_scheduler_candidate_visit(s->index,&s->history_candidates,&id);
     if(visit!=1) return visit;
     out->intent_id=id;
+    /* Give this candidate its own bounded absence-proof opportunity.
+       Do not let unrelated pending changes force a new review epoch. */
+    int pending=r2_ci_epoch_pending_has(s->index);
+    if(pending<0) return -1;
+    if(pending) {
+        if(yield && yield(yield_ctx)) {
+            s->history_candidates=before;return R2_CI_INTENT_YIELDED;
+        }
+        R2CITurnIndexBinding owner={.target=&s->recurrent.maintenance.target,
+            .journal=&s->recurrent.maintenance.journal};
+        int certified=r2_ci_epoch_candidate_certify_using(s->index,id,r2_ci_turn_index_bound,&owner);
+        if(certified<0) return -1;
+        if(certified) {out->epoch_certified=1;return 1;}
+    }
     R2CIHistoryScan last={0};
     int n=r2_ci_history_completed_read(s->work,&s->recurrent.maintenance,id,&last);
     if(n<0) return -1;

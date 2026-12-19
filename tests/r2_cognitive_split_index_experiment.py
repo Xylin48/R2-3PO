@@ -33,14 +33,20 @@ EPISODIC = frozenset(
 def placement(catalog):
     original_tables = set(catalog["tables"])
     pending_epochs = "ci_revision_epoch_pending" in original_tables
-    if len(catalog["tables"]) != (54 if pending_epochs else 53) or not EPISODIC <= original_tables:
+    checked_epochs = "ci_revision_epoch_checked" in original_tables
+    if (checked_epochs and not pending_epochs or
+            len(catalog["tables"]) != 53 + int(pending_epochs) + int(checked_epochs) or
+            not EPISODIC <= original_tables):
         raise ValueError("unexpected prepared index table inventory")
     knowledge = original_tables - EPISODIC
     if pending_epochs:
         # The new queue belongs exclusively to the existing semantic
         # index/knowledge owner, never to the episodic capture role.
         from r2_cognitive_runtime_schema import declared_tables
-        if original_tables != set(declared_tables()["index"]):
+        expected = set(declared_tables()["index"])
+        if not checked_epochs:
+            expected.remove("ci_revision_epoch_checked")
+        if original_tables != expected:
             raise ValueError("unexpected deferred epoch index inventory")
     partition = index_partition(catalog, knowledge)
     dependencies = {

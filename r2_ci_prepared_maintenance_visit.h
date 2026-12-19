@@ -20,18 +20,23 @@ typedef struct {
     R2CIHistoryReduction reduction;
     R2CIInventoryState catalog;
     R2CIInventoryNativeState inventory;
-    int created,existing,reduced,catalogued,epoch_drain;
+    int created,existing,reduced,catalogued,epoch_drain,epoch_certified;
 } R2CIPreparedMaintenanceReport;
 typedef struct {
     R2CIPreparedConnections *p;
     const size_t *quota;
     int64_t candidate,now;
-    int complete,repeat,cleanup;
+    int complete,repeat,cleanup,proof_needed;
 } R2CIPreparedHistoryDue;
 static inline int r2_ci_prepared_history_due_read(sqlite3 *index,void *context)
 {
     R2CIPreparedHistoryDue *c=context;R2CIPreparedConnections *p=c->p;
-    if(index!=p->knowledge || sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(index!=p->knowledge) return -1;
+    int64_t base=0;
+    int proof=r2_ci_epoch_candidate_proof_needed_tx(index,c->candidate,&base);
+    if(proof<0) return -1;
+    if(proof) {c->proof_needed=1;return 0;}
+    if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIPreparedAuxBinding aux={0};R2CIHistoryScan last={0};
     R2CICoordinator b=r2_ci_prepared_extended_binding(&p->manifest);
     R2CIHistoryReduction reduction={0};int found=-1,n=-1;
@@ -47,12 +52,12 @@ static inline int r2_ci_prepared_history_due_read(sqlite3 *index,void *context)
     c->repeat=found==1 && c->complete && c->now>=last.completed_at && c->now-last.completed_at>=900;
     return 0;
 }
-typedef struct {const R2CIPreparedManifest *manifest;int result;} R2CIPreparedEpochDrain;
+typedef struct {const R2CIPreparedManifest *manifest;int64_t candidate;int result;} R2CIPreparedEpochDrain;
 static inline int r2_ci_prepared_epoch_drain_callback(sqlite3 *db,void *context)
 {
     R2CIPreparedEpochDrain *c=context;
     if(!r2_ci_prepared_knowledge_bound_tx(db,c->manifest)) return -1;
-    c->result=r2_ci_epoch_drain_owned_tx(db);
+    c->result=c->candidate?r2_ci_epoch_candidate_certify_owned_tx(db,c->candidate):r2_ci_epoch_drain_owned_tx(db);
     return c->result<0?-1:0;
 }
 static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CIPreparedConnections *p,
@@ -113,6 +118,18 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_maintenance_next(R2CI
         if(n || due.cleanup){
             if(n==-2 || due.cleanup){*cursor=before;return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;}
             return R2_CI_PREPARED_MAINT_ERROR;
+        }
+        if(due.proof_needed) {
+            if(yield && yield(yield_ctx)) {*cursor=before;return R2_CI_PREPARED_MAINT_YIELDED;}
+            R2CIPreparedEpochDrain proof={.manifest=&p->manifest,.candidate=candidate,.result=-1};
+            R2CIPreparedWriteResult w=r2_ci_prepared_write_current(p->episodic,p->knowledge,&p->manifest,
+                r2_ci_prepared_epoch_drain_callback,&proof);
+            if(w==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || w==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
+                *cursor=before;return R2_CI_PREPARED_MAINT_RECOVERY_REQUIRED;
+            }
+            if(w!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_MAINT_ERROR;
+            out->epoch_certified=proof.result==1;
+            return proof.result==1?R2_CI_PREPARED_MAINT_PROGRESS:R2_CI_PREPARED_MAINT_RETRY;
         }
         s=r2_ci_prepared_history_scan(p,quota,candidate,now,due.repeat,read,native,yield,yield_ctx,&out->history);
         if(s==R2_CI_PREPARED_MAINT_IDLE && out->history.complete && !due.complete) {

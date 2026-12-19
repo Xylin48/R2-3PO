@@ -51,7 +51,7 @@ typedef struct {
     R2CIFormationNext formation_state;
     R2CIFormationInput formation_input;
     int64_t candidate;
-    int epoch_drain;
+    int epoch_drain,epoch_certified;
     R2CIHistoryResult history_state;
     R2CIHistoryReduceResult reduction_state;
     R2CIHistoryScan history;
@@ -289,6 +289,14 @@ static inline int r2_ci_single_file_history_inventory_visit(R2CISingleScheduler 
             return r2_ci_inventory_step_using(s->db,id,r2_ci_single_file_index_layout,&s->expected,&out->inventory);
         }
         return out->inventory_state==R2_CI_INV_SWEEP_PROGRESS;
+    }
+    int pending=r2_ci_epoch_pending_has(s->db);
+    if(pending<0) return -1;
+    if(pending) {
+        if(yield && yield(yield_ctx)) {*cursor=before;return 2;}
+        int certified=r2_ci_epoch_candidate_certify_using(s->db,id,r2_ci_single_file_index_layout,&s->expected);
+        if(certified<0) return -1;
+        if(certified) {out->epoch_certified=1;return 1;}
     }
     R2CIHistoryScan last={0};
     if(sqlite3_exec(s->db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
