@@ -307,6 +307,20 @@ C008 — SOURCE RESOLVED. The committed learning replay now identifies a single 
 
 Verification: source trace of extraction parsing, replay, terminal acknowledgement, native latest projections, backup/rollback history, and boundary/catalog consumers. Strict Log.c syntax and Python source checks performed; no acceptance execution. Running counts: 6/13 confirmed source repairs and 2/9 conditional dispositions. Original findings and inventory preserved.
 
+AUDIT 8751 — THREE-LAYOUT PROGRESS AND SELECTION/DELIVERY PARITY
+
+E004 — SOURCE REPAIRED. A successful original-layout admission now distinguishes an existing returned thread from a new durable creation, using the same work-connection change delta as the prepared owner. The detached visit helper retains its found-thread return and identity. An original history retry and candidate admission retry rotate as attempted/blocked without incrementing useful units; the one-file history visit likewise reports a blocked retry, and the prepared owner already does so. No retry rewinds a finite visit except the existing foreground-yield case. Updated the original scheduler fixture to assert that an existing continuation returns its thread with zero new scheduler progress.
+
+C002 — SOURCE RESOLVED. After a previously complete extended inventory stops matching, original attention returns the same pending status as prepared and single-file selection. Original selection retries instead of switching plans, the model-input recheck explicitly refuses pending even when metadata is empty, and the original save recheck already fails noncurrent extended offers. Genuinely nonextended reviews can still use ordinary reasoning.
+
+C003 — SOURCE RESOLVED. The result reader checks the complete three-table observation schema before allowing the pre-ledger legacy exception. A partial schema fails even if a missing proof table would have bypassed the retained-observation check. The all-present case still requires exact proof if any evidence survived, and legacy stores with none of the three tables remain readable. The normal migration installs all three together.
+
+C004 — SOURCE RESOLVED. Original offer and current-input recheck now use the prepared/single-file exclusion for an already accepted decision after the same synthesis, even if the audit regenerated the transport manifest. The common append also rechecks the exclusion in the workspace write transaction, before storing a decision; a rejected append rolls back the tentative checkpoint and receipt through the existing caller. A later completed synthesis retains its own eligibility.
+
+C006 — SOURCE RESOLVED. The original selected payload path now uses the same transaction-local target/journal binding as its ordinary refresh sweep. The native read remains outside the write transaction; a changed binding rejects before publishing and again before commit, and a failed refresh still releases the native payload. Layout-owned paths keep their additional predicate.
+
+Verification: original scheduler, prepared scheduler and single-file binding fixture sources passed strict syntax checks with the edited headers. No fixture or workload executed. Running counts: 7/13 confirmed source repairs and 6/9 conditional dispositions. Remaining original confirmed IDs E001/E003/E006/E008/E010/E012; conditional IDs C001/C005/C009. Scope and original inventory preserved.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes

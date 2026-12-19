@@ -194,8 +194,10 @@ static inline int r2_ci_extended_delivery_check_tx(sqlite3 *db,const unsigned ch
 {
     int64_t installed=0,serial=0;
     if(r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND "
-        "name='ci_extended_delivery_proof_v1';",&installed)) return -1;
+        "name IN('ci_extended_delivery_epoch_v1','ci_extended_delivery_source_v1',"
+        "'ci_extended_delivery_proof_v1');",&installed)) return -1;
     if(!installed) return 0;
+    if(installed!=3) return -1;
     if(r2_ci_extended_observation_epoch(db,id,&serial)) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT serial,sources,chain,proof FROM main.ci_extended_delivery_proof_v1 "

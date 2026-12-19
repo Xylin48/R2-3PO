@@ -16,7 +16,7 @@ SOURCE_BLOBS = {
     "Log.c": "a422fc8a50da0bbed8843ca0e3ecf7cd7a211f2f",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
-    "r2_ci_scheduler_runtime.h": "9c7f7eb1f2e3be94479d5f93dc2510f9cafea0c8",
+    "r2_ci_scheduler_runtime.h": "538419906c59347f10d794b25a36aa94750c4ccd",
     "r2_ci_turn_bridge.h": "366ccbf68db6830dea3e4950ec9e4ae2a327cd8f",
     "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
     "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",

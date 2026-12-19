@@ -330,9 +330,8 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_payload_using(sqlit
     const R2EvidenceKey *key=&r->sources.sources[position].key;
     R2CIRevision now={0};
     R2CIConceptRefreshBinding b={&r->sources,layout,expected};
-    int n=layout?r2_ci_revision_refresh_using(index,key,read,source,layout,expected,
-        r2_ci_concept_index_bound_using,&b,&now,out):
-        r2_ci_revision_refresh(index,key,read,source,&now,out);
+    int n=r2_ci_revision_refresh_using(index,key,read,source,layout,expected,
+        r2_ci_concept_index_bound_using,&b,&now,out);
     if(n || !r2_ci_revision_matches(&old->receipt,&now)) {
         r2_evidence_scoped_release(out);
         return n<0?R2_CI_CONCEPT_REFRESH_ERROR:

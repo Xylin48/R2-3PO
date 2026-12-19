@@ -114,6 +114,7 @@ typedef struct {
     int recent_visited,recent_offered;
     unsigned metrics_lane; /* explicit nonrecurrent dispatch, zero otherwise */
     int metrics_progress; /* nonrecurrent owner-reported progress, not nominal UNIT */
+    int metrics_blocked; /* a retry can rotate without completing a unit */
     int extended_progress; /* 0 no receipt visited, 1 pending progress, -1 stalled or finished */
 } R2CISchedulerReport;
 
@@ -179,7 +180,7 @@ static inline void r2_ci_scheduler_metrics_record(R2CISchedulerMetrics *m,
         yielded|=t->yielded!=0;
     }
     m->yielded+=yielded!=0;
-    int blocked=status==R2_CI_SCHED_ERROR || status==R2_CI_SCHED_FEED_BLOCKED ||
+    int blocked=r->metrics_blocked || status==R2_CI_SCHED_ERROR || status==R2_CI_SCHED_FEED_BLOCKED ||
         r->step.status==R2_CI_RECURRENT_BLOCKED;
     m->blocked+=blocked!=0;
     unsigned lane=r->metrics_lane;
@@ -514,7 +515,7 @@ static inline int r2_ci_scheduler_candidate_visit(sqlite3 *index,R2CIRecurrentCu
 }
 
 /* Internal result shared by intent dispatch and interruptible units. */
-enum { R2_CI_INTENT_YIELDED=-2 };
+enum { R2_CI_INTENT_RETRY=-3, R2_CI_INTENT_YIELDED=-2 };
 
 static inline int r2_ci_scheduler_candidate_visit_mode(sqlite3 *index,R2CIRecurrentCursor *cursor,
     int64_t *id,R2CIYield yield,void *yield_ctx)
@@ -546,14 +547,19 @@ static inline int r2_ci_scheduler_candidate_next_mode(R2CISchedulerRuntime *s,
     }
     if(!rc) return 0;
     R2CIThread t={0};
+    sqlite3_int64 before_changes=sqlite3_total_changes64(s->work);
     R2CIConceptResult result=r2_ci_concept_thread_begin(&s->recurrent.maintenance,s->work,s->queue,s->index,&v,&t);
-    if(result==R2_CI_CONCEPT_RETRY) return 0;
+    if(result==R2_CI_CONCEPT_RETRY) return R2_CI_INTENT_RETRY;
     if(result!=R2_CI_CONCEPT_OK) return -1;
-    *id=t.id;return 1;
+    *id=t.id;
+    return sqlite3_total_changes64(s->work)>before_changes;
 }
 static inline int r2_ci_scheduler_candidate_next(R2CISchedulerRuntime *s,int64_t *id)
 {
-    return r2_ci_scheduler_candidate_next_mode(s,NULL,NULL,id);
+    int rc=r2_ci_scheduler_candidate_next_mode(s,NULL,NULL,id);
+    /* The detached visit API reports whether it found a thread. Only
+       scheduler accounting distinguishes an existing thread from creation. */
+    return rc==R2_CI_INTENT_RETRY?0:rc==0 && *id>0?1:rc;
 }
 
 /* Visit one candidate per history opportunity. A long history cannot
@@ -583,6 +589,7 @@ static inline int r2_ci_scheduler_history_next(R2CISchedulerRuntime *s,R2CISourc
     out->history_result=r2_ci_history_scan_step(&s->recurrent.maintenance,s->work,s->queue,s->index,
         id,now,repeat,read,source,yield,yield_ctx,&out->history);
     if(out->history_result==R2_CI_HISTORY_ERROR) return -1;
+    if(out->history_result==R2_CI_HISTORY_RETRY) return R2_CI_INTENT_RETRY;
     int reduce=out->history_result==R2_CI_HISTORY_IDLE && n==1 && complete==0;
     if(out->history_result==R2_CI_HISTORY_YIELDED || (reduce && yield && yield(yield_ctx))) {
         s->history_candidates=before;
@@ -1233,7 +1240,10 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             return out->status;
         }
         s->ticks_until_intent=4;
-        if(rc>=0) out->status=rc?R2_CI_SCHED_UNIT:R2_CI_SCHED_IDLE;
+        if(rc==R2_CI_INTENT_RETRY) {
+            out->metrics_blocked=1;
+            out->status=R2_CI_SCHED_IDLE;
+        } else if(rc>=0) out->status=rc?R2_CI_SCHED_UNIT:R2_CI_SCHED_IDLE;
         return out->status;
     }
     /* A production selection consumes one concept from a page. Do not

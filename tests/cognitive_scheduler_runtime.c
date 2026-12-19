@@ -204,6 +204,9 @@ static void candidate_rounds(R2CISchedulerRuntime *s,sqlite3 *src,R2EvidenceGene
     assert(r2_ci_scheduler_candidate_next(s,&visited)==1 && visited>0);
     sql(s->index,"UPDATE ci_candidate SET scope='rotating' WHERE predicate='first';");
     assert(r2_ci_scheduler_candidate_next(s,&visited)==1 && visited>0);
+    /* The next round finds an existing continuation without counting
+       another durable admission. The returned thread remains available. */
+    assert(r2_ci_scheduler_candidate_next_mode(s,NULL,NULL,&visited)==0 && visited>0);
     optional_rounds(s);
     concept_rounds(s,src);
 

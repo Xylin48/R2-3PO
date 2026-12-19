@@ -285,7 +285,7 @@ static inline int r2_ci_single_file_history_inventory_visit(R2CISingleScheduler 
     int repeat=n==1 && complete==1 && now>=last.completed_at && now-last.completed_at>=900;
     out->history_state=r2_ci_single_file_history_step(s->db,&s->expected,id,now,repeat,
         read,source,yield,yield_ctx,&out->history);
-    if(out->history_state==R2_CI_HISTORY_ERROR) return -1;
+    if(out->history_state==R2_CI_HISTORY_ERROR || out->history_state==R2_CI_HISTORY_RETRY) return -1;
     int reduce=out->history_state==R2_CI_HISTORY_IDLE && n==1 && !complete;
     if(out->history_state==R2_CI_HISTORY_YIELDED || (reduce && yield && yield(yield_ctx))) {
         *cursor=before;return 2;

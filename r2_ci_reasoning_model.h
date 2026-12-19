@@ -611,7 +611,8 @@ static inline int r2_ci_reasoning_input(const R2CICoordinator *binding,
     if(v.cumulative.start && v.cumulative.done==v.cumulative.total &&
         r2_ci_synthesis_plan(work,s,&v.cumulative,&v.synthesis)<0) return -1;
     int extended=r2_ci_extended_attention(work,index,s->thread,s->version,&s->review,&v.extended);
-    if(extended<0 || !r2_ci_extended_attention_same(&v.extended,&s->extended)) return -1;
+    if(extended<0 || extended==R2_CI_EXT_PROGRESS_PENDING ||
+        !r2_ci_extended_attention_same(&v.extended,&s->extended)) return -1;
     if(extended==1 && !v.extended.next.ref && !v.extended.progress.gaps && !v.extended.progress.deferred &&
         r2_ci_extended_synthesis_plan(work,&v.extended.progress,s->version,&v.extended_synthesis)!=1) return -1;
     R2CIReasoningLegacyInput context={binding,work,queue,index,s};

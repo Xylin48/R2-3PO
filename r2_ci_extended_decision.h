@@ -51,6 +51,30 @@ static inline int r2_ci_extended_decision_exact_tx(sqlite3 *work,int64_t receipt
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && exact?0:-1;
 }
 
+/* A migrated audit may acquire a new transport digest without acquiring
+ * a new semantic synthesis. Any already accepted extended decision
+ * after this synthesis still owns that semantic pass. A new completed
+ * synthesis can be reconsidered under the normal eligibility policy. */
+static inline int r2_ci_extended_decision_after_synthesis_tx(sqlite3 *db,
+    const R2CIExtendedManifest *m)
+{
+    if(!db || !m || sqlite3_get_autocommit(db) || m->assessment.session.thread<=0 ||
+        m->synthesis_receipt<=0 || m->synthesis_version<=0) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "SELECT 1 FROM main.ci_extended_decision_v1 WHERE manifest=?1 "
+        "UNION ALL SELECT 1 FROM main.ci_concept_reasoning r JOIN main.ci_extended_decision_v1 d ON d.receipt=r.id "
+        "WHERE r.thread=?2 AND r.version>?3 AND d.receipt>?4 LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,m->digest,32,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,m->assessment.session.thread);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,m->synthesis_version);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,m->synthesis_receipt);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int found=rc==SQLITE_ROW;
+    if(found) rc=sqlite3_step(st);
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
+}
+
 /* Verify eligibility against a fresh current review, the exact durable
  * audit and the second independently replayed copy of the staged evidence. */
 static inline int r2_ci_extended_offer(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
@@ -76,13 +100,9 @@ static inline int r2_ci_extended_offer(const R2CICoordinator *binding,sqlite3 *w
     int adopted=r2_ci_adoption_tx(index,review,&current);
     if(r2_ci_finish(index,adopted>=0)) return -1;
     if(current.state==R2_CI_ADOPTION_CURRENT) return 0;
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,"SELECT 1 FROM main.ci_extended_decision_v1 WHERE manifest=?1;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,s.header.digest,32,SQLITE_STATIC);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int decided=rc==SQLITE_ROW;
-    if(decided) rc=sqlite3_step(st);
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE ||
+    if(sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    int decided=r2_ci_extended_decision_after_synthesis_tx(work,&s.header);
+    if(r2_ci_finish(work,decided>=0) ||
         r2_ci_extended_audit_current(work,index,&e.scan)!=R2_CI_EXT_AUDIT_PROGRESS) return -1;
     if(decided) return 0;
     memcpy(out->manifest,s.header.digest,32);memcpy(out->seal,s.seal,32);
@@ -104,30 +124,6 @@ static inline int r2_ci_decision_thread_pending_query(sqlite3 *work,int64_t thre
         "CROSS JOIN main.ci_concept_reasoning r ON r.id=d.receipt WHERE d.state=1 AND r.thread=?1 LIMIT 1;",
         -1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;
-    if(found) rc=sqlite3_step(st);
-    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
-}
-
-/* A migrated audit may acquire a new transport digest without acquiring
- * a new semantic synthesis. Any already accepted extended decision
- * after this synthesis still owns that semantic pass. A new completed
- * synthesis can be reconsidered under the normal eligibility policy. */
-static inline int r2_ci_extended_decision_after_synthesis_tx(sqlite3 *db,
-    const R2CIExtendedManifest *m)
-{
-    if(!db || !m || sqlite3_get_autocommit(db) || m->assessment.session.thread<=0 ||
-        m->synthesis_receipt<=0 || m->synthesis_version<=0) return -1;
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,
-        "SELECT 1 FROM main.ci_extended_decision_v1 WHERE manifest=?1 "
-        "UNION ALL SELECT 1 FROM main.ci_concept_reasoning r JOIN main.ci_extended_decision_v1 d ON d.receipt=r.id "
-        "WHERE r.thread=?2 AND r.version>?3 AND d.receipt>?4 LIMIT 1;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_blob(st,1,m->digest,32,SQLITE_TRANSIENT);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,m->assessment.session.thread);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,m->synthesis_version);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,4,m->synthesis_receipt);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     if(found) rc=sqlite3_step(st);
@@ -196,7 +192,8 @@ static inline int r2_ci_extended_decision_append_named_tx(sqlite3 *work,R2CIStag
         memcmp(s.seal,offer->seal,32) || r2_ci_stage_extent_named(work,names,&s) ||
         r2_ci_stage_verified_cursor_named(work,names,&s,&pos,&c,&verified) ||
         !verified || !r2_ci_extended_manifest_eligible(&s.header,&c,review) ||
-        thread->id!=s.header.assessment.session.thread || thread->version<=s.header.synthesis_version) return -1;
+        thread->id!=s.header.assessment.session.thread || thread->version<=s.header.synthesis_version ||
+        r2_ci_extended_decision_after_synthesis_tx(work,&s.header)!=0) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,"SELECT id FROM main.ci_concept_reasoning WHERE thread=?1 AND version=?2 "
         "AND note=?3 AND polarity=0 AND status=0;",-1,&st,NULL);
