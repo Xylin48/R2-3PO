@@ -1,0 +1,71 @@
+name: Validate the original measured candidate profiles for pinned replay
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-verify-actual-candidate-replay.yml]
+permissions:
+  contents: write
+jobs:
+  candidate_input:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: be44115cff5c385d723983306eff2aa3eea90d2e
+          path: exact-source
+          sparse-checkout: tests
+          persist-credentials: false
+      - name: Validate the two original fixed-window profiles against exact saved responses
+        shell: bash
+        run: |
+          root="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence"
+          out="$RUNNER_TEMP/r2-candidate-profile-replay"
+          mkdir -p "$out"/{0efc584,f9c555e} "$root/8744"
+          for revision in 0efc584 f9c555e; do
+            cd "$out/$revision"
+            unzip -q "$root/8742/$revision-original-sqlite-profile.zip"
+            tar -xf phase-g-sqlite-profile.tar.xz
+          done
+          cd "$GITHUB_WORKSPACE"
+          PYTHONPATH="$GITHUB_WORKSPACE/exact-source/tests" python3 -B - "$out" "$root" <<'PY'
+          from pathlib import Path
+          import hashlib, json, sys
+          from r2_cognitive_model_replay import load_matrix
+          out,root=map(Path,sys.argv[1:])
+          reference=root/'8737/review/R2-Phase-G-8737-reviewed-candidate.json'
+          encoded=reference.read_bytes()
+          assert hashlib.sha256(encoded).hexdigest()=='288b0b6fa4a93927fc5accbe50d4a51462915fd49b6c8f85d5f770427a7b33d7'
+          older=json.loads(encoded)['records']
+          assert len(older)==140
+          results={}
+          for label in ('0efc584','f9c555e'):
+              run=out/label
+              report=run/'run/workload-progress.json'
+              source=(run/'candidate').read_text().strip()
+              item=dict(source=source,report_sha256=hashlib.sha256(report.read_bytes()).hexdigest())
+              try:
+                  receipt,requests=load_matrix(run/'run')
+              except (ValueError, OSError, KeyError) as error:
+                  item.update(status='refused',type=type(error).__name__,message=str(error))
+              else:
+                  assert len(requests)==len(older)
+                  previous={(r['evidence']['layout'],r['evidence']['request_receipt']['marker']):r for r in older}
+                  identical=set()
+                  keyed=[]
+                  for n,layout,observer,request,scenario,payload in requests:
+                      row=previous[(layout,request['marker'])]
+                      old=row['evidence']['request']
+                      if old==payload:
+                          identical.add(row['id'])
+                      keyed.append(dict(layout=layout,marker=request['marker'],same_controls=request['control_sha256']==row['evidence']['request_receipt']['control_sha256'],exact_same_payload=old==payload))
+                  item.update(status='available',validated_requests=len(requests),unchanged_exact_payloads=len(identical),scope=receipt,keyed=keyed)
+              results[label]=item
+              print(label,{k:v for k,v in item.items() if k!='keyed'})
+          (root/'8744'/'measured-candidate-replay-input.json').write_text(json.dumps(results,indent=2)+'\n')
+          PY
+          git add "$root/8744/measured-candidate-replay-input.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Record exact candidate replay input availability for the two fixed-window profiles'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
