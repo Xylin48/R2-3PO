@@ -1,0 +1,116 @@
+{
+  "audit": 8736,
+  "scope": "Original full-review case readback and source-only current-cut correction. No new executable or inference run.",
+  "run": 50488579027,
+  "candidate": "25d885470f9c09a3245c1a0bb4cb81914d560e2c",
+  "original_job_verdict": "failure in each build; original three-file case completed before four-file timeout; one-file not reached",
+  "cases": [
+    {
+      "mode": "ordinary",
+      "job": 155785999151,
+      "artifact": 17310783613,
+      "zip_sha256": "2dda76eccd172f2528ef4e7d9e4f0e38d962e577fd0abae034e6b07ae0d7d16f",
+      "result_sha256": "f484e790690d22b9fd5259d822982306165bbe3a0ad46d393bfbf879d21c44e1",
+      "binary_sha256": "1ab7a78a9db0b3600cefb4e57465a7842309689722ac7ca3893c56eb254668f3",
+      "transcript_sha256": "64e199401ba7c0707042e6bf6f9fcbc5de782dd593f77149e2d9d6462afd88eb",
+      "common_manifest_sha256": "5ef0b8c79a8fafe46b9a99fae41e32790d494da8670386fb55b0c277c04e1b9e",
+      "generation": "33ce325341d755cd739d027c8af27e03",
+      "three_file": {
+        "terminal": [
+          2,
+          1,
+          53
+        ],
+        "thread_version": 83,
+        "decision": 81,
+        "decision_state": 2,
+        "adoption_seal": "0155a7d26e214233ab276064a689d5b1df48d10a2552333c18aec27da811a640",
+        "first_root_to_completion_seconds": [
+          445.382005898,
+          454.354130527
+        ],
+        "synthesis_to_adoption_offer_seconds": 369.104324609
+      },
+      "four_file": {
+        "thread_version": 9,
+        "assessments": 8,
+        "synthesis_pages": 0,
+        "turn_receipts": 336,
+        "projection_groups": 1498,
+        "projection_ack_applied_head": 2783,
+        "projection_digest": "6f0c17f9cbb8d4ec952fd6f6537609bdc784ace56d2de629237a6fcbc0c09ca9"
+      }
+    },
+    {
+      "mode": "leak-enabled sanitizer",
+      "job": 155785999047,
+      "artifact": 17310774293,
+      "zip_sha256": "0bc683d5300d03e1eb753521b1374c0b63507d41f4e74e6c986dbc58afbd73be",
+      "binary_sha256": "9d2c5d832ca7a8f309b2121f039fe4a931a1bc9c2e4a2b6ac1b37bfe146abb25",
+      "common_manifest_sha256": "00420a85e0465ce1e67d0d27b94cd1eff14af0961bafe221f124b39bc5460c48",
+      "generation": "f71bd082ec843b283d321ea5857aebb2",
+      "three_file": {
+        "terminal": [
+          2,
+          1,
+          53
+        ],
+        "thread_version": 83,
+        "decision": 81,
+        "decision_state": 2,
+        "adoption_seal": "6080dd157600dcec7f9361105ecad81cddfefcc33d9cfee6e6d51d75d4467eaa",
+        "first_root_to_completion_seconds": [
+          362.609632064,
+          367.884693624
+        ],
+        "synthesis_to_adoption_offer_seconds": 223.995539044
+      },
+      "four_file": {
+        "thread_version": 4,
+        "assessments": 3,
+        "synthesis_pages": 0,
+        "turn_receipts": 168,
+        "projection_groups": 764,
+        "projection_ack_applied_head": 1483,
+        "projection_digest": "5f25685bf24ebce43b919396d6cc0b4d8d38f8debf25d4e139c0be9252a7225c"
+      }
+    }
+  ],
+  "three_file_both": {
+    "native_rows": 4232,
+    "seed_rows": 54,
+    "assessments": 53,
+    "synthesis_pages": 27,
+    "root_events": [
+      19,
+      71
+    ],
+    "native_delivery_source_rows": 53,
+    "knowledge_results": 1,
+    "foreground_native_turns": 36,
+    "foreground_before_restart": 2,
+    "foreground_after_restart": 34,
+    "feedback_event": 4273,
+    "feedback_offer": 36,
+    "feedback_reasoning_receipt": 82,
+    "disputed_followup_event": 4274,
+    "cohorts": {
+      "historical": 4162,
+      "appended": 34,
+      "foreground": 36
+    },
+    "all_cohorts_remaining": 0,
+    "scope": "Original run_trial writes result.json only after existing verify_retained_native and verify_trial_transcript succeed. Independent archive readback checked exact common seed rows and Life Log generation, complete native inventory and distinct cohorts, retained transcript SHA, recomputed foreground controls/context hashes, exact native request/reply pairs and phase membership, final review roots/ranges, adopted decision seal and state, 53 delivery sources, feedback/disputed chain and owner quick_check. Does not substitute for original cross-layout compare_trials or claim complete matrix success."
+  },
+  "source_change": {
+    "commit": "0efc58402638da617abeaccd0d69963558a9b951",
+    "file": "r2_ci_prepared_open.h",
+    "old_blob": "4f92e305b25265d7e1c8e661934018a69f67067c",
+    "new_blob": "582bb9573850e8fe1a3a0cb2a628a31dea74dc0f",
+    "function": "r2_ci_prepared_open_state_checked",
+    "cause": "The current-cut branch invokes delivery_state_tx and then current_tx within the same source write reservation and target read transaction, redundantly authenticating both cursors and the full target receipt chain. The intervening FK/history checks are read-only.",
+    "correction": "Reuse the already authenticated equal-at-head cursors on the next==0 branch only. Keep source write transaction state, actual canonical row hashes on both roles and sealed base at zero; preserve full initial history verification, foreign keys, pending/replay branches, group application and ACK.",
+    "verification": "Manual exact-source call-chain equivalence review; no native build or regression execution. Existing prepared open, open-history, cut, delivery and scheduler regressions plus strict prepared host build and original four-file workload remain due at this exact source. Performance improvement not measured; this is a specific redundant traversal, not an established sole cause of the throughput deficit."
+  },
+  "next": "Original corrected paired V40 run 50486228168 still in progress at inspection. Preserve all raw hosted archives before expiry, verify new open-state code on authorized isolated host, then continue original full/deferred matrices and comparative replay without changing criteria. Do not replace previous failed verdicts with stopped diagnostics."
+}
