@@ -1,0 +1,40 @@
+name: Preserve exact row equality regressions and prefix profile
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-row-equality-8747.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact row equality and prefix profile artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-row-equality-8747"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8747/successor"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.zip"
+            printf '%s  %s\n' "$digest" "$file.zip" | sha256sum -c -
+            unzip -tq "$file.zip"
+            cp "$file.zip" "$dest/"
+          done <<'ARTIFACTS'
+          row-equality-ordinary 17318820307 661100e41af00eb240c9aed38d7cec8338f95aeecdbeaca491a477d9e7707a01
+          row-equality-san 17317923754 4e1fe27a99900ed5ab5a18901c8204a76dd24bcc0d5e93c2f1f7cf28a0803881
+          prefix-profile 17318009853 8564c3338feff1836e47aa5c658471250f2dd9988388fc7ecb01c52b3b0a1706
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original row equality regression and prefix profile verdicts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
