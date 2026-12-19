@@ -25,7 +25,7 @@ jobs:
           unzip -q profile.zip
           mkdir profile
           tar -xf phase-g-sqlite-profile.tar.xz -C profile
-          jq -c '.result.results[] | {layout:.physical_layout,cohorts:(.final_progress.cohorts // {}),scheduler,final_sample:(.live_drain.samples[-1] // null),shutdown_ms}' profile/console.log | cut -c1-4800
+          jq -c '.result.results[] | {layout:.physical_layout,cohorts:(.final_progress.cohorts // {}),scheduler,live_sample_count:(.live_drain.samples // null),shutdown_ms}' profile/console.log | cut -c1-4800
           preflight=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/50478069539/artifacts" | jq -ce '.artifacts[] | select(.name=="r2-phase-g-pinned-model-preflight")')
           id=$(jq -r .id <<< "$preflight")
           digest=$(jq -r .digest <<< "$preflight")

@@ -1,0 +1,67 @@
+name: Replay exact corrected candidate-only V40 requests for diagnosis
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-candidate-diagnostic-replay.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      OLLAMA_HOST: 127.0.0.1:11434
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: bcb49576bf6de77c9f53cbc1a8c2078782ac745b
+          persist-credentials: false
+      - name: Install the verified local text model
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay"
+          mkdir -p "$stage"/{server,source,replay}
+          export OLLAMA_MODELS="$stage/models"
+          curl --fail --location --retry 3 -o "$stage/ollama-linux.tar.zst" https://ollama.com/download/ollama-linux-amd64.tar.zst
+          sha256sum "$stage/ollama-linux.tar.zst" > "$stage/server-download.sha256"
+          tar --zstd -xf "$stage/ollama-linux.tar.zst" -C "$stage/server"
+          "$stage/server/bin/ollama" serve > "$stage/server.log" 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS "$OLLAMA_HOST/api/version" > "$stage/version.json"; then break; fi
+            sleep 1
+          done
+          "$stage/server/bin/ollama" pull llama3.1:8b >/dev/null 2>&1
+          curl -fsS "$OLLAMA_HOST/api/tags" > "$stage/tags.json"
+          jq -e '.models[] | select(.name == "llama3.1:8b" and .digest == "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e" and .details.quantization_level == "Q4_K_M")' "$stage/tags.json"
+          lscpu > "$stage/cpu.txt"
+      - name: Bind the four-layout diagnostic archive to its recorded bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17306685399/zip" > "$stage/diagnostic.zip"
+          printf '%s  %s\n' ea8d6227649c23254879f19ff935741dd0d1e9ecb4f74f2bee6bbc7ae95b2044 "$stage/diagnostic.zip" | sha256sum -c -
+          unzip -q "$stage/diagnostic.zip" -d "$stage"
+          tar -xf "$stage/phase-g-recall-diagnostic-8724.tar.xz" -C "$stage/source"
+          test -f "$stage/source/run/workload-progress.json"
+      - name: Run existing replay and assemble the independent review input
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-replay"
+          cross="$stage/source/run"
+          python3 -B tests/r2_cognitive_model_replay.py --workload-root "$cross" --output-dir "$stage/replay" --model llama3.1:8b --digest 46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e
+          python3 -B tests/r2_cognitive_model_quality.py --workload-root "$cross" --replay-root "$stage/replay" --output "$stage/review-unscored.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-phase-g-candidate-diagnostic-model-replay
+          path: |
+            ${{ runner.temp }}/r2-replay/replay
+            ${{ runner.temp }}/r2-replay/review-unscored.json
+            ${{ runner.temp }}/r2-replay/server-download.sha256
+            ${{ runner.temp }}/r2-replay/version.json
+            ${{ runner.temp }}/r2-replay/tags.json
+            ${{ runner.temp }}/r2-replay/cpu.txt
+            ${{ runner.temp }}/r2-replay/server.log
