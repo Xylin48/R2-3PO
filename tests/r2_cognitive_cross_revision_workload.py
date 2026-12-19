@@ -109,7 +109,8 @@ def execute(output, revisions, args, sources):
                 if result["binary_sha256"] != entry["binary_sha256"] or digest(binary) != entry["binary_sha256"]:
                     raise ValueError("executed binary identity changed")
                 verify_model_transcript(root, result["model_observation"], fixture.CONVERSATION_OPENING,
-                                        strict=source != "baseline", enabled=enabled)
+                                        strict=source != "baseline", enabled=enabled,
+                                        foreground_requests=result["foreground_requests"])
                 result = {**result, "trial": entry["trial"], "source": source,
                           "source_revision": revisions[source]}
                 json.dumps(result, allow_nan=False)
@@ -226,7 +227,8 @@ def main():
         verify_retained_cache(trial_root, trial_result)
         verify_model_transcript(trial_root, trial_result["model_observation"],
                                 fixture.CONVERSATION_OPENING, strict=entry["source"] != "baseline",
-                                enabled=entry["enabled"])
+                                enabled=entry["enabled"],
+                                foreground_requests=trial_result["foreground_requests"])
     print(json.dumps(report["summary"], indent=2, allow_nan=False))
     return 0
 
