@@ -304,9 +304,11 @@ typedef struct {
 typedef struct {
     sqlite3 *source,*target;
     R2CIPreparedManifest manifest;
-    R2CIPreparedCursor cursor;
+    R2CIPreparedCursor cursor,target_cursor;
+    int64_t head;
+    R2CIPreparedGroup pending;
     R2CIPreparedCutVersion version[2];
-    int valid,fk_checked;
+    int valid,fk_checked,phase; /* 0 current, 1 previewed pending, 2 applied awaiting ACK */
 } R2CIPreparedCutProof;
 static inline void r2_ci_prepared_cut_proof_clear(R2CIPreparedCutProof *p)
 {if(p) *p=(R2CIPreparedCutProof){0};}
@@ -341,34 +343,79 @@ static inline int r2_ci_prepared_cut_version_equal(const R2CIPreparedCutVersion 
 /* Role reads pin the current snapshots BEFORE sampling their versions.
  * The source reservation prevents another source writer from racing the
  * head. The target is a stable SQLite read or write snapshot. */
-static inline int r2_ci_prepared_cut_proof_snapshot_tx(sqlite3 *source,sqlite3 *target,
+static inline int r2_ci_prepared_cut_roles_snapshot_tx(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *out)
 {
     if(!out || !source || !target || source==target || !m ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_get_autocommit(target)) return -1;
     R2CIPreparedCutProof p={.source=source,.target=target,.manifest=*m};
-    R2CIPreparedCursor b={0};int64_t head=0;
     if(r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&p.cursor) ||
-        r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&b) ||
-        r2_ci_prepared_group_head_tx(source,&head) || p.cursor.after!=head ||
-        p.cursor.after!=b.after || memcmp(p.cursor.digest,b.digest,32) ||
+        r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&p.target_cursor) ||
+        r2_ci_prepared_group_head_tx(source,&p.head) || p.cursor.after>p.head ||
+        p.target_cursor.after>p.head ||
         r2_ci_prepared_cut_version_tx(source,&p.version[0]) ||
         r2_ci_prepared_cut_version_tx(target,&p.version[1])) return -1;
     p.valid=1;*out=p;return 0;
 }
+static inline int r2_ci_prepared_cut_same_cursor(const R2CIPreparedCursor *a,const R2CIPreparedCursor *b)
+{return a->after==b->after && !memcmp(a->digest,b->digest,32);}
+static inline int r2_ci_prepared_cut_proof_snapshot_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *out)
+{
+    R2CIPreparedCutProof p={0};
+    if(r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&p) || p.cursor.after!=p.head ||
+        !r2_ci_prepared_cut_same_cursor(&p.cursor,&p.target_cursor)) return -1;
+    *out=p;return 0;
+}
+/* The previously verified preview or replay is reusable only for the
+ * exact unmodified pair of SQLite snapshots and the one pending group.
+ * This does not authorize current-cut consumers until the independent ACK. */
+static inline int r2_ci_prepared_cut_phase_hit_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,int phase)
+{
+    if(!p || !p->valid || p->phase!=phase) return 0;
+    R2CIPreparedCutProof now={0};
+    if(p->source!=source || p->target!=target || !m || memcmp(&p->manifest,m,sizeof(*m)) ||
+        r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&now) || p->head!=now.head ||
+        !r2_ci_prepared_cut_same_cursor(&p->cursor,&now.cursor) ||
+        !r2_ci_prepared_cut_same_cursor(&p->target_cursor,&now.target_cursor) ||
+        !r2_ci_prepared_cut_version_equal(&p->version[0],&now.version[0]) ||
+        !r2_ci_prepared_cut_version_equal(&p->version[1],&now.version[1]) ||
+        (phase && (!p->fk_checked || p->cursor.after==INT64_MAX ||
+         p->pending.first!=p->cursor.after+1 || p->pending.last!=p->head ||
+         (phase==1 && !r2_ci_prepared_cut_same_cursor(&p->cursor,&p->target_cursor)) ||
+         (phase==2 && (p->target_cursor.after!=p->pending.last ||
+          memcmp(p->target_cursor.digest,p->pending.digest,32)))))) {
+        r2_ci_prepared_cut_proof_clear(p);return 0;
+    }
+    return 1;
+}
+/* Refresh only the local pager counters after our own commit or rollback.
+ * Keep the external and schema samples from the authenticated snapshots.
+ * The next pinned read must independently match those original values. */
+static inline int r2_ci_prepared_cut_release_versions(R2CIPreparedCutProof *p)
+{
+    if(!p || !p->valid) return -1;
+#ifdef SQLITE_FCNTL_DATA_VERSION
+    sqlite3 *db[]={p->source,p->target};
+    for(size_t i=0;i<2;i++) {
+        if(!sqlite3_get_autocommit(db[i]) || sqlite3_next_stmt(db[i],NULL) ||
+            sqlite3_total_changes64(db[i])!=p->version[i].changes ||
+            sqlite3_file_control(db[i],"main",SQLITE_FCNTL_DATA_VERSION,&p->version[i].pager)!=SQLITE_OK) {
+            r2_ci_prepared_cut_proof_clear(p);return -1;
+        }
+    }
+    return 0;
+#else
+    r2_ci_prepared_cut_proof_clear(p);return -1;
+#endif
+}
 static inline int r2_ci_prepared_cut_proof_hit_tx(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,int need_fk,R2CIPreparedCursor *out)
 {
-    if(!p || !p->valid) return 0;
-    R2CIPreparedCutProof now={0};
-    if(p->source!=source || p->target!=target || !m || memcmp(&p->manifest,m,sizeof(*m)) ||
-        r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&now) ||
-        p->cursor.after!=now.cursor.after || memcmp(p->cursor.digest,now.cursor.digest,32) ||
-        !r2_ci_prepared_cut_version_equal(&p->version[0],&now.version[0]) ||
-        !r2_ci_prepared_cut_version_equal(&p->version[1],&now.version[1])) {
-        r2_ci_prepared_cut_proof_clear(p);return 0;
-    }
-    if(need_fk && !p->fk_checked) return 0;
+    if(!r2_ci_prepared_cut_phase_hit_tx(source,target,m,p,0)) return 0;
+    if(p->cursor.after!=p->head || !r2_ci_prepared_cut_same_cursor(&p->cursor,&p->target_cursor) ||
+        (need_fk && !p->fk_checked)) return 0;
     if(out) *out=p->cursor;
     return 1;
 }

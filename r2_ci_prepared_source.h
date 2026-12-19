@@ -158,21 +158,38 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
     *out=(R2CIPreparedGroup){0};
     if(!m || !write || !r2_ci_prepared_delivery_connections(source,target) ||
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_SOURCE_FAILED;
-    R2CIPreparedCursor cut={0};R2CIPreparedGroup group={0};int committed=0;
+    R2CIPreparedCursor cut={0},verified={0};R2CIPreparedGroup group={0};int committed=0,reusable=0;
+    R2CIPreparedCutProof next={0};
     R2CIPreparedSourceResult status=R2_CI_PREPARED_SOURCE_FAILED;
     if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(source,target,m,proof,&cut)) goto done;
-    /* Source publication or its rollback preview can change either version. */
+    /* A retained clean starting target can be restored by rolling back
+       the preview. Otherwise the original independent delivery checks
+       are still necessary before publishing an owned pending proof. */
+    reusable=proof && proof->valid && proof->fk_checked;
     r2_ci_prepared_cut_proof_clear(proof);
     int rc=r2_ci_prepared_stage_group_tx(source,m,write,context,&group);
-    if(rc<0 || (rc && r2_ci_prepared_group_images_tx(source,target,m,&group,1)) ||
+    if(rc<0) goto done;
+    /* Authenticate the retained prefix against the still unmodified
+       target before its rollback-only preview. Do not certify a source
+       append solely from the new tail or the final row comparison. */
+    if(reusable && (r2_ci_prepared_target_cursor_tx(source,target,m,&verified) ||
+        !r2_ci_prepared_cursor_equal(&cut,&verified))) goto done;
+    if((rc && r2_ci_prepared_group_images_tx(source,target,m,&group,1)) ||
         !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) || !r2_ci_prepared_same_rows_tx(source,target,m)) goto done;
+    if(reusable && !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&next) &&
+        r2_ci_prepared_cursor_equal(&cut,&next.cursor) && r2_ci_prepared_cursor_equal(&cut,&next.target_cursor) &&
+        (rc?group.first==cut.after+1 && group.last==next.head:next.head==cut.after)) {
+        next.fk_checked=1;next.phase=rc?1:0;next.pending=group;
+    } else r2_ci_prepared_cut_proof_clear(&next);
     if(sqlite3_exec(source,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(source)) {
         committed=1;status=rc?R2_CI_PREPARED_SOURCE_COMMITTED:R2_CI_PREPARED_SOURCE_NO_GROUP;
     }
 done:
     {int a=r2_ci_prepared_rollback_owned(target),b=r2_ci_prepared_rollback_owned(source);
-    if(a || b) status=committed?R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;}
-    r2_ci_prepared_cut_proof_clear(proof);
+    if(a || b) status=committed?R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
+    if(proof && committed && !a && !b && next.valid && !r2_ci_prepared_cut_release_versions(&next))
+        *proof=next;
+    else r2_ci_prepared_cut_proof_clear(proof);}
     if(committed) *out=group;
     return status;
 }
