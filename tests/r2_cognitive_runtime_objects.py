@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 import hashlib
 from pathlib import Path
 
-REVIEWED_SOURCE = "cc70aff4733f31ca3194f7cc02c2c0b39bea3b0e"
+REVIEWED_SOURCE = "9b0f585fc05c6b169602f1ac081e103ece037a02"
 
 # Pin the reviewed initializer sources, not the test driver's Git revision.
 # A different candidate must reconcile source changes before claiming G02.

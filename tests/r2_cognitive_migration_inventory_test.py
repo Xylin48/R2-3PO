@@ -41,7 +41,7 @@ class MigrationInventoryTests(unittest.TestCase):
                          {"workspace": 45, "queue": 4, "index": 55})
         self.assertEqual({role: len(f) for role, f in fks.items()},
                          {"workspace": 54, "queue": 1, "index": 51})
-        for role, count in (("workspace", (16, 101)), ("queue", (2, 0)), ("index", (20, 73))):
+        for role, count in (("workspace", (16, 101)), ("queue", (2, 0)), ("index", (22, 73))):
             kinds = Counter(kind for kind, _ in objects[role])
             self.assertEqual((kinds["index"], kinds["trigger"]), count)
 

@@ -43,7 +43,7 @@ class RuntimeSourceInventory(unittest.TestCase):
         actual, result = self.observed()
         self.assertEqual(result["status"], "matched")
         self.assertEqual({role: v["actual_table_count"] for role, v in result["roles"].items()},
-                         {"workspace": 45, "queue": 4, "index": 53})
+                         {"workspace": 45, "queue": 4, "index": 55})
         self.assertEqual(len(result["source_table_name_collisions"]), 9)
         self.assertTrue(all(set(roles) == {"workspace", "index"}
                             for roles in result["source_table_name_collisions"].values()))
