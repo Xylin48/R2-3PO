@@ -1,0 +1,100 @@
+name: Preserve exact Phase G review and original failure archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-review-8737.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Retain original archives and bind existing independent ratings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8737"
+          mkdir -p "$dest/raw" "$dest/review"
+          cd "$dest/raw"
+          while read -r id digest; do
+            file="github-actions-artifact-$id.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.tmp"
+            printf '%s  %s\n' "$digest" "$file.tmp" | sha256sum -c -
+            unzip -tq "$file.tmp"
+            mv "$file.tmp" "$file"
+          done <<'ARTIFACTS'
+          17306685399 ea8d6227649c23254879f19ff935741dd0d1e9ecb4f74f2bee6bbc7ae95b2044
+          17308228636 9cf17f0cafc6169d280223e7c3c380bcdce16a82f7e23360a0defb129bd30473
+          17309304322 258dd824b55cbe952b63cf1c627f307e095d0f0ae418848f5a31137c7cb7e2a8
+          17310820597 7f17e7101aee2b7b66c09211d23d799253d4d56ecc9e5edf75a3cd9762b05758
+          17309910088 c5f062a6b1d9d95ed95598d879bce5ba71a75b0604cb7e7f81d6012ff712f394
+          17309815448 9b0989d49c3ded9d3c9368c2ca651273b40169533e5ea06d71e8a500ad66bd96
+          17309771461 722ccd704d2297aae812337b1dba3f1902871264942a62b9bb5074cacce40e1d
+          17310034974 0f26a311b51c818c14caad325c3a5f6272b8efc39d6b8a46e4baa1ffc00db3aa
+          17310210159 602dc3c7682293e84f5b86194e79f1f70d2e9d25dba01c2035cd90dcb04acb4e
+          17310152125 2bb97aabd784e6417434ab2691da61ea53ec033863d86ba101ae37de8851b111
+          17310093486 87eb720205c21a226656295d51d4d41389424b9fc138a26da51933a32d8538fc
+          17310143528 9949a15d1438f11f1c767b0ab5990bfc4bdaa9bcfab5f68278b419d0938901c4
+          17310646654 3de344a77914dce18e15fc10a313785eb470d86c67e3f0281f9b9b1fed59078c
+          17309883512 2fdd86125f5647dcf03190d886d76822aa5672fed02f458f02e97b1fa7bdc77b
+          17310199958 bd4104a293bf72fe19c31672af6e2157ea5bdb3e245b9efbf103f0d16cdae4ad
+          17311500712 743d8bc72b8b73dd5e97393b57c68552cc9be73e9efd307a39472a59f2cd8e37
+          17310713895 947304e4a7e3e2fa45937074e778d0d3376869376bacc12b0d6bb49a5727ce1d
+          17310753445 db03d97791150543d8d4c7822305b04c8bc73e143cc7715b3e24583ce45a8c35
+          17311047654 d2c34525dfad2f0294d6ad51d88716081ad9f669da7b17115c11f1ecdf79bf1a
+          17311085340 429851addb29d4c52aef4c97f4b39084550718f183dba9d2ac208db6b51202c1
+          17310254923 f36e3a20aaeaf72022c42d17d648263091017e5513a1a4fcb6454caefcb91632
+          17310783613 2dda76eccd172f2528ef4e7d9e4f0e38d962e577fd0abae034e6b07ae0d7d16f
+          17310774293 0bc683d5300d03e1eb753521b1374c0b63507d41f4e74e6c986dbc58afbd73be
+          17310875006 2c5a3271d99e35693c93903965c39d86e88195a8afca9ac07969f23c794952cb
+          17310233954 554d2b73d2fb2e33a62451635c743c4bdb19e116162417d8175ac6f9cbc90255
+          ARTIFACTS
+          test "$(find . -maxdepth 1 -name '*.zip' -type f | wc -l)" = 25
+          sha256sum ./*.zip > ../archive-sha256.txt
+          cd "$dest"
+          gh api -H 'Accept: application/vnd.github.raw+json' "/repos/$GITHUB_REPOSITORY/contents/docs/cognitive-integration/evidence/8736/candidate-review-ratings.json?ref=473ebdeebd55a6389a1db682f5e558931695b9a1" > review/ratings.json
+          test "$(git hash-object review/ratings.json)" = 207cd8913ae844813ed5fbf376fa045ec0b749d7
+          python3 -B - <<'PY'
+          import json,hashlib,zipfile,copy
+          from pathlib import Path
+          sha=lambda b: hashlib.sha256(b).hexdigest()
+          enc=lambda v: json.dumps(v,sort_keys=True,separators=(',',':'),ensure_ascii=True,allow_nan=False).encode('ascii')
+          ratings=json.loads(Path('review/ratings.json').read_bytes())
+          with zipfile.ZipFile('raw/github-actions-artifact-17311047654.zip') as z:
+              raw=z.read('review-unscored.json')
+              assert sha(raw)=='7d8aed59d425497c492575cfa0f5bfa5bb2a3a9578f1bd7305645b8bdeb49fa5'
+              original=json.loads(raw)
+              assert sha(z.read('combined/replay-summary.json'))==original['replay_summary_sha256']
+              assert sha(z.read('combined/model-replies.jsonl'))==original['replies_sha256']
+          assert len(original['records'])==len(ratings['ratings'])==140
+          assert len({r['id'] for r in original['records']})==140
+          assert sha(''.join(r['id'] for r in original['records']).encode())==ratings['ordered_ids_all_sha256']
+          transfer=[{k:r[k] for k in ('axes','id','notes')} for r in ratings['ratings']]
+          assert sha(enc(transfer))=='472bb81096c05a03d9c0c0ee29e1940a43d216b5d9fb51452f3d8f92ae04c888'
+          reviewed=copy.deepcopy(original)
+          values={'P':'pass','F':'fail','U':'uncertain'}
+          for i,(o,r,mark) in enumerate(zip(original['records'],reviewed['records'],ratings['ratings'])):
+              assert mark['ordinal']==i and mark['id']==r['id']==sha(enc(r['evidence']))
+              assert mark['layout']==r['evidence']['layout'] and mark['scenario']==r['evidence']['scenario']
+              assert all(v is None for v in o['ratings'].values())
+              r['ratings']={a:values[c] for a,c in zip(ratings['axis_order'],mark['axes']) if c!='-'}
+              assert set(r['ratings'])==set(o['ratings'])
+              r['notes']=mark['notes']
+              assert r['notes'].strip()
+          out=Path('review/R2-Phase-G-8737-reviewed-candidate.json')
+          out.write_text(json.dumps(reviewed,indent=2,ensure_ascii=True,allow_nan=False)+'\n',encoding='utf-8')
+          assert sha(out.read_bytes())=='288b0b6fa4a93927fc5accbe50d4a51462915fd49b6c8f85d5f770427a7b33d7'
+          print('Original candidate-only packet: 140 exact scored records; source workload remains failed.')
+          PY
+          printf '%s\n' 'Preservation only. The original failed and partial verdicts remain unchanged. No R2 execution, inference, or acceptance test was launched.' > README.txt
+          sha256sum review/*.json > review-sha256.txt
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve Audit 8737 exact original artifacts and scored candidate packet'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
