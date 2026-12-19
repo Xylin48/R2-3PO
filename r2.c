@@ -2005,6 +2005,18 @@ static int init_db(void)
         ");");
 
     if (result == 0) result = migrate_memory_schema();
+    if (result == 0) result = db_exec(
+        "CREATE TABLE IF NOT EXISTS r2_memory_retrieval_epoch("
+        "id INTEGER PRIMARY KEY CHECK(id=1),serial INTEGER NOT NULL "
+        "CHECK(typeof(serial)='integer' AND serial>=0));"
+        "INSERT OR IGNORE INTO r2_memory_retrieval_epoch VALUES(1,0);"
+        "CREATE TRIGGER IF NOT EXISTS r2_memory_retrieval_insert AFTER INSERT ON memories BEGIN "
+        "UPDATE r2_memory_retrieval_epoch SET serial=serial+1 WHERE id=1; END;"
+        "CREATE TRIGGER IF NOT EXISTS r2_memory_retrieval_update "
+        "AFTER UPDATE OF id,memory,category,created_at,updated_at ON memories BEGIN "
+        "UPDATE r2_memory_retrieval_epoch SET serial=serial+1 WHERE id=1; END;"
+        "CREATE TRIGGER IF NOT EXISTS r2_memory_retrieval_delete AFTER DELETE ON memories BEGIN "
+        "UPDATE r2_memory_retrieval_epoch SET serial=serial+1 WHERE id=1; END;");
     if (result == 0) {
         if (db_exec("COMMIT;") != 0) {
             (void)db_exec("ROLLBACK;");
@@ -2627,6 +2639,68 @@ static int append_memory_record(char **out, size_t *length, size_t *capacity,
     return 0;
 }
 
+enum { R2_REFLECTION_MEMORY_PAGE = 128 };
+
+typedef struct {
+    char *query, *text;
+    sqlite3_int64 epoch;
+    int partial;
+} R2ReflectionMemoryCache;
+
+static _Thread_local R2ReflectionMemoryCache reflection_memory_cache[2];
+static _Thread_local unsigned reflection_memory_cache_next;
+static _Thread_local int reflection_memory_deferred;
+
+static void reflection_memory_cache_clear(void)
+{
+    for (size_t i=0; i<sizeof(reflection_memory_cache)/sizeof(reflection_memory_cache[0]); ++i) {
+        free(reflection_memory_cache[i].query);
+        free(reflection_memory_cache[i].text);
+        reflection_memory_cache[i] = (R2ReflectionMemoryCache){0};
+    }
+    reflection_memory_cache_next = 0;
+}
+
+static int reflection_memory_yield(void)
+{
+    return shutting_down || !atomic_load(&diary_running) ||
+        atomic_load(&foreground_conversation_waiting)>0 || atomic_load(&foreground_ollama_waiting)>0;
+}
+
+/* Each page pins its own SQLite snapshot. A changed memory epoch makes
+ * the entire accumulated rank unusable, even if the row count is equal. */
+static int reflection_memory_snapshot(sqlite3 *reader,sqlite3_int64 *epoch,sqlite3_int64 *through)
+{
+    if(sqlite3_exec(reader,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(reader,
+        "SELECT serial,coalesce((SELECT max(id) FROM memories),0) "
+        "FROM r2_memory_retrieval_epoch WHERE id=1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+        sqlite3_column_type(st,1)==SQLITE_INTEGER;
+    if(ok) {
+        *epoch=sqlite3_column_int64(st,0);*through=sqlite3_column_int64(st,1);
+        ok=*epoch>=0 && sqlite3_step(st)==SQLITE_DONE;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
+}
+
+static void reflection_memory_cache_store(const char *query,const char *text,sqlite3_int64 epoch,int partial)
+{
+    if(strlen(query)>R2_CONTEXT_CACHE_MAX_QUERY || strlen(text)>R2_CONTEXT_CACHE_MAX_VALUE) return;
+    char *key=strdup(query),*copy=strdup(text);
+    if(!key || !copy) {free(key);free(copy);return;}
+    size_t count=sizeof(reflection_memory_cache)/sizeof(reflection_memory_cache[0]);
+    size_t at=count;
+    for(size_t i=0;i<count;i++)
+        if(reflection_memory_cache[i].query && !strcmp(reflection_memory_cache[i].query,query)) {at=i;break;}
+    if(at==count) at=reflection_memory_cache_next++%count;
+    free(reflection_memory_cache[at].query);
+    free(reflection_memory_cache[at].text);
+    reflection_memory_cache[at]=(R2ReflectionMemoryCache){key,copy,epoch,partial};
+}
+
 static char *get_relevant_memories_with_spans(const char *query, int limit, size_t byte_budget,
                                    int *partial, int include_saved_time, R2MemorySpans *spans,
                                    size_t record_ceiling)
@@ -2642,6 +2716,14 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
     if (!keyword_text) return NULL;
     const char *keywords[MAX_MEMORY_KEYWORDS];
     size_t keyword_count = extract_memory_keywords(keyword_text, keywords);
+    const int reflection_request = ollama_reflection_worker && query && keyword_count &&
+        partial && include_saved_time && !spans && byte_budget==SIZE_MAX && record_ceiling==SIZE_MAX;
+    if(reflection_request) reflection_memory_deferred=0;
+    if (reflection_request && reflection_memory_yield()) {
+        reflection_memory_deferred=1;
+        free(keyword_text);
+        return NULL;
+    }
     size_t capacity = 1024;
     size_t length = 0;
     char *out = malloc(capacity);
@@ -2669,7 +2751,7 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
         int open_rc = sqlite3_open_v2(filename, &reader, SQLITE_OPEN_READONLY, NULL);
         pthread_mutex_unlock(&db_lock);
         if (open_rc == SQLITE_OK)
-            open_rc = sqlite3_busy_timeout(reader, 5000);
+            open_rc = sqlite3_busy_timeout(reader, reflection_request ? 50 : 5000);
         if (open_rc != SQLITE_OK) {
             fprintf(stderr, "[R2 memory] Could not open the retrieval connection: %s\n",
                     sqlite3_errstr(open_rc));
@@ -2688,10 +2770,27 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
     int failed = 0;
     sqlite3_stmt *st = NULL;
     int rc = SQLITE_OK;
+    const int paged = reflection_request && separate_reader;
+    sqlite3_int64 epoch=0,through=0,after=0;
+    int cached=0;
 
-    if (keyword_count > 0) {
-        const char *sql = "SELECT id,memory,category,updated_at,created_at FROM memories";
+    if(paged) {
+        failed=reflection_memory_snapshot(reader,&epoch,&through)!=0;
+        if(!failed) for(size_t i=0;i<sizeof(reflection_memory_cache)/sizeof(reflection_memory_cache[0]);i++) {
+            const R2ReflectionMemoryCache *entry=&reflection_memory_cache[i];
+            if(!entry->query || entry->epoch!=epoch || strcmp(entry->query,query)) continue;
+            char *copy=strdup(entry->text);
+            if(!copy) {failed=1;break;}
+            free(out);out=copy;*partial=entry->partial;cached=1;break;
+        }
+    }
+    if(!cached && !failed && keyword_count > 0) {
+        const char *sql = paged?
+            "SELECT id,memory,category,updated_at,created_at FROM memories WHERE id<=?1 ORDER BY id LIMIT ?2;":
+            "SELECT id,memory,category,updated_at,created_at FROM memories";
         rc = sqlite3_prepare_v2(reader, sql, -1, &st, NULL);
+        if(rc==SQLITE_OK && paged) rc=sqlite3_bind_int64(st,1,through);
+        if(rc==SQLITE_OK && paged) rc=sqlite3_bind_int(st,2,R2_REFLECTION_MEMORY_PAGE);
         if (rc != SQLITE_OK) {
             fprintf(stderr, "[R2 memory] Could not prepare current-turn retrieval: %s\n",
                     sqlite3_errmsg(reader));
@@ -2719,8 +2818,31 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
             }
         }
 
+        unsigned page_rows=0;
         while (!failed) {
+            if(reflection_request && reflection_memory_yield()) {
+                reflection_memory_deferred=1;failed=1;break;
+            }
             rc = sqlite3_step(st);
+            if (rc == SQLITE_DONE && paged && page_rows==R2_REFLECTION_MEMORY_PAGE && after<through) {
+                rc=sqlite3_finalize(st);st=NULL;
+                if(rc!=SQLITE_OK || sqlite3_exec(reader,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK) {failed=1;break;}
+                const struct timespec pause={0,1000000};
+                (void)nanosleep(&pause,NULL);
+                sqlite3_int64 observed_epoch=0,observed_through=0;
+                if(reflection_memory_yield()) {reflection_memory_deferred=1;failed=1;break;}
+                if(reflection_memory_snapshot(reader,&observed_epoch,&observed_through)) {failed=1;break;}
+                if(observed_epoch!=epoch || observed_through!=through) {reflection_memory_deferred=1;failed=1;break;}
+                rc=sqlite3_prepare_v2(reader,
+                    "SELECT id,memory,category,updated_at,created_at FROM memories "
+                    "WHERE id<=?1 AND id>?2 ORDER BY id LIMIT ?3;",-1,&st,NULL);
+                if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,through);
+                if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,after);
+                if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,R2_REFLECTION_MEMORY_PAGE);
+                if(rc!=SQLITE_OK) {failed=1;break;}
+                page_rows=0;
+                continue;
+            }
             if (rc == SQLITE_DONE)
                 break;
             if (rc != SQLITE_ROW) {
@@ -2730,6 +2852,7 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
                 break;
             }
 
+            if(paged) {after=sqlite3_column_int64(st,0);page_rows++;}
             const char *fields[3];
             int field_status = memory_read_fields(st, 1, 3, fields);
             if ((field_status == MEMORY_FIELD_EMBEDDED_NUL ||
@@ -2880,7 +3003,7 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
             free(candidates[i].first_saved);
         }
         free(candidates);
-    } else {
+    } else if(!cached && !failed) {
         const char *sql =
             "SELECT memory,category,updated_at,created_at FROM memories "
             "ORDER BY updated_at DESC,id DESC LIMIT ?";
@@ -2959,6 +3082,12 @@ static char *get_relevant_memories_with_spans(const char *query, int limit, size
             sqlite3_finalize(st);
     }
 
+    if(paged) {
+        if(reflection_memory_yield()) {reflection_memory_deferred=1;failed=1;}
+        if(!sqlite3_get_autocommit(reader) && sqlite3_exec(reader,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK)
+            failed=1;
+        if(!failed && !cached) reflection_memory_cache_store(query,out,epoch,*partial);
+    }
     if (separate_reader) {
         r2_sqlite_profile_emit(&retrieval_profile,"native-memory-retrieval");
         sqlite3_close(reader);
@@ -12896,6 +13025,10 @@ static char *r2_reflective_recall(const char *cue)
 
     int memory_incomplete = 0, diary_incomplete = 0, diary_unsearched = 0;
     char *memories = r2_retrieve_memory_evidence(cue, &memory_incomplete);
+    if (!memories && reflection_memory_deferred) {
+        free(keywords_text);
+        return xstrdup("Memory recall yielded before a complete current ranking. No absence of evidence was established.");
+    }
     char *diary = r2_collect_associated_records(keywords, count, r2_diary_visit_search,
                                                &diary_incomplete, &diary_unsearched);
     R2HistorySelection log = {0};
@@ -13012,7 +13145,14 @@ static void *autonomous_thinking(void *arg)
                         "This records cycle boundaries and results, not hidden model reasoning.");
         r2_log_system_snapshot("periodic_reflection_interval");
 
+        reflection_memory_deferred = 0;
         char *ctx = r2_diary_build_reflection_context(10);
+        if (!ctx && reflection_memory_deferred) {
+            r2_log_thinking("reflection_context_deferred",
+                            "Autonomous memory ranking yielded or its source changed.",
+                            "No incomplete ranking was used for inference.");
+            continue;
+        }
         ctx = append_reality_context(ctx);
 
         if (!ctx) {
@@ -13212,6 +13352,7 @@ static void *autonomous_thinking(void *arg)
                         cycle_details);
     }
 
+    reflection_memory_cache_clear();
     return NULL;
 }
 

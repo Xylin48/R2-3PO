@@ -777,6 +777,7 @@ static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNa
     if(r2_ci_extended_retry_deferrals_tx(work,&p)) return -1;
     int64_t basis=0;
     if(r2_ci_extended_gap_fence_tx(work,&p.session,t->version-1,&basis)) return -1;
+    sqlite3_int64 writes_before=sqlite3_total_changes64(work);
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(work,
         "INSERT INTO main.ci_extended_retry_v1(thread,review,basis_fence,version,receipt,prior_start,prior_done,prior_deferred) "
@@ -792,12 +793,15 @@ static inline int r2_ci_extended_retry_append_named_tx(sqlite3 *work,R2CIStageNa
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,p.deferred);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(work)!=1) return -1;
-    /* The marker must not mutate the first pass, even via an insert
-       trigger. The previous checkpoint cannot see the new marker. */
+    /* The marker must not mutate the first pass. The preceding full
+       proof is still exact in this transaction if only the marker was
+       written. Extra changes include trigger/FK writes (a replacement
+       still counts its insert); in that case check every rationale again. */
+    int other_writes=sqlite3_total_changes64(work)-writes_before!=1;
     R2CIExtendedProgress before={0},saved={0};
     if(r2_ci_extended_progress_named_tx(work,names,t->id,t->version-1,review,&before)!=1 ||
         !r2_ci_extended_progress_same(&p,&before) ||
-        r2_ci_extended_retry_deferrals_tx(work,&before)) return -1;
+        (other_writes && r2_ci_extended_retry_deferrals_tx(work,&before))) return -1;
     return r2_ci_extended_progress_named_tx(work,names,t->id,t->version,review,&saved)==1 &&
         saved.retry.version==t->version && saved.retry.basis_fence==basis &&
         saved.retry.prior_start==(p.done?p.session.start:0) &&
