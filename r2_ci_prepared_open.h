@@ -95,9 +95,16 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
     R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
     R2CIPreparedCursor a={0},b={0};R2CIPreparedGroup g={0};int64_t head=0;
     R2CIPreparedCutProof sampled={0};
+    int retained_pending=0;
     if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
     if(!full_history && r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,1,&a)) {
         state=R2_CI_PREPARED_OPEN_CURRENT;goto done;
+    }
+    if(!full_history && r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,1)) {
+        state=R2_CI_PREPARED_OPEN_PENDING;retained_pending=1;goto done;
+    }
+    if(!full_history && r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,2)) {
+        state=R2_CI_PREPARED_OPEN_REPLAY;retained_pending=1;goto done;
     }
     if(proof) (void)r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&sampled);
     int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
@@ -139,7 +146,8 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
 done:
     {int a_rc=r2_ci_prepared_rollback_owned(target),b_rc=r2_ci_prepared_rollback_owned(source);
     if(a_rc || b_rc) state=R2_CI_PREPARED_OPEN_INVALID;}
-    if(state!=R2_CI_PREPARED_OPEN_CURRENT) r2_ci_prepared_cut_proof_clear(proof);
+    if(state==R2_CI_PREPARED_OPEN_INVALID || (state!=R2_CI_PREPARED_OPEN_CURRENT && !retained_pending))
+        r2_ci_prepared_cut_proof_clear(proof);
     return state;
 }
 static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *source,sqlite3 *target,

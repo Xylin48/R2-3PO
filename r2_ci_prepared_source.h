@@ -166,6 +166,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
        the preview. Otherwise the original independent delivery checks
        are still necessary before publishing an owned pending proof. */
     reusable=proof && proof->valid && proof->fk_checked;
+    if(reusable && r2_ci_prepared_prior_images_tx(source,target,m,&cut)) reusable=0;
     r2_ci_prepared_cut_proof_clear(proof);
     int rc=r2_ci_prepared_stage_group_tx(source,m,write,context,&group);
     if(rc<0) goto done;

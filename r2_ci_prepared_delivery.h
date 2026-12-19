@@ -76,11 +76,45 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_delivery_finish(sqlite3 
     if(status>R2_CI_PREPARED_DELIVERY_IDLE) *out=*g;
     return status;
 }
+/* Observe the SQL compiled by the typed replay on exclusively owned
+ * handles. It is not a new authorization policy. A protected metadata
+ * write or any unrecognized operation makes the append optimization
+ * unavailable; the original full receipt check remains the fallback. */
+typedef struct {int uncertain;} R2CIPreparedProjectionTrace;
+static inline int r2_ci_prepared_projection_trace(void *context,int action,const char *first,
+    const char *second,const char *schema,const char *program)
+{
+    (void)program;
+    R2CIPreparedProjectionTrace *t=context;
+    if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE ||
+        (action==SQLITE_PRAGMA && r2_ci_prepared_identity_pragma(first,second))) return SQLITE_OK;
+    if((action==SQLITE_INSERT || action==SQLITE_UPDATE || action==SQLITE_DELETE) && first &&
+        schema && !strcmp(schema,"main") && sqlite3_strnicmp(first,"sqlite_",7) &&
+        sqlite3_strnicmp(first,"r2_ci_projection_",17) && sqlite3_stricmp(first,"r2_ci_split_role_v1"))
+        return SQLITE_OK;
+    t->uncertain=1;return SQLITE_OK;
+}
+static inline int r2_ci_prepared_new_receipt_tx(sqlite3 *target,const R2CIPreparedManifest *m,
+    const R2CIPreparedCursor *before,const R2CIPreparedGroup *g,R2CIPreparedCursor *out)
+{
+    R2CIPreparedCursor current={0};
+    if(r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&current) ||
+        !r2_ci_prepared_cursor_group(&current,g)) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(target,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 WHERE first=?;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,g->first);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,g->first) && r2_ci_prepared_int(st,1,g->last) &&
+        r2_ci_prepared_blob(st,2,before->digest,32) && r2_ci_prepared_blob(st,3,g->digest,32) &&
+        sqlite3_step(st)==SQLITE_DONE;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    *out=current;return 0;
+}
 /* Commit only the knowledge group. On a previous successful destination
  * commit, verify the exact receipt and final images without writing again.
  * A failed/uncertain commit must be reopened and inspected, never ACKed. */
-static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,R2CIPreparedGroup *out)
+static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedGroup *out)
 {
     if(!out) return R2_CI_PREPARED_DELIVERY_FAILED;
     *out=(R2CIPreparedGroup){0};
@@ -88,8 +122,12 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next(sqlite3 *so
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_DELIVERY_FAILED;
     R2CIPreparedGroup g={0};R2CIPreparedCursor a={0},b={0},verify={0};int64_t head=0;
     R2CIPreparedDeliveryResult status=R2_CI_PREPARED_DELIVERY_FAILED;
+    R2CIPreparedCutProof retained={0};int owned=0;
     if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
-    int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
+    owned=r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,1);
+    int next=1;
+    if(owned) {a=proof->cursor;b=proof->target_cursor;head=proof->head;g=proof->pending;}
+    else {r2_ci_prepared_cut_proof_clear(proof);next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);}
     if(next<0) goto done;
     if(!next) {
         /* The idle state already authenticated the two cursors at head
@@ -108,19 +146,47 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next(sqlite3 *so
         unsigned char base[32];
         if(r2_ci_prepared_rows_hash_tx(target,m,base) || memcmp(base,m->base,32)) goto done;
     }
-    if(r2_ci_prepared_group_images_tx(source,target,m,&g,1) || !r2_ci_prepared_fk_clean(target) ||
-        r2_ci_prepared_receipt_tx(target,&a,&g) || r2_ci_prepared_advance_tx(target,R2_CI_PREPARED_KNOWLEDGE,&a,&g) ||
-        r2_ci_prepared_target_cursor_tx(source,target,m,&verify) || !r2_ci_prepared_cursor_group(&verify,&g) ||
-        r2_ci_prepared_group_images_tx(source,target,m,&g,0) || (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
+    R2CIPreparedProjectionTrace trace={0};
+    int tracing=owned && sqlite3_set_authorizer(target,r2_ci_prepared_projection_trace,&trace)==SQLITE_OK;
+    int applied=r2_ci_prepared_group_images_tx(source,target,m,&g,1);
+    if(tracing && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {
+        status=R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED;goto done;
+    }
+    if(applied || !r2_ci_prepared_fk_clean(target)) goto done;
+    sqlite3_int64 changes=sqlite3_total_changes64(target);
+    if(r2_ci_prepared_receipt_tx(target,&a,&g) || r2_ci_prepared_advance_tx(target,R2_CI_PREPARED_KNOWLEDGE,&a,&g)) goto done;
+    /* The authenticated old prefix was untouched during typed replay;
+       the two direct append/cursor writes are the only later changes. */
+    int append_only=tracing && !trace.uncertain &&
+        sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE &&
+        sqlite3_txn_state(target,"main")==SQLITE_TXN_WRITE &&
+        sqlite3_total_changes64(target)-changes==2;
+    if((append_only?r2_ci_prepared_new_receipt_tx(target,m,&a,&g,&verify):
+        r2_ci_prepared_target_cursor_tx(source,target,m,&verify)) ||
+        !r2_ci_prepared_cursor_group(&verify,&g) ||
+        r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
+        (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
+    if(owned && !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
+        retained.head==head && r2_ci_prepared_cursor_equal(&a,&retained.cursor) &&
+        r2_ci_prepared_cursor_equal(&verify,&retained.target_cursor)) {
+        retained.phase=2;retained.pending=g;retained.fk_checked=1;
+    } else r2_ci_prepared_cut_proof_clear(&retained);
     if(sqlite3_exec(target,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(target)) status=R2_CI_PREPARED_DELIVERY_APPLIED;
 done:
-    return r2_ci_prepared_delivery_finish(source,target,status,&g,out);
+    status=r2_ci_prepared_delivery_finish(source,target,status,&g,out);
+    if(proof && status==R2_CI_PREPARED_DELIVERY_APPLIED && retained.valid &&
+        !r2_ci_prepared_cut_release_versions(&retained)) *proof=retained;
+    else r2_ci_prepared_cut_proof_clear(proof);
+    return status;
 }
+static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedGroup *out)
+{return r2_ci_prepared_project_next_proof(source,target,m,NULL,out);}
 /* Observe an independently committed destination in a target snapshot,
  * then acknowledge the exact group in a separate source transaction.
  * This never advances the consolidation queue or workspace receipts. */
-static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,R2CIPreparedGroup *out)
+static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next_proof(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedGroup *out)
 {
     if(!out) return R2_CI_PREPARED_DELIVERY_FAILED;
     *out=(R2CIPreparedGroup){0};
@@ -128,8 +194,12 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next(sqlite3 *source
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_DELIVERY_FAILED;
     R2CIPreparedGroup g={0};R2CIPreparedCursor a={0},b={0},verify={0};int64_t head=0,verify_head=0;
     R2CIPreparedDeliveryResult status=R2_CI_PREPARED_DELIVERY_FAILED;
+    R2CIPreparedCutProof retained={0};int owned=0;
     if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
-    int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
+    owned=r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,2);
+    int next=1;
+    if(owned) {a=proof->cursor;b=proof->target_cursor;head=proof->head;g=proof->pending;}
+    else {r2_ci_prepared_cut_proof_clear(proof);next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);}
     if(next<0) goto done;
     if(!next) {
         /* The idle state already authenticated the two cursors at head
@@ -139,8 +209,9 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next(sqlite3 *source
         if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) status=R2_CI_PREPARED_DELIVERY_IDLE;
         goto done;
     }
-    if(!r2_ci_prepared_cursor_group(&b,&g) || r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
-        !r2_ci_prepared_fk_clean(target) || (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
+    if(!r2_ci_prepared_cursor_group(&b,&g) || (!owned &&
+        (r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
+         !r2_ci_prepared_fk_clean(target) || (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m))))) goto done;
     sqlite3_int64 source_changes=sqlite3_total_changes64(source);
     if(r2_ci_prepared_advance_tx(source,R2_CI_PREPARED_EPISODIC,&a,&g) ||
         r2_ci_prepared_source_cursor_tx(source,m,&verify,&verify_head) || verify_head!=head ||
@@ -151,8 +222,19 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next(sqlite3 *source
     if(g.last==head && (sqlite3_total_changes64(source)-source_changes!=1 ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(target,"main")!=SQLITE_TXN_READ) &&
         r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
+    if(owned && sqlite3_total_changes64(source)-source_changes==1 &&
+        !r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&retained) &&
+        r2_ci_prepared_cursor_equal(&b,&retained.cursor)) retained.fk_checked=1;
+    else r2_ci_prepared_cut_proof_clear(&retained);
     if(sqlite3_exec(source,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(source)) status=R2_CI_PREPARED_DELIVERY_ACKED;
 done:
-    return r2_ci_prepared_delivery_finish(source,target,status,&g,out);
+    status=r2_ci_prepared_delivery_finish(source,target,status,&g,out);
+    if(proof && status==R2_CI_PREPARED_DELIVERY_ACKED && retained.valid &&
+        !r2_ci_prepared_cut_release_versions(&retained)) *proof=retained;
+    else r2_ci_prepared_cut_proof_clear(proof);
+    return status;
 }
+static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedGroup *out)
+{return r2_ci_prepared_ack_next_proof(source,target,m,NULL,out);}
 #endif

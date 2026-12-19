@@ -214,4 +214,25 @@ static inline int r2_ci_prepared_group_images_tx(sqlite3 *source,sqlite3 *target
     if(apply && sqlite3_create_function_v2(target,"r2_ci_apply_projection_v1",0,SQLITE_UTF8,NULL,NULL,NULL,NULL,NULL)!=SQLITE_OK) ok=0;
     return ok?0:-1;
 }
+/* Check the exact last acknowledged group's final images before carrying
+ * a current proof across a new pending source append. At zero the
+ * current-cut proof already checked the sealed seed. */
+static inline int r2_ci_prepared_prior_images_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,const R2CIPreparedCursor *cursor)
+{
+    if(!cursor || cursor->after<0) return -1;
+    if(!cursor->after) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(source,"SELECT first FROM main.r2_ci_projection_group_v1 WHERE last=?;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,cursor->after);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int64_t first=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
+    int ok=rc==SQLITE_ROW && first>0 && first<=cursor->after && r2_ci_prepared_int(st,0,first) &&
+        sqlite3_step(st)==SQLITE_DONE;
+    R2CIPreparedGroup group={0};
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok ||
+        r2_ci_prepared_group_next_tx(source,m,first-1,&group)!=1 || group.last!=cursor->after ||
+        memcmp(group.digest,cursor->digest,32)) return -1;
+    return r2_ci_prepared_group_images_tx(source,target,m,&group,0);
+}
 #endif
