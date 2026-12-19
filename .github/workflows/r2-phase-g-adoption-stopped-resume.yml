@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: d1d1fc6d657e6298e604e60aeafee5f5fc252b3b
+          ref: 957f9265eea609ed31e85db90c40c09966a9161e
           persist-credentials: false
       - name: Verify adoption from the retained 53 assessments and 27 synthesis pages
         env:
@@ -43,7 +43,7 @@ jobs:
           import r2_offline_conversation_integration as fixture
           root = Path.cwd()
           base=root/'resume-core'
-          binary=fixture.compile_core(base, accelerate_reflection=True)
+          binary=fixture.compile_core(base, accelerate_reflection=False, accelerate_cognitive_model=True)
           source = root/'run/run/full-review/three-file/workspace'
           workspace=base/'workspace'
           workspace.rmdir()
