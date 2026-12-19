@@ -92,7 +92,11 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next(sqlite3 *so
     int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
     if(next<0) goto done;
     if(!next) {
-        if(!r2_ci_prepared_current_tx(source,target,m,&verify)) status=R2_CI_PREPARED_DELIVERY_IDLE;
+        /* The idle state already authenticated the two cursors at head
+           in these same transactions. No intervening writes occurred.
+           Retain canonical row and sealed-base validation without a
+           second complete receipt-chain walk. */
+        if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) status=R2_CI_PREPARED_DELIVERY_IDLE;
         goto done;
     }
     if(r2_ci_prepared_cursor_group(&b,&g)) {
@@ -128,7 +132,11 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next(sqlite3 *source
     int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
     if(next<0) goto done;
     if(!next) {
-        if(!r2_ci_prepared_current_tx(source,target,m,&verify)) status=R2_CI_PREPARED_DELIVERY_IDLE;
+        /* The idle state already authenticated the two cursors at head
+           in these same transactions. No intervening writes occurred.
+           Retain canonical row and sealed-base validation without a
+           second complete receipt-chain walk. */
+        if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) status=R2_CI_PREPARED_DELIVERY_IDLE;
         goto done;
     }
     if(!r2_ci_prepared_cursor_group(&b,&g) || r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
