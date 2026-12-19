@@ -256,6 +256,16 @@ if [[ "$R2_NVIDIA_PCI_PRESENT" == "1" || "$R2_OLLAMA_NUM_GPU" != "0" ]]; then
     R2_OLLAMA_PREFLIGHT_ARGS=(--require-gpu-offload)
 fi
 
+# Hold one interactive lifecycle reservation before checking the core or
+# touching shared network/display state. The core independently locks R2_HOME.
+# Use the installation-directory inode so there is no replaceable lock file.
+if ! command -v flock >/dev/null 2>&1 ||
+   ! exec {R2_LAUNCH_LOCK}<"$R2_ROOT" ||
+   ! flock -n "$R2_LAUNCH_LOCK"; then
+    echo "ERROR: Unable to reserve the interactive R2 launcher. Another launch may be active." >&2
+    exit 1
+fi
+
 # The interactive launcher and the overnight service share persistent databases.
 # Never start a second core against those same files.
 if command -v systemctl >/dev/null 2>&1 &&
@@ -906,7 +916,7 @@ if [ -n "${DISPLAY:-}" ] && command -v xhost >/dev/null 2>&1 && xhost +SI:localu
     OBSERVER_XHOST_GRANTED=1
     # Don't pass the desktop user's cookie or R2's virtual-clock environment.
     "${R2_HANDOFF[@]}" env -u XAUTHORITY DISPLAY="${DISPLAY}" \
-        python3 "$R2_SOURCE/Observer.py" &
+        python3 "$R2_SOURCE/Observer.py" {R2_LAUNCH_LOCK}<&- &
     OBSERVER_PID=$!
 else
     echo "WARNING: Could not authorize r2 for the desktop display; skipping Observer window."
@@ -935,7 +945,7 @@ if [[ "${R2_LIVE_DIAGNOSTICS:-0}" == 1 ]]; then
         exec {R2_CORE_STDERR}>>"$R2_DIAGNOSTICS_DIR/Debug.txt"
         R2_MIRROR_DIAGNOSTICS=1
         "${R2_DIAGNOSTICS_TERMINAL[@]}" tail --pid="$$" -n +1 -f -- \
-            "$R2_DIAGNOSTICS_DIR/Debug.txt" </dev/null >/dev/null 2>&1 &
+            "$R2_DIAGNOSTICS_DIR/Debug.txt" {R2_LAUNCH_LOCK}<&- </dev/null >/dev/null 2>&1 &
     else
         echo "WARNING: Could not open the live diagnostics window. See the saved Debug.txt." >&2
     fi

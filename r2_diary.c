@@ -772,6 +772,31 @@ static int r2_diary_init_unlocked(void)
         return -1;
     }
 
+    if (diary_ensure_column("r2_diary_pending_mirrors", "mirror_day", "TEXT") != SQLITE_OK ||
+        sqlite3_exec(r2_diary_db,
+            "UPDATE r2_diary_pending_mirrors SET mirror_day=(SELECT substr(created_at,1,10) "
+            "FROM diary_entries WHERE id=diary_entry_id) WHERE mirror_day IS NOT ("
+            "SELECT substr(created_at,1,10) FROM diary_entries WHERE id=diary_entry_id);"
+            "CREATE INDEX IF NOT EXISTS r2_diary_pending_mirrors_day_idx "
+            "ON r2_diary_pending_mirrors(mirror_day,diary_entry_id);"
+            "CREATE TRIGGER IF NOT EXISTS r2_diary_pending_mirrors_day_insert "
+            "AFTER INSERT ON r2_diary_pending_mirrors BEGIN "
+            "UPDATE r2_diary_pending_mirrors SET mirror_day=(SELECT substr(created_at,1,10) "
+            "FROM diary_entries WHERE id=NEW.diary_entry_id) WHERE diary_entry_id=NEW.diary_entry_id; END;"
+            "CREATE TRIGGER IF NOT EXISTS r2_diary_pending_mirrors_day_update "
+            "AFTER UPDATE OF created_at ON diary_entries BEGIN "
+            "UPDATE r2_diary_pending_mirrors SET mirror_day=substr(NEW.created_at,1,10) "
+            "WHERE diary_entry_id=NEW.id; END;"
+            "CREATE TABLE IF NOT EXISTS r2_diary_repair_position ("
+            " lane INTEGER PRIMARY KEY CHECK(lane IN(1,2)),"
+            " after_id INTEGER NOT NULL, through_id INTEGER NOT NULL,"
+            " CHECK(after_id>=0 AND through_id>=after_id));",
+            NULL, NULL, NULL) != SQLITE_OK) {
+        fprintf(stderr, "[R2 DIARY] Could not prepare periodic recovery: %s\n", sqlite3_errmsg(r2_diary_db));
+        r2_diary_close_failed_init();
+        return -1;
+    }
+
     if (sqlite3_exec(r2_diary_db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
         fprintf(stderr, "[R2 DIARY] Could not commit diary migration: %s\n",
                 sqlite3_errmsg(r2_diary_db));
@@ -1539,6 +1564,35 @@ done:
     return result;
 }
 
+/* Consumes the read statement before touching the file or writing its ACK. */
+static int diary_publish_mirror_row(sqlite3_stmt *st, int64_t id)
+{
+    int result = 0;
+    const char *timestamp = NULL, *entry = NULL;
+    int valid = diary_read_text(st, 1, &timestamp) == 0 &&
+                diary_read_text(st, 2, &entry) == 0;
+    char path[R2_MAX_PATH];
+    char *record = NULL;
+    int path_size = -1;
+    int length = -1;
+    if (valid && timestamp && strlen(timestamp) == 19 &&
+        strspn(timestamp, "0123456789- :") == 19 && entry) {
+        path_size = snprintf(path, sizeof(path), "%s/%.10s.md", R2_DIARY_DIR, timestamp);
+        length = asprintf(&record, "\n\n## %s\n\n%s\n", timestamp, entry);
+    }
+    int finalized = sqlite3_finalize(st);
+    if (finalized != SQLITE_OK || path_size < 0 || (size_t)path_size >= sizeof(path) || length < 0) {
+        result = -1;
+        fprintf(stderr, "[R2 DIARY] Could not prepare Markdown mirror for entry #%" PRId64 ".\n", id);
+    } else if (mirror_append(id, path, record, (size_t)length) != 0) {
+        result = -1;
+        fprintf(stderr, "[R2 DIARY] Entry #%" PRId64 " saved in SQLite; Markdown mirror write failed for %s: %s\n",
+                id, path, strerror(errno));
+    }
+    free(record);
+    return result;
+}
+
 /* One ordered pass over pending entries. A failed record blocks later
    appends to that same daily file, while other days can still recover. */
 static int diary_replay_mirrors_unlocked(const char *day)
@@ -1564,28 +1618,7 @@ static int diary_replay_mirrors_unlocked(const char *day)
             return rc == SQLITE_DONE && !failed ? 0 : -1;
         }
         after = sqlite3_column_int64(st, 0);
-        const char *timestamp = NULL, *entry = NULL;
-        int valid = diary_read_text(st, 1, &timestamp) == 0 &&
-                    diary_read_text(st, 2, &entry) == 0;
-        char path[R2_MAX_PATH];
-        char *record = NULL;
-        int path_size = -1;
-        int length = -1;
-        if (valid && timestamp && strlen(timestamp) == 19 &&
-            strspn(timestamp, "0123456789- :") == 19 && entry) {
-            path_size = snprintf(path, sizeof(path), "%s/%.10s.md", R2_DIARY_DIR, timestamp);
-            length = asprintf(&record, "\n\n## %s\n\n%s\n", timestamp, entry);
-        }
-        sqlite3_finalize(st);
-        if (path_size < 0 || (size_t)path_size >= sizeof(path) || length < 0) {
-            failed = 1;
-            fprintf(stderr, "[R2 DIARY] Could not prepare Markdown mirror for entry #%" PRId64 ".\n", after);
-        } else if (mirror_append(after, path, record, (size_t)length) != 0) {
-            failed = 1;
-            fprintf(stderr, "[R2 DIARY] Entry #%" PRId64 " saved in SQLite; Markdown mirror write failed for %s: %s\n",
-                    after, path, strerror(errno));
-        }
-        free(record);
+        if (diary_publish_mirror_row(st, after) != 0) failed = 1;
     }
 }
 
@@ -1593,6 +1626,136 @@ int r2_diary_replay_mirrors(void)
 {
     pthread_mutex_lock(&r2_diary_write_lock);
     int result = diary_replay_mirrors_unlocked(NULL);
+    pthread_mutex_unlock(&r2_diary_write_lock);
+    return result;
+}
+
+typedef struct {
+    int64_t after, through;
+} DiaryRepairPosition;
+
+static int diary_repair_position(int lane, DiaryRepairPosition *position)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(r2_diary_db,
+        "SELECT after_id,through_id FROM r2_diary_repair_position WHERE lane=?;",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 1, lane);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) {
+        position->after = sqlite3_column_int64(st, 0);
+        position->through = sqlite3_column_int64(st, 1);
+        rc = sqlite3_step(st);
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK || rc != SQLITE_DONE) return -1;
+    if (position->through > 0) return 0;
+
+    const char *high_water = lane == R2_DIARY_REPAIR_HISTORY
+        ? "SELECT max(id) FROM diary_entries;" : "SELECT max(diary_entry_id) FROM r2_diary_pending_mirrors;";
+    st = NULL;
+    rc = sqlite3_prepare_v2(r2_diary_db, high_water, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) {
+        position->through = sqlite3_column_int64(st, 0);
+        rc = sqlite3_step(st);
+    }
+    return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? 0 : -1;
+}
+
+static int diary_save_repair_position(int lane, const DiaryRepairPosition *position)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(r2_diary_db,
+        "INSERT INTO r2_diary_repair_position(lane,after_id,through_id) VALUES(?,?,?) "
+        "ON CONFLICT(lane) DO UPDATE SET after_id=excluded.after_id,through_id=excluded.through_id;",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 1, lane);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, position->after);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, position->through);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? 0 : -1;
+}
+
+/* Examine one raw row by primary key per unit. A long already-linked
+ * prefix cannot hide a full table search inside a small returned page. */
+static int diary_repair_history_one(DiaryRepairPosition *position)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(r2_diary_db,
+        "SELECT d.id,l.diary_entry_id IS NULL,"
+        "COALESCE(l.log_event_id,0)<=0 OR COALESCE(l.memory_indexed,0)=0 "
+        "FROM diary_entries d LEFT JOIN r2_diary_entry_links l ON l.diary_entry_id=d.id "
+        "WHERE d.id>?1 AND d.id<=?2 ORDER BY d.id LIMIT 1;", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, position->after);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, position->through);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc != SQLITE_ROW) return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? 0 : -1;
+    const int64_t id = sqlite3_column_int64(st, 0);
+    const int unseeded = sqlite3_column_int(st, 1);
+    const int pending = sqlite3_column_int(st, 2);
+    if (sqlite3_finalize(st) != SQLITE_OK) return -1;
+    if (unseeded) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(r2_diary_db,
+            "INSERT OR IGNORE INTO r2_diary_entry_links "
+            "(diary_entry_id,log_event_id,relationship,linked_at,memory_indexed) "
+            "SELECT id,NULL,'historical_reflection',created_at,0 FROM diary_entries WHERE id=?;",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, id);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        if (sqlite3_finalize(st) != SQLITE_OK || rc != SQLITE_DONE) return -1;
+    }
+    if (pending && r2_diary_link_entry(id) != 0)
+        fprintf(stderr, "[R2 DIARY] History link still pending for entry #%" PRId64 ".\n", id);
+    position->after = id;
+    return 1;
+}
+
+static int diary_repair_mirror_one(DiaryRepairPosition *position)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(r2_diary_db,
+        "SELECT p.diary_entry_id,d.created_at,d.entry,NOT EXISTS ("
+        "SELECT 1 FROM r2_diary_pending_mirrors earlier "
+        "WHERE earlier.mirror_day=p.mirror_day AND earlier.diary_entry_id<p.diary_entry_id) "
+        "FROM r2_diary_pending_mirrors p LEFT JOIN diary_entries d ON d.id=p.diary_entry_id "
+        "WHERE p.diary_entry_id>?1 AND p.diary_entry_id<=?2 ORDER BY p.diary_entry_id LIMIT 1;",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, position->after);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, position->through);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc != SQLITE_ROW) return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? 0 : -1;
+    position->after = sqlite3_column_int64(st, 0);
+    if (sqlite3_column_int(st, 3))
+        (void)diary_publish_mirror_row(st, position->after);
+    else if (sqlite3_finalize(st) != SQLITE_OK)
+        return -1;
+    return 1;
+}
+
+int r2_diary_repair_step(int lane, int limit, int (*yield)(void))
+{
+    if ((lane != R2_DIARY_REPAIR_HISTORY && lane != R2_DIARY_REPAIR_MIRRORS) ||
+        limit <= 0 || limit > 100 || !yield) return -1;
+    if (yield()) return 1;
+    int lock = pthread_mutex_trylock(&r2_diary_write_lock);
+    if (lock != 0) return lock == EBUSY ? 1 : -1;
+    DiaryRepairPosition position = {0};
+    int result = -1;
+    if (r2_diary_db && (lane != R2_DIARY_REPAIR_HISTORY || r2_log_is_initialized()) &&
+        diary_repair_position(lane, &position) == 0) {
+        int rc = 1;
+        for (int i = 0; i < limit && position.after < position.through && !yield(); ++i) {
+            rc = lane == R2_DIARY_REPAIR_HISTORY ? diary_repair_history_one(&position)
+                                                : diary_repair_mirror_one(&position);
+            if (rc <= 0) break;
+        }
+        if (rc >= 0) {
+            int more = rc > 0 && position.after < position.through;
+            if (!more) position = (DiaryRepairPosition){0};
+            if (diary_save_repair_position(lane, &position) == 0) result = more;
+        }
+    }
     pthread_mutex_unlock(&r2_diary_write_lock);
     return result;
 }

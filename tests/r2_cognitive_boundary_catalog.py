@@ -12,7 +12,7 @@ import re
 
 # Exact reviewed candidate source blobs, including the bounded host scheduling changes.
 SOURCE_BLOBS = {
-    "r2.c": "ef3ebf409330c1603ea3cdf53c462f97523b32f0",
+    "r2.c": "a2319b3f96982d200421c470534bd63f20c9c757",
     "Log.c": "a422fc8a50da0bbed8843ca0e3ecf7cd7a211f2f",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",

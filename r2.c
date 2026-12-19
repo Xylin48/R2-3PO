@@ -243,6 +243,7 @@ static pthread_mutex_t post_turn_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t post_turn_cond = PTHREAD_COND_INITIALIZER;
 static unsigned int post_turn_active = 0;
 static atomic_bool post_turn_replay_requested = ATOMIC_VAR_INIT(0);
+static atomic_bool diary_mirror_repair_requested = ATOMIC_VAR_INIT(0);
 static pthread_t post_turn_scheduler_thread;
 static atomic_int post_turn_scheduler_started = ATOMIC_VAR_INIT(0);
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
@@ -13196,8 +13197,8 @@ static void *autonomous_thinking(void *arg)
         }
 
         finish_post_turn_worker();
-        if (diary_saved == 0 && !shutting_down && r2_diary_replay_mirrors() != 0)
-            fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
+        if (diary_saved == 0 && !shutting_down)
+            atomic_store(&diary_mirror_repair_requested, 1);
         last_reflection_ms = r2_log_elapsed_ms();
         free(reflection);
         free(reflection_tool_result);
@@ -17893,10 +17894,12 @@ static void replay_persistent_evidence(void)
     if (!shutting_down && r2_log_replay_reflections() != 0)
         fprintf(stderr, "[R2 diary] Some reflection completions remain pending.\n");
     pthread_mutex_unlock(&reflection_publication_lock);
-    if (!shutting_down && r2_diary_reconnect_history(100) < 0)
-        fprintf(stderr, "[R2 diary] History reconciliation is pending.\n");
-    if (!shutting_down && r2_diary_replay_mirrors() != 0)
-        fprintf(stderr, "[R2 diary] Some Markdown mirrors remain pending.\n");
+}
+
+static int r2_diary_repair_yield(void)
+{
+    return shutting_down || atomic_load(&foreground_conversation_waiting) > 0 ||
+        atomic_load(&foreground_ollama_waiting) > 0;
 }
 
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
@@ -18213,6 +18216,7 @@ static void *post_turn_scheduler(void *opaque)
 #endif
     const uint64_t interval_ms = (uint64_t)THINK_INTERVAL * 1000U;
     uint64_t last_scan = r2_log_elapsed_ms();
+    unsigned diary_repair_pending = 0;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     uint64_t last_native_tick = last_scan;
 #endif
@@ -18236,6 +18240,7 @@ static void *post_turn_scheduler(void *opaque)
         if (periodic) {
             last_scan = now;
             replay_persistent_evidence();
+            diary_repair_pending = R2_DIARY_REPAIR_HISTORY | R2_DIARY_REPAIR_MIRRORS;
         }
         int native_due = 1;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
@@ -18246,6 +18251,18 @@ static void *post_turn_scheduler(void *opaque)
 #endif
         if (periodic || (native_due && atomic_load(&post_turn_replay_requested)))
             resume_post_turn_learning();
+        if ((periodic || native_due) && !(diary_repair_pending & R2_DIARY_REPAIR_MIRRORS) &&
+            atomic_exchange(&diary_mirror_repair_requested, 0))
+            diary_repair_pending |= R2_DIARY_REPAIR_MIRRORS;
+        if ((periodic || native_due) && diary_repair_pending && !r2_diary_repair_yield()) {
+            for (unsigned lane = R2_DIARY_REPAIR_HISTORY;
+                 lane <= R2_DIARY_REPAIR_MIRRORS; lane <<= 1) {
+                if (!(diary_repair_pending & lane)) continue;
+                int rc = r2_diary_repair_step((int)lane, 16, r2_diary_repair_yield);
+                if (rc <= 0) diary_repair_pending &= ~lane;
+                if (rc < 0) fprintf(stderr, "[R2 diary] Periodic repair lane %u remains pending.\n", lane);
+            }
+        }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
 #ifdef R2_TEST_LAYOUT_HOST
         cognitive_pause_ms = r2_layout_host_tick(now);

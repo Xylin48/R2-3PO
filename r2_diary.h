@@ -87,6 +87,11 @@ int r2_diary_stage_reflection_with_tool(const char *entry, const int64_t *speech
 /* Retry pending Markdown appends in order within each day. */
 int r2_diary_replay_mirrors(void);
 
+/* Scheduler-only bounded recovery. 1 means continuation or yield, 0
+ * ends the captured pass, and -1 leaves the failing work pending. */
+enum { R2_DIARY_REPAIR_HISTORY = 1, R2_DIARY_REPAIR_MIRRORS = 2 };
+int r2_diary_repair_step(int lane, int limit, int (*yield)(void));
+
 char *r2_diary_recent(
     int count
 );
