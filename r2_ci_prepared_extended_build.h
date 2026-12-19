@@ -122,12 +122,14 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
     R2CIPreparedExtendedBuildStatus status=R2_CI_PREPARED_EXT_BUILD_ERROR;
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
-    R2CIExtendedOffer offer={0};int ki=0,wi=0,cleanup=0;
+    R2CIExtendedOffer offer={0};R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,knowledge,&p->manifest,&p->cut_proof,&before) ||
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&initial)) goto done;
+    if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
+    si=1;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_extended_build_authorize,&kg)!=SQLITE_OK) goto done;
     ki=1;
     if(sqlite3_set_authorizer(work,r2_ci_prepared_extended_build_authorize,&wg)!=SQLITE_OK) goto done;
@@ -138,15 +140,17 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
     wi=0;
     if(sqlite3_set_authorizer(knowledge,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     ki=0;
+    if(sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
+    si=0;
     sqlite3_int64 modified=sqlite3_total_changes64(work)-changes;
-    if(n<0 || kg.denied || wg.denied || modified<0 || modified>8 ||
+    if(n<0 || sg.denied || kg.denied || wg.denied || modified<0 || modified>8 ||
         (n==R2_CI_PREPARED_EXT_BUILD_AUDIT && modified!=1) ||
         (n==R2_CI_PREPARED_EXT_BUILD_STAGE && !modified) ||
         (n!=R2_CI_PREPARED_EXT_BUILD_AUDIT && n!=R2_CI_PREPARED_EXT_BUILD_STAGE && modified) ||
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(knowledge,NULL) || sqlite3_next_stmt(work,NULL) ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(knowledge,"main")!=SQLITE_TXN_READ ||
         sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
-        r2_ci_prepared_current_tx(source,knowledge,&p->manifest,&after) ||
+        r2_ci_prepared_current_proof_tx(source,knowledge,&p->manifest,&p->cut_proof,&after) ||
         !r2_ci_prepared_cursor_equal(&before,&after) ||
         r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&checked) ||
         !r2_ci_delivery_equal(&initial.delivery,&checked.delivery)) goto done;
@@ -157,9 +161,11 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
 done:
     if(wi && sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(ki && sqlite3_set_authorizer(knowledge,NULL,NULL)!=SQLITE_OK) cleanup=1;
+    if(si && sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     /* Cleanup failure is independent of whether the workspace committed. */
     if(cleanup) return R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED;
     if(status==R2_CI_PREPARED_EXT_BUILD_OFFER) *out=offer;

@@ -150,7 +150,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding binding={0},verified={0};
     R2CIPreparedReasonAckAudit audit_before={0},audit_after={0};
     R2CIPreparedAckGuard kg={0};R2CIPreparedReasonAckGuard wg={.kind=kind};
-    int ki=0,wi=0,committed=0,cleanup=0,state_before=0,state_after=0;
+    R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,committed=0,cleanup=0,state_before=0,state_after=0;
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_aux_source_tx(source,m) || sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,knowledge,m,&p->cut_proof,&before) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
@@ -158,6 +158,8 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
         r2_ci_prepared_reason_ack_state_tx(work,kind,receipt,&state_before) ||
         (state_before!=1 && state_before!=2) ||
         r2_ci_prepared_reason_ack_audit_tx(work,kind,receipt,&audit_before)) goto done;
+    if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
+    si=1;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_ack_authorize,&kg)!=SQLITE_OK) goto done;
     ki=1;
     if(sqlite3_set_authorizer(work,r2_ci_prepared_reason_ack_authorize,&wg)!=SQLITE_OK) goto done;
@@ -169,15 +171,17 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
     wi=0;
     if(sqlite3_set_authorizer(knowledge,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     ki=0;
+    if(sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
+    si=0;
     sqlite3_int64 modified=sqlite3_total_changes64(work);
-    if(rc<0 || rc>1 || kg.denied || wg.denied || modified<changes ||
+    if(rc<0 || rc>1 || sg.denied || kg.denied || wg.denied || modified<changes ||
         r2_ci_prepared_reason_ack_audit_tx(work,kind,receipt,&audit_after) ||
         !r2_ci_prepared_reason_ack_audit_valid(&audit_before,&audit_after,modified-changes,direct,rc) ||
         r2_ci_prepared_reason_ack_state_tx(work,kind,receipt,&state_after) ||
         !r2_ci_prepared_reason_ack_state_valid(state_before,state_after,modified-changes,rc) ||
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(knowledge,NULL) || sqlite3_next_stmt(work,NULL) ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(knowledge,"main")!=SQLITE_TXN_READ ||
-        sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_tx(source,knowledge,m,&after) ||
+        sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_proof_tx(source,knowledge,m,&p->cut_proof,&after) ||
         !r2_ci_prepared_cursor_equal(&before,&after) || r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&verified) ||
         !r2_ci_delivery_equal(&binding.delivery,&verified.delivery)) goto done;
     if(!rc) {if(modified==changes) status=R2_CI_PREPARED_ACK_NO_RECEIPT;goto done;}
@@ -187,9 +191,11 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
 done:
     if(wi && sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(ki && sqlite3_set_authorizer(knowledge,NULL,NULL)!=SQLITE_OK) cleanup=1;
+    if(si && sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
     return status;
 }
