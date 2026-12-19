@@ -8,7 +8,7 @@ Authority: creator's request to reread the entire workbook, trace actual source,
 SCOPE AND COVERAGE
 READ_FIRST.txt and Cognitive Integration Volumes I, II, III, IV, V reread from pinned source. Phase G source obligation ledger also consulted for original fixed criteria. Volumes I–V span 3,616 lines (615 + 954 + 914 + 441 + 692, line-split counts); separate README/ledger coverage is not included in this count. References to external research were read as workbook text, not independently re-researched.
 Two untruncated trees compared against the original workbook baseline: 691 changed/added blobs, no removed paths. Inventory below is conservative; some changes may be unrelated to cognitive integration. Each changed file is listed with its exact blob, size, and present audit status.
-150 changed files fully read during this audit; 5 changed files partially traced. Full reads: 148/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
+157 changed files fully read during this audit; 4 changed files partially traced. Full reads: 155/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
 
 FINDINGS — NONE FIXED
 Severity is engineering impact, not an executable result. Locations refer to pinned reviewed source. Confirmed = direct source/control-flow observation; conditional = consequence depends on explicitly stated state. Runtime outcomes not measured.
@@ -171,6 +171,17 @@ TRACE NOTES — 10 ADDITIONAL COMPLETE RUNTIME FILE READS
 - Concept source inventory: canonical keys merged by roles, bounded active classifications plus selected comparison/rotation/extended root; exact inventory comparison separate from canonical review. Legacy and prepared refresh advance one owner/key per visit, recheck observed registry, enqueue corrected complete turns through original queue authority, and release payload on changed review. C006 notes an original-layout binding asymmetry at final payload refresh.
 - Prepared workspace delivery: authoritative source reservation through independent workspace WAITING update and cursor commit, exact page re-read after first commit, separate recovery-required status if cursor commit cannot follow; no automatic resume. Page fault is visit metadata only.
 - Counts now seven confirmed and six conditional; no source changes, tests, builds, or native execution.
+
+E008 — CONFIRMED: unchanged extended sessions repeatedly search an unbounded intervening-checkpoint interval
+Priority: performance/cooperative scheduling; Workbook II/III bounded recurrent work, V extended review continuity and bounded verification. Locations: r2_ci_extended_state.h:204-226 (intervening_review_tx),641-665 (session_plan_with_retry_tx); r2_ci_extended_assessment.h:105-120,128-155,407-415; r2_ci_concept_selection.h:319-325.
+Trace: every active matching extended session passes the review-lineage predicate at 659 before the current session can be returned. The query selects a mismatching candidate, target, journal or review digest over the entire interval start<version<=selected_version. LIMIT 1 caps returned rows, not the interval examined to prove that no changed row exists. The thread/version primary key bounds the scope to a thread but the number of same-review checkpoints is not bounded by a cooperative unit or the source inventory size. An unchanged ongoing session can accumulate additional ordinary checkpoints (explicitly permitted at 638-640). The progress-base caller runs this check before disposition-cache lookup, including ordinary selection-time cache hits; the original gap write also re-plans progress. Thus the progress-cache/rebuild optimization does not bound this separate history check. No query-plan or elapsed-time measurements are asserted. The correctness requirement to reject an intervening changed-and-returned review must remain intact. The older gap-fence lookup at 229-275 also has a historical aggregate fallback; its actual plan/cost is not established and is not counted independently.
+
+TRACE NOTES — 7 ADDITIONAL COMPLETE RUNTIME FILE READS
+- Bounded cumulative inventory/assessment: exact resolved native revisions, deduplicated roots, sensory mirror retained only as dependency, immediately preceding checkpoint selects session, changed inventory creates fresh session, prior assessment receipt/slot attribution and rationale digests recomputed, explicit additions verified after append. Original fixed limits (42 roots, three slots) remain distinct from extended unbounded inventory.
+- Bounded synthesis and export: two-root pages, previous synthesis receipt and digest, original assessment linkage, complete chain reconstruction before manifest export, assessment-time observation separately retained. Manifest eligibility does not authorize adoption; supporting roots counted once, contradictions/uncertainty prevent eligibility.
+- Manifest storage: exact workspace+receipt identity distinct from local row ID, additive identity capture/migration, strict type/count and content-hash validation across original/workspace/index namespaces, complete source/page readback after transfer, replay of same digest only. Legacy missing identity table is a deliberate compatibility path, not evidence that current stores lose their marker.
+- Extended state and cache/rebuild: stable session seed, retry/fence identities, separate gap and model-deferral ledgers, scoped aggregate proof, epoch+version+scope checks, persisted incomplete prefix never becomes an offer, finite ordinal page lookahead, predecessor and opposite-disposition exclusions. The base session lineage check remains unbounded (E008); prior deferral rationale verification remains E003. No claim that cached aggregate authorizes independent semantic adoption.
+- Eight confirmed defects, six conditional concerns. All remain unfixed.
 
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
@@ -402,10 +413,10 @@ FULL_READ | runtime/source | r2_ci_concept_thread.h | dab381abd13a58894b3fa81737
 NOT_REVIEWED | runtime/source | r2_ci_consolidation.h | a2c488656c9b5029a2dc0b455e47fb384eacea0f | 38351 bytes
 FULL_READ | runtime/source | r2_ci_coordinator.h | 8e9d04a8e950419ac4cbe0a6f38d7eedd1ea7eac | 13797 bytes
 FULL_READ | runtime/source | r2_ci_cue_reconcile.h | 87b457f27c389dff2f8566a2e793bd2bfab27bbb | 23059 bytes
-NOT_REVIEWED | runtime/source | r2_ci_cumulative_manifest.h | 046a2493416fb1eba819f955d85c02e3057c9269 | 17144 bytes
-NOT_REVIEWED | runtime/source | r2_ci_cumulative_manifest_store.h | 598fc368c93a16e68c608f8e043f8ce737d25217 | 25636 bytes
-NOT_REVIEWED | runtime/source | r2_ci_cumulative_review.h | ca69c0e7b0ce578b18607b394e37603da992d2cc | 25223 bytes
-NOT_REVIEWED | runtime/source | r2_ci_cumulative_synthesis.h | 5a2cb10d91c620167d147096919072991a7f3d71 | 19379 bytes
+FULL_READ | runtime/source | r2_ci_cumulative_manifest.h | 046a2493416fb1eba819f955d85c02e3057c9269 | 17144 bytes
+FULL_READ | runtime/source | r2_ci_cumulative_manifest_store.h | 598fc368c93a16e68c608f8e043f8ce737d25217 | 25636 bytes
+FULL_READ | runtime/source | r2_ci_cumulative_review.h | ca69c0e7b0ce578b18607b394e37603da992d2cc | 25223 bytes
+FULL_READ | runtime/source | r2_ci_cumulative_synthesis.h | 5a2cb10d91c620167d147096919072991a7f3d71 | 19379 bytes
 NOT_REVIEWED | runtime/source | r2_ci_delivery.h | f4d1490065dea1439ce8c1f1cbcf0cdaedaaae94 | 15638 bytes
 FULL_READ | runtime/source | r2_ci_episode_join.h | 869647f64594ef36a4beb5eec35e3415b0776704 | 3254 bytes
 FULL_READ | runtime/source | r2_ci_episode_sqlite.h | 2f4453baf0762ce986193e9c02ab7ad30042a7b7 | 18966 bytes
@@ -417,14 +428,14 @@ FULL_READ | runtime/source | r2_ci_extended_gap_verify.h | f9ff9a6b639cd741fdea6
 FULL_READ | runtime/source | r2_ci_extended_link_schema.h | a9ae3aec182740c41d2d026ee527ec8aeabbb9e9 | 7062 bytes
 FULL_READ | runtime/source | r2_ci_extended_manifest.h | b8c126656047482eced4228962a3dcb703b36325 | 21473 bytes
 FULL_READ | runtime/source | r2_ci_extended_observation.h | d6a1c7eebcd844a49c09349cc94aba1a7affe2a0 | 12539 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_progress_cache.h | cc701d8685a8f35b803e52b8dbc531c661df45f5 | 9459 bytes
+FULL_READ | runtime/source | r2_ci_extended_progress_cache.h | cc701d8685a8f35b803e52b8dbc531c661df45f5 | 9459 bytes
 FULL_READ | runtime/source | r2_ci_extended_rank_verify.h | b9ec437b0208283875109c6140f2e878d225c22d | 11007 bytes
-NOT_REVIEWED | runtime/source | r2_ci_extended_rebuild.h | 566509709306a31d9827dff0ac62f3e287b5b42e | 14034 bytes
+FULL_READ | runtime/source | r2_ci_extended_rebuild.h | 566509709306a31d9827dff0ac62f3e287b5b42e | 14034 bytes
 FULL_READ | runtime/source | r2_ci_extended_result.h | 75e8807fa1afc73631544e4aa60aa157cf82d09a | 6809 bytes
 FULL_READ | runtime/source | r2_ci_extended_root_verify.h | ddbb509d79003122c93d8cf4af5735323d1e1673 | 13728 bytes
 FULL_READ | runtime/source | r2_ci_extended_stage.h | fea172f546ba804febfae7b016136fd74a98e7c5 | 24654 bytes
 FULL_READ | runtime/source | r2_ci_extended_stage_schema.h | a3c23fbcbe4bf0073bc0563a5d1c2bf0e69c722d | 6904 bytes
-PARTIAL (92-114: seal schema and immutability) | runtime/source | r2_ci_extended_state.h | cdc47eded10047f7c995b2f3af653fd11625122c | 44780 bytes
+FULL_READ | runtime/source | r2_ci_extended_state.h | cdc47eded10047f7c995b2f3af653fd11625122c | 44780 bytes
 FULL_READ | runtime/source | r2_ci_extended_synthesis.h | 6d7d9792830e81ae5f2284211272631a92d42016 | 15042 bytes
 FULL_READ | runtime/source | r2_ci_extended_transfer.h | adadc377eeb9c75ca96b689f39e4a02b244f2b11 | 29058 bytes
 FULL_READ | runtime/source | r2_ci_extended_wire.h | 8e81794ce3aedb00ea04abbde334994116d54492 | 6759 bytes
@@ -866,4 +877,4 @@ NOT_REVIEWED | test/experiment | tests/test_database_preflight.py | 5b4b86533382
 NOT_REVIEWED | maintenance tool | tools/audit_r2_databases.py | dcc63762c0aa9b706f55f18e733c22b9150abdf5 | 96968 bytes
 NOT_REVIEWED | maintenance tool | tools/r2_install_root_bootstrap.sh | 2d22c575b529e025b7940d57eae8ef982f5ae3dd | 31018 bytes
 
-END OF CURRENT REVIEW — AUDIT INCOMPLETE. Seven confirmed source-level defects (four performance, one comparative measurement, two status/error handling) and six conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
+END OF CURRENT REVIEW — AUDIT INCOMPLETE. Eight confirmed source-level defects (five performance, one comparative measurement, two status/error handling) and six conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
