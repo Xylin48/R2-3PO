@@ -20,8 +20,17 @@ for mode in ('native', 'native-san', 'relocated', 'relocated-san', 'prepared', '
         output.append({'receipt':str(receipt.relative_to(run)), 'keys':sorted(payload),
                        'layout':payload.get('layout'), 'scope':payload.get('scope')})
     print(json.dumps({'mode':mode,'exit':(run.parent / 'exit-status').read_text().strip(),'receipts':output}))
+    if mode.startswith('native') or mode.startswith('relocated'):
+        for pattern in ('full-native-run.jsonl', 'restore-result.json'):
+            for verdict in sorted(run.rglob(pattern)):
+                if pattern.endswith('.jsonl'):
+                    payload = [json.loads(line) for line in verdict.read_text().splitlines()][-1]
+                else:
+                    payload = json.loads(verdict.read_text())
+                print(json.dumps({'mode':mode, 'verdict':pattern, 'fields': sorted(payload),
+                                  'results':{k:payload[k] for k in ('cases','original_native_action_preserved','status','revision','scope') if k in payload}}))
     if mode.startswith('prepared'):
-        for path in sorted(run.glob('failure-*')):
+        for path in sorted(run.rglob('failure-*')):
             w = path / 'workspace'
             mem = w / 'R2' / 'r2_memory.db'
             q = w / ('cognitive-single/roles.db' if 'one-file' in path.name else 'cognitive-queue.db')

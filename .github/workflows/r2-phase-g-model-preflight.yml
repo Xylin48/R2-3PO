@@ -11,12 +11,12 @@ jobs:
     timeout-minutes: 30
     env:
       OLLAMA_HOST: 127.0.0.1:11434
-      OLLAMA_MODELS: ${{ runner.temp }}/r2-ollama-models
     steps:
       - name: Start a disposable local inference service
         shell: bash
         run: |
           stage="$RUNNER_TEMP/r2-ollama"
+          export OLLAMA_MODELS="$RUNNER_TEMP/r2-ollama-models"
           mkdir -p "$stage/server" "$stage/results"
           curl --fail --location --retry 3 --output "$stage/ollama-linux.tar.zst" https://ollama.com/download/ollama-linux-amd64.tar.zst
           sha256sum "$stage/ollama-linux.tar.zst" > "$stage/results/server-download.sha256"

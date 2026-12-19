@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Reconcile archived fixtures and exact source bytes
+      - name: Verify exact native and archive revision data
         shell: bash
         run: |
           git fetch --no-tags origin 2c2d5f8ec585595711d919c9fa83366fa18fabc1
