@@ -1172,3 +1172,41 @@ FULL_READ | docs/cognitive-integration/READ_FIRST.txt | complete text; not inclu
 PARTIAL | r2.c | reply sanitizer call sites around 8357-8377, 9521-9571, 18984-19008, 19113-19137; declaration at 9039-9061; entire file retrieved for locating call sites but NOT fully manually reviewed.
 PARTIAL | error.txt | original finding headings, repair ledger dispositions, opening and closing inventory excerpts; historical coverage retained.
 All other files remain unreviewed in this new pass. No whole-repository certification, no acceptance change, no source modifications. The fresh audit is INCOMPLETE.
+
+
+NEW ALL-FILE AUDIT — CONTINUATION BLOCK 2 (source unchanged from c2e9bd72de7013673a920c9794e304d6bcae81c6)
+E015 — CONFIRMED: Reward-to-Addiction recovery dates the original choice at replay time.
+Locations: Reward.c:181-194 PendingReward.occurred_at, 206-222 format_reward_event, 340-375 reward_deliver_addiction_choice, 389-393, 656-666 original event creation, 706-805 history recovery; Addiction.c:278-287, 332-394 record_choice, 181-237 update_status_locked, 509-581 report; Addiction.h:7-15. Reward receiver test tests/reward_addiction_replay_runtime.c:42-59, 92-154.
+Manual trace: the original reward transaction durably retains occurred_at. Recovery reconstructs that field (Reward.c:752) and passes the original PendingReward to delivery. But delivery calls the ordinary r2_addiction_record_choice API without an occurrence time; its formatted details carry the reward ID and modifier duration, not the original timestamp. Addiction.record_choice samples time(NULL) at delivery, inserts that value into addiction_events.occurred_at and writes it to last_chosen. Thus a delayed first delivery of an already committed voluntary reward is recorded as a new present-day choice, even though the original reward dates the experience earlier. Deduplication prevents repeated rows, but cannot correct the first row's chronology. The 14-day count and distinct-day predicate can overcount stale experiences or collapse experiences originally spread across days into one replay date. The target's last_chosen and first_seen chronology can also become misleading. The real Reward recovery test uses a simulated Addiction receiver and checks stable details/identity, not native chronology. Preserve both original experience time and actual delivery time if needed; do not invent an original time for unidentified legacy events. No executed reproduction or source repair.
+
+E016 — CONFIRMED: current Addiction report combines stale classification with freshly aged-out choice counts.
+Locations: Addiction.h:7-10; Addiction.c:181-258 update_status_locked (count and classification), 392-404 and 481-506 write-only status refresh, 509-581 r2_addiction_report; r2.c:13815-13825 reflection, 13998-14003 dream, 18623-18632 learning context; Imagination.c:94-99.
+Manual trace: status is persisted only during a new choice or enjoyment rating. Report reads t.status unchanged while calculating new rolling 14-day count and distinct-day values using current wall time. For a target whose eight qualifying choices on three days and enjoyment >=75 previously made it active, with no later action for >14 days, report can emit choices/14d=0; choice_days=0; status=active. This contradicts the stated behavior-derived classification even with no malformed rows or competing writer. The seven-day dormant transition is also only evaluated during the write paths, so an idle target can remain active indefinitely in context. The consumer supplies this contradiction to R2's reflection, dreams, imagination and persistent learning context. Distinguish current evaluated state from the last persisted historical transition; preserve original event history and explicit learning semantics. No runtime test performed.
+
+C010 — DOCUMENTED CAMERA GEOMETRY CONTRACT DISCREPANCY (verify intended legacy policy before repair).
+Eyes.c:33-58 states visual input remains at native source resolution and only deliberate recording uses 640x480. But r2_eyes_probe_dimensions:467-482 returns fixed 640x480 for live devices without inspecting negotiated geometry, and r2_eyes_start_ffmpeg:847-863 requests exactly 640x480 at 10fps for V4L2. File and X11 inputs use separately measured geometry. r2_eyes_open_camera/open_device:1345-1370 feed the fixed path; r2.c:15407-15419 uses it for the primary camera. Thus a camera supporting larger frames is still requested at 640x480; a camera not supporting that mode may fail after capability discovery. This is a direct code/comment discrepancy, not proof of hardware failure. Confirm whether the existing camera-specific mode is intentional before changing acquisition or resource assumptions. Do not alter the recording resolution contract.
+
+Fresh complete reads added (includes the preceding unsaved audio/header review at the same source revision): 19 files, 6510 physical lines. Cumulative 48/651 source/configuration files, 11120 lines. Counts are reads, not certification of all transitive behavior.
+FULL_READ | AudioDiscovery.h | lines 1-48
+FULL_READ | AudioDiscovery.c | lines 1-420
+FULL_READ | Ears.h | lines 1-330
+FULL_READ | Ears.c | lines 1-893
+FULL_READ | Eyes.h | lines 1-197
+FULL_READ | Eyes.c | lines 1-1771
+FULL_READ | R2Sounds.h | lines 1-38
+FULL_READ | Addiction.h | lines 1-29
+FULL_READ | Reward.h | lines 1-32
+FULL_READ | Imagination.h | lines 1-40
+FULL_READ | AlternateSelf.h | lines 1-42
+FULL_READ | Visual.h | lines 1-57
+FULL_READ | SensoryJournal.h | lines 1-35
+FULL_READ | Reality.h | lines 1-99
+FULL_READ | Imagination.c | lines 1-512
+FULL_READ | Reward.c | lines 1-924
+FULL_READ | Addiction.c | lines 1-651
+FULL_READ | tests/reward_addiction_replay_runtime.c | lines 1-245
+FULL_READ | tests/addiction_legacy_schema_smoke.c | lines 1-147
+PARTIAL | r2.c | memory writes 2037-2122; startup retrieval excerpt 2133-2247; reflection/dream and learning call sites 13791-13826, 13998-14007, 18623-18632; camera and frame ownership excerpts 14443-14471, 14537-14556, 14689-14703, 14906-15160, 15201-15211, 15327-15357, 15407-15421, 15632-15644, 18837-18851, 19679-19711. Entire file retrieval for locating symbols is not a full read.
+PARTIAL | Reality.c | native food-choice/feedback calls at 5111-5120, 5454-5459.
+PARTIAL | README.md | targeted camera geometry lookup only; no complete review.
+No source change or executable acceptance. Continue with remaining native owners, cognitive modules, test and tool files; historical records retained.
