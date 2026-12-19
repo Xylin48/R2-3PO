@@ -1,0 +1,80 @@
+name: Diagnose the original historical scheduler stall
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-legacy-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  legacy:
+    strategy:
+      fail-fast: false
+      matrix:
+        reasoning: [enabled, disabled]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      REASONING: ${{ matrix.reasoning }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Run exact historical binaries through the first two transitions
+        shell: bash
+        run: |
+          git fetch --no-tags origin 2c2d5f8ec585595711d919c9fa83366fa18fabc1
+          git worktree add --detach "$RUNNER_TEMP/r2-source" 2c2d5f8ec585595711d919c9fa83366fa18fabc1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdb libpulse0 libcurl4t64 libjson-c5 libsqlite3-0
+          mkdir -p "$RUNNER_TEMP/r2-legacy"/{original,reproduction}
+          tar -xf docs/cognitive-integration/evidence/8720/phase-g-compat.tar.xz -C "$RUNNER_TEMP/r2-legacy/original"
+          (
+            sleep 105
+            for pid in $(pgrep -f '[/]old-on$' || true); do
+              sudo gdb -q -batch -p "$pid" -ex 'thread apply all bt' > "$RUNNER_TEMP/r2-legacy/legacy-threads.log" 2>&1 || true
+            done
+          ) </dev/null >/dev/null 2>&1 &
+          trap 'test ! -f "$RUNNER_TEMP/r2-legacy/legacy-threads.log" || cat "$RUNNER_TEMP/r2-legacy/legacy-threads.log"' EXIT
+          export PYTHONPATH="$RUNNER_TEMP/r2-source/tests"
+          python3 -u -B - "$RUNNER_TEMP/r2-legacy" <<'PY'
+          import os, sys
+          from pathlib import Path
+          import r2_cognitive_compatibility as driver
+          root = Path(sys.argv[1])
+          source = root / "original"
+          binaries = {}
+          for name in ("old-on", "old-off"):
+              binary, = [path for path in source.rglob(name) if path.is_file()]
+              binaries[name] = binary
+          real_env = driver.fixture.runtime_environment
+          real_run = driver.run_case
+          class DiagnosticBoundary(Exception):
+              pass
+          def runtime_environment(workspace, url, context):
+              env = real_env(workspace, url, context)
+              if os.environ["REASONING"] == "disabled":
+                  env.pop("R2_COGNITIVE_REASONING", None)
+              return env
+          def run_case(*args, **kwargs):
+              marker = args[3]
+              if marker.endswith(" upgrade"):
+                  raise DiagnosticBoundary()
+              return real_run(*args, **kwargs)
+          driver.fixture.runtime_environment = runtime_environment
+          driver.run_case = run_case
+          try:
+              driver.matrix(root / "reproduction", binaries, 210, True, close_migration=True)
+          except KeyError as error:
+              if error.args != ("new-on",):
+                  raise
+              print("DIAGNOSTIC PASS: reached candidate upgrade after both original historical stages")
+          except DiagnosticBoundary:
+              print("DIAGNOSTIC PASS: reached candidate upgrade after both original historical stages")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-legacy-${{ matrix.reasoning }}
+          path: |
+            ${{ runner.temp }}/r2-legacy/reproduction
+            ${{ runner.temp }}/r2-legacy/legacy-threads.log
