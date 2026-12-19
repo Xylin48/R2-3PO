@@ -345,7 +345,9 @@ int64_t r2_log_hypothetical_record(const char *scenario, const char *assumptions
                                           const char *origin, int64_t parent_event_id,
                                           const char *evidence, int64_t ordinal);
 
-/* Belief ledger retains current state and full revision history in events. */
+/* Belief and continuity events retain structured revisions by event ID.
+ * Legacy events may have no structured revision. The latest-state tables
+ * remain separate projections and may exclude out-of-order extractions. */
 int64_t r2_log_belief(const char *belief_key,
                      const char *belief,
                      const char *evidence,

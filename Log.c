@@ -648,6 +648,24 @@ static int ensure_tables(void)
         " ordinal INTEGER NOT NULL, child_event_id INTEGER NOT NULL REFERENCES r2_log_events(id),"
         " PRIMARY KEY(parent_event_id,ordinal)"
         ");"
+        "CREATE TABLE IF NOT EXISTS r2_log_structured_revisions ("
+        " event_id INTEGER PRIMARY KEY REFERENCES r2_log_events(id),"
+        " record_key TEXT NOT NULL, item_type TEXT, status TEXT NOT NULL,"
+        " description TEXT, next_action TEXT, evidence TEXT, confidence REAL,"
+        " CHECK(confidence IS NULL OR (confidence>=0 AND confidence<=1)),"
+        " CHECK((item_type IS NULL AND description IS NULL AND next_action IS NULL)"
+        " OR (item_type IS NOT NULL AND confidence IS NULL))"
+        ");"
+        "CREATE TRIGGER IF NOT EXISTS r2_log_structured_revision_no_update "
+        "BEFORE UPDATE ON r2_log_structured_revisions BEGIN "
+        "SELECT RAISE(ABORT,'immutable structured revision'); END;"
+        "CREATE TRIGGER IF NOT EXISTS r2_log_structured_revision_no_delete "
+        "BEFORE DELETE ON r2_log_structured_revisions BEGIN "
+        "SELECT RAISE(ABORT,'immutable structured revision'); END;"
+        "CREATE TRIGGER IF NOT EXISTS r2_log_structured_revision_no_replace "
+        "BEFORE INSERT ON r2_log_structured_revisions WHEN EXISTS("
+        "SELECT 1 FROM r2_log_structured_revisions WHERE event_id=NEW.event_id) BEGIN "
+        "SELECT RAISE(ABORT,'immutable structured revision'); END;"
         "CREATE TABLE IF NOT EXISTS r2_log_inner_states ("
         " id INTEGER PRIMARY KEY AUTOINCREMENT,"
         " event_id INTEGER NOT NULL,"
@@ -918,6 +936,9 @@ static int log_validate_required_event_links(void)
         "SELECT COUNT(*) FROM r2_log_inner_states s LEFT JOIN r2_log_events e ON e.id=s.event_id WHERE e.id IS NULL;",
         "SELECT COUNT(*) FROM r2_log_beliefs b LEFT JOIN r2_log_events e ON e.id=b.last_event_id WHERE e.id IS NULL;",
         "SELECT COUNT(*) FROM r2_log_continuity c LEFT JOIN r2_log_events e ON e.id=c.last_event_id WHERE e.id IS NULL;",
+        "SELECT COUNT(*) FROM r2_log_structured_revisions r LEFT JOIN r2_log_events e ON e.id=r.event_id "
+        "WHERE e.id IS NULL OR (r.item_type IS NULL AND e.event_type IS NOT 'belief_updated') "
+        "OR (r.item_type IS NOT NULL AND e.event_type IS NOT 'continuity_updated');",
         "SELECT COUNT(*) FROM r2_log_hypotheticals h LEFT JOIN r2_log_events e ON e.id=h.event_id WHERE e.id IS NULL;",
         "SELECT COUNT(*) FROM r2_log_system_snapshots s LEFT JOIN r2_log_events e ON e.id=s.event_id WHERE e.id IS NULL;",
         "SELECT COUNT(*) FROM r2_log_links l LEFT JOIN r2_log_events f ON f.id=l.from_event_id LEFT JOIN r2_log_events t ON t.id=l.to_event_id WHERE f.id IS NULL OR t.id IS NULL;"
@@ -1413,8 +1434,7 @@ static int log_learning_receipt_locked(int64_t event_id, int64_t source_event_id
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (rc == SQLITE_ROW) rc = sqlite3_step(st);
     else if (rc == SQLITE_DONE) rc = SQLITE_NOTFOUND;
-    sqlite3_finalize(st);
-    return rc == SQLITE_DONE ? 0 : -1;
+    return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? 0 : -1;
 }
 
 int r2_log_save_learning(sqlite3 *peer, const char *memory, const char *category,
@@ -1438,21 +1458,30 @@ int r2_log_save_learning(sqlite3 *peer, const char *memory, const char *category
     if (source_event_id > 0) {
         sqlite3_stmt *st = NULL;
         int rc = sqlite3_prepare_v2(log_db,
-            "SELECT 1 FROM r2_log_links l "
+            "SELECT DISTINCT e.id FROM r2_log_links l "
             "JOIN r2_log_events e ON e.id=l.from_event_id "
-            "JOIN r2_log_events parent ON parent.id=l.to_event_id "
-            "WHERE l.to_event_id=? AND l.relationship='memory_learned_from' "
+            "WHERE l.to_event_id=? AND l.relationship COLLATE BINARY='memory_learned_from' "
             "AND e.category='memory' AND e.event_type='memory_saved' "
-            "AND e.details COLLATE BINARY=? AND e.source COLLATE BINARY=? LIMIT 1;",
+            "AND e.details COLLATE BINARY=? AND e.source COLLATE BINARY=? LIMIT 2;",
             -1, &st, NULL);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, source_event_id);
         if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 2, memory, strlen(memory), SQLITE_TRANSIENT, SQLITE_UTF8);
         if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 3, category, strlen(category), SQLITE_TRANSIENT, SQLITE_UTF8);
         if (rc == SQLITE_OK) rc = sqlite3_step(st);
-        sqlite3_finalize(st);
-        if (rc != SQLITE_DONE) {
-            int result = log_finish_write(rc == SQLITE_ROW &&
-                                          log_ack_learning_locked(source_event_id) == 0);
+        int have_candidate = rc == SQLITE_ROW;
+        int64_t existing = 0;
+        if (have_candidate) {
+            if (sqlite3_column_type(st, 0) == SQLITE_INTEGER)
+                existing = sqlite3_column_int64(st, 0);
+            rc = sqlite3_step(st);
+        }
+        int complete = sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE;
+        if (have_candidate || !complete) {
+            int saved = complete && existing > 0 &&
+                log_learning_receipt_locked(existing, source_event_id, memory, category) == 0 &&
+                log_ack_learning_locked(source_event_id) == 0 &&
+                log_learning_receipt_locked(existing, source_event_id, memory, category) == 0;
+            int result = log_finish_write(saved);
             pthread_mutex_unlock(&log_lock);
             return result;
         }
@@ -3334,12 +3363,63 @@ static int log_structured_edge_matches_locked(int64_t parent, int64_t child,
     return matches;
 }
 
+typedef struct {
+    const char *key, *item_type, *status, *description, *next_action, *evidence;
+    double confidence;
+} LogStructuredRevision;
+
+static int log_bind_structured_revision(sqlite3_stmt *st, int64_t event_id,
+                                        const LogStructuredRevision *revision)
+{
+    int rc = sqlite3_bind_int64(st, 1, event_id);
+    const char *fields[] = {revision->key, revision->item_type, revision->status,
+                            revision->description, revision->next_action, revision->evidence};
+    for (size_t i = 0; rc == SQLITE_OK && i < sizeof(fields) / sizeof(fields[0]); ++i)
+        rc = bind_optional_text(st, (int)i + 2, fields[i]);
+    if (rc == SQLITE_OK) rc = bind_confidence(st, 8, revision->confidence);
+    return rc;
+}
+
+/* 1 for an exact retained revision, 0 for legacy absence, -1 for a
+ * different revision or a failed observation. Never infer from a projection. */
+static int log_structured_revision_matches_locked(int64_t event_id,
+                                                  const LogStructuredRevision *revision)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT record_key IS ?2 AND item_type IS ?3 AND status IS ?4 "
+        "AND description IS ?5 AND next_action IS ?6 AND evidence IS ?7 AND confidence IS ?8 "
+        "FROM r2_log_structured_revisions WHERE event_id=?1;", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = log_bind_structured_revision(st, event_id, revision);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int result = rc == SQLITE_DONE ? 0 : -1;
+    if (rc == SQLITE_ROW && sqlite3_column_int(st, 0) == 1 && sqlite3_step(st) == SQLITE_DONE)
+        result = 1;
+    return sqlite3_finalize(st) == SQLITE_OK ? result : -1;
+}
+
+static int log_save_structured_revision_locked(int64_t event_id,
+                                               const LogStructuredRevision *revision)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "INSERT INTO r2_log_structured_revisions "
+        "(event_id,record_key,item_type,status,description,next_action,evidence,confidence) "
+        "VALUES(?,?,?,?,?,?,?,?);", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = log_bind_structured_revision(st, event_id, revision);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
+    return sqlite3_finalize(st) == SQLITE_OK && saved &&
+        log_structured_revision_matches_locked(event_id, revision) == 1;
+}
+
 /* A new event leaves the transaction and lock owned by the caller. A receipt
  * returns the original child ID with neither the transaction nor lock held. */
 static int64_t log_begin_structured(R2LogCategory category, const char *event_type,
                                     const char *summary, const char *details, const char *origin,
                                     int64_t parent, int64_t ordinal, const char *relationship,
-                                    const char *evidence, int *replayed)
+                                    const char *evidence, const LogStructuredRevision *revision,
+                                    int *replayed)
 {
     *replayed = 0;
     pthread_mutex_lock(&log_lock);
@@ -3353,7 +3433,8 @@ static int64_t log_begin_structured(R2LogCategory category, const char *event_ty
                     log_staged_fields_match_locked(
                         "SELECT category,event_type,summary,details,source FROM r2_log_events WHERE id=?",
                         existing, expected, 5) &&
-                    log_structured_edge_matches_locked(parent, existing, relationship, evidence);
+                    log_structured_edge_matches_locked(parent, existing, relationship, evidence) &&
+                    (!revision || log_structured_revision_matches_locked(existing, revision) >= 0);
                 (void)log_finish_write(0);
                 pthread_mutex_unlock(&log_lock);
                 *replayed = matches;
@@ -3365,7 +3446,8 @@ static int64_t log_begin_structured(R2LogCategory category, const char *event_ty
             const char *expected[] = {category_name(category), event_type, summary, details, origin};
             if (log_staged_fields_match_locked(
                 "SELECT category,event_type,summary,details,source FROM r2_log_events WHERE id=?",
-                event_id, expected, 5))
+                event_id, expected, 5) &&
+                (!revision || log_save_structured_revision_locked(event_id, revision)))
                 return event_id;
         }
         (void)log_finish_write(0);
@@ -3432,7 +3514,7 @@ int64_t r2_log_inner_state_record(const char *state_kind, const char *descriptio
     int64_t event_id = log_begin_structured(
         R2_LOG_THINKING, "inner_state_recorded",
         description, evidence, origin, parent_event_id, ordinal,
-        "extracts_self_state", evidence, &replayed);
+        "extracts_self_state", evidence, NULL, &replayed);
     if (event_id < 0) return event_id;
     if (replayed) {
         r2_sj_index_event(event_id, "thinking", "inner_state_recorded", origin);
@@ -3488,9 +3570,12 @@ int64_t r2_log_belief_record(const char *belief_key, const char *belief,
         "Status: %s\nEvidence: %s", status, evidence ? evidence : "(none)");
     if (!details) return -1;
     int replayed;
+    const LogStructuredRevision revision = {
+        .key=belief_key, .status=status, .evidence=evidence, .confidence=confidence
+    };
     int64_t event_id = log_begin_structured(
         R2_LOG_BELIEF, "belief_updated", belief, details, origin, parent_event_id, ordinal,
-        "supports_belief_record", evidence, &replayed);
+        "supports_belief_record", evidence, &revision, &replayed);
     free(details);
     if (event_id < 0 || replayed) return event_id;
 
@@ -3567,9 +3652,13 @@ int64_t r2_log_continuity_record(const char *item_key, const char *item_type, co
         next_action ? next_action : "(none)");
     if (!details) return -1;
     int replayed;
+    const LogStructuredRevision revision = {
+        .key=item_key, .item_type=item_type, .status=status, .description=description,
+        .next_action=next_action, .evidence=evidence, .confidence=-1
+    };
     int64_t event_id = log_begin_structured(
         R2_LOG_CONTINUITY, "continuity_updated", title, details, origin, parent_event_id, ordinal,
-        "updates_continuity", evidence, &replayed);
+        "updates_continuity", evidence, &revision, &replayed);
     free(details);
     if (event_id < 0 || replayed) return event_id;
 
@@ -4038,7 +4127,7 @@ static int64_t log_hypothetical_record(const char *scenario, const char *assumpt
     int replayed;
     int64_t event_id = log_begin_structured(
         R2_LOG_HYPOTHETICAL, "hypothetical_recorded", scenario, details, origin, parent_event_id, ordinal,
-        relationship, evidence, &replayed);
+        relationship, evidence, NULL, &replayed);
     free(details);
     if (event_id < 0 || replayed) return event_id;
 

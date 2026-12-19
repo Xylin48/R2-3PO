@@ -12,12 +12,12 @@ import re
 
 # Exact reviewed candidate source blobs, including the bounded host scheduling changes.
 SOURCE_BLOBS = {
-    "r2.c": "f1ec64e0cb381ac80e8ae02914b4b1e29591dd69",
-    "Log.c": "2be668e7e4136ddeeb7a2cca08cb8a40c831da18",
+    "r2.c": "ef3ebf409330c1603ea3cdf53c462f97523b32f0",
+    "Log.c": "a422fc8a50da0bbed8843ca0e3ecf7cd7a211f2f",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_scheduler_runtime.h": "9c7f7eb1f2e3be94479d5f93dc2510f9cafea0c8",
-    "r2_ci_turn_bridge.h": "833de8a1490e4aba9c6c15752493558547aafccf",
+    "r2_ci_turn_bridge.h": "366ccbf68db6830dea3e4950ec9e4ae2a327cd8f",
     "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
     "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",
     "r2_ci_coordinator.h": "8e9d04a8e950419ac4cbe0a6f38d7eedd1ea7eac",
@@ -25,7 +25,7 @@ SOURCE_BLOBS = {
     "r2_ci_delivery.h": "f4d1490065dea1439ce8c1f1cbcf0cdaedaaae94",
     "r2_ci_concept_thread.h": "dab381abd13a58894b3fa81737e1abb9b356df8d",
     "r2_ci_reasoning_pending.h": "d3b930a551338488a444c3480bba5594d9d5ddb9",
-    "r2_ci_knowledge_pending.h": "b272b0c53d517fe0c1b9c15d9040a0cd8fd33994",
+    "r2_ci_knowledge_pending.h": "f8bea32ce7dc86e6cf12a2b71e4f28c45310cc91",
     "r2_ci_extended_transfer.h": "adadc377eeb9c75ca96b689f39e4a02b244f2b11",
 }
 
@@ -48,6 +48,13 @@ BOUNDARIES = (
      (NATIVE, ("r2_memory.db", "r2_log_pending_turn_links r2_log_pending_learning r2_log_pending_self_reports")),
      "Atomically accept the event and exact pending conversation with applicable learning, self-report and link intents; "
      "publish archive in a separate transaction; replay refused publication; native continuity and evidence reads retain pending identity."),
+    ("structured_self_report_revision",
+     (("Log.c", "log_begin_structured"), ("Log.c", "log_save_structured_revision_locked"),
+      ("Log.c", "r2_log_ack_self_report"), ("r2.c", "publish_structured_self_report")),
+     (("r2_memory.db", "r2_log_events r2_log_links r2_log_structured_revisions r2_log_beliefs "
+        "r2_log_continuity r2_log_pending_self_reports r2_log_self_report_records"),),
+     "Commit the typed historical revision with the original event and extraction receipt; "
+     "only update the latest projection when eligible, then acknowledge the staged extraction."),
     ("historical_admission",
      (("r2_ci_turn_bridge.h", "r2_ci_turn_publish_checked"),
       ("r2_ci_turn_queue_scan.h", "r2_ci_turn_queue_scan_step_readers")),

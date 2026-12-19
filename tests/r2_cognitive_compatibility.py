@@ -255,7 +255,14 @@ def native_owner_history(workspace: Path) -> dict[str, set[tuple]]:
         db.execute("BEGIN")
         assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        structured = set()
+        if db.execute("SELECT 1 FROM main.sqlite_schema WHERE type='table' "
+                      "AND name='r2_log_structured_revisions'").fetchone():
+            structured = set(db.execute(
+                "SELECT event_id,record_key,item_type,status,description,next_action,evidence,confidence "
+                "FROM r2_log_structured_revisions"))
         return {
+            "native_structured_revisions": structured,
             "native_diaries": set(db.execute("SELECT id,entry,created_at FROM diary_entries")),
             "native_diary_links": set(db.execute(
                 "SELECT diary_entry_id,log_event_id,relationship FROM r2_diary_entry_links "
