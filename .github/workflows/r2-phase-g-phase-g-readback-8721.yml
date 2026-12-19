@@ -1,0 +1,27 @@
+name: Verify partial original-host receipts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-phase-g-readback-8721.yml]
+permissions:
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Reconcile archived fixtures and exact source bytes
+        shell: bash
+        run: |
+          git fetch --no-tags origin 2c2d5f8ec585595711d919c9fa83366fa18fabc1
+          git worktree add --detach "$RUNNER_TEMP/r2-source" 2c2d5f8ec585595711d919c9fa83366fa18fabc1
+          mkdir "$RUNNER_TEMP/r2-readback"
+          export PYTHONPATH="$RUNNER_TEMP/r2-source/tests"
+          for workload in prepared prepared-san native native-san relocated relocated-san compat compat-san; do
+            mkdir "$RUNNER_TEMP/r2-readback/$workload"
+            tar -xf "docs/cognitive-integration/evidence/8720/phase-g-$workload.tar.xz" -C "$RUNNER_TEMP/r2-readback/$workload"
+          done
+          python3 -B docs/cognitive-integration/evidence/probe-8721.py "$RUNNER_TEMP/r2-readback"
