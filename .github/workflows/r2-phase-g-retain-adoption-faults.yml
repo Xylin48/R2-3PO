@@ -1,0 +1,62 @@
+name: Preserve the twelve original source-fault adoption verdicts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-adoption-faults.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify all missing and malformed original verdicts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-adopt-faults"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/8729/adoption-faults"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17308513430/zip" > "phase-g-missing-san.zip"
+          printf '%s  %s\n' 'cd103371889c3adf0e6100ffefe0f2e75a2d0aedea905d9ed8c5234800901487' "phase-g-missing-san.zip" | sha256sum -c -
+          unzip -q "phase-g-missing-san.zip"
+          mkdir "phase-g-missing-san"
+          tar -xf "phase-g-missing-san.tar.xz" -C "phase-g-missing-san"
+          test "$(cat "phase-g-missing-san/exit-status")" = 0
+          jq -ce '{revision,sanitize,cases:(.scenarios|map_values([.trials[].physical_layout]))}' "phase-g-missing-san/run/run/matrix-result.json"
+          cp "phase-g-missing-san.tar.xz" "$dest/"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307738674/zip" > "phase-g-malformed.zip"
+          printf '%s  %s\n' '36277cbdeedf2f0977edf347c0d991fd6896ebbc091fbb67674ac7ef5d87385a' "phase-g-malformed.zip" | sha256sum -c -
+          unzip -q "phase-g-malformed.zip"
+          mkdir "phase-g-malformed"
+          tar -xf "phase-g-malformed.tar.xz" -C "phase-g-malformed"
+          test "$(cat "phase-g-malformed/exit-status")" = 0
+          jq -ce '{revision,sanitize,cases:(.scenarios|map_values([.trials[].physical_layout]))}' "phase-g-malformed/run/run/matrix-result.json"
+          cp "phase-g-malformed.tar.xz" "$dest/"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307579947/zip" > "phase-g-malformed-san.zip"
+          printf '%s  %s\n' 'fb7edd4792516959fd2248945ece70aaf560cddb33706d8c0b28072e5a5af6d2' "phase-g-malformed-san.zip" | sha256sum -c -
+          unzip -q "phase-g-malformed-san.zip"
+          mkdir "phase-g-malformed-san"
+          tar -xf "phase-g-malformed-san.tar.xz" -C "phase-g-malformed-san"
+          test "$(cat "phase-g-malformed-san/exit-status")" = 0
+          jq -ce '{revision,sanitize,cases:(.scenarios|map_values([.trials[].physical_layout]))}' "phase-g-malformed-san/run/run/matrix-result.json"
+          cp "phase-g-malformed-san.tar.xz" "$dest/"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17307229805/zip" > "phase-g-missing.zip"
+          printf '%s  %s\n' '3207b86f9a58333f79368f82a70a5f0cc084894be8169f8c1ef15c7af2ff04b8' "phase-g-missing.zip" | sha256sum -c -
+          unzip -q "phase-g-missing.zip"
+          mkdir "phase-g-missing"
+          tar -xf "phase-g-missing.tar.xz" -C "phase-g-missing"
+          test "$(cat "phase-g-missing/exit-status")" = 0
+          jq -ce '{revision,sanitize,cases:(.scenarios|map_values([.trials[].physical_layout]))}' "phase-g-missing/run/run/matrix-result.json"
+          cp "phase-g-missing.tar.xz" "$dest/"
+          sha256sum ./*.tar.xz > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve 12 original missing and malformed adoption trials'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
