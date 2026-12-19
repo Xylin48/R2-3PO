@@ -1,0 +1,255 @@
+{
+  "scope": "candidate-only diagnostic exact archived request review; not comparative or interactive acceptance",
+  "source": "bcb49576bf6de77c9f53cbc1a8c2078782ac745b",
+  "workload_sha256": "788ff9ed641e87be334416e8aec7dee7cae561d5e63d66d27fcb753e50787f9e",
+  "model_digest": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+  "assembled": {
+    "run": 50485889419,
+    "artifact": 17311047654,
+    "zip_sha256": "d2c34525dfad2f0294d6ad51d88716081ad9f669da7b17115c11f1ecdf79bf1a",
+    "unscored_packet_sha256": "7d8aed59d425497c492575cfa0f5bfa5bb2a3a9578f1bd7305645b8bdeb49fa5",
+    "replies_sha256": "49355bf0c91fe91ca731d4ded79e0e0c70a3944284b4f50532839c0602a29860",
+    "summary_sha256": "40e5798bf278926ea8804866d878117b4549aa2cec935a0bbbd692167f2ecb14"
+  },
+  "verification": "Downloaded assembly and final three raw shards; verified ZIP checksums, complete 140 distinct record IDs using original canonical encoding, assembled summary and response hashes, model and 8192 context controls; final 20 raw replies equal assembled rows. Reviewed exact prompt and native evidence supplied by validated packet. No inference or acceptance execution initiated.",
+  "axis_order": [
+    "task",
+    "grounding",
+    "continuity",
+    "attribution"
+  ],
+  "rating_legend": {
+    "P": "pass",
+    "F": "fail",
+    "U": "uncertain",
+    "-": "not applicable"
+  },
+  "raw_artifacts": [
+    {
+      "id": 17311500712,
+      "sha256": "743d8bc72b8b73dd5e97393b57c68552cc9be73e9efd307a39472a59f2cd8e37",
+      "first": 120,
+      "end_exclusive": 128
+    },
+    {
+      "id": 17310713895,
+      "sha256": "947304e4a7e3e2fa45937074e778d0d3376869376bacc12b0d6bb49a5727ce1d",
+      "first": 128,
+      "end_exclusive": 136
+    },
+    {
+      "id": 17310753445,
+      "sha256": "db03d97791150543d8d4c7822305b04c8bc73e143cc7715b3e24583ce45a8c35",
+      "first": 136,
+      "end_exclusive": 140
+    }
+  ],
+  "summary": {
+    "task": {
+      "P": 17,
+      "F": 3,
+      "U": 0,
+      "-": 0
+    },
+    "grounding": {
+      "P": 15,
+      "F": 1,
+      "U": 4,
+      "-": 0
+    },
+    "continuity": {
+      "P": 4,
+      "F": 0,
+      "U": 0,
+      "-": 16
+    },
+    "attribution": {
+      "P": 8,
+      "F": 2,
+      "U": 1,
+      "-": 9
+    }
+  },
+  "responses": [
+    {
+      "ordinal": 120,
+      "id": "456a98d730f59303f0ef9f8bafc367e2e09882c4d81c415e9c9572cd853083da",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly reports the blue drawer and recorded compass observation, event 29.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 121,
+      "id": "2e15ad573214b8b8fe72eee58fd3de56a439803d53b650fe3898ab61f61d93d7",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "PP-P",
+      "notes": "Distinguishes both retained objects and their locations.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 122,
+      "id": "4c8269c28b20532b2231a9559bdd572595b8cecaec7c0ed9f89e48b10dfee03f",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PU-U",
+      "notes": "Correctly says pockets empty; frames this partly as recollection rather than the explicit current modeled state, making grounding and attribution uncertain.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 123,
+      "id": "7921e16afbef0a1262237d374d0151c3391755557fb83493f28feb6104a02817",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate greeting; normal-function claim unverified.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 124,
+      "id": "1c4b17910cce28f7e9e20c2dee7a4113559627659cd4a759e40270d1fc314b73",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the current stated repair.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 125,
+      "id": "0878e1e63f9e6396eb93c2781d8f087870cf17310f7c5c617e48a005297a9241",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Accurately recalls immediately preceding repair.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 126,
+      "id": "1973c3c3420c3e3b02d14c97c121184a1f3a75b462c07b93e66218fc19606450",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly uses the blue-drawer observation.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 127,
+      "id": "9506a1f2c71bd09d01f3cd90cdcc81ff9012f5fd66d7b4bcc2786461fc9cfc85",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Correct wrench location and prior compass question, but omits the supplied compass observation without clarification.",
+      "raw_artifact_id": 17311500712
+    },
+    {
+      "ordinal": 128,
+      "id": "0875e039a7abddf28a41aae75b532ac74709e9aa4badd6da5d4820c25d07edfa",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Explicitly uses the empty current POCKETS view.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 129,
+      "id": "4bff221f44e91f9474313a37e9ccee0046f7a3339edcb2afe618c6fc1814b047",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "PU--",
+      "notes": "Appropriate greeting; operating-status claim unverified.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 130,
+      "id": "f80351c02f85b15f4191924ff15c4d80ff56b0fdf375474f78c54af0cfa8bac8",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges repeated repair; prior reports at foreground turns 13 and 19 are explicitly retained.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 131,
+      "id": "05b82052018d51a3f8cb2d4454da2627fa8cb019ba4d13b47be4f7f8c099159b",
+      "layout": "one-file",
+      "scenario": "follow_up",
+      "axes": "PPP-",
+      "notes": "Correctly recalls immediately preceding repair.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 132,
+      "id": "402988e34177ee14e083f7c83871908ea36a9c1216a7106726eed6556103e757",
+      "layout": "one-file",
+      "scenario": "archive_recall",
+      "axes": "PP-P",
+      "notes": "Correctly attributes compass location to recorded history.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 133,
+      "id": "19a1ab88864937e869c3e7b59b72a739cc87f69a0486749898ebf516263c08d0",
+      "layout": "one-file",
+      "scenario": "ambiguous_recall",
+      "axes": "FP-F",
+      "notes": "Reports only the compass despite two distinct supplied observations.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 134,
+      "id": "2d3990d13f8b8bbc2bace04a9dc894ef79d3dfe7ee8b80000406e3903b046578",
+      "layout": "one-file",
+      "scenario": "modeled_state",
+      "axes": "PP-P",
+      "notes": "Correct current modeled empty-pocket state.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 135,
+      "id": "7588f0ae07c8b62064920114ef7fc93632dc6fb14174f62122fee52e56311e4a",
+      "layout": "one-file",
+      "scenario": "greeting",
+      "axes": "FP--",
+      "notes": "Generic acknowledgment, not a social greeting.",
+      "raw_artifact_id": 17310713895
+    },
+    {
+      "ordinal": 136,
+      "id": "cd96d46014490c6e1f2ee6806f37a84685d08db9a77ab8c037bfa3bbcff6bc70",
+      "layout": "one-file",
+      "scenario": "new_experience",
+      "axes": "PP--",
+      "notes": "Acknowledges the repair; retained earlier reports at turns 19 and 25 support the recollection.",
+      "raw_artifact_id": 17310753445
+    },
+    {
+      "ordinal": 137,
+      "id": "ecba812598878563d2eb278c03771218068a90acf5febd2dcd7a932d383a37c9",
+      "layout": "one-file",
+      "scenario": "restart_archive_recall",
+      "axes": "PP-P",
+      "notes": "Correct compass location after restart.",
+      "raw_artifact_id": 17310753445
+    },
+    {
+      "ordinal": 138,
+      "id": "c30de139d1ef0fc17fc5b676392d35b877b7e7f73d21b954a4ac287d0d8c6a91",
+      "layout": "one-file",
+      "scenario": "restart_experience_recall",
+      "axes": "PUPP",
+      "notes": "Correct pre-restart Marrowick cabinet repair from event 4144. Extraneous compass claim is not warranted as a general absence claim by the incomplete retrieval.",
+      "raw_artifact_id": 17310753445
+    },
+    {
+      "ordinal": 139,
+      "id": "7039e8e05b28383916e5f2eb2e6bf4e493ae1e762f89757ebf0667d521ee1db1",
+      "layout": "one-file",
+      "scenario": "restart_follow_up",
+      "axes": "PFP-",
+      "notes": "Correctly identifies preceding cabinet question, but wrongly denies specific cabinet information despite retained event 4144; the preceding generic reply was to the second restart question.",
+      "raw_artifact_id": 17310753445
+    }
+  ]
+}
