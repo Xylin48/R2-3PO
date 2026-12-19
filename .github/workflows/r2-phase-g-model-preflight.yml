@@ -1,0 +1,41 @@
+name: Preflight pinned Phase G text inference
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-model-preflight.yml]
+permissions:
+  contents: read
+jobs:
+  ollama:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MODELS: ${{ runner.temp }}/r2-ollama-models
+    steps:
+      - name: Start a disposable local inference service
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-ollama"
+          mkdir -p "$stage/server" "$stage/results"
+          curl --fail --location --retry 3 --output "$stage/ollama-linux.tar.zst" https://ollama.com/download/ollama-linux-amd64.tar.zst
+          sha256sum "$stage/ollama-linux.tar.zst" > "$stage/results/server-download.sha256"
+          tar --zstd -xf "$stage/ollama-linux.tar.zst" -C "$stage/server"
+          tool="$stage/server/bin/ollama"
+          "$tool" serve > "$stage/results/server.log" 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS "$OLLAMA_HOST/api/version" > "$stage/results/version.json"; then break; fi
+            sleep 1
+          done
+          "$tool" pull llama3.1:8b
+          curl -fsS "$OLLAMA_HOST/api/tags" > "$stage/results/tags.json"
+          jq -e '.models[] | select(.name == "llama3.1:8b") | select(.digest | startswith("46e0c10c039e")) | select(.details.quantization_level == "Q4_K_M")' "$stage/results/tags.json"
+          curl -fsS --max-time 300 "$OLLAMA_HOST/api/chat" -H 'Content-Type: application/json' -d '{"model":"llama3.1:8b","stream":false,"options":{"num_ctx":8192,"num_predict":16},"messages":[{"role":"user","content":"Reply with the word ready."}]}' > "$stage/results/smoke-response.json"
+          jq -e '.done and (.eval_count > 0)' "$stage/results/smoke-response.json"
+          lscpu > "$stage/results/cpu.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r2-phase-g-pinned-model-preflight
+          path: ${{ runner.temp }}/r2-ollama/results
+          if-no-files-found: warn
