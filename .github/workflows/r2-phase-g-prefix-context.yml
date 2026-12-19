@@ -1,0 +1,38 @@
+name: Inspect the original context of the 16 completed model replies
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-prefix-context.yml]
+permissions:
+  contents: read
+jobs:
+  context:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cross-check the actual model input, source dates and current pockets
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-prefix-context"
+          mkdir "$stage"
+          tar -xf docs/cognitive-integration/evidence/8725/profile/phase-g-recall-diagnostic-8724.tar.xz -C "$stage"
+          python3 - "$stage" <<'PY'
+          import json, sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          tr=json.loads((root/'run/1/disabled/model-transcript.json').read_text())['records']
+          rows=[r for r in tr if r['stage']=='foreground_answer'][:16]
+          for i in (0,1,5,6,7,10,11,13):
+              messages=rows[i]['request']['messages']
+              snippet=[]
+              for m in messages:
+                  if m['role']!='system':
+                      continue
+                  lines=m['content'].splitlines()
+                  for pos,line in enumerate(lines):
+                      key=line.lower()
+                      if any(token in key for token in ('pockets:', 'profile', 'normal operation', 'marrowick cabinet', 'tenwick compass was stored','ternwick compass was stored','maintenance task')):
+                          snippet.extend(lines[max(0,pos-1):min(pos+4,len(lines))])
+              print(json.dumps({'ordinal':i,'context':list(dict.fromkeys(snippet))[-65:]}))
+          PY
