@@ -258,6 +258,13 @@ def verify_retained_native(base, trial, boundary, source_fault):
         if actual != expected or actual["unassigned"]["count"]:
             raise ValueError(f"retained {label} native cohort evidence differs")
     require_complete_archive(final, rows, "mixed-adoption/retained-final")
+    # The original child computes its cut from the stopped roles. Its
+    # retained result must not substitute two agreeing digest strings for
+    # the actual source/target row and receipt proof on parent readback.
+    expected_cut = (projection_receipt(workspace, require_current=True)
+                    if trial["physical_layout"] == "four-file" else None)
+    if trial["closed_projection"] != expected_cut:
+        raise ValueError("retained semantic projection cut differs")
 
 
 def verify_foreground_transport(records, controls, rows, foreground_ids, before_restart_ids):
