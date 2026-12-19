@@ -35,6 +35,7 @@ typedef struct {
     unsigned intent_lane;
     int64_t receipt;
     int semantic;
+    int extended_progress; /* 0 no receipt visited, 1 pending progress, -1 stalled or finished */
     R2CIPreparedRecurrentReport recurrent;
     R2CIPreparedSourceReport source;
     R2CIPreparedClassificationReport classification;
@@ -83,6 +84,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_extended(R2CIPrepa
         r2_ci_prepared_extended_pool_resume(p,s->core.quota,&s->extended,read,native,yield,yield_ctx,&out->receipt):
         r2_ci_prepared_extended_pool_next(p,s->core.quota,&s->extended,read,native,yield,yield_ctx,&out->receipt);
     out->semantic=n;
+    if(out->receipt)
+        out->extended_progress=n==R2_CI_PREPARED_EXT_LANE_STAGE || n==R2_CI_PREPARED_EXT_LANE_FRESH?1:-1;
     switch(n) {
     case R2_CI_PREPARED_EXT_LANE_IDLE:return R2_CI_PREPARED_TICK_IDLE;
     case R2_CI_PREPARED_EXT_LANE_STAGE:case R2_CI_PREPARED_EXT_LANE_FRESH:

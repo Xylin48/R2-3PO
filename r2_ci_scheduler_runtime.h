@@ -113,6 +113,7 @@ typedef struct {
     int recent_visited,recent_offered;
     unsigned metrics_lane; /* explicit nonrecurrent dispatch, zero otherwise */
     int metrics_progress; /* nonrecurrent owner-reported progress, not nominal UNIT */
+    int extended_progress; /* 0 no receipt visited, 1 pending progress, -1 stalled or finished */
 } R2CISchedulerReport;
 
 /* Layout-specific dispatch observations. Slot zero retains pre-dispatch
@@ -774,6 +775,7 @@ static inline int r2_ci_scheduler_extended_flight_step(R2CISchedulerRuntime *s,i
     int n=r2_ci_extended_transfer_step_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
         &local_after,selected,&receipt,&fresh,read,source,&out->knowledge_state);
     if(n==1 && receipt!=selected) n=-1;
+    out->extended_progress=n==1 && out->knowledge_state==R2_CI_KINTENT_PENDING?1:-1;
     if(n==1 && local_after==selected-1 && out->knowledge_state==R2_CI_KINTENT_PENDING &&
         fresh.receipt==selected && fresh.position>saved->position)
         *saved=fresh;

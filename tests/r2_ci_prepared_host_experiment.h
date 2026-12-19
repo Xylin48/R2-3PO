@@ -17,6 +17,7 @@ typedef struct {
     R2CIPreparedScheduler scheduler;
     R2SQLiteProfile profiles[4];
     int reasoning,attempted,formation_first,maintenance_due;
+    unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
     uint64_t slices,fast_slices,foreground_skips;
@@ -273,6 +274,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
     if(!atomic_load(&cognitive_context_ready)) return R2_CI_IDLE_PAUSE_MS;
     if(r2_cognitive_scheduler_yield(NULL)) {h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;}
     uint64_t started=r2_log_elapsed_ms();
+    if(h->extended_slices_left) h->extended_slices_left--;
     const R2CIOptionalCount *reasoning=&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING];
     const uint64_t before_preparation=reasoning->preparation_progress;
     if(!h->maintenance_due) {
@@ -306,6 +308,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step(&h->placement,&h->scheduler,
             r2_cognitive_scheduler_bounds,r2_ci_owner_reader,r2_cognitive_turn_discovery,NULL,
             (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,&report);
+        if(report.extended_progress) h->extended_slices_left=report.extended_progress>0?R2_CI_TICK_MAX:0;
         backlog=r2_prepared_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->scheduler.core.recurrent.selection);
         h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
@@ -327,14 +330,15 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(report.lane) advanced=1;
         uint64_t elapsed=r2_log_elapsed_ms();
         if(elapsed<slice || elapsed-slice>=R2_CI_TURN_SLICE_MS ||
-            (!backlog && !active && !source_pending)) break;
+            (!backlog && !active && !h->extended_slices_left && !source_pending)) break;
     }
     uint64_t ended=r2_log_elapsed_ms();
     h->slices++;
     if(ended<started) return R2_CI_IDLE_PAUSE_MS;
     h->work_ms+=ended-started;
     const unsigned pause=r2_ci_scheduler_pause_ms(ended-started,
-        backlog || source_pending || reasoning->preparation_progress!=before_preparation,advanced,
+        backlog || source_pending || h->extended_slices_left ||
+        reasoning->preparation_progress!=before_preparation,advanced,
         interrupted || r2_cognitive_scheduler_yield(NULL));
     h->fast_slices+=pause<R2_CI_IDLE_PAUSE_MS;
     return pause;
