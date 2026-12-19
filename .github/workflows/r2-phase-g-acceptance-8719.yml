@@ -16,7 +16,6 @@ jobs:
     timeout-minutes: 350
     env:
       WORKLOAD: ${{ matrix.case }}
-      R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-phase-g-evidence
     steps:
       - uses: actions/checkout@v5
         with:
@@ -27,6 +26,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Select the disposable evidence directory
+        run: printf 'R2_EVIDENCE_DIR=%s\n' "$RUNNER_TEMP/r2-phase-g-evidence" >> "$GITHUB_ENV"
       - name: Run the original workbook workload
         shell: bash
         run: |
