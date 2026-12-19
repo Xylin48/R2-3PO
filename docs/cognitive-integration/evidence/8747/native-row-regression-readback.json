@@ -1,0 +1,69 @@
+{
+  "audit": 8747,
+  "scope": "Original scoped regression verification and frozen-baseline transport readback; no new formal gate verdict",
+  "direct_hash": {
+    "source": "5a8daa8e87db8b55b16d757ef36a1ec139bea577",
+    "header_commit": "e3a65f0d1379793d194cf05c4194f185da19057a",
+    "header_blob": "8dc0b5b3c4f72d6f857c7642f15cd1e75ef9a09a",
+    "fixture_blob": "363e04a1a79f877226699aadfaf4e69ea740ff49",
+    "run": 50508752238,
+    "checks": {
+      "jobs": 4,
+      "builds": 5,
+      "current_cut": 32,
+      "delivery": 56,
+      "opening": 50,
+      "history": 30,
+      "scheduler_cases": 8,
+      "scheduler_visits": 6826
+    },
+    "fixtures_log_sha256": "8041e306476014cc36aaccb9461132d54d4864c7c56d4b95f005f5c261affc1a",
+    "modes": [
+      {
+        "sanitize": false,
+        "job": 155848072738,
+        "artifact": 17318232468,
+        "sha256": "2978a925f820d64eb99af79bca7ed7ee5a1171fb63300348a131945476ffa1e8",
+        "git_blob": "2390cc418cdede9debded3f2d6cf98c5e2e8b5cf",
+        "host_binary": "12b60b463ba538f85fe9aadea840480e59f4f6a6a42b58cb466f3fd93890cb49"
+      },
+      {
+        "sanitize": true,
+        "job": 155848072549,
+        "artifact": 17318405808,
+        "sha256": "2a0ad701c924a730a8dc8c9f602869827dc295b62a924da2be8a661d6ed2e4c4",
+        "git_blob": "df1e8772ca8c3cd6bc5f344091b5435ac9536a9e",
+        "host_binary": "93558aaa8a0aaf62bc8a162386e52bef9ec8f984e8ebfd04d775db498dd6e721"
+      }
+    ],
+    "verification": "Both exact ZIPs matched SHA-256 and CRC, source and header, zero fixture/build exit files, complete retained logs and actual host binary digests. Both strict binaries compiled but not started by the build step. Raw ZIP Git blobs matched durable retention run 50509445102 and active commit d662d02f0090654ee6d5d1fc2ed0ed601205d50c.",
+    "retained_tree": "86c8bc833e709c1611f2a5c4fee8762f96014d8b"
+  },
+  "direct_equality": {
+    "source": "875c8cc506a9cfb9b5b1f3b48259f6e1ea55dbf6",
+    "commit": "097641ce30bafde092e9422c2e026d2276a3024d",
+    "blobs": {
+      "r2_ci_prepared_cut.h": "fc14377683447a4c0632961565d5ef039a845137",
+      "r2_ci_prepared_delivery.h": "c4ec3c9a1461f6e52ef7a7c4357fa26473702230",
+      "r2_ci_prepared_open.h": "45c68ed7fdd01cd13c1ef51b4bb760c2291a2dad",
+      "tests/r2_cognitive_prepared_cut_runtime.py": "f3beb80fd51b3a9791ea53f6faaf3bf2c089d789"
+    },
+    "run": 50509409201,
+    "scope": "Exact two ordered typed-row streams read in owned snapshots. Validate both sealed schemas, every row, native cell types and values, and both complete stream ends. No cache. Zero cut still hashes both actual row streams and checks external base. Pending group/event digest and post-write proof unchanged. Added source-extra/target-extra rejection cases. Executable verdict pending."
+  },
+  "baseline": {
+    "artifact": 17314196967,
+    "sha256": "7bbdbbf82e626b839f88422dc734a16b0c2a59df0d8c2832fd8d10ac6026bd42",
+    "progress_report_sha256": "1ecef64595bf2295b49c4a5c437d479580942b083ac24cc793a6eb60949635fd",
+    "baseline": "d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc",
+    "candidate": "957f9265eea609ed31e85db90c40c09966a9161e",
+    "baseline_cases": 12,
+    "missing_requests": 16,
+    "initial_missing": 12,
+    "restart_missing": 4,
+    "missing_native_event": 29,
+    "all_missing_requests_num_predict": 1024,
+    "missing_both_exact_user_and_assistant_text_anywhere_in_request": true,
+    "verification": "Matched all 16 failed report requests uniquely to their actual retained transport messages and observed response; recomputed exact context and control digests. Neither required original text appeared in any message, not just in a single system section. All 12 cases lacked the late repeated recall; disabled cases also lacked restart recall. Candidate 28/28 context coverage remains the prior verified result. This rules out a formatting-only false negative; frozen baseline cannot be corrected by candidate-only edits. Original comparator and baseline unchanged."
+  }
+}
