@@ -1536,3 +1536,9 @@ Audit 8732 — Live source-adoption milestone and destination stage correction
 - 25d885470f9c09a3245c1a0bb4cb81914d560e2c carries existing cooperative pacing through confirmed extended staging and verification progress. All three layout source builds passed. The candidate was submitted to pending-decision actual ordinary/leak-enabled replay and fresh full/deferred matrices.
 - Retained two additional original fixed-history model response artifacts and exact independent ratings, 48/140 candidate replies now reviewed. Existing qualifying native G08 cases remain 15/21 per build.
 - Formal acceptance remains 9/11; source 55/55; prerequisites 49 executed, 4 partial, 2 blocked.
+
+Audit 8733 — Native destination adoption verified in both modes and catalog refreshed
+- Original stopped pending decision at 25d885470f9c09a3245c1a0bb4cb81914d560e2c passed ordinary job 155785998833 and leak-enabled job 155785999056. Both copied 80 exact frames, published one adopted result with 53 observed native sources, acknowledged and shut down, with original Life Log generation and native observation rows preserved.
+- Reconciled the reviewed boundary source identities at exact r2.c blob c06169343cd42c1685245d860b1ad1fe75d81bff and r2_ci_scheduler_runtime.h blob 3c174eac2b871d487fce825eb37deb89432c40d9. Original seal 574d76b734f4e5d36226e628d891f7a013a7892633d3acc4c2fc7c970602f422 remains accepted, exact new source-bound report retained.
+- Fixed the detached migration inventory regression's missing native archive validator input and used the original receipt-preservation function. Topology inventories 11/11, application boundaries 4/4, migration inventory 3/3.
+- Formal acceptance remains 9/11, source 55/55, prerequisites 49 executed, 4 partial, 2 blocked.

@@ -10,13 +10,13 @@ import hashlib
 from pathlib import Path
 import re
 
-# Exact reviewed candidate source blobs, reconciled through Audit 870tx.
+# Exact reviewed candidate source blobs, including the bounded host scheduling changes.
 SOURCE_BLOBS = {
-    "r2.c": "735fe762e6993572c77a0bb125148b9b867289e9",
+    "r2.c": "c06169343cd42c1685245d860b1ad1fe75d81bff",
     "Log.c": "2be668e7e4136ddeeb7a2cca08cb8a40c831da18",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
-    "r2_ci_scheduler_runtime.h": "9e93a1bea4b0ca4b2b54c0f72d599f9db220c74b",
+    "r2_ci_scheduler_runtime.h": "3c174eac2b871d487fce825eb37deb89432c40d9",
     "r2_ci_turn_bridge.h": "833de8a1490e4aba9c6c15752493558547aafccf",
     "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
     "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",

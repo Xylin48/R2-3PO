@@ -9,6 +9,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from r2_cognitive_native_conversation_receipt import (
+    ARCHIVES, EVENTS, preserve_conversation_receipt, require_complete_archive,
+)
 from r2_cognitive_runtime_objects import declared_objects, declared_foreign_keys, source_receipt
 from r2_cognitive_runtime_schema import declared_tables
 from r2_cognitive_topology_inventory import schema_catalog
@@ -80,10 +83,17 @@ class MigrationInventoryTests(unittest.TestCase):
         def launch(binary, workspace, url, marker, opted, attached, log, timeout):
             self.assertFalse(attached)
             data[max(data) + 1] = ("conversation", "dialogue", "user", marker, "reply")
-        def preserve(before, after, label):
-            self.assertTrue(before.items() <= after.items())
+        def archived_conversations(_):
+            return {
+                "records": [{"event_id": event, "archive_id": event, "pending": False, "memory_saved": 0,
+                             "immutable_sha256": hashlib.sha256(repr(row).encode("utf-8")).hexdigest()}
+                            for event, row in data.items()],
+                "sequences": {EVENTS: max(data), ARCHIVES: max(data)},
+            }
         ns.update(fixture=SimpleNamespace(REPLY="reply"), native_snapshot=lambda _: (dict(data), None),
-                  native_conversation_receipt=lambda _: dict(data), preserve_conversation_receipt=preserve,
+                  native_conversation_receipt=archived_conversations,
+                  require_complete_archive=require_complete_archive,
+                  preserve_conversation_receipt=preserve_conversation_receipt,
                   store_bytes=lambda _: {}, run_case=launch)
         self.assertEqual(ns["legacy_duplicate_history"](None, None, None, Path("."), 5), {2, 3})
         ns["run_case"] = lambda *args: None
