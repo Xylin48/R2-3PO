@@ -8,7 +8,7 @@ Authority: creator's request to reread the entire workbook, trace actual source,
 SCOPE AND COVERAGE
 READ_FIRST.txt and Cognitive Integration Volumes I, II, III, IV, V reread from pinned source. Phase G source obligation ledger also consulted for original fixed criteria. Volumes I–V span 3,616 lines (615 + 954 + 914 + 441 + 692, line-split counts); separate README/ledger coverage is not included in this count. References to external research were read as workbook text, not independently re-researched.
 Two untruncated trees compared against the original workbook baseline: 691 changed/added blobs, no removed paths. Inventory below is conservative; some changes may be unrelated to cognitive integration. Each changed file is listed with its exact blob, size, and present audit status.
-174 changed files fully read during this audit; 2 changed files partially traced. Full reads: 172/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
+175 changed files fully read during this audit; 2 changed files partially traced. Full reads: 173/175 runtime/source, 2/317 test/experiment. Coverage is file reading, not a correctness percentage. Fully read source is not equivalent to all transitive calls verified. Remaining files are NOT certified. A complete source audit of this inventory has not been achieved. Previous 55/55 implemented-source ledger is not evidence that this audit is complete.
 
 FINDINGS — NONE FIXED
 Severity is engineering impact, not an executable result. Locations refer to pinned reviewed source. Confirmed = direct source/control-flow observation; conditional = consequence depends on explicitly stated state. Runtime outcomes not measured.
@@ -232,6 +232,14 @@ Manual trace: the persistent post-turn scheduler invokes replay_persistent_evide
 ADDITIONAL NATIVE OWNER TRACE — r2_diary.c (1–3095, entire file)
 Reviewed lifecycle and chronology migration; durable diary link, reflection speech/review/tool staging, exact readback and commit; ordered Markdown reservation, prefix verification, sync/ack and replay; writer/read-only reader ownership; scoped evidence; typed diary and Life Log reflection context retrieval; workspace tool input/output handling. The authoritative diary row and pending associations commit before optional memory/Journal and Markdown publication. Per-record history failure remains pending and emits a diagnostic; mixed success returns linked count per header contract, not a separate error. Host call sites at 17882–17895 and 19529–19539 preserve the legacy count convention. E010 records the actual recurring sweep boundary, not a request to replace the existing owner.
 
+
+C009 — CONDITIONAL: concurrent interactive launch attempts lack shared launcher lifecycle ownership
+Priority: launch lifecycle / cleanup integrity. R2_Launch_Code.sh:93–184,259–297,799–861,899–989; r2.c:19451,20093.
+The prelaunch service/process checks are observations rather than an exclusive reservation over the entire launcher lifetime. Independent overlapping launches can both pass the prechecks before a core is started. Their temporary build directories are individually owned, but observer authorization and network configuration are shared by runtime account; each launcher has only a local active flag and its exit cleanup is not tied to exclusive ownership of those shared resources. The later core storage lock protects database ownership, not the preceding launcher operations. Concurrent launch failure/cleanup may disturb an existing launch's shared lifecycle state. This is conditional on overlapping launch attempts; no actual launch or network modification was performed. Review lifecycle ownership before any corrective action.
+
+ADDITIONAL LAUNCHER TRACE — R2_Launch_Code.sh (1–989, entire file)
+Reviewed argument validation, device root selection, dedicated runtime identity, lifecycle cleanup, local model configuration, preflight/audit dispatch, explicit three-role cognitive opt-in, source/module build/install, continuous clock offset, diagnostics and core environment handoff. Existing launcher does not silently select prepared topology; no production-topology change authorized. C009 is a conditional lifecycle concern rather than a claimed native runtime failure. All review was read-only.
+
 COMPLETE CHANGED-FILE INVENTORY AT AUDIT ANCHOR
 Status FULL_READ = entire file text examined this audit; PARTIAL = stated ranges/call sites only; NOT_REVIEWED = no fresh complete source review. Workbook volumes marked WORKBOOK_READ. Documentary and raw evidence blobs are inventoried, not interpreted as source correctness.
 NOT_REVIEWED | other | .github/workflows/build.yml | 240b8bc99dd3ab0065a46b41520480bf80d7a35b | 48332 bytes
@@ -239,7 +247,7 @@ NOT_REVIEWED | other | IDEAS.txt | de5db76479541206b7a036454ed603330e604b4a | 85
 FULL_READ | runtime/source | Log.c | 2be668e7e4136ddeeb7a2cca08cb8a40c831da18 | 250767 bytes
 FULL_READ | runtime/source | Log.h | e75979c25264d9468333a4f659f496afd9f65964 | 24609 bytes
 NOT_REVIEWED | other | Makefile | 834c12fad93253cbac7970a0b69a409636e460b8 | 1127 bytes
-NOT_REVIEWED | runtime/source | R2_Launch_Code.sh | e4722336fb917c5c5f4bed338a338659fb7b6feb | 37362 bytes
+FULL_READ | runtime/source | R2_Launch_Code.sh | e4722336fb917c5c5f4bed338a338659fb7b6feb | 37362 bytes
 NOT_REVIEWED | other | README.md | 6fa654686d5ca13740cae19570884feee4b4bcdb | 39377 bytes
 FULL_READ | runtime/source | SensoryJournal.c | e9601950a2ac457c9302bfd098158bdf609f1bb2 | 24890 bytes
 FULL_READ | runtime/source | Visual.c | 8615e1c6cb3b99e1e0b848c24ff96a6d2fb9f789 | 88242 bytes
@@ -926,4 +934,4 @@ NOT_REVIEWED | test/experiment | tests/test_database_preflight.py | 5b4b86533382
 NOT_REVIEWED | maintenance tool | tools/audit_r2_databases.py | dcc63762c0aa9b706f55f18e733c22b9150abdf5 | 96968 bytes
 NOT_REVIEWED | maintenance tool | tools/r2_install_root_bootstrap.sh | 2d22c575b529e025b7940d57eae8ef982f5ae3dd | 31018 bytes
 
-END OF CURRENT REVIEW — AUDIT INCOMPLETE. Ten confirmed source-level defects (six performance, one comparative measurement, two status/error handling, one historical structured evidence preservation) and eight conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
+END OF CURRENT REVIEW — AUDIT INCOMPLETE. Ten confirmed source-level defects (six performance, one comparative measurement, two status/error handling, one historical structured evidence preservation) and nine conditional integrity/control-flow concerns recorded. All findings remain unfixed. Entire changed-file inventory has not been manually traced; no global confirmation of all updates or correctness is made. Resume with unread files and partial call paths, retaining these findings.
