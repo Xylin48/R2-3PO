@@ -5,6 +5,7 @@ from pathlib import Path
 import threading
 import time
 from r2_cognitive_reasoning_observation import summarize_reasoning, valid_reasoning_observation
+from r2_cognitive_workload_receipts import foreground_request
 
 
 PHASES = ("initialization", "initial_process", "restart_process")
@@ -128,11 +129,25 @@ def read_model_transcript(root, receipt, conversation_opening=ORIGINAL_CONVERSAT
 
 
 def verify_model_transcript(root, receipt, conversation_opening=ORIGINAL_CONVERSATION_OPENING,
-                            *, strict=False, enabled=True):
-    """Verify current cognitive measurement acceptance, not model decisions."""
-    _, rebuilt = read_model_transcript(root, receipt, conversation_opening)
+                            *, strict=False, enabled=True, foreground_requests=None):
+    """Verify retained model measurements and any reported foreground controls."""
+    records, rebuilt = read_model_transcript(root, receipt, conversation_opening)
     if not valid_reasoning_observation(rebuilt, strict=strict, enabled=enabled):
         raise ValueError("retained reasoning offers do not satisfy requested scope")
+    if foreground_requests is not None:
+        foreground = [record for record in records if record["stage"] == "foreground_answer"
+                      and record["phase"] in ("initial_process", "restart_process")]
+        if not foreground or len(foreground) != len(foreground_requests):
+            raise ValueError("retained foreground request inventory differs")
+        for record, expected in zip(foreground, foreground_requests):
+            payload = record["request"]
+            actual = foreground_request(payload, expected["marker"])
+            scenario = expected.get("scenario")
+            if (record["response"] is None or
+                    record["phase"] != expected.get("phase", "initial_process") or
+                    any(expected.get(key) != value for key, value in actual.items()) or
+                    (scenario is not None and scenario.get("actual_messages") != payload["messages"])):
+                raise ValueError("retained foreground request controls, context or phase differs")
     return rebuilt
 
 
