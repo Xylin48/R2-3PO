@@ -90,13 +90,24 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *s
     if(!m || !r2_ci_prepared_delivery_connections(source,target) ||
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_OPEN_INVALID;
     R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
-    R2CIPreparedCursor a={0},b={0},verified={0};R2CIPreparedGroup g={0};int64_t head=0;
+    R2CIPreparedCursor a={0},b={0};R2CIPreparedGroup g={0};int64_t head=0;
     if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
     int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
     if(next<0 || !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) ||
         (full_history && r2_ci_prepared_history_tx(source,m,head))) goto done;
     if(!next) {
-        if(!r2_ci_prepared_current_tx(source,target,m,&verified)) state=R2_CI_PREPARED_OPEN_CURRENT;
+        /* delivery_state_tx already authenticated both cursors, the
+         * complete target receipt chain, the exact source tail and their
+         * equality at head in these same owned transactions. The FK and
+         * optional history checks above are read-only. Do not walk the
+         * same growing receipt chain a second time in this idle probe.
+         * Still validate the actual canonical rows on BOTH roles, and
+         * require the sealed seed at zero, as current_tx does. */
+        unsigned char x[32],y[32];
+        if(sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE &&
+            !r2_ci_prepared_rows_hash_tx(source,m,x) &&
+            !r2_ci_prepared_rows_hash_tx(target,m,y) && !memcmp(x,y,32) &&
+            (a.after || !memcmp(x,m->base,32))) state=R2_CI_PREPARED_OPEN_CURRENT;
     } else if(r2_ci_prepared_cursor_group(&b,&g)) {
         if(!r2_ci_prepared_group_images_tx(source,target,m,&g,0) &&
             (g.last!=head || r2_ci_prepared_same_rows_tx(source,target,m))) state=R2_CI_PREPARED_OPEN_REPLAY;
