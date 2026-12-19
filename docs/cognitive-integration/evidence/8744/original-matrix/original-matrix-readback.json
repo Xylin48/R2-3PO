@@ -1,0 +1,180 @@
+{
+  "deferred-review": {
+    "artifact": "50501607749-phase-g-deferred-review.zip",
+    "layouts": {
+      "three-file": {
+        "assessments": 105,
+        "individual_original_verifiers": "no completed trial",
+        "integrity": [
+          [
+            "ok"
+          ]
+        ],
+        "phase-0.log": {
+          "last_checkpoint": "18",
+          "orderly_shutdown": true
+        },
+        "phase-1.log": {
+          "last_checkpoint": "127",
+          "orderly_shutdown": false
+        },
+        "synthesis": 19,
+        "thread": [
+          [
+            1,
+            127
+          ]
+        ]
+      }
+    },
+    "sanitize": false,
+    "sha256": "71bd75f948dc754411681e5816a5085ddd8f69bbda6ee179c22294d94b4c9cd6",
+    "version": "0efc58402638da617abeaccd0d69963558a9b951"
+  },
+  "deferred-review-san": {
+    "artifact": "50501607749-phase-g-deferred-review-san.zip",
+    "layouts": {
+      "three-file": {
+        "assessments": 105,
+        "individual_original_verifiers": "no completed trial",
+        "integrity": [
+          [
+            "ok"
+          ]
+        ],
+        "phase-0.log": {
+          "last_checkpoint": "18",
+          "orderly_shutdown": true
+        },
+        "phase-1.log": {
+          "last_checkpoint": "131",
+          "orderly_shutdown": false
+        },
+        "synthesis": 23,
+        "thread": [
+          [
+            1,
+            131
+          ]
+        ]
+      }
+    },
+    "sanitize": true,
+    "sha256": "c2dd68a77f54a33195709452404b9bae3b01cc3db0885b04102d07b79b449169",
+    "version": "0efc58402638da617abeaccd0d69963558a9b951"
+  },
+  "full-review": {
+    "artifact": "50501607749-phase-g-full-review.zip",
+    "layouts": {
+      "four-file": {
+        "assessments": 9,
+        "individual_original_verifiers": "no completed trial",
+        "integrity": [
+          [
+            "ok"
+          ]
+        ],
+        "phase-0.log": {
+          "last_checkpoint": null,
+          "orderly_shutdown": true
+        },
+        "phase-1.log": {
+          "last_checkpoint": "10",
+          "orderly_shutdown": false
+        },
+        "synthesis": 0,
+        "thread": [
+          [
+            1,
+            10
+          ]
+        ]
+      },
+      "three-file": {
+        "assessments": 53,
+        "binary_sha256": "1ab7a78a9db0b3600cefb4e57465a7842309689722ac7ca3893c56eb254668f3",
+        "individual_original_verifiers": "pass",
+        "integrity": [
+          [
+            "ok"
+          ]
+        ],
+        "phase-0.log": {
+          "last_checkpoint": null,
+          "orderly_shutdown": true
+        },
+        "phase-1.log": {
+          "last_checkpoint": "83",
+          "orderly_shutdown": true
+        },
+        "synthesis": 27,
+        "thread": [
+          [
+            1,
+            83
+          ]
+        ]
+      }
+    },
+    "sanitize": false,
+    "sha256": "3fa0a1160cc453d351d2472d2b8433575a262ef6c44e5ff4963ea60655cf23ac",
+    "version": "0efc58402638da617abeaccd0d69963558a9b951"
+  },
+  "full-review-san": {
+    "artifact": "50501607749-phase-g-full-review-san.zip",
+    "layouts": {
+      "four-file": {
+        "assessments": 2,
+        "individual_original_verifiers": "no completed trial",
+        "integrity": [
+          [
+            "ok"
+          ]
+        ],
+        "phase-0.log": {
+          "last_checkpoint": null,
+          "orderly_shutdown": true
+        },
+        "phase-1.log": {
+          "last_checkpoint": "3",
+          "orderly_shutdown": false
+        },
+        "synthesis": 0,
+        "thread": [
+          [
+            1,
+            3
+          ]
+        ]
+      },
+      "three-file": {
+        "assessments": 53,
+        "binary_sha256": "9d2c5d832ca7a8f309b2121f039fe4a931a1bc9c2e4a2b6ac1b37bfe146abb25",
+        "individual_original_verifiers": "pass",
+        "integrity": [
+          [
+            "ok"
+          ]
+        ],
+        "phase-0.log": {
+          "last_checkpoint": null,
+          "orderly_shutdown": true
+        },
+        "phase-1.log": {
+          "last_checkpoint": "83",
+          "orderly_shutdown": true
+        },
+        "synthesis": 27,
+        "thread": [
+          [
+            1,
+            83
+          ]
+        ]
+      }
+    },
+    "sanitize": true,
+    "sha256": "dbeeb3c2d867db97d978277cc1e9200f9edb4f71af395de4ce5c522502d28e26",
+    "version": "0efc58402638da617abeaccd0d69963558a9b951"
+  }
+}
