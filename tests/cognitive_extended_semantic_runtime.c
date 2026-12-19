@@ -1647,6 +1647,8 @@ static int run(int eligible)
         /* A historical database may carry original receipts without
            seals. The same verification leaves them attributable. */
         sql(s.work,"BEGIN; DROP TABLE ci_extended_deferral_seal_v1;");
+        assert(r2_ci_extended_retry_deferrals_tx(s.work,&d.extended.progress)<0);
+        sql(s.work,"ALTER TABLE ci_extended_deferred_v1 DROP COLUMN seal_required;");
         assert(!r2_ci_extended_retry_deferrals_tx(s.work,&d.extended.progress));
         sql(s.work,"ROLLBACK;");
         sql(s.work,"CREATE TEMP TRIGGER fail_retry BEFORE INSERT ON ci_extended_retry_v1 BEGIN SELECT RAISE(ABORT,'fixture'); END;");
@@ -1667,7 +1669,7 @@ static int run(int eligible)
         const char *prior_mutations[]={
             "UPDATE ci_extended_deferred_v1 SET note='Distorted prior rationale.' WHERE thread=new.thread AND ordinal=1;",
             "INSERT OR REPLACE INTO ci_extended_deferred_v1 SELECT thread,fence,review,ref,ordinal,version,receipt,slot,"
-            "generation,native_id,observation,revision,digest,'Replacement prior rationale.' "
+            "generation,native_id,observation,revision,digest,'Replacement prior rationale.',seal_required "
             "FROM ci_extended_deferred_v1 WHERE thread=new.thread AND ordinal=1;",
             "UPDATE ci_concept_reasoning SET wait=1 WHERE id=(SELECT receipt FROM ci_extended_deferred_v1 "
             "WHERE thread=new.thread AND ordinal=1);"
@@ -1752,6 +1754,9 @@ static int run(int eligible)
                    and rationale, with no seal attributed retroactively. */
                 R2CIExtendedPrior legacy={0};
                 sql(s.work,"BEGIN; DROP TABLE ci_extended_deferral_seal_v1;");
+                assert(r2_ci_extended_prior_read_tx(s.work,&in.extended.progress,&sel.review,&in.extended.next,
+                    &in.items[0].receipt,&legacy)<0);
+                sql(s.work,"ALTER TABLE ci_extended_deferred_v1 DROP COLUMN seal_required;");
                 assert(r2_ci_extended_prior_read_tx(s.work,&in.extended.progress,&sel.review,&in.extended.next,
                     &in.items[0].receipt,&legacy)==1 && legacy.kind==R2_CI_EXTENDED_PRIOR_DEFER &&
                     !legacy.sealed && legacy.receipt==in.extended_prior.receipt &&

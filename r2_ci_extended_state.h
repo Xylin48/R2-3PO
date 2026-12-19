@@ -91,6 +91,21 @@ static inline int r2_ci_extended_review_edges_init_tx(sqlite3 *work)
         NULL,NULL,NULL)==SQLITE_OK?0:-1;
 }
 
+/* SELECT metadata also works under the prepared owner's read
+ * authorizer, which deliberately disallows general inspection PRAGMAs. */
+static inline int r2_ci_extended_deferral_seal_flag(sqlite3 *work)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT * FROM main.ci_extended_deferred_v1 LIMIT 0;",-1,&st,NULL);
+    int found=0;
+    if(rc==SQLITE_OK) for(int i=0;i<sqlite3_column_count(st);i++) {
+        const char *name=sqlite3_column_name(st,i);
+        if(!name) {rc=SQLITE_ERROR;break;}
+        if(!strcmp(name,"seal_required")) found=1;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_OK?found:-1;
+}
+
 static inline int r2_ci_extended_init(sqlite3 *work)
 {
     if(!r2_ci_workspace_db_ready(work) || !sqlite3_get_autocommit(work) ||
@@ -193,6 +208,16 @@ static inline int r2_ci_extended_init(sqlite3 *work)
         "BEGIN SELECT RAISE(ABORT,'immutable semantic retry receipt'); END;"
         "CREATE INDEX IF NOT EXISTS main.ci_concept_checkpoint_review_v1 ON ci_concept_checkpoint(thread,digest,version);",
         NULL,NULL,NULL)==SQLITE_OK;
+    if(ok) {
+        int flag=r2_ci_extended_deferral_seal_flag(work);
+        ok=flag==1 || (flag==0 && sqlite3_exec(work,
+            "ALTER TABLE main.ci_extended_deferred_v1 ADD COLUMN seal_required INTEGER "
+            "NOT NULL DEFAULT 0 CHECK(seal_required IN(0,1));"
+            "UPDATE main.ci_extended_deferred_v1 SET seal_required=1 WHERE EXISTS("
+            "SELECT 1 FROM main.ci_extended_deferral_seal_v1 s "
+            "WHERE s.receipt=ci_extended_deferred_v1.receipt);",
+            NULL,NULL,NULL)==SQLITE_OK);
+    }
     return r2_ci_finish(work,ok && !r2_ci_extended_review_edges_init_tx(work));
 }
 static inline int r2_ci_extended_blob(sqlite3_stmt *st,int col,void *out,int bytes)

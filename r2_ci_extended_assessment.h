@@ -573,22 +573,32 @@ static inline int r2_ci_extended_deferral_seal_prepare(sqlite3 *work,sqlite3_stm
     int64_t present=0;
     if(r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' "
         "AND name='ci_extended_deferral_seal_v1';",&present)) return -1;
-    if(!present) return 0;
-    return sqlite3_prepare_v2(work,"SELECT seal FROM main.ci_extended_deferral_seal_v1 WHERE receipt=?1;",
-        -1,st,NULL)==SQLITE_OK?0:-1;
+    int flag=r2_ci_extended_deferral_seal_flag(work);
+    if(flag<0) return -1;
+    char *sql=sqlite3_mprintf("SELECT %s,%s FROM main.ci_extended_deferred_v1 d WHERE d.receipt=?1;",
+        flag?"d.seal_required":"0",present?
+        "(SELECT s.seal FROM main.ci_extended_deferral_seal_v1 s WHERE s.receipt=d.receipt)":"NULL");
+    if(!sql) return -1;
+    int rc=sqlite3_prepare_v2(work,sql,-1,st,NULL);
+    sqlite3_free(sql);
+    return rc==SQLITE_OK?0:-1;
 }
 
 static inline int r2_ci_extended_deferral_seal_check(sqlite3_stmt *st,int64_t receipt,
     const unsigned char expected[32])
 {
-    if(!st) return 0;
+    if(!st) return -1;
     int rc=sqlite3_bind_int64(st,1,receipt);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int found=rc==SQLITE_ROW;
-    if(found) {
-        unsigned char seal[32];
-        rc=!r2_ci_extended_blob(st,0,seal,32) && !memcmp(seal,expected,32)?
-            sqlite3_step(st):SQLITE_ERROR;
+    int found=-1;
+    if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
+        int required=sqlite3_column_int(st,0);
+        if(required==0 && sqlite3_column_type(st,1)==SQLITE_NULL) found=0;
+        else if(required==0 || required==1) {
+            unsigned char seal[32];
+            if(!r2_ci_extended_blob(st,1,seal,32) && !memcmp(seal,expected,32)) found=1;
+        }
+        rc=sqlite3_step(st);
     }
     return sqlite3_reset(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
 }
@@ -645,15 +655,15 @@ static inline int r2_ci_extended_deferred_append_named_tx(sqlite3 *work,R2CIStag
         .version=t->version,.slot=(int64_t)slot};
     const char *insert=
         "INSERT INTO main.ci_extended_deferred_v1(thread,fence,review,ref,ordinal,version,receipt,slot,"
-        "generation,native_id,observation,revision,digest,note) "
-        "SELECT ?1,?2,?3,?4,?5,?6,r.id,?7,?8,?9,?10,?11,?12,?13 "
+        "generation,native_id,observation,revision,digest,note,seal_required) "
+        "SELECT ?1,?2,?3,?4,?5,?6,r.id,?7,?8,?9,?10,?11,?12,?13,1 "
         "FROM main.ci_concept_reasoning r JOIN main.ci_concept_reasoning_source x ON x.receipt=r.id AND x.slot=?7 "
         "WHERE r.thread=?1 AND r.version=?6 AND r.polarity=0 AND r.status=0 "
         "AND x.generation=?8 AND x.native_id=?9 AND x.observation=?10 AND x.revision=?11 AND x.digest=?12;";
     const char *readback=
         "SELECT receipt FROM main.ci_extended_deferred_v1 WHERE thread=?1 AND fence=?2 AND review=?3 AND ref=?4 "
         "AND ordinal=?5 AND version=?6 AND slot=?7 AND generation=?8 AND native_id=?9 "
-        "AND observation=?10 AND revision=?11 AND digest=?12 AND note=?13;";
+        "AND observation=?10 AND revision=?11 AND digest=?12 AND note=?13 AND seal_required=1;";
     /* Read back on either side of seal insertion. A trigger on either
        table must not change the original deferral being sealed. */
     for(int step=0;step<3;step++) {

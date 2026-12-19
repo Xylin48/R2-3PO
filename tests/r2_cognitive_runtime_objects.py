@@ -34,7 +34,7 @@ SOURCE_BLOBS = {
     "r2_ci_episode_sqlite.h": "2f4453baf0762ce986193e9c02ab7ad30042a7b7",
     "r2_ci_extended_link_schema.h": "a9ae3aec182740c41d2d026ee527ec8aeabbb9e9",
     "r2_ci_extended_stage_schema.h": "a3c23fbcbe4bf0073bc0563a5d1c2bf0e69c722d",
-    "r2_ci_extended_state.h": "aa9f89cbb5078cb19ffe2e5b87fad35ae6741501",
+    "r2_ci_extended_state.h": "bb1801191c76bec174451ea6a70e2c9ea1ebe300",
     "r2_ci_extended_synthesis.h": "6d7d9792830e81ae5f2284211272631a92d42016",
     "r2_ci_formation_queue.h": "0b3a3a627881c002f133bc01e6256a8bbd2a9d41",
     "r2_ci_formation_result.h": "6f1363c9f0c397e730947741a7c1e0c146f00138",
