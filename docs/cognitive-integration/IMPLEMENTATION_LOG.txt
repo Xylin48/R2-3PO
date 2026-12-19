@@ -1457,3 +1457,19 @@ Commit `bcb49576bf6de77c9f53cbc1a8c2078782ac745b` updates `r2_associative_priori
 The [corrected isolated recall diagnostic](https://github.com/Xylin48/R2-3PO/actions/runs/50479296060/job/155757644522) used the original 4096-turn background and 35 foreground/restart requests per layout. All 140 foreground scenario receipts passed with matched actual controls and zero corpus/control differences. The diagnostic deliberately configured a zero-length delivery window to isolate foreground recall. It remains a foreground-only result; the exact 180-second instrumented rerun is in the same hosted run. The preserved [original profile archive](evidence/8724/phase-g-sqlite-profile.tar.xz) has SHA-256 `bd390a3ac0d7ba4c15279f666ff1b571a697759d3c1421e0efdf2e2207b42b69`. The [pinned Ollama preflight archive](evidence/8724/r2-phase-g-pinned-model-preflight.zip) has SHA-256 `494bb52a569665343d5cfca0d96ab3fd9f1b58883ef759303c0ec677b439f661`. Both were verified from their original artifact identities. Candidate-only real-model replay is in [run 50479619911](https://github.com/Xylin48/R2-3PO/actions/runs/50479619911), separately from the full cross-revision requirement.
 
 Formal acceptance remains **8/11 (72.73%)**. Source implementation remains **55/55**, prerequisites **43 executed, 4 partial, 8 blocked**. G01, G08, G11 remain open. G12 remains deferred.
+
+Audit 8725 — Corrected V40 control parity and measured drain shortfall
+
+The original [corrected SQLite-profile run](https://github.com/Xylin48/R2-3PO/actions/runs/50479296060/job/155757644300) at `bcb49576bf6de77c9f53cbc1a8c2078782ac745b` completed all four trials with all 140 foreground and restart contexts covered, matched native corpus and actual request controls, and 32 overlapping writer windows in each trial. All enabled layouts fully acknowledged the two initial pending turns. The 180-second endpoint still had outstanding delivery. The independently verified [stopped readback](https://github.com/Xylin48/R2-3PO/actions/runs/50480819140/job/155762284490) measured the following completion counts. All three enabled layouts used about 36 seconds of scheduler work during the fixed run window. The different delivery rates are measured outcomes under the instrumented workload.
+
+| Layout | Historical acknowledgements (4096) | Appended acknowledgements (128) | Foreground acknowledgements (35) |
+|---|---:|---:|---:|
+| Three-file | 2678 | 128 | 35 |
+| Four-file | 51 | 44 | 10 |
+| One-file | 516 | 128 | 35 |
+
+The exact raw [instrumented profile result](evidence/8725/profile/phase-g-sqlite-profile-8724.tar.xz) SHA-256 is `e2ba9f8d809b0a05bce34841de72389c4249aca87e7ebcb688f6def3d032be43`. The [original workload recall diagnostic](evidence/8725/profile/phase-g-recall-diagnostic-8724.tar.xz) SHA-256 is `9e72ee34006605f36cc69c7869ddcdc6674de7a5b39179fadcfbe15c810b7b41`. Retain the 180-second delivery failure and keep the candidate-only diagnostic outside the cross-revision timing verdict. The original paired V40 remains in progress.
+
+Compatibility commit `b598efd490c4cfac67524fc41e1805e2bf7842cf` raises the default documented observation allowance from 600 to 900 seconds. The historical native feed had 69 IDs and was still advancing between sampled original scheduler visits when the old limit expired after event 68. This changes the harness allowance while preserving the exact baseline, all acceptance predicates and the production cadence. All 20 compatibility evidence regressions passed after the CLI change. The two long-window disposable runs remain active.
+
+Formal acceptance **8/11 (72.73%)**, source implementation **55/55**, prerequisites **43 executed, 4 partial, 8 blocked**. G01, G08 and G11 remain open. G12 remains deferred.
