@@ -337,6 +337,53 @@ int main(void) {
     assert(unsetenv("R2_TEST_MONEY_FAIL_AFTER_BACKUP_MOVE")==0);
     assert(bill_count(wallet)==5);
     ctx=money_context(); assert(strstr(ctx,"carried cash=$5.00")); free(ctx);
+    /* The inner committed marker has been renamed, but its directory
+       sync failed. A failed receipt must not leave an extra dollar. */
+    assert(setenv("R2_TEST_MONEY_FAIL_AFTER_COMMIT_RENAME","1",1)==0);
+    assert(r2_reality_money_receive(1.00)!=0);
+    assert(!getenv("R2_TEST_MONEY_FAIL_AFTER_COMMIT_RENAME"));
+    assert(bill_count(wallet)==5 && change_cents(wallet)==0);
+    ctx=money_context(); assert(strstr(ctx,"carried cash=$5.00")); free(ctx);
+
+    /* The same outer intent must survive a process interruption between
+       the complete wallet replacement and outer journal commit. */
+    assert(setenv("R2_TEST_MONEY_RECEIPT_INTERRUPT_AFTER_WALLET","1",1)==0);
+    assert(r2_reality_money_receive(1.00)!=0);
+    assert(unsetenv("R2_TEST_MONEY_RECEIPT_INTERRUPT_AFTER_WALLET")==0);
+    assert(bill_count(wallet)==6);
+    sqlite3 *receipt_db=NULL;
+    sqlite3_stmt *receipt_st=NULL;
+    assert(sqlite3_open(R2_ROOT "/R2/r2_reality.db",&receipt_db)==SQLITE_OK);
+    assert(sqlite3_prepare_v2(receipt_db,
+        "SELECT count(*) FROM r2_money_transfer_journal WHERE operation='receipt' "
+        "AND phase='pending' AND old_cash_cents=500 AND new_cash_cents=600 "
+        "AND old_bank_cents=new_bank_cents",-1,&receipt_st,NULL)==SQLITE_OK);
+    assert(sqlite3_step(receipt_st)==SQLITE_ROW && sqlite3_column_int(receipt_st,0)==1);
+    assert(sqlite3_finalize(receipt_st)==SQLITE_OK);
+    assert(sqlite3_close(receipt_db)==SQLITE_OK);
+    r2_reality_shutdown();
+    assert(r2_reality_init()==0);
+    assert(bill_count(wallet)==5 && change_cents(wallet)==0);
+    ctx=money_context(); assert(strstr(ctx,"carried cash=$5.00")); free(ctx);
+
+    /* A committed credit cannot be reported as a failed new receipt just
+       because journal cleanup is blocked. Later recovery only cleans it. */
+    assert(sqlite3_open(R2_ROOT "/R2/r2_reality.db",&receipt_db)==SQLITE_OK);
+    assert(sqlite3_exec(receipt_db,
+        "CREATE TRIGGER block_receipt_cleanup BEFORE DELETE ON r2_money_transfer_journal "
+        "WHEN OLD.operation='receipt' BEGIN SELECT RAISE(ABORT,'cleanup blocked'); END;",
+        NULL,NULL,NULL)==SQLITE_OK);
+    assert(r2_reality_money_receive(0.25)==0);
+    assert(bill_count(wallet)==5 && change_cents(wallet)==25);
+    assert(sqlite3_exec(receipt_db,"DROP TRIGGER block_receipt_cleanup;",
+                       NULL,NULL,NULL)==SQLITE_OK);
+    assert(sqlite3_close(receipt_db)==SQLITE_OK);
+    ctx=money_context(); assert(strstr(ctx,"carried cash=$5.25")); free(ctx);
+    char receipt_change[1400];
+    snprintf(receipt_change,sizeof(receipt_change),"%s/change.txt",wallet);
+    assert(unlink(receipt_change)==0);
+    ctx=money_context(); assert(strstr(ctx,"carried cash=$5.00")); free(ctx);
+
     assert(setenv("R2_TEST_MONEY_TRANSFER_FAIL_AFTER_WALLET","1",1)==0);
     assert(r2_reality_money_deposit(1.00)!=0);
     assert(unsetenv("R2_TEST_MONEY_TRANSFER_FAIL_AFTER_WALLET")==0);
