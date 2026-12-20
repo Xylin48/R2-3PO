@@ -17,12 +17,12 @@ typedef struct {
 static inline int r2_ci_prepared_cue_missing_tx(sqlite3 *knowledge,void *context)
 {
     R2CIPreparedCueMissing *c=context;
-    R2EvidenceKey endpoints[2]={0};int64_t after=0,through=0;
+    R2EvidenceKey endpoints[2]={0};int64_t after=0,through=0,next=0;
     R2CICueEvent events[R2_CI_CUE_RECONCILE_BATCH]={0};size_t n=0;
     if(!r2_ci_prepared_knowledge_bound_tx(knowledge,c->manifest) ||
         r2_ci_cue_candidate_tx(knowledge,c->candidate,endpoints,&after)!=1 ||
         r2_ci_scalar(knowledge,"SELECT COALESCE(max(id),0) FROM main.ci_cue_event;",&through) ||
-        r2_ci_cue_events_tx(knowledge,endpoints,after,through,R2_CI_CUE_RECONCILE_BATCH,events,&n)) return -1;
+        r2_ci_cue_events_page_tx(knowledge,endpoints,after,through,R2_CI_CUE_RECONCILE_BATCH,events,&n,&next)) return -1;
     for(size_t i=0;i<n;i++) {
         int64_t ref=0;
         /* Anchor must already be a valid candidate endpoint. */

@@ -150,6 +150,36 @@ int main(void)
     R2CIComparisonCue cues[R2_CI_CUE_WINDOW]={0};size_t n=0;
     assert(r2_ci_candidate_cues_tx(db,8,cues,&n)==-1);
     sql(db,"ROLLBACK;");
+    /* Each earlier queue could retain the same excluded endpoint pair.
+       Bound examined rows, not merely eligible results, and advance over
+       those rows without creating cues or support votes. */
+    int64_t start=scalar(db,"SELECT max(id) FROM ci_cue_event;");
+    assert(scalar(db,"SELECT after_event FROM ci_cue_reconcile_candidate WHERE candidate=1;")==start);
+    for(int i=0;i<2*R2_CI_CUE_EXAMINE_BATCH+1;i++) {
+        R2EvidenceGeneration prior_queue={0};
+        memset(prior_queue.bytes,32+i,16);
+        formation(db,prior_queue,1,g,1,2,0);
+    }
+    coverage(db,1,1,1); /* bounded page cannot yet certify the tail */
+    for(int i=1;i<=2;i++) {
+        sql(db,"BEGIN IMMEDIATE;");
+        assert(!r2_ci_cue_reconcile_apply_tx(db,1,0,&step) && !step.visited &&
+            scalar(db,"SELECT after_event FROM ci_cue_reconcile_candidate WHERE candidate=1;")==start+i*R2_CI_CUE_EXAMINE_BATCH);
+        sql(db,"COMMIT;");
+        assert(scalar(db,"SELECT count(*) FROM ci_candidate_cue;")==104);
+    }
+    coverage(db,1,0,1); /* the remaining one excluded pair is fully known */
+    formation(db,q,17,g,1,19,0);
+    coverage(db,1,1,1);
+    sql(db,"BEGIN IMMEDIATE;");
+    assert(!r2_ci_cue_reconcile_apply_tx(db,1,0,&step) && step.visited==1 &&
+        scalar(db,"SELECT after_event FROM ci_cue_reconcile_candidate WHERE candidate=1;")==
+        scalar(db,"SELECT max(id) FROM ci_cue_event;"));
+    sql(db,"COMMIT;");
+    coverage(db,1,0,1);
+    assert(scalar(db,"SELECT count(*) FROM ci_candidate_cue;")==105 &&
+        !scalar(db,"SELECT count(*) FROM ci_candidate_evidence;") &&
+        !scalar(db,"SELECT count(*) FROM ci_candidate_cue c JOIN ci_ref r ON c.source=r.id WHERE r.native_id=2;"));
     assert(!sqlite3_close(db) && !unlink(path));
     puts("Native durable comparison reconciliation fixture passed.");return 0;
 }

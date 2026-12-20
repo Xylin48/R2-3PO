@@ -8,6 +8,7 @@
  * trigger also captures inserts made by the legacy formation writer.
  * This is derived metadata, not another evidence owner or support vote. */
 #define R2_CI_CUE_RECONCILE_BATCH 4
+#define R2_CI_CUE_EXAMINE_BATCH (R2_CI_CUE_RECONCILE_BATCH+2)
 typedef struct {
     int64_t id,offer;
     R2EvidenceGeneration queue;
@@ -159,25 +160,30 @@ static inline int r2_ci_cue_candidate_tx(sqlite3 *db,int64_t candidate,R2Evidenc
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?found:-1;
 }
 
-/* Each endpoint has its own bounded indexed range. Preserve direction
- * and exclude the existing other endpoint from comparison discovery.
- * Check every selected event against the original formation receipt. */
-static inline int r2_ci_cue_events_tx(sqlite3 *db,const R2EvidenceKey endpoints[2],
-    int64_t after,int64_t through,size_t limit,R2CICueEvent *out,size_t *count)
+/* Bound examined anchor events, not just the number surviving the
+ * opposite-endpoint exclusion. Older queues can retain the same pair
+ * more than once. The two indexed ranges each supply a fixed page and
+ * one lookahead; merge them by event identity before examining at most
+ * R2_CI_CUE_EXAMINE_BATCH rows. Keep the eligible batch limit separate.
+ * next is the last examined identity, or through if this range is
+ * exhausted; skipped endpoint pairs never become comparison cues. */
+static inline int r2_ci_cue_events_page_tx(sqlite3 *db,const R2EvidenceKey endpoints[2],
+    int64_t after,int64_t through,size_t limit,R2CICueEvent *out,size_t *count,int64_t *next)
 {
-    *count=0;
-    if(after<0 || through<after || !limit || limit>R2_CI_CUE_RECONCILE_BATCH) return -1;
+    if(!count || !next) return -1;
+    *count=0;*next=after;
+    if(!db || !endpoints || !out || after<0 || through<after || !limit || limit>R2_CI_CUE_RECONCILE_BATCH) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,
         "WITH selected AS ("
-        "SELECT id FROM (SELECT id FROM main.ci_cue_event WHERE generation=?1 AND prior_id=?2 "
-        "AND NOT(generation=?3 AND turn_id=?4) AND id>?5 AND id<=?6 ORDER BY id LIMIT ?7) "
-        "UNION SELECT id FROM (SELECT id FROM main.ci_cue_event WHERE generation=?3 AND prior_id=?4 "
-        "AND NOT(generation=?1 AND turn_id=?2) AND id>?5 AND id<=?6 ORDER BY id LIMIT ?7) "
+        "SELECT id FROM (SELECT id FROM main.ci_cue_event INDEXED BY ci_cue_event_anchor WHERE generation=?1 AND prior_id=?2 "
+        "AND id>?5 AND id<=?6 ORDER BY id LIMIT ?7) "
+        "UNION SELECT id FROM (SELECT id FROM main.ci_cue_event INDEXED BY ci_cue_event_anchor WHERE generation=?3 AND prior_id=?4 "
+        "AND id>?5 AND id<=?6 ORDER BY id LIMIT ?7) "
         "ORDER BY id LIMIT ?7) "
         "SELECT e.id,e.queue,e.offer,e.generation,e.prior_id,e.turn_id,"
         "f.generation=e.generation AND f.prior_id=e.prior_id AND f.turn_id=e.turn_id "
-        "FROM selected x JOIN main.ci_cue_event e ON e.id=x.id "
+        "FROM selected x CROSS JOIN main.ci_cue_event e ON e.id=x.id "
         "LEFT JOIN main.ci_formation_result f ON f.queue=e.queue AND f.offer=e.offer ORDER BY e.id;",-1,&st,NULL);
     for(size_t i=0;rc==SQLITE_OK && i<2;i++) {
         rc=sqlite3_bind_blob(st,1+(int)i*2,endpoints[i].generation.bytes,16,SQLITE_TRANSIENT);
@@ -185,10 +191,10 @@ static inline int r2_ci_cue_events_tx(sqlite3 *db,const R2EvidenceKey endpoints[
     }
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,5,after);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,6,through);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,(int64_t)limit);
-    size_t n=0;int64_t prev=after;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,7,R2_CI_CUE_EXAMINE_BATCH+1);
+    size_t n=0,examined=0;int64_t prev=after;int stopped=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
-        if(n>=limit) {rc=SQLITE_ERROR;break;}
+        if(n==limit || examined==R2_CI_CUE_EXAMINE_BATCH) {stopped=1;break;}
         R2CICueEvent v={.id=sqlite3_column_int64(st,0),.offer=sqlite3_column_int64(st,2)};
         const void *q=sqlite3_column_type(st,1)==SQLITE_BLOB && sqlite3_column_bytes(st,1)==16?sqlite3_column_blob(st,1):NULL;
         const void *g=sqlite3_column_type(st,3)==SQLITE_BLOB && sqlite3_column_bytes(st,3)==16?sqlite3_column_blob(st,3):NULL;
@@ -199,14 +205,15 @@ static inline int r2_ci_cue_events_tx(sqlite3 *db,const R2EvidenceKey endpoints[
         memcpy(v.queue.bytes,q,16);memcpy(v.anchor.generation.bytes,g,16);
         v.source.generation=v.anchor.generation;v.anchor.owner=v.source.owner=R2_EVIDENCE_LIFE_LOG;
         v.anchor.id=sqlite3_column_int64(st,4);v.source.id=sqlite3_column_int64(st,5);
+        int a=r2_evidence_key_equal(&v.anchor,&endpoints[0]),b=r2_evidence_key_equal(&v.anchor,&endpoints[1]);
         if(!r2_evidence_generation_valid(&v.queue) || !r2_evidence_key_valid(&v.anchor) ||
-            !r2_evidence_key_valid(&v.source) || v.source.id<=v.anchor.id ||
-            !((r2_evidence_key_equal(&v.anchor,&endpoints[0]) && !r2_evidence_key_equal(&v.source,&endpoints[1])) ||
-              (r2_evidence_key_equal(&v.anchor,&endpoints[1]) && !r2_evidence_key_equal(&v.source,&endpoints[0])))) {rc=SQLITE_ERROR;break;}
-        out[n++]=v;prev=v.id;
+            !r2_evidence_key_valid(&v.source) || v.source.id<=v.anchor.id || (!a && !b)) {rc=SQLITE_ERROR;break;}
+        if((a && !r2_evidence_key_equal(&v.source,&endpoints[1])) ||
+           (b && !r2_evidence_key_equal(&v.source,&endpoints[0]))) out[n++]=v;
+        prev=v.id;examined++;
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    *count=n;return 0;
+    if(sqlite3_finalize(st)!=SQLITE_OK || (rc!=SQLITE_DONE && !(stopped && rc==SQLITE_ROW))) return -1;
+    *count=n;*next=stopped || n==limit?prev:through;return 0;
 }
 
 static inline int r2_ci_cue_materialize_owned_tx(sqlite3 *db,int64_t candidate,const R2CICueEvent *event,int projected)
@@ -249,7 +256,9 @@ static inline int r2_ci_cue_materialize_owned_tx(sqlite3 *db,int64_t candidate,c
 
 /* Read bounded coverage, independent of the latest eight materialized
  * cues. An unprocessed matching event or unfinished migration is not
- * evidence of completeness. Unrelated events do not change this state. */
+ * evidence of completeness. Other anchors do not change this state.
+ * A full examined page of excluded pairs leaves coverage unconfirmed
+ * until the durable background cursor finishes that anchor range. */
 static inline int r2_ci_cue_coverage_tx(sqlite3 *db,int64_t candidate,int *pending,int *older)
 {
     *pending=*older=0;
@@ -276,10 +285,10 @@ static inline int r2_ci_cue_coverage_tx(sqlite3 *db,int64_t candidate,int *pendi
     if(!done) {*pending=1;return 0;}
     R2EvidenceKey endpoints[2]={0};
     if(r2_ci_cue_candidate_tx(db,candidate,endpoints,&after)!=1) return -1;
-    R2CICueEvent event={0};size_t n=0;int64_t through=0;
+    R2CICueEvent event={0};size_t n=0;int64_t through=0,next=0;
     if(r2_ci_scalar(db,"SELECT COALESCE(max(id),0) FROM main.ci_cue_event;",&through) ||
-        through<after || r2_ci_cue_events_tx(db,endpoints,after,through,1,&event,&n)) return -1;
-    *pending=n!=0;return 0;
+        through<after || r2_ci_cue_events_page_tx(db,endpoints,after,through,1,&event,&n,&next)) return -1;
+    *pending=n!=0 || next<through;return 0;
 }
 
 /* A visit is not completed reconciliation. Commit only the scheduling
@@ -340,17 +349,16 @@ static inline int r2_ci_cue_reconcile_select_tx(sqlite3 *db,R2CICueReconcile *ou
 static inline int r2_ci_cue_reconcile_apply_tx(sqlite3 *db,int64_t candidate,int projected,R2CICueReconcile *out)
 {
     if(!db || !out || candidate<=0 || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
-    R2CICueReconcile v={.candidate=candidate};
+    R2CICueReconcile v={.candidate=candidate};int64_t next=0;
     R2EvidenceKey endpoints[2]={0};R2CICueEvent events[R2_CI_CUE_RECONCILE_BATCH]={0};
     if(r2_ci_cue_candidate_tx(db,candidate,endpoints,&v.after)!=1 ||
         r2_ci_scalar(db,"SELECT COALESCE(max(id),0) FROM main.ci_cue_event;",&v.through) ||
         v.through<v.after ||
-        r2_ci_cue_events_tx(db,endpoints,v.after,v.through,R2_CI_CUE_RECONCILE_BATCH,events,&v.visited)) return -1;
+        r2_ci_cue_events_page_tx(db,endpoints,v.after,v.through,R2_CI_CUE_RECONCILE_BATCH,events,&v.visited,&next)) return -1;
     for(size_t i=0;i<v.visited;i++) {
         int rc=r2_ci_cue_materialize_owned_tx(db,candidate,&events[i],projected);
         if(rc) return rc;
     }
-    int64_t next=v.visited==R2_CI_CUE_RECONCILE_BATCH?events[v.visited-1].id:v.through;
     int ok=1;
     if(next!=v.after) {
         sqlite3_stmt *st=NULL;
