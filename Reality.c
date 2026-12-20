@@ -44,6 +44,7 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
                                 const char *fridge_ingredients, const char *fridge_taste,
                                 int64_t *experience_out);
 static int purchase_journal_recover(void);
+static int inventory_prepare_mutation(void);
 /* Clock/needs changes share the inventory transaction owner's lock. */
 static int reality_tick_purchase_locked(void);
 static int location_delivery_replay(void);
@@ -2267,7 +2268,8 @@ int r2_fridge_add_item(const char *name, const char *description, int quantity,
                       double fullness, double energy, const char *ingredients, const char *taste)
 {
     pthread_mutex_lock(&purchase_lock);
-    int rc = fridge_add_item_internal(name, description, quantity, fullness, energy, ingredients, taste);
+    int rc = inventory_prepare_mutation();
+    if (rc == 0) rc = fridge_add_item_internal(name, description, quantity, fullness, energy, ingredients, taste);
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }
@@ -2823,6 +2825,17 @@ static int inventory_transfer_recover(void)
 }
 
 
+/* The caller holds purchase_lock. Settle prior stock changes before using
+ * the current stack to decide whether the retained purchase was delivered. */
+static int inventory_prepare_mutation(void)
+{
+    pthread_mutex_lock(&reality_lock);
+    int rc = reality_ready && reality_db ? inventory_transfer_recover_locked() : -1;
+    if (rc == 0) rc = purchase_journal_recover();
+    pthread_mutex_unlock(&reality_lock);
+    return rc;
+}
+
 int r2_fridge_take(const char *food)
 {
     if (!food || !*food || strlen(food) > REALITY_MAX_TEXT ||
@@ -2836,8 +2849,8 @@ int r2_fridge_take(const char *food)
     }
 
     InventoryTransferSnapshot snapshot = {0};
+    int rc = inventory_prepare_mutation();
     pthread_mutex_lock(&reality_lock);
-    int rc = inventory_transfer_recover_locked();
     if (rc == 0) rc = inventory_transfer_snapshot_locked(food, &snapshot);
     if (rc == 0 && (!snapshot.fridge_exists || snapshot.fridge_quantity < 1))
         rc = -1;
@@ -2923,13 +2936,9 @@ int r2_reality_fridge_eat_with_experience(const char *food, double fullness,
         pthread_mutex_unlock(&purchase_lock);
         return -1;
     }
-    /* Resolve any retained transfer journal before ticking. Otherwise a failed
-       prior recovery could be followed by a clock update that the old snapshot
-       then rolls back, silently losing elapsed time. */
-    pthread_mutex_lock(&reality_lock);
-    int recovery_rc = inventory_transfer_recover_locked();
-    pthread_mutex_unlock(&reality_lock);
-    if (recovery_rc != 0) {
+    /* Settle any retained transfer before ticking, and any retained purchase
+       before consuming stock that may be evidence of its delivery. */
+    if (inventory_prepare_mutation() != 0) {
         pthread_mutex_unlock(&purchase_lock);
         return -1;
     }
@@ -4780,7 +4789,8 @@ int r2_reality_add_item(const char *name, const char *description,
     if (description && strlen(description) > REALITY_MAX_TEXT)
         return -1;
     pthread_mutex_lock(&purchase_lock);
-    int rc = reality_add_item_internal(name, description, container, quantity);
+    int rc = inventory_prepare_mutation();
+    if (rc == 0) rc = reality_add_item_internal(name, description, container, quantity);
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }
@@ -4955,7 +4965,8 @@ static int reality_move_item_internal(const char *name,const char *container)
 int r2_reality_move_item(const char *name, const char *container)
 {
     pthread_mutex_lock(&purchase_lock);
-    int rc = reality_move_item_internal(name, container);
+    int rc = inventory_prepare_mutation();
+    if (rc == 0) rc = reality_move_item_internal(name, container);
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }
@@ -5003,7 +5014,8 @@ static int reality_remove_item_internal(const char *name)
 int r2_reality_remove_item(const char *name)
 {
     pthread_mutex_lock(&purchase_lock);
-    int rc = reality_remove_item_internal(name);
+    int rc = inventory_prepare_mutation();
+    if (rc == 0) rc = reality_remove_item_internal(name);
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }
@@ -5222,8 +5234,10 @@ int r2_reality_eat(const char *food, double fullness)
 int r2_reality_eat_with_experience(const char *food, double fullness, int64_t *experience_out)
 {
     if (experience_out) *experience_out = 0;
+    if (experience_out) *experience_out = 0;
     pthread_mutex_lock(&purchase_lock);
-    int rc = reality_eat_internal(food, fullness, 1, -1.0, NULL, NULL, experience_out);
+    int rc = inventory_prepare_mutation();
+    if (rc == 0) rc = reality_eat_internal(food, fullness, 1, -1.0, NULL, NULL, experience_out);
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }

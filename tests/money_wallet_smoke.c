@@ -463,6 +463,16 @@ int main(void) {
     assert(bill_count(wallet)==3 && change_cents(wallet)==0);
     assert(bill_count(bank)==1 && change_cents(bank)==0);
 
+    /* A later independent addition cannot be counted as the interrupted
+       purchase's delivery. The stock operation settles the old intent first. */
+    assert(setenv("R2_TEST_PURCHASE_INTERRUPT_BEFORE_ITEM","1",1)==0);
+    assert(r2_reality_buy_item("later independent stock","Crash fixture",1.00,"pockets")!=0);
+    assert(unsetenv("R2_TEST_PURCHASE_INTERRUPT_BEFORE_ITEM")==0);
+    assert(bill_count(wallet)==2);
+    assert(r2_reality_add_item("later independent stock","Unrelated addition","pockets",1)==0);
+    assert(bill_count(wallet)==3 && change_cents(wallet)==0);
+    assert(r2_reality_remove_item("later independent stock")==0);
+
     /* A purchase interrupted after payment but before inventory persistence
        must refund on startup; interruption after inventory persistence must
        retain the charge and delivered item. */
