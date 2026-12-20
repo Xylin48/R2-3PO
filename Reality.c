@@ -652,6 +652,33 @@ static int money_journal_clear(void)
     return rc == SQLITE_OK ? 0 : -1;
 }
 
+/* Exact journal readback inside its owned transaction; triggers must not
+   change the receipt's original balances or publication phase. */
+static int money_journal_matches(sqlite3_int64 old_cash, sqlite3_int64 old_bank,
+                                 sqlite3_int64 new_cash, sqlite3_int64 new_bank,
+                                 const char *operation, const char *phase)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT 1 FROM r2_money_transfer_journal WHERE id=1 "
+        "AND typeof(old_cash_cents)='integer' AND old_cash_cents=?1 "
+        "AND typeof(old_bank_cents)='integer' AND old_bank_cents=?2 "
+        "AND typeof(new_cash_cents)='integer' AND new_cash_cents=?3 "
+        "AND typeof(new_bank_cents)='integer' AND new_bank_cents=?4 "
+        "AND typeof(operation)='text' AND operation COLLATE BINARY=?5 "
+        "AND typeof(phase)='text' AND phase COLLATE BINARY=?6;",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, old_cash);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, old_bank);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, new_cash);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 4, new_bank);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 5, operation, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 6, phase, -1, SQLITE_STATIC);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int matches = rc == SQLITE_ROW && sqlite3_step(st) == SQLITE_DONE;
+    return sqlite3_finalize(st) == SQLITE_OK && matches;
+}
+
 static int money_journal_begin(sqlite3_int64 old_cash, sqlite3_int64 old_bank,
                                sqlite3_int64 new_cash, sqlite3_int64 new_bank,
                                const char *operation)
@@ -669,7 +696,9 @@ static int money_journal_begin(sqlite3_int64 old_cash, sqlite3_int64 old_bank,
         rc = sqlite3_bind_text(st, 5, operation ? operation : "transfer", -1, SQLITE_TRANSIENT);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (st) sqlite3_finalize(st);
-    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1)
+    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1 &&
+        money_journal_matches(old_cash, old_bank, new_cash, new_bank,
+                              operation ? operation : "transfer", "pending"))
         rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
     else if (rc == SQLITE_DONE)
         rc = SQLITE_CONSTRAINT;
@@ -680,16 +709,22 @@ static int money_journal_begin(sqlite3_int64 old_cash, sqlite3_int64 old_bank,
     return 0;
 }
 
-static int money_journal_mark_committed(void)
+static int money_journal_mark_committed(sqlite3_int64 old_cash, sqlite3_int64 old_bank,
+                                         sqlite3_int64 new_cash, sqlite3_int64 new_bank,
+                                         const char *operation)
 {
     sqlite3_stmt *st = NULL;
     if (sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) return -1;
-    int rc = sqlite3_prepare_v2(reality_db,
-        "UPDATE r2_money_transfer_journal SET phase='committed' WHERE id=1 AND phase='pending'",
-        -1, &st, NULL);
+    int rc = money_journal_matches(old_cash, old_bank, new_cash, new_bank,
+                                  operation, "pending")
+        ? sqlite3_prepare_v2(reality_db,
+            "UPDATE r2_money_transfer_journal SET phase='committed' WHERE id=1 AND phase='pending'",
+            -1, &st, NULL) : SQLITE_CONSTRAINT;
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (st) sqlite3_finalize(st);
-    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1)
+    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1 &&
+        money_journal_matches(old_cash, old_bank, new_cash, new_bank,
+                              operation, "committed"))
         rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
     else rc = SQLITE_ERROR;
     if (rc != SQLITE_OK) {
@@ -5679,7 +5714,8 @@ static int money_transfer(double amount, int deposit)
     if (rc == 0 && money_read_locked(&cash, &bank) != 0) rc = -1;
 
     if (rc == 0) {
-        if (money_journal_mark_committed() == 0) {
+        if (money_journal_mark_committed(old_cash, old_bank, new_cash, new_bank,
+                                         deposit ? "deposit" : "withdrawal") == 0) {
             /* A committed journal is safe to leave behind; startup can clean it. */
             (void)money_journal_clear();
         } else {
@@ -5723,6 +5759,7 @@ int r2_reality_money_receive(double amount)
        new receipt changes the authoritative wallet files. Otherwise a later
        recovery could restore the old balance and erase this receipt. */
     if (rc == 0) rc = money_journal_recover(NULL);
+    if (rc == 0) rc = money_recover_transactions(wallet);
     if (rc == 0) rc = money_read_locked(&cash, &bank);
     sqlite3_int64 old_cash = cash, old_bank = bank;
     int journal_started = 0, settled = 0;
@@ -5730,9 +5767,8 @@ int r2_reality_money_receive(double amount)
         /* Keep the original balance outside the directory transaction. A
            renamed-but-unsynced inner marker may win even when its writer
            reports failure; the pending outer intent still owns rollback. */
-        rc = money_recover_transactions(wallet);
-        if (rc == 0) rc = money_journal_begin(old_cash, old_bank, old_cash + cents,
-                                              old_bank, "receipt");
+        rc = money_journal_begin(old_cash, old_bank, old_cash + cents,
+                                 old_bank, "receipt");
         journal_started = rc == 0;
     } else rc = -1;
     if (rc == 0 && money_set_dir_balance(wallet, old_cash + cents, NULL) != 0)
@@ -5747,7 +5783,7 @@ int r2_reality_money_receive(double amount)
     if (rc == 0 && (money_read_locked(&cash, &bank) != 0 ||
                     cash != old_cash + cents || bank != old_bank))
         rc = -1;
-    if (rc == 0 && money_journal_mark_committed() == 0) {
+    if (rc == 0 && money_journal_mark_committed(old_cash, old_bank, old_cash + cents, old_bank, "receipt") == 0) {
         settled = 1;
         (void)money_journal_clear(); /* Committed cleanup is independent. */
     } else if (journal_started) {
