@@ -34,10 +34,14 @@ PUBLIC_EVENT_TYPES = frozenset({
 def is_observer_event(category: str, event_type: str) -> bool:
     """True only for explicitly approved factual event types/categories."""
     return event_type in PUBLIC_EVENT_TYPES and category in {"world", "media"}
-# Activity.txt is a separate file from the authoritative SQLite Life Log.
-# Rebuild the exact event-ID index from complete, newline-terminated records
-# rather than guessing from a 4096-byte suffix or an in-memory session cursor.
+# Activity.txt is separate from the authoritative SQLite Life Log.
+# Keep old numeric-only records intact. New enrolled rows carry the
+# native generation, and a first replay baseline may match legacy rows
+# by exact public bytes only, never by numeric identity alone.
 ACTIVITY_EVENT_MARKER = re.compile(rb" \(event #([1-9][0-9]*)\)\n$")
+ACTIVITY_RECORD_SCOPE = re.compile(rb"^R2 Life Log event ([0-9a-f]{32}) ")
+ACTIVITY_BASELINE_PREFIX = b"R2 Life Log legacy replay baseline: "
+ACTIVITY_BASELINE_MARKER = re.compile(rb"^R2 Life Log legacy replay baseline: ([0-9a-f]{32})\n$")
 ACTIVITY_HEADER = (
     b"R2-3PO Activity Log\n"
     b"Factual observer events only; private thoughts and notifications excluded.\n"
@@ -45,19 +49,29 @@ ACTIVITY_HEADER = (
 )
 
 
+def valid_generation(value):
+    return isinstance(value, bytes) and len(value) == 16 and value != bytes(16)
+
 
 class ActivityWriter:
     def __init__(self, path: Path):
         self.path = path
         self._identity = None
         self._offset = 0
-        self._saved_ids = set()
+        # Index offsets, not another in-memory copy of public summaries.
+        self._saved_ids = {}
+        self._legacy_scope = None
+        self._has_legacy = False
+        self._has_scoped = False
         self._replay_restart = False
 
     def _reset_index(self):
         self._identity = None
         self._offset = 0
         self._saved_ids.clear()
+        self._legacy_scope = None
+        self._has_legacy = False
+        self._has_scoped = False
 
     def replay_cursor(self, cursor: int) -> int:
         """Restart authoritative replay when the indexed file no longer exists."""
@@ -71,8 +85,6 @@ class ActivityWriter:
                 if (stat.st_dev, stat.st_ino) != self._identity or stat.st_size < self._offset:
                     self._reset_index()
                     self._replay_restart = True
-        # Keep the rewind pending until an entire replacement page succeeds.
-        # The caller still owns its old cursor if a query or append fails.
         return 0 if self._replay_restart else cursor
 
     def replay_page_completed(self):
@@ -86,29 +98,95 @@ class ActivityWriter:
         os.fsync(stream.fileno())
         return stream.tell()
 
+    def _matches(self, stream, key, record: bytes, *, strict: bool = True) -> bool:
+        location = self._saved_ids.get(key)
+        if location is None:
+            return False
+        position = stream.tell()
+        try:
+            stream.seek(location[0])
+            same = stream.read(location[1]) == record
+        finally:
+            stream.seek(position)
+        if not same and strict:
+            raise OSError(errno.ESTALE, "Activity.txt has different public bytes for the same event identity")
+        return same
+
+    def _index_line(self, stream, start: int, line: bytes):
+        try:
+            line.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise OSError(errno.EILSEQ, "Activity.txt contains invalid UTF-8") from exc
+        if line.startswith(ACTIVITY_BASELINE_PREFIX):
+            baseline = ACTIVITY_BASELINE_MARKER.fullmatch(line)
+            if not baseline:
+                raise OSError(errno.EIO, "Invalid Activity.txt legacy replay baseline")
+            generation = bytes.fromhex(baseline.group(1).decode("ascii"))
+            if not valid_generation(generation) or (
+                    self._legacy_scope is not None and self._legacy_scope != generation):
+                raise OSError(errno.ESTALE, "Conflicting Activity.txt legacy replay baseline")
+            self._legacy_scope = generation
+            return
+        marker = ACTIVITY_EVENT_MARKER.search(line)
+        if not marker:
+            if line.startswith(b"R2 Life Log event "):
+                raise OSError(errno.EIO, "Incomplete scoped Activity.txt record")
+            return
+        scope = ACTIVITY_RECORD_SCOPE.match(line)
+        generation = bytes.fromhex(scope.group(1).decode("ascii")) if scope else None
+        if line.startswith(b"R2 Life Log event ") and not valid_generation(generation):
+            raise OSError(errno.EIO, "Invalid Activity.txt event generation")
+        key = (generation, int(marker.group(1)))
+        if key in self._saved_ids:
+            self._matches(stream, key, line)
+        else:
+            self._saved_ids[key] = (start, len(line))
+        if generation is None:
+            self._has_legacy = True
+        else:
+            self._has_scoped = True
+
+    def _legacy_eligible(self, generation) -> bool:
+        return generation is None or self._legacy_scope == generation or (
+            self._legacy_scope is None and not self._has_scoped
+        )
+
+    def _already_saved(self, stream, generation, event_id, record, legacy) -> bool:
+        if generation is None and (self._legacy_scope is not None or self._has_scoped):
+            # An unenrolled source cannot prove that it owns this enrolled
+            # archive. Keep the popup live, but require archive reconciliation.
+            raise OSError(errno.ESTALE, "Life Log identity unavailable for this Activity.txt")
+        if self._matches(stream, (generation, event_id), record):
+            return True
+        return generation is not None and self._legacy_eligible(generation) and self._matches(
+            stream, (None, event_id), legacy, strict=False
+        )
+
     def append(self, local_time: str, summary: str, event_id: int, *,
-               replay: bool = False) -> None:
-        if event_id <= 0:
-            raise ValueError("Activity event ID must be positive")
+               replay: bool = False, generation: bytes | None = None) -> None:
+        if event_id <= 0 or (generation is not None and not valid_generation(generation)):
+            raise ValueError("Invalid Activity event identity")
         clean_time = " ".join((local_time or "time unavailable").split())
         clean_summary = " ".join((summary or "").split())
-        record = f"[{clean_time}] {clean_summary} (event #{event_id})\n".encode("utf-8")
+        legacy = f"[{clean_time}] {clean_summary} (event #{event_id})\n".encode("utf-8")
+        record = legacy if generation is None else (
+            b"R2 Life Log event " + generation.hex().encode("ascii") + b" " + legacy
+        )
+        baseline = None if generation is None else (
+            ACTIVITY_BASELINE_PREFIX + generation.hex().encode("ascii") + b"\n"
+        )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a+b") as stream:
             fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
             stat = os.fstat(stream.fileno())
             identity = (stat.st_dev, stat.st_ino)
             if identity != self._identity or stat.st_size < self._offset:
-                # If the file changed during a replay page, do not append a
-                # newer ID ahead of the earlier rows that now need replay.
                 if replay and self._identity is not None:
                     self._replay_restart = True
                     raise OSError(errno.ESTALE, "Activity.txt changed during replay")
                 self._reset_index()
                 self._identity = identity
 
-            # A crash can interrupt initial header creation. If every existing
-            # byte is its exact prefix, repair by appending the missing suffix.
             if self._offset == 0 and 0 < stat.st_size < len(ACTIVITY_HEADER):
                 stream.seek(0)
                 prefix = stream.read(stat.st_size)
@@ -122,41 +200,78 @@ class ActivityWriter:
                 if not line:
                     break
                 if not line.endswith(b"\n"):
-                    if event_id in self._saved_ids:
-                        # An earlier replay row is complete. Leave the partial
-                        # tail for the exact Life Log row that can repair it.
+                    # A torn baseline is repairable only under the same
+                    # first replay scope and exact persisted prefix.
+                    if (baseline and self._has_legacy and not self._has_scoped
+                            and self._legacy_scope is None and baseline.startswith(line)
+                            and len(line) >= len(baseline) - 1):
+                        self._offset = self._append_and_sync(stream, baseline[len(line):])
+                        self._index_line(stream, line_start, baseline)
+                        break
+                    if self._already_saved(stream, generation, event_id, record, legacy):
+                        # Let the exact later event repair its own torn bytes.
                         if line_start != self._offset:
                             os.fsync(stream.fileno())
                         self._offset = line_start
                         return
-                    if not record.startswith(line):
+                    complete = record if record.startswith(line) else None
+                    if (complete is not None and generation is not None and
+                            len(line) < len(b"R2 Life Log event ") + 32):
+                        # A torn generation token cannot prove which store
+                        # produced the interrupted append.
+                        complete = None
+                    if (complete is None and generation is not None and
+                            self._legacy_eligible(generation) and legacy.startswith(line)):
+                        complete = legacy
+                    if complete is None:
                         raise OSError(errno.EIO, "Activity.txt ends with an incomplete line")
-                    # Compare bytes before decoding. A torn UTF-8 character can
-                    # still match its authoritative public event byte for byte.
-                    self._offset = self._append_and_sync(stream, record[len(line):])
-                    self._saved_ids.add(event_id)
-                    return
-                try:
-                    line.decode("utf-8")
-                except UnicodeDecodeError as exc:
-                    raise OSError(errno.EILSEQ, "Activity.txt contains invalid UTF-8") from exc
-                marker = ACTIVITY_EVENT_MARKER.search(line)
-                if marker:
-                    self._saved_ids.add(int(marker.group(1)))
+                    self._offset = self._append_and_sync(stream, complete[len(line):])
+                    self._index_line(stream, line_start, complete)
+                    break
+                self._index_line(stream, line_start, line)
+
             end = stream.tell()
-            if event_id in self._saved_ids:
+            if baseline and self._has_legacy and self._legacy_scope is None and not self._has_scoped:
+                # This records the first enrolled replay's compatibility
+                # baseline, not a claim about the provenance of old lines.
+                end = self._append_and_sync(stream, baseline)
+                self._legacy_scope = generation
+            if self._already_saved(stream, generation, event_id, record, legacy):
                 if end != self._offset:
                     os.fsync(stream.fileno())
                 self._offset = end
                 return
-            payload = (ACTIVITY_HEADER if end == 0 else b"") + record
-            self._offset = self._append_and_sync(stream, payload)
-            self._saved_ids.add(event_id)
+            header = ACTIVITY_HEADER if end == 0 else b""
+            self._offset = self._append_and_sync(stream, header + record)
+            self._index_line(stream, end + len(header), record)
 
 
 def append_activity_line(path: Path, local_time: str, summary: str, event_id: int) -> None:
-    """Standalone append helper; the GUI reuses one indexed writer for speed."""
+    """Standalone legacy append helper; enrolled replay supplies a generation."""
     ActivityWriter(path).append(local_time, summary, event_id)
+
+
+def database_generation(connection):
+    """Read optional native identity without enrolling or writing the store."""
+    tables = connection.execute(
+        "SELECT type FROM main.sqlite_schema WHERE name='r2_ci_store_identity' COLLATE NOCASE"
+    ).fetchall()
+    if not tables:
+        return None
+    if len(tables) != 1 or tables[0][0] != "table":
+        raise sqlite3.DatabaseError("Invalid Life Log identity table")
+    rows = connection.execute(
+        "SELECT id,generation FROM main.r2_ci_store_identity LIMIT 2"
+    ).fetchall()
+    if (len(rows) != 1 or type(rows[0][0]) is not int or rows[0][0] != 1
+            or not valid_generation(rows[0][1])):
+        raise sqlite3.DatabaseError("Invalid Life Log generation")
+    return rows[0][1]
+
+
+def database_path_identity():
+    stat = DATABASE.stat()
+    return stat.st_dev, stat.st_ino
 
 
 def open_database():
@@ -182,21 +297,78 @@ def public_event_page(connection, cursor: int, latest: int,
     return (latest if len(rows) < batch_size else int(rows[-1]["id"])), rows
 
 
+def persist_activity_page(writer, next_cursor, rows, generation=None):
+    for row in rows:
+        writer.append(row["local_time"], row["summary"], int(row["id"]),
+                      replay=True, generation=generation)
+    writer.replay_page_completed()
+    return next_cursor, rows
+
+
 def reconcile_activity_page(connection, writer: ActivityWriter, cursor: int,
                             latest: int, batch_size: int = MAX_ROWS):
     """Replay permitted records independently of the live display cursor.
 
     The Life Log remains query-only. A failed append never advances the
     cursor; the file index makes replay after an uncertain flush idempotent.
+    The caller's existing transaction, if any, pins native identity and rows.
     """
     if batch_size <= 0:
         raise ValueError("Activity replay batch size must be positive")
     cursor = writer.replay_cursor(cursor)
-    next_cursor, rows = public_event_page(connection, cursor, latest, batch_size)
-    for row in rows:
-        writer.append(row["local_time"], row["summary"], int(row["id"]), replay=True)
-    writer.replay_page_completed()
-    return next_cursor, rows
+    own = not connection.in_transaction
+    if own:
+        connection.execute("BEGIN")
+    try:
+        generation = database_generation(connection)
+        next_cursor, rows = public_event_page(connection, cursor, latest, batch_size)
+        if own:
+            connection.commit()
+    except BaseException:
+        if own:
+            connection.rollback()
+        raise
+    return persist_activity_page(writer, next_cursor, rows, generation)
+
+
+def observer_snapshot(connection, previous_generation, previous_latest,
+                      display_cutoff, archive_cursor, batch_size=MAX_ROWS):
+    """Read the generation, bounds and both public pages in one snapshot.
+
+    Release the native read transaction before any GUI or file writes.
+    A generation change or visible rewind starts a new replay; an ordinary
+    append never resets the two independent high-water cursors.
+    """
+    if connection.in_transaction or batch_size <= 0:
+        raise ValueError("Observer requires its own bounded read snapshot")
+    connection.execute("BEGIN")
+    try:
+        generation = database_generation(connection)
+        latest = int(connection.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM main.r2_log_events"
+        ).fetchone()[0])
+        reset = (display_cutoff is None or generation != previous_generation
+                 or (previous_latest is not None and latest < previous_latest))
+        if reset:
+            allowed_types = tuple(sorted(PUBLIC_EVENT_TYPES))
+            placeholders = ",".join("?" for _ in allowed_types)
+            rows = connection.execute(
+                "SELECT id,local_time,category,event_type,summary FROM main.r2_log_events "
+                "WHERE id<=? AND category IN ('world','media') "
+                f"AND event_type IN ({placeholders}) ORDER BY id DESC LIMIT ?",
+                (latest, *allowed_types, batch_size),
+            ).fetchall()
+            live_rows = list(reversed(rows))
+            next_display = latest
+            archive_cursor = 0
+        else:
+            next_display, live_rows = public_event_page(connection, display_cutoff, latest, batch_size)
+        next_archive, archive_rows = public_event_page(connection, archive_cursor, latest, batch_size)
+        connection.commit()
+        return generation, latest, reset, next_display, live_rows, next_archive, archive_rows
+    except BaseException:
+        connection.rollback()
+        raise
 
 
 def main() -> int:
@@ -230,48 +402,64 @@ def main() -> int:
     ttk.Label(root, textvariable=status, anchor="w", padding=(12, 4)).pack(fill="x")
     last_id = None
     display_cutoff = None
+    previous_generation = None
+    previous_latest = None
+    connection_identity = None
     activity_writer = ActivityWriter(ACTIVITY_FILE)
     connection = None
     last_open_attempt = 0.0
     activity_file_error = False
-    allowed_types = tuple(sorted(PUBLIC_EVENT_TYPES))
-    allowed_placeholders = ",".join("?" for _ in allowed_types)
+
     def poll():
         nonlocal last_id, display_cutoff, connection, last_open_attempt, activity_file_error
+        nonlocal previous_generation, previous_latest, connection_identity
         try:
+            # A retained SQLite connection continues to read the old inode
+            # after a path replacement. Reopen before querying a new store.
+            if connection is not None and database_path_identity() != connection_identity:
+                connection.close()
+                connection = None
+                last_open_attempt = 0.0
             if connection is None and time.monotonic() - last_open_attempt >= 2.0:
                 last_open_attempt = time.monotonic()
                 if DATABASE.exists():
+                    candidate = None
                     try:
-                        connection = open_database()
-                    except sqlite3.Error:
+                        before = database_path_identity()
+                        candidate = open_database()
+                        after = database_path_identity()
+                        if before != after:
+                            raise OSError(errno.ESTALE, "Life Log path changed during open")
+                        if after != connection_identity:
+                            last_id = None
+                            display_cutoff = None
+                            previous_generation = None
+                            previous_latest = None
+                        connection_identity = after
+                        connection = candidate
+                        candidate = None
+                    except (sqlite3.Error, OSError):
+                        if candidate is not None:
+                            candidate.close()
                         connection = None
             if connection is not None:
-                latest = connection.execute(
-                    "SELECT COALESCE(MAX(id), 0) FROM r2_log_events"
-                ).fetchone()[0]
-                # The popup initially shows the latest approved summaries.
-                # Activity.txt independently catches up from the first ID,
-                # including events created while this popup was closed.
-                if last_id is None:
-                    rows = connection.execute(
-                        "SELECT id, local_time, category, event_type, summary "
-                        "FROM r2_log_events WHERE id <= ? "
-                        "AND category IN ('world','media') "
-                        f"AND event_type IN ({allowed_placeholders}) ORDER BY id DESC LIMIT ?",
-                        (latest, *allowed_types, MAX_ROWS),
-                    ).fetchall()
-                    for row in reversed(rows):
-                        summary = " ".join((row["summary"] or "").split())
-                        local_time = row["local_time"] or "time unavailable"
-                        tree.insert("", "end", iid=str(row["id"]),
-                                    values=(local_time, summary))
+                # Archive errors must not hold the live public display back.
+                archive_error = None
+                archive_cursor = last_id or 0
+                try:
+                    archive_cursor = activity_writer.replay_cursor(archive_cursor)
+                except OSError as exc:
+                    archive_error = exc
+                generation, latest, reset, next_display, live_rows, next_cursor, archive_rows = observer_snapshot(
+                    connection, previous_generation, previous_latest, display_cutoff, archive_cursor
+                )
+                if database_path_identity() != connection_identity:
+                    raise OSError(errno.ESTALE, "Life Log path changed during read")
+                if reset:
+                    children = tree.get_children()
+                    if children:
+                        tree.delete(*children)
                     last_id = 0
-                    display_cutoff = int(latest)
-                # Read the live stream directly. Historical file replay may
-                # lag or fail without hiding newer approved events.
-                next_display, live_rows = public_event_page(
-                    connection, display_cutoff, int(latest))
                 for row in live_rows:
                     item_id = str(row["id"])
                     if not tree.exists(item_id):
@@ -279,9 +467,12 @@ def main() -> int:
                         tree.insert("", "end", iid=item_id,
                                     values=(row["local_time"] or "time unavailable", summary))
                 display_cutoff = next_display
+                previous_generation = generation
+                previous_latest = latest
                 try:
-                    next_cursor, _ = reconcile_activity_page(
-                        connection, activity_writer, last_id, int(latest))
+                    if archive_error is not None:
+                        raise archive_error
+                    persist_activity_page(activity_writer, next_cursor, archive_rows, generation)
                 except OSError as exc:
                     # Retry only the file batch, not the live display.
                     activity_file_error = True
@@ -297,7 +488,7 @@ def main() -> int:
                     tree.yview_moveto(1.0)
                 if not activity_file_error:
                     status.set(f"Live · public factual events only · saving to {ACTIVITY_FILE}")
-        except sqlite3.Error:
+        except (sqlite3.Error, OSError):
             if connection is not None:
                 try:
                     connection.close()

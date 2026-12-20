@@ -8,7 +8,7 @@ poll_start = source_text.index("    def poll():")
 poll_end = source_text.index("    def close():", poll_start)
 poll = source_text[poll_start:poll_end]
 assert "if not tree.exists(item_id):" in poll, "retries must not insert duplicate UI rows"
-assert "last_id = 0" in poll and "reconcile_activity_page(" in poll and "last_id = next_cursor" in poll, (
+assert "last_id = 0" in poll and "persist_activity_page(" in poll and "last_id = next_cursor" in poll, (
     "the Activity file replays historical approved rows and only advances after full-page persistence"
 )
 assert "except OSError as exc:" in poll and "activity_file_error = True" in poll, (
@@ -208,7 +208,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert cursor == 4
     assert output.read_bytes() == original + b"[2026-11-26] Fourth (event #4)\n"
     db.close()
-assert poll.index("next_display, live_rows = public_event_page(") < poll.index("display_cutoff = next_display") < poll.index("next_cursor, _ = reconcile_activity_page(")
+assert poll.index("= observer_snapshot(") < poll.index("display_cutoff = next_display") < poll.index("persist_activity_page(")
 assert poll.index("except OSError as exc:") < poll.index("last_id = next_cursor")
 
 # A blocked historical file cannot hold back the live public-event cursor.
@@ -251,3 +251,172 @@ with tempfile.TemporaryDirectory() as directory:
     assert module.public_event_page(db, display_cursor, 13, batch_size=2) == (13, [])
     db.close()
 print("Observer live rotation, truncation, mid-page replacement and popup high-water regression passed.")
+
+
+# Enrolled native identity and public row content belong to one snapshot.
+# A different generation can reuse numeric IDs even if summaries happen
+# to be identical; the original file remains append-only.
+with tempfile.TemporaryDirectory() as directory:
+    output = Path(directory) / "Activity.txt"
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE r2_log_events "
+               "(id INTEGER PRIMARY KEY,local_time TEXT,category TEXT,event_type TEXT,summary TEXT)")
+    db.executemany("INSERT INTO r2_log_events VALUES(?,?,?,?,?)", [
+        (1, "2026-12-20", "world", "object_added", "Same public bytes"),
+        (2, "2026-12-20", "thinking", "thought", "PRIVATE"),
+    ])
+    db.commit()
+    writer = module.ActivityWriter(output)
+    def read_and_save(previous_generation=None, previous_latest=None, display=None, archive=0):
+        generation, latest, reset, cutoff, live, cursor, rows = module.observer_snapshot(
+            db, previous_generation, previous_latest, display, archive, batch_size=2
+        )
+        assert not db.in_transaction
+        module.persist_activity_page(writer, cursor, rows, generation)
+        return generation, latest, reset, cutoff, cursor, [row["id"] for row in live]
+
+    assert read_and_save() == (None, 2, True, 2, 2, [1])
+    legacy = output.read_bytes()
+    a, b = b"a"*16, b"b"*16
+    db.execute("CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB)")
+    db.execute("INSERT INTO r2_ci_store_identity VALUES(1,?)", (a,))
+    db.execute("INSERT INTO r2_log_events VALUES(3,'2026-12-20','media','activity_ended','A only')")
+    db.commit()
+    assert read_and_save(None, 2, 2, 2) == (a, 3, True, 3, 3, [1,3])
+    enrolled = output.read_bytes()
+    baseline = module.ACTIVITY_BASELINE_PREFIX + a.hex().encode() + b"\n"
+    assert enrolled.startswith(legacy + baseline)
+    assert enrolled.count(b"(event #1)\n") == 1
+    assert enrolled.count(b"(event #3)\n") == 1
+    assert b"PRIVATE" not in enrolled
+    # Restart must not lose the first replay baseline or duplicate rows.
+    writer = module.ActivityWriter(output)
+    assert read_and_save() == (a, 3, True, 3, 3, [1,3])
+    assert output.read_bytes() == enrolled
+
+    db.execute("UPDATE r2_ci_store_identity SET generation=?", (b,))
+    db.execute("UPDATE r2_log_events SET summary='B only' WHERE id=3")
+    db.commit()
+    assert read_and_save(a, 3, 3, 3) == (b, 3, True, 3, 3, [1,3])
+    both = output.read_bytes()
+    assert both.startswith(enrolled)
+    assert both.count(b"(event #1)\n") == 2  # identical public bytes, distinct lineage
+    assert both.count(b"(event #3)\n") == 2
+    assert b"PRIVATE" not in both
+    writer = module.ActivityWriter(output)
+    assert read_and_save() == (b, 3, True, 3, 3, [1,3])
+    assert output.read_bytes() == both
+
+    # Same-generation divergent restore is not automatically reconciled.
+    # Exact known scoped IDs with changed public content refuse archival
+    # publication; the independent live snapshot still exposes the row.
+    db.execute("UPDATE r2_log_events SET summary='Conflicting B' WHERE id=1")
+    db.execute("DELETE FROM r2_log_events WHERE id=3")
+    db.commit()
+    generation, latest, reset, cutoff, live, cursor, rows = module.observer_snapshot(
+        db, b, 3, 3, 3
+    )
+    assert (generation, latest, reset, cutoff, cursor) == (b, 2, True, 2, 2)
+    assert [row["summary"] for row in live] == ["Conflicting B"]
+    try:
+        module.persist_activity_page(writer, cursor, rows, generation)
+    except OSError as exc:
+        assert exc.errno == module.errno.ESTALE
+    else:
+        raise AssertionError("divergent same-generation event silently deduplicated")
+    assert output.read_bytes() == both
+
+    # Missing identity on a previously enrolled archive is not a license
+    # to silently classify current numeric IDs as the former lineage.
+    db.execute("DROP TABLE r2_ci_store_identity")
+    db.commit()
+    try:
+        read_and_save(b, 2, 2, 2)
+    except OSError as exc:
+        assert exc.errno == module.errno.ESTALE
+    else:
+        raise AssertionError("unidentified source entered enrolled archive")
+    assert output.read_bytes() == both
+    db.execute("CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB)")
+    db.execute("INSERT INTO r2_ci_store_identity VALUES(1,zeroblob(16))")
+    db.commit()
+    try:
+        module.observer_snapshot(db, None, None, None, 0)
+    except sqlite3.DatabaseError:
+        assert not db.in_transaction
+    else:
+        raise AssertionError("malformed identity treated as legacy")
+    db.close()
+
+# The file's scoped event prefix and legacy baseline are durable
+# independently of a popup session. Preserve exact torn-record repair
+# when the complete generation token is present.
+with tempfile.TemporaryDirectory() as directory:
+    output = Path(directory) / "Activity.txt"
+    generation = b"z"*16
+    module.append_activity_line(output, "2026-12-20", "Legacy", 1)
+    baseline = module.ACTIVITY_BASELINE_PREFIX + generation.hex().encode() + b"\n"
+    with output.open("ab") as stream:
+        stream.write(baseline[:-1])
+    writer = module.ActivityWriter(output)
+    writer.append("2026-12-20", "Legacy", 1, generation=generation)
+    prior = output.read_bytes()
+    assert prior.endswith(baseline)
+    record = (b"R2 Life Log event " + generation.hex().encode() +
+              b" [2026-12-20] Second (event #2)\n")
+    with output.open("ab") as stream:
+        stream.write(record[:-4])
+    writer = module.ActivityWriter(output)
+    writer.append("2026-12-20", "Second", 2, generation=generation)
+    assert output.read_bytes() == prior + record
+    with output.open("ab") as stream:
+        stream.write(b"R2 Life Log event ")
+    torn = output.read_bytes()
+    try:
+        writer.append("2026-12-20", "Third", 3, generation=generation)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("ambiguous torn store identity was invented")
+    assert output.read_bytes() == torn
+print("Observer native generation, public-byte conflict, legacy replay and torn identity contracts passed.")
+
+
+# A read-only SQLite handle is bound to its opened file, not to future
+# replacements of the configured path. The popup checks that path identity
+# before and after its snapshot, and reopens/resets when it changes.
+with tempfile.TemporaryDirectory() as directory:
+    previous_path = module.DATABASE
+    path = Path(directory) / "life.db"
+    replacement = Path(directory) / "replacement.db"
+    def seed(path, generation, summary):
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE r2_ci_store_identity(id INTEGER PRIMARY KEY,generation BLOB)")
+            db.execute("INSERT INTO r2_ci_store_identity VALUES(1,?)", (generation,))
+            db.execute("CREATE TABLE r2_log_events "
+                       "(id INTEGER PRIMARY KEY,local_time TEXT,category TEXT,event_type TEXT,summary TEXT)")
+            db.execute("INSERT INTO r2_log_events VALUES(1,'2026-12-20','world','object_added',?)", (summary,))
+        db.close()
+    seed(path, b"a"*16, "Old path")
+    seed(replacement, b"b"*16, "New path")
+    module.DATABASE = path
+    old_identity = module.database_path_identity()
+    old = module.open_database()
+    try:
+        assert module.observer_snapshot(old, None, None, None, 0)[0] == b"a"*16
+        replacement.replace(path)
+        assert module.database_path_identity() != old_identity
+    finally:
+        old.close()
+    reopened = module.open_database()
+    try:
+        snapshot = module.observer_snapshot(reopened, b"a"*16, 1, 1, 1)
+        assert snapshot[0] == b"b"*16 and snapshot[2]
+        assert [row["summary"] for row in snapshot[4]] == ["New path"]
+        assert reopened.execute("PRAGMA query_only").fetchone()[0] == 1
+    finally:
+        reopened.close()
+        module.DATABASE = previous_path
+assert poll.count("database_path_identity()") >= 4
+print("Observer configured-path replacement is detected without writing the native store.")
