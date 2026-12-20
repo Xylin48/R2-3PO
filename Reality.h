@@ -33,6 +33,8 @@ int r2_reality_tick(void);
 
 /* Caller frees all returned strings. */
 char *r2_reality_status(void);
+/* Exact current numeric needs after a successful tick; outputs unchanged on failure. */
+int r2_reality_needs_snapshot(double *fullness, double *sleepiness);
 /* Caller frees evidence based on the original conversation's creation time. */
 char *r2_reality_age_context(void);
 char *r2_reality_room_look(void);
