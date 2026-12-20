@@ -378,6 +378,19 @@ int r2_log_replay_reflections(void);
 /* Retry accepted conversation archives and evidence links in event order. */
 int r2_log_replay_conversation_archives(void);
 
+/* Caller-owned continuation for a finite pending-evidence sweep. Initialize
+ * to zero and keep the same lane until completion. Each call attempts at
+ * most limit event identities, and may yield before the next identity.
+ * 1: continue, 0: complete, -1: sweep encountered a failure. Pending rows
+ * remain authoritative; failed identities are retried by the next sweep. */
+typedef struct {
+    int64_t after, through;
+    int active, failed;
+} R2LogReplayCursor;
+enum { R2_LOG_REPLAY_CONVERSATIONS = 1, R2_LOG_REPLAY_REFLECTIONS = 2 };
+int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
+                       int (*yield)(void));
+
 /* Link two events by a named relationship. */
 int r2_log_link(int64_t from_event_id, int64_t to_event_id,
                 const char *relationship, const char *notes);
