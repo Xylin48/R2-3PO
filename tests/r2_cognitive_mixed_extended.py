@@ -830,7 +830,7 @@ def mixed_run(base: Path, binary: Path, url: str, args, *, layout="three-file", 
                         # is missed and the fixture retains its failure.
                         (base / "feedback-drain.json").write_text(
                             json.dumps(disputed_followup, indent=2) + "\n", encoding="utf-8")
-                        assert not drain["process_exited"] and drain["complete_at_last_sample"], disputed_followup
+                        assert not drain["process_exited"] and drain["complete_at_last_sample_within_deadline"], disputed_followup
                         stage = drain["event_stages"][final_event]
                         assert stage["available_at_last_sample"] and stage["last_stages"]["acknowledged"], stage
                     else:
