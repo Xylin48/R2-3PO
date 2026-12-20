@@ -181,17 +181,17 @@ class OvernightServiceTests(unittest.TestCase):
         self.assertIn('run_as_r2 mktemp -d -- "$R2_ROOT/.r2-build.XXXXXXXX"', source)
         self.assertIn('TEMP_EXEC="$R2_BUILD_DIR/r2"', source)
         self.assertIn('mv -fT -- "$TEMP_EXEC" "$R2_EXEC"', source)
-        self.assertEqual(source.count('mv -fT -- "$restore_exec" "$R2_EXEC"'), 2)
+        self.assertEqual(source.count('mv -fT -- "$restore_exec" "$R2_EXEC"'), 1)
         self.assertIn('BACKUP_EXEC="$(run_as_r2 mktemp "$R2_ROOT/r2.previous.XXXXXX")"', source)
         self.assertIn('cp "$R2_EXEC" "$BACKUP_EXEC"', source)
         self.assertIn("rollback_previous_executable() {", source)
         self.assertIn('run_as_r2 cp "$BACKUP_EXEC" "$restore_exec"', source)
         self.assertIn("NEW_EXEC_INSTALLED=1", source)
-        self.assertIn("automatic early-exit rollback", source)
+        self.assertIn("automatic executable rollback", source)
         self.assertIn("trap cleanup_on_exit EXIT", source)
         self.assertIn('run_as_r2 chmod 0755 "$R2_EXEC"', source)
         self.assertIn("refusing symlinked existing executable", source)
-        self.assertEqual(source.count("rollback_previous_executable || log"), 3)
+        self.assertEqual(source.count("rollback_previous_executable || log"), 1)
         self.assertLess(source.index('cp "$R2_EXEC" "$BACKUP_EXEC"'),
                         source.index('mv -fT -- "$TEMP_EXEC" "$R2_EXEC"'))
         self.assertLess(
@@ -200,8 +200,12 @@ class OvernightServiceTests(unittest.TestCase):
         )
         self.assertIn('if ! root_run systemctl start r2-3po.service; then', source)
         self.assertLess(source.index('if ! wait_for_core_ready; then'),
-                        source.index('if ! root_run systemctl enable r2-3po.service; then'))
+                        source.index('if ! publish_boot_links; then'))
         self.assertNotIn("systemctl enable --now r2-3po.service", source)
+        self.assertLess(source.index('if ! publish_boot_links; then'),
+                        source.index('fail "R2 invocation changed during boot-link publication'))
+        self.assertLess(source.index('fail "R2 invocation changed during boot-link publication'),
+                        source.index('INSTALL_SUCCEEDED=1'))
         self.assertEqual(source.count("systemctl start r2-3po.service"), 1)
         bootstrap = ROOT / "tools/r2_install_root_bootstrap.sh"
         desktop = ROOT / "R2_Launch_Code.sh"
@@ -233,7 +237,8 @@ class OvernightServiceTests(unittest.TestCase):
         r2_end = source.index("\nR2_SERVICE_UNIT_EOF", r2_start)
         self.assertEqual(source[ollama_start:ollama_end], ollama_unit)
         self.assertEqual(source[r2_start:r2_end], r2_unit)
-        self.assertIn("systemctl enable --now r2-ollama.service", source)
+        self.assertIn("if ! root_run systemctl start r2-ollama.service; then", source)
+        self.assertNotIn("systemctl enable --now r2-ollama.service", source)
         self.assertIn("preflight_ollama_model.py", source)
         self.assertIn("PREFLIGHT_GPU=20", source)
         self.assertIn("PREFLIGHT_CTX=8192", source)
@@ -311,39 +316,68 @@ root_run() {
         source = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")
         cleanup = source[source.index("cleanup_unit_staging() {"):
                          source.index("wait_for_core_ready() {")]
-        for stop_status in (0, 1):
-            with self.subTest(stop_status=stop_status), tempfile.TemporaryDirectory() as temp:
+        rollback = source[source.index("rollback_previous_executable() {"):
+                          source.index('[[ -d "$R2_SOURCE" ]]')]
+        for prior, stop_status, state, state_status, expected in (
+            ("existing", 0, "inactive", 3, "previous"),
+            ("existing", 1, "inactive", 3, "candidate"),
+            ("existing", 0, "unknown", 4, "candidate"),
+            ("existing", 0, "inactive", 1, "candidate"),
+            ("lost", 0, "inactive", 3, "candidate"),
+            ("absent", 0, "inactive", 3, None),
+        ):
+            with self.subTest(prior=prior, stop=stop_status, state=state), tempfile.TemporaryDirectory() as temp:
                 folder = Path(temp)
                 live = folder / "r2"
                 backup = folder / "previous"
                 live.write_text("candidate")
-                backup.write_text("previous")
-                script = """
+                if prior == "existing":
+                    backup.write_text("previous")
+                script = r"""
 set -euo pipefail
 R2_ROOT="$1"
 R2_EXEC="$1/r2"
 BACKUP_EXEC="$1/previous"
 TEMP_EXEC="$1/pending"
+R2_BUILD_DIR=""
 UNIT_STAGING_DIR=""
 INSTALL_SUCCEEDED=0
 NEW_EXEC_INSTALLED=1
 CORE_START_ATTEMPTED=1
 OLLAMA_STATE_CAPTURED=0
-STOP_STATUS="$2"
-log() { printf '%s\\n' "$*"; }
+UNIT_CHANGE_ATTEMPTED=0
+UNIT_ROLLBACK_DIR=""
+UNIT_REPLACE_DIR=""
+PRIOR_EXEC_PRESENT=1
+if [[ "$2" == absent ]]; then PRIOR_EXEC_PRESENT=0; BACKUP_EXEC=""; fi
+STOP_STATUS="$3"
+ACTIVE_STATE="$4"
+ACTIVE_STATUS="$5"
+log() { printf '%s\n' "$*"; }
 root_run() {
-    [[ "$*" == "systemctl disable --now r2-3po.service" ]] || return 2
-    [[ "$(cat "$R2_EXEC")" == candidate ]] || return 2
-    printf 'stop attempted\\n'
-    return "$STOP_STATUS"
+    case "$*" in
+        "systemctl stop r2-3po.service")
+            [[ "$(cat "$R2_EXEC")" == candidate ]] || return 2
+            printf 'stop attempted\n'
+            return "$STOP_STATUS" ;;
+        "systemctl is-active r2-3po.service")
+            printf '%s\n' "$ACTIVE_STATE"; return "$ACTIVE_STATUS" ;;
+        *) return 2 ;;
+    esac
 }
 run_as_r2() { "$@"; }
-""" + cleanup + 'kill -TERM "$BASHPID"\n'
-                result = subprocess.run(["bash", "-c", script, "fixture", temp, str(stop_status)],
-                                        capture_output=True, text=True, timeout=5)
+""" + cleanup + rollback + 'kill -TERM "$BASHPID"\n'
+                result = subprocess.run(
+                    ["bash", "-c", script, "fixture", temp, prior, str(stop_status),
+                     state, str(state_status)], capture_output=True, text=True, timeout=5)
                 self.assertEqual(result.returncode, 143, result)
                 self.assertIn("stop attempted", result.stdout)
-                self.assertEqual(live.read_text(), "previous" if stop_status == 0 else "candidate")
+                if expected is None:
+                    self.assertFalse(live.exists())
+                else:
+                    self.assertEqual(live.read_text(), expected)
+                if prior == "lost":
+                    self.assertIn("rollback copy is unavailable", result.stdout)
 
     def test_interactive_build_replacement_rejects_directory_and_cleans_candidate(self):
         launcher = (ROOT / "R2_Launch_Code.sh").read_text(encoding="utf-8")
@@ -387,43 +421,262 @@ run_as_r2() { "$@"; }
     def test_installer_restores_private_ollama_state_after_early_failure(self):
         installer = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")
         self.assertIn("OLLAMA_WAS_ACTIVE=0", installer)
-        self.assertIn("OLLAMA_WAS_ENABLED=0", installer)
+        self.assertIn("OLLAMA_STOP_ATTEMPTED=0", installer)
+        self.assertIn("UNIT_CHANGE_ATTEMPTED=0", installer)
         self.assertIn(
-            'OLLAMA_ACTIVE_STATE="$(root_run systemctl is-active r2-ollama.service 2>/dev/null || true)"',
+            'if unit_active r2-ollama.service; then',
             installer,
         )
         self.assertIn(
-            'OLLAMA_ENABLED_STATE="$(root_run systemctl is-enabled r2-ollama.service 2>/dev/null || true)"',
+            'OLLAMA_ENABLED_STATE="$(unit_enablement r2-ollama.service)"',
             installer,
         )
-        self.assertIn("active) OLLAMA_WAS_ACTIVE=1 ;;", installer)
-        self.assertIn("enabled|enabled-runtime|linked|linked-runtime) OLLAMA_WAS_ENABLED=1 ;;", installer)
+        self.assertIn("OLLAMA_WAS_ACTIVE=1", installer)
+        self.assertIn("enabled|enabled-runtime|linked|linked-runtime|disabled", installer)
+        self.assertIn("CORE_ENABLED_STATE=", installer)
+        self.assertNotIn("OLLAMA_WAS_ENABLED", installer)
         self.assertIn("OLLAMA_STATE_CAPTURED=1", installer)
         self.assertIn('if [[ "$INSTALL_SUCCEEDED" != "1"', installer)
-        self.assertIn('systemctl disable --now r2-3po.service', installer)
+        self.assertIn('systemctl stop r2-3po.service', installer)
+        self.assertNotIn('systemctl disable --now r2-3po.service', installer)
         self.assertIn('INSTALL_SUCCEEDED=1', installer)
         self.assertIn('--gameboy-root "$R2_ROOT/Devices/GameBoyAdvance"', installer)
         self.assertIn('run_as_r2 rm -f -- "$R2_EXEC"', installer)
-        self.assertIn('root_run systemctl disable r2-3po.service >/dev/null 2>&1 || true', installer)
+        self.assertNotIn('root_run systemctl disable ', installer)
+        self.assertIn("restore_unit_configuration", installer)
+        self.assertIn("restore_ollama_activity", installer)
         self.assertIn('NEW_EXEC_INSTALLED=0', installer)
         model_copy_section = installer.index("# Keep the desktop user's Ollama service untouched.")
         stop_at = installer.index(
-            'root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true',
+            'if ! root_run systemctl stop r2-ollama.service >/dev/null 2>&1; then',
             model_copy_section,
         )
         self.assertLess(installer.index("OLLAMA_STATE_CAPTURED=1"), stop_at)
         state_check_at = installer.index(
-            'OLLAMA_UNIT_STATE="$(root_run systemctl is-active r2-ollama.service',
+            'unit_stopped r2-ollama.service "$OLLAMA_ENABLED_STATE"',
             stop_at,
         )
         model_copy_at = installer.index('run_as_r2 python3 "$MODEL_COPY_SCRIPT"', model_copy_section)
         self.assertLess(stop_at, state_check_at)
         self.assertLess(state_check_at, model_copy_at)
         self.assertIn("pgrep -u r2 -x ollama", installer)
-        self.assertIn("OLLAMA_ACTIVE_STATE=", installer)
+        self.assertIn("unit_stopped()", installer)
         self.assertIn("OLLAMA_ENABLED_STATE=", installer)
         self.assertIn("could not verify that the private Ollama service stopped", installer)
         self.assertIn("could not verify that no r2-owned Ollama process remains", installer)
+
+    def test_installer_restores_exact_unit_and_link_state(self):
+        # Exercise the original cleanup functions against isolated directory
+        # entries; never invoke systemd or modify a real service.
+        source = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")
+        cleanup = source[source.index("cleanup_unit_staging() {"):
+                         source.index("wait_for_core_ready() {")]
+        cleanup = cleanup.replace("/run/r2-3po-unit-rollback.XXXXXXXX",
+                                  '"$R2_ROOT/.rollback.XXXXXXXX"')
+        for scenario in ("early", "runtime", "conflict", "first_install", "partial_units", "reload_failure"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temp:
+                folder = Path(temp)
+                units = folder / "etc"
+                runtime = folder / "run"
+                wants = units / "multi-user.target.wants"
+                runtime_wants = runtime / "multi-user.target.wants"
+                units.mkdir()
+                runtime_wants.mkdir(parents=True)
+                outside = folder / "original-private.service"
+                outside.write_text("original linked model unit\n")
+                ollama = units / "r2-ollama.service"
+                core = units / "r2-3po.service"
+                runtime_link = runtime_wants / ollama.name
+                unrelated = folder / "unrelated.service"
+                unrelated.write_text("unrelated unit\n")
+                if scenario != "first_install":
+                    wants.mkdir()
+                    ollama.symlink_to(outside)
+                    runtime_link.symlink_to(ollama)
+                    core.write_text("original core unit\n")
+                    core.chmod(0o640)
+                    (wants / core.name).symlink_to(unrelated if scenario == "conflict"
+                                                  else "../r2-3po.service")
+                    (wants / "unrelated.service").symlink_to(unrelated)
+                script = r"""
+set -euo pipefail
+R2_ROOT="$1"
+scenario="$2"
+SYSTEM_UNIT_DIR="$1/etc"
+UNIT_DEST="$1/etc/r2-3po.service"
+OLLAMA_UNIT_DEST="$1/etc/r2-ollama.service"
+WANTS_DIR="$1/etc/multi-user.target.wants"
+RUNTIME_WANTS="$1/run/multi-user.target.wants"
+UNIT_STAGING_DIR="$1/staging"
+mkdir "$UNIT_STAGING_DIR"
+printf 'candidate model unit\n' > "$UNIT_STAGING_DIR/r2-ollama.service"
+printf 'candidate core unit\n' > "$UNIT_STAGING_DIR/r2-3po.service"
+chmod 0644 "$UNIT_STAGING_DIR/"*.service
+UNIT_ROLLBACK_DIR=""
+UNIT_REPLACE_DIR=""
+UNIT_CHANGE_ATTEMPTED=0
+BOOT_LINK_CHANGE_ATTEMPTED=0
+WANTS_CREATED=0
+INSTALL_SUCCEEDED=0
+NEW_EXEC_INSTALLED=0
+CORE_START_ATTEMPTED=0
+OLLAMA_STATE_CAPTURED=1
+OLLAMA_STOP_ATTEMPTED=1
+OLLAMA_NEW_START_ATTEMPTED=0
+OLLAMA_WAS_ACTIVE=0
+model_active=0
+reload_calls=0
+if [[ "$scenario" == runtime || "$scenario" == early ]]; then
+    OLLAMA_WAS_ACTIVE=1
+    model_active=1
+fi
+R2_BUILD_DIR=""
+TEMP_EXEC=""
+BACKUP_EXEC=""
+R2_EXEC="$1/r2"
+log() { printf '%s\n' "$*"; }
+run_as_r2() { "$@"; }
+root_run() {
+    local unit path
+    case "$*" in
+        "systemctl daemon-reload")
+            reload_calls=$((reload_calls + 1))
+            if [[ "$scenario" == reload_failure && "$reload_calls" == 1 ]]; then return 1; fi
+            return 0 ;;
+        "systemctl is-enabled r2-ollama.service"|"systemctl is-enabled r2-3po.service")
+            unit="$3"
+            path="$1"
+            path="$R2_ROOT/etc/$unit"
+            if [[ -L "$path" && "$(readlink "$path")" == /dev/null ]]; then
+                printf 'masked\n'
+            elif [[ -L "$WANTS_DIR/$unit" ]]; then
+                printf 'enabled\n'
+            elif [[ -L "$RUNTIME_WANTS/$unit" ]]; then
+                printf 'enabled-runtime\n'
+            elif [[ -L "$path" ]]; then
+                printf 'linked\n'
+            elif [[ -f "$path" ]]; then
+                printf 'disabled\n'
+            else
+                # Missing unit files may produce only an error and status 4.
+                return 4
+            fi ;;
+        "systemctl show -p LoadState --value r2-ollama.service"|"systemctl show -p LoadState --value r2-3po.service")
+            path="$R2_ROOT/etc/$6"
+            [[ ! -e "$path" && ! -L "$path" ]] || return 1
+            printf 'not-found\n' ;;
+        "systemctl stop r2-ollama.service")
+            printf 'stop\n' >> "$R2_ROOT/actions"
+            model_active=0 ;;
+        "systemctl start r2-ollama.service")
+            if [[ -L "$OLLAMA_UNIT_DEST" ]]; then
+                printf 'start-original\n' >> "$R2_ROOT/actions"
+            else
+                printf 'start-candidate\n' >> "$R2_ROOT/actions"
+            fi
+            model_active=1 ;;
+        "systemctl is-active r2-ollama.service")
+            if [[ "$model_active" == 1 ]]; then printf 'active\n'; return 0; fi
+            printf 'inactive\n'
+            if [[ ! -e "$OLLAMA_UNIT_DEST" && ! -L "$OLLAMA_UNIT_DEST" ]]; then return 4; fi
+            return 3 ;;
+        "systemctl is-active --quiet r2-ollama.service")
+            [[ "$model_active" == 1 ]] ;;
+        *) return 2 ;;
+    esac
+}
+""" + cleanup + r"""
+OLLAMA_ENABLED_STATE="$(unit_enablement r2-ollama.service)"
+CORE_ENABLED_STATE="$(unit_enablement r2-3po.service)"
+capture_unit_configuration
+root_run systemctl stop r2-ollama.service
+if [[ "$scenario" == early ]]; then exit 17; fi
+if [[ "$scenario" == partial_units || "$scenario" == reload_failure ]]; then
+    # Refuse the second rename only during candidate publication. Restoration
+    # uses the real mv after the first failure and must leave the old unit intact.
+    mv() {
+        if [[ "$scenario" == partial_units && "$*" == *"$UNIT_DEST" && -f "$UNIT_REPLACE_DIR/artifact" ]] &&
+           [[ "$(cat "$UNIT_REPLACE_DIR/artifact")" == 'candidate core unit' ]]; then
+            return 1
+        fi
+        command mv "$@"
+    }
+    if publish_unit_configuration; then exit 18; fi
+    exit 17
+fi
+publish_unit_configuration
+OLLAMA_NEW_START_ATTEMPTED=1
+root_run systemctl start r2-ollama.service
+if [[ "$scenario" == conflict ]]; then
+    if publish_boot_links; then exit 18; fi
+else
+    publish_boot_links || exit 19
+fi
+exit 17
+"""
+                result = subprocess.run(["bash", "-c", script, "fixture", temp, scenario],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 17, result)
+                self.assertNotIn("rollback incomplete", result.stdout)
+                self.assertNotIn("could not restore", result.stdout)
+                self.assertEqual(outside.read_text(), "original linked model unit\n")
+                self.assertEqual(unrelated.read_text(), "unrelated unit\n")
+                self.assertEqual(list(folder.glob(".rollback.*")), [])
+                self.assertEqual(list(units.glob(".r2-unit.*")), [])
+                self.assertFalse((folder / "staging").exists())
+                actions = (folder / "actions").read_text().splitlines()
+                if scenario == "first_install":
+                    self.assertFalse(ollama.exists())
+                    self.assertFalse(core.exists())
+                    self.assertFalse(wants.exists())
+                    self.assertEqual(actions, ["stop", "start-candidate", "stop"])
+                else:
+                    self.assertTrue(ollama.is_symlink())
+                    self.assertEqual(ollama.readlink(), outside)
+                    self.assertEqual(core.read_text(), "original core unit\n")
+                    self.assertEqual(core.stat().st_mode & 0o777, 0o640)
+                    self.assertFalse((wants / ollama.name).is_symlink())
+                    self.assertEqual((wants / core.name).readlink(),
+                                     unrelated if scenario == "conflict" else Path("../r2-3po.service"))
+                    self.assertEqual(runtime_link.readlink(), ollama)
+                    self.assertEqual((wants / "unrelated.service").readlink(), unrelated)
+                    expected_actions = (["stop", "start-original"] if scenario == "early"
+                                        else ["stop", "start-candidate", "stop", "start-original"]
+                                        if scenario == "runtime"
+                                        else ["stop"] if scenario in ("partial_units", "reload_failure")
+                                        else ["stop", "start-candidate", "stop"])
+                    self.assertEqual(actions, expected_actions)
+
+    def test_installer_refuses_symlinked_unit_parent_before_capture(self):
+        source = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")
+        helpers = source[source.index("unit_artifact_paths() {"):
+                         source.index("cleanup_unit_replacement() {")]
+        helpers = helpers.replace("/run/r2-3po-unit-rollback.XXXXXXXX",
+                                  '"$R2_ROOT/.rollback.XXXXXXXX"')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            units = root / "units"
+            outside = root / "outside"
+            units.mkdir()
+            outside.mkdir()
+            (outside / "unrelated.service").write_text("untouched")
+            (units / "multi-user.target.wants").symlink_to(outside, target_is_directory=True)
+            fixture = helpers + r"""
+R2_ROOT="$1"
+SYSTEM_UNIT_DIR="$R2_ROOT/units"
+WANTS_DIR="$SYSTEM_UNIT_DIR/multi-user.target.wants"
+UNIT_DEST="$SYSTEM_UNIT_DIR/r2-3po.service"
+OLLAMA_UNIT_DEST="$SYSTEM_UNIT_DIR/r2-ollama.service"
+UNIT_ROLLBACK_DIR=""
+log() { :; }
+if capture_unit_configuration; then exit 1; fi
+[[ -z "$UNIT_ROLLBACK_DIR" ]]
+"""
+            result = subprocess.run(["bash", "-c", fixture, "fixture", temp],
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result)
+            self.assertEqual((outside / "unrelated.service").read_text(), "untouched")
+            self.assertEqual(list(root.glob(".rollback.*")), [])
 
     def test_installer_reaches_smaller_gpu_policy(self):
         source = (ROOT / "tools/r2_install_root_bootstrap.sh").read_text(encoding="utf-8")

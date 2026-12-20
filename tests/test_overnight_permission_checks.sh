@@ -31,9 +31,9 @@ grep -Fq 'run_as_r2 test -r "$path"' "$BOOTSTRAP" ||
     fail "bootstrap no longer verifies workspace readability as r2."
 grep -Fq 'run_as_r2 test -w "$path"' "$BOOTSTRAP" ||
     fail "bootstrap no longer verifies workspace writability as r2."
-grep -Fq 'root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-ollama.service"' "$BOOTSTRAP" ||
+grep -Fq 'replace_unit_artifact "$UNIT_STAGING_DIR/r2-ollama.service" "$OLLAMA_UNIT_DEST"' "$BOOTSTRAP" ||
     fail "bootstrap no longer installs the embedded trusted Ollama unit."
-grep -Fq 'root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-3po.service"' "$BOOTSTRAP" ||
+grep -Fq 'replace_unit_artifact "$UNIT_STAGING_DIR/r2-3po.service" "$UNIT_DEST"' "$BOOTSTRAP" ||
     fail "bootstrap no longer installs the embedded trusted R2 unit."
 
 # The source-tree wrapper is never a privileged deployment entrypoint.

@@ -45,8 +45,10 @@ MODEL_COPY_SCRIPT="$R2_SOURCE/tools/copy_ollama_model.py"
 R2_MODEL="llama3.1:8b"
 R2_VISION_MODEL="qwen3-vl:4b-instruct-q4_K_M"
 R2_OLLAMA_BASE_URL="http://127.0.0.1:11435"
-UNIT_DEST="/etc/systemd/system/r2-3po.service"
-OLLAMA_UNIT_DEST="/etc/systemd/system/r2-ollama.service"
+SYSTEM_UNIT_DIR="/etc/systemd/system"
+UNIT_DEST="$SYSTEM_UNIT_DIR/r2-3po.service"
+OLLAMA_UNIT_DEST="$SYSTEM_UNIT_DIR/r2-ollama.service"
+WANTS_DIR="$SYSTEM_UNIT_DIR/multi-user.target.wants"
 R2_BUILD_DIR=""
 TEMP_EXEC=""
 
@@ -63,13 +65,23 @@ run_as_r2() {
 }
 
 BACKUP_EXEC=""
+PRIOR_EXEC_PRESENT=0
 INSTALL_SUCCEEDED=0
 NEW_EXEC_INSTALLED=0
 CORE_START_ATTEMPTED=0
+CORE_READY_INVOCATION=""
 OLLAMA_STATE_CAPTURED=0
 OLLAMA_WAS_ACTIVE=0
-OLLAMA_WAS_ENABLED=0
+OLLAMA_STOP_ATTEMPTED=0
+OLLAMA_NEW_START_ATTEMPTED=0
+OLLAMA_ENABLED_STATE=""
+CORE_ENABLED_STATE=""
 UNIT_STAGING_DIR=""
+UNIT_ROLLBACK_DIR=""
+UNIT_REPLACE_DIR=""
+UNIT_CHANGE_ATTEMPTED=0
+BOOT_LINK_CHANGE_ATTEMPTED=0
+WANTS_CREATED=0
 
 cleanup_unit_staging() {
     if [[ -n "${UNIT_STAGING_DIR:-}" && -d "$UNIT_STAGING_DIR" ]]; then
@@ -78,47 +90,254 @@ cleanup_unit_staging() {
     fi
 }
 
+# Only the two embedded unit files and the two WantedBy links are owned by
+# this installer. Never use disable as rollback: it removes other existing
+# aliases/links, and enable cannot reconstruct a runtime-only installation.
+unit_artifact_paths() {
+    printf '%s\n' "$OLLAMA_UNIT_DEST" "$UNIT_DEST" \
+        "$WANTS_DIR/r2-ollama.service" "$WANTS_DIR/r2-3po.service"
+}
+
+# Only trusted real directories may contain the privileged entries.
+trusted_unit_directory() {
+    local path="$1" owner mode
+    [[ -d "$path" && ! -L "$path" ]] || return 1
+    owner="$(stat -c '%u' -- "$path")" && mode="$(stat -c '%a' -- "$path")" || return 1
+    [[ "$owner" == "$EUID" && "$mode" =~ ^[0-7]+$ ]] || return 1
+    (( (8#$mode & 022) == 0 ))
+}
+
+validate_unit_parents() {
+    trusted_unit_directory "$SYSTEM_UNIT_DIR" || return 1
+    if [[ -e "$WANTS_DIR" || -L "$WANTS_DIR" ]]; then
+        trusted_unit_directory "$WANTS_DIR" || return 1
+    fi
+}
+
+unit_artifact_matches() {
+    local saved="$1" actual="$2" a b
+    if [[ -L "$saved" ]]; then
+        [[ -L "$actual" ]] || return 1
+        a="$(readlink -n -- "$saved" && printf .)" && b="$(readlink -n -- "$actual" && printf .)" || return 1
+        [[ "$a" == "$b" ]] || return 1
+    else
+        [[ -f "$saved" && ! -L "$saved" && -f "$actual" && ! -L "$actual" ]] || return 1
+        cmp -s -- "$saved" "$actual" || return 1
+    fi
+    a="$(stat -c '%u:%g:%a:%y' -- "$saved")" &&
+    b="$(stat -c '%u:%g:%a:%y' -- "$actual")" &&
+    [[ "$a" == "$b" ]]
+}
+
+capture_unit_configuration() {
+    validate_unit_parents || return 1
+    UNIT_ROLLBACK_DIR="$(mktemp -d /run/r2-3po-unit-rollback.XXXXXXXX)" || return 1
+    chmod 0700 "$UNIT_ROLLBACK_DIR" || return 1
+    local path links i=0
+    while IFS= read -r path; do
+        if [[ -L "$path" || -f "$path" ]]; then
+            # Keep exact directory entries; do not sever shared hardlink identity.
+            links="$(stat -c '%h' -- "$path")" || return 1
+            [[ "$links" == 1 ]] || return 1
+            cp -a -- "$path" "$UNIT_ROLLBACK_DIR/$i" &&
+            unit_artifact_matches "$UNIT_ROLLBACK_DIR/$i" "$path" &&
+            printf 'present\n' > "$UNIT_ROLLBACK_DIR/$i.state" || return 1
+        elif [[ -e "$path" ]]; then
+            log "ERROR: unexpected existing unit artifact: $path"
+            return 1
+        else
+            printf 'absent\n' > "$UNIT_ROLLBACK_DIR/$i.state" || return 1
+        fi
+        i=$((i + 1))
+    done < <(unit_artifact_paths)
+    return 0
+}
+
+cleanup_unit_replacement() {
+    [[ -n "$UNIT_REPLACE_DIR" ]] || return 0
+    rm -f -- "$UNIT_REPLACE_DIR/artifact" &&
+    rmdir -- "$UNIT_REPLACE_DIR" || return 1
+    UNIT_REPLACE_DIR=""
+}
+
+# Both install and restoration replace the directory entry, not its target.
+# Stage on the destination filesystem to make the rename atomic. The
+# source is always the root-owned staging or rollback directory.
+replace_unit_artifact() {
+    local src="$1" dest="$2"
+    cleanup_unit_replacement || return 1
+    UNIT_REPLACE_DIR="$(mktemp -d -- "${dest%/*}/.r2-unit.XXXXXXXX")" || return 1
+    if ! cp -a -- "$src" "$UNIT_REPLACE_DIR/artifact" ||
+       ! mv -fT -- "$UNIT_REPLACE_DIR/artifact" "$dest"; then
+        cleanup_unit_replacement || true
+        return 1
+    fi
+    cleanup_unit_replacement
+}
+
+publish_unit_configuration() {
+    # Set the mutation flag before the first replacement, including failure
+    # or interruption between the two files.
+    validate_unit_parents || return 1
+    UNIT_CHANGE_ATTEMPTED=1
+    replace_unit_artifact "$UNIT_STAGING_DIR/r2-ollama.service" "$OLLAMA_UNIT_DEST" &&
+    replace_unit_artifact "$UNIT_STAGING_DIR/r2-3po.service" "$UNIT_DEST" &&
+    root_run systemctl daemon-reload
+}
+
+# Keep an existing equivalent link as-is. Refuse a conflicting path just
+# as ordinary non-forced enablement would; do not take over unrelated links.
+publish_one_boot_link() {
+    local unit="$1" path="$2" target resolved
+    if [[ -L "$path" ]]; then
+        target="$(readlink -fn -- "$unit" && printf .)" || return 1
+        resolved="$(readlink -fn -- "$path" && printf .)" || return 1
+        [[ "$target" == "$resolved" ]] || return 1
+        return 0
+    fi
+    # Atomic creation without replacing an existing directory entry.
+    [[ ! -e "$path" ]] || return 1
+    ln -sT -- "$unit" "$path"
+}
+
+# The two embedded units have exactly one [Install] directive:
+# WantedBy=multi-user.target. Create only those persistent links, after
+# readiness, rather than letting enable/disable manipulate arbitrary prior
+# runtime and custom link arrangements.
+publish_boot_links() {
+    validate_unit_parents || return 1
+    BOOT_LINK_CHANGE_ATTEMPTED=1
+    if [[ ! -d "$WANTS_DIR" ]]; then
+        WANTS_CREATED=1
+        mkdir -m 0755 -- "$WANTS_DIR" || return 1
+    fi
+    publish_one_boot_link "$OLLAMA_UNIT_DEST" "$WANTS_DIR/r2-ollama.service" &&
+    publish_one_boot_link "$UNIT_DEST" "$WANTS_DIR/r2-3po.service" &&
+    root_run systemctl daemon-reload &&
+    [[ "$(root_run systemctl is-enabled r2-ollama.service 2>/dev/null || true)" == enabled ]] &&
+    [[ "$(root_run systemctl is-enabled r2-3po.service 2>/dev/null || true)" == enabled ]]
+}
+
+unit_enablement() {
+    local unit="$1" state load
+    state="$(root_run systemctl is-enabled "$unit" 2>/dev/null || true)"
+    if [[ -z "$state" ]]; then
+        load="$(root_run systemctl show -p LoadState --value "$unit" 2>/dev/null)" || return 1
+        [[ "$load" == not-found ]] || return 1
+        state=not-found
+    fi
+    printf '%s\n' "$state"
+}
+
+# is-active --quiet can also succeed for a reloading unit. The previous
+# model server must have a stable active/inactive disposition.
+unit_active() {
+    local state
+    state="$(root_run systemctl is-active "$1" 2>/dev/null)" &&
+    [[ "$state" == active ]]
+}
+
+unit_stopped() {
+    local state status=0 enablement
+    state="$(root_run systemctl is-active "$1" 2>/dev/null)" || status=$?
+    case "$state:$status" in
+        inactive:3|failed:3) return 0 ;;
+        inactive:4|unknown:4|unknown:3)
+            [[ "${2:-}" == not-found ]] || return 1
+            enablement="$(unit_enablement "$1")" && [[ "$enablement" == not-found ]]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
 stop_failed_activation() {
     [[ "$CORE_START_ATTEMPTED" == "1" ]] || return 0
-    if ! root_run systemctl disable --now r2-3po.service; then
-        log "ERROR: could not stop and disable R2; leaving the executable in place."
+    if ! root_run systemctl stop r2-3po.service || ! unit_stopped r2-3po.service; then
+        log "ERROR: could not verify R2 stopped; leaving the executable and unit configuration in place."
         return 1
     fi
     CORE_START_ATTEMPTED=0
+}
+
+restore_unit_configuration() {
+    [[ "$UNIT_CHANGE_ATTEMPTED" == "1" ]] || return 0
+    [[ -n "$UNIT_ROLLBACK_DIR" && -d "$UNIT_ROLLBACK_DIR" ]] || return 1
+    validate_unit_parents || return 1
+    if [[ "$OLLAMA_NEW_START_ATTEMPTED" == "1" ]]; then
+        root_run systemctl stop r2-ollama.service >/dev/null 2>&1 &&
+        unit_stopped r2-ollama.service || return 1
+    fi
+    local path prior expected actual i=0 failed=0
+    while IFS= read -r path; do
+        prior=""
+        if ! IFS= read -r prior < "$UNIT_ROLLBACK_DIR/$i.state"; then
+            failed=1
+        elif (( i < 2 )); then
+            if [[ "$prior" == present ]]; then
+                if ! unit_artifact_matches "$UNIT_ROLLBACK_DIR/$i" "$path"; then
+                    replace_unit_artifact "$UNIT_ROLLBACK_DIR/$i" "$path" &&
+                    unit_artifact_matches "$UNIT_ROLLBACK_DIR/$i" "$path" || failed=1
+                fi
+            elif [[ "$prior" == absent ]]; then
+                rm -f -- "$path" || failed=1
+                [[ ! -e "$path" && ! -L "$path" ]] || failed=1
+            else
+                failed=1
+            fi
+        elif [[ "$prior" == present ]]; then
+            # Existing boot links were never replaced, even when conflicting.
+            unit_artifact_matches "$UNIT_ROLLBACK_DIR/$i" "$path" || failed=1
+        elif [[ "$prior" == absent ]]; then
+            if [[ -e "$path" || -L "$path" ]]; then
+                expected="$OLLAMA_UNIT_DEST"
+                (( i == 2 )) || expected="$UNIT_DEST"
+                if [[ "$BOOT_LINK_CHANGE_ATTEMPTED" == "1" && -L "$path" ]] &&
+                   actual="$(readlink -n -- "$path" && printf .)" && [[ "$actual" == "$expected." ]]; then
+                    rm -f -- "$path" || failed=1
+                else
+                    failed=1
+                fi
+            fi
+            [[ ! -e "$path" && ! -L "$path" ]] || failed=1
+        else
+            failed=1
+        fi
+        i=$((i + 1))
+    done < <(unit_artifact_paths)
+    if [[ "$WANTS_CREATED" == "1" && -d "$WANTS_DIR" ]]; then
+        rmdir -- "$WANTS_DIR" || failed=1
+    fi
+    (( failed == 0 )) || return 1
+    root_run systemctl daemon-reload || return 1
+    local ollama_state core_state
+    ollama_state="$(unit_enablement r2-ollama.service)" &&
+    core_state="$(unit_enablement r2-3po.service)" &&
+    [[ "$ollama_state" == "$OLLAMA_ENABLED_STATE" &&
+       "$core_state" == "$CORE_ENABLED_STATE" ]] || return 1
+    UNIT_CHANGE_ATTEMPTED=0
+}
+
+restore_ollama_activity() {
+    [[ "$OLLAMA_STATE_CAPTURED" == "1" && "$OLLAMA_STOP_ATTEMPTED" == "1" ]] || return 0
+    if [[ "$OLLAMA_WAS_ACTIVE" == "1" ]]; then
+        if ! unit_active r2-ollama.service; then
+            unit_stopped r2-ollama.service "$OLLAMA_ENABLED_STATE" || return 1
+            root_run systemctl start r2-ollama.service >/dev/null 2>&1 || return 1
+        fi
+        unit_active r2-ollama.service
+    else
+        # Never start an originally inactive server to restore enablement.
+        unit_stopped r2-ollama.service "$OLLAMA_ENABLED_STATE"
+    fi
 }
 
 cleanup_on_exit() {
     local status=$?
     trap - EXIT
     trap '' INT TERM
-    cleanup_unit_staging
-
-    # Cover failures after replacing R2 but before the explicit activation
-    # rollback path (for example, chmod/date/systemd setup failures).
-    if [[ "$status" -ne 0 && "$INSTALL_SUCCEEDED" != "1" &&
-          "$NEW_EXEC_INSTALLED" == "1" ]] && stop_failed_activation; then
-        if [[ -n "$BACKUP_EXEC" && -f "$BACKUP_EXEC" ]]; then
-            local restore_exec=""
-            restore_exec="$(run_as_r2 mktemp "$R2_ROOT/r2.restore.XXXXXX" 2>/dev/null)" || true
-            if [[ -n "$restore_exec" ]] &&
-               run_as_r2 cp "$BACKUP_EXEC" "$restore_exec" &&
-               run_as_r2 chmod 0755 "$restore_exec" &&
-               run_as_r2 mv -fT -- "$restore_exec" "$R2_EXEC"; then
-                NEW_EXEC_INSTALLED=0
-                log "Restored previous executable from $BACKUP_EXEC after an early installer failure."
-            else
-                [[ -z "$restore_exec" ]] || run_as_r2 rm -f "$restore_exec" || true
-                log "ERROR: automatic early-exit rollback could not restore $BACKUP_EXEC."
-                root_run systemctl stop r2-3po.service >/dev/null 2>&1 || true
-            fi
-        else
-            log "ERROR: installer failed after replacing R2, but no prior executable exists to restore."
-            root_run systemctl stop r2-3po.service >/dev/null 2>&1 || true
-            root_run systemctl disable r2-3po.service >/dev/null 2>&1 || true
-            run_as_r2 rm -f -- "$R2_EXEC" ||
-                log "ERROR: could not remove the failed first-install executable: $R2_EXEC"
-            NEW_EXEC_INSTALLED=0
-        fi
+    # There is one rollback owner for early errors, signals and activation failure.
+    if [[ "$INSTALL_SUCCEEDED" != "1" && "$NEW_EXEC_INSTALLED" == "1" ]]; then
+        rollback_previous_executable || log "ERROR: automatic executable rollback was incomplete."
     fi
     if [[ -n "${TEMP_EXEC:-}" ]]; then
         run_as_r2 rm -f -- "$TEMP_EXEC" || true
@@ -128,21 +347,29 @@ cleanup_on_exit() {
             log "WARNING: could not remove temporary build directory: $R2_BUILD_DIR"
     fi
 
-    # The installer stops the private model server while repairing its model
-    # store. If any pre-activation step fails, restore its original enabled and
-    # active state instead of leaving a previously running service stranded.
-    if [[ "$INSTALL_SUCCEEDED" != "1" &&
-          "$OLLAMA_STATE_CAPTURED" == "1" && "$CORE_START_ATTEMPTED" == "0" ]]; then
-        if [[ "$OLLAMA_WAS_ENABLED" == "1" ]]; then
-            root_run systemctl enable r2-ollama.service >/dev/null 2>&1 || true
-        else
-            root_run systemctl disable r2-ollama.service >/dev/null 2>&1 || true
+    # Restore the original configuration only after the failed core has
+    # stopped and its executable has been restored/removed. No old service
+    # is launched against replacement units or an un-restored executable.
+    local rollback_ok=1
+    if [[ "$INSTALL_SUCCEEDED" != "1" ]]; then
+        if [[ "$CORE_START_ATTEMPTED" != "0" || "$NEW_EXEC_INSTALLED" != "0" ]]; then
+            rollback_ok=0
+        elif ! restore_unit_configuration; then
+            log "ERROR: could not restore the original unit files or boot links."
+            rollback_ok=0
+        elif ! restore_ollama_activity; then
+            log "ERROR: could not restore the private Ollama service's prior active state."
+            rollback_ok=0
         fi
-        if [[ "$OLLAMA_WAS_ACTIVE" == "1" ]]; then
-            root_run systemctl start r2-ollama.service >/dev/null 2>&1 ||
-                log "WARNING: could not restore the private Ollama service's prior active state."
+    fi
+    cleanup_unit_replacement || log "WARNING: could not remove temporary unit replacement directory."
+    cleanup_unit_staging
+    if [[ -n "$UNIT_ROLLBACK_DIR" ]]; then
+        if [[ "$rollback_ok" == "1" ]]; then
+            rm -rf -- "$UNIT_ROLLBACK_DIR" ||
+                log "WARNING: could not remove the private unit backup: $UNIT_ROLLBACK_DIR"
         else
-            root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
+            log "ERROR: unit rollback incomplete; original configuration retained at $UNIT_ROLLBACK_DIR."
         fi
     fi
     exit "$status"
@@ -171,6 +398,7 @@ wait_for_core_ready() {
             root_run systemctl is-active --quiet r2-3po.service || return 1
             current="$(root_run systemctl show -p InvocationID --value r2-3po.service)" || return 1
             [[ "$current" == "$invocation" ]] || return 1
+            CORE_READY_INVOCATION="$invocation"
             return 0
         fi
         sleep 2
@@ -180,10 +408,15 @@ wait_for_core_ready() {
 }
 
 rollback_previous_executable() {
-    # Stop any failed/new instance before inspecting or restoring the prior binary.
     stop_failed_activation || return 1
-    if [[ -z "$BACKUP_EXEC" || ! -f "$BACKUP_EXEC" ]]; then
-        log "WARNING: no previous executable is available to roll back to; the failed service has been stopped."
+    if [[ "$PRIOR_EXEC_PRESENT" == "0" ]]; then
+        run_as_r2 rm -f -- "$R2_EXEC" || return 1
+        NEW_EXEC_INSTALLED=0
+        log "Removed failed first-install executable; no previous executable existed."
+        return 0
+    fi
+    if [[ -z "$BACKUP_EXEC" || ! -f "$BACKUP_EXEC" || -L "$BACKUP_EXEC" ]]; then
+        log "ERROR: prior executable existed but its rollback copy is unavailable; leaving the candidate stopped."
         return 1
     fi
     local restore_exec=""
@@ -224,28 +457,32 @@ for candidate in \
 done
 [[ "$FAKETIME_FOUND" -eq 1 ]] || fail "libfaketime.so.1 is missing. Install the libfaketime package before activation; do not update package indexes from this launcher."
 
-if root_run systemctl is-active --quiet r2-3po.service 2>/dev/null; then
-    fail "R2 service is already active. Stop it with 'sudo systemctl stop r2-3po' before rebuilding."
-fi
+# Capture prior definitions before stopping either service. Explicit masks,
+# transient/generated units and aliases are administrator-owned configurations,
+# not ordinary installed R2 units that this installer may take over.
+OLLAMA_ENABLED_STATE="$(unit_enablement r2-ollama.service)" || fail "could not establish private Ollama enablement."
+CORE_ENABLED_STATE="$(unit_enablement r2-3po.service)" || fail "could not establish R2 enablement."
+for state in "$OLLAMA_ENABLED_STATE" "$CORE_ENABLED_STATE"; do
+    case "$state" in
+        enabled|enabled-runtime|linked|linked-runtime|disabled|static|indirect|not-found) ;;
+        *) fail "unsupported or unknown prior service enablement ($state); original configuration left untouched." ;;
+    esac
+done
+unit_stopped r2-3po.service "$CORE_ENABLED_STATE" ||
+    fail "R2 service is active, transitioning, or its stopped state cannot be established."
 if pgrep -x r2 >/dev/null 2>&1; then
     fail "an R2 process is already running. Shut it down before rebuilding so its executable and databases are not disturbed."
+else
+    [[ "$?" == 1 ]] || fail "could not verify that no R2 process is running."
 fi
-
-# Record the private Ollama service's pre-install state before any stop/enable
-# operation. A failed model copy/build/preflight must not strand an existing
-# service in a different state from the one the operator had before installing.
-OLLAMA_ACTIVE_STATE="$(root_run systemctl is-active r2-ollama.service 2>/dev/null || true)"
-case "$OLLAMA_ACTIVE_STATE" in
-    active) OLLAMA_WAS_ACTIVE=1 ;;
-    inactive|failed|unknown) OLLAMA_WAS_ACTIVE=0 ;;
-    *) fail "could not establish the private Ollama service's prior active state; refusing installation." ;;
-esac
-OLLAMA_ENABLED_STATE="$(root_run systemctl is-enabled r2-ollama.service 2>/dev/null || true)"
-case "$OLLAMA_ENABLED_STATE" in
-    enabled|enabled-runtime|linked|linked-runtime) OLLAMA_WAS_ENABLED=1 ;;
-    disabled|static|indirect|masked|masked-runtime|generated|transient|alias|not-found) OLLAMA_WAS_ENABLED=0 ;;
-    *) fail "could not establish the private Ollama service's prior enabled state; refusing installation." ;;
-esac
+if unit_active r2-ollama.service; then
+    OLLAMA_WAS_ACTIVE=1
+else
+    unit_stopped r2-ollama.service "$OLLAMA_ENABLED_STATE" ||
+        fail "could not establish private Ollama's prior active state."
+fi
+trusted_unit_directory /etc && trusted_unit_directory /etc/systemd &&
+    capture_unit_configuration || fail "could not capture the original service configuration."
 OLLAMA_STATE_CAPTURED=1
 
 # The existing design stores five SQLite databases inside R2/ alongside source code.
@@ -301,17 +538,13 @@ log "Database snapshot and integrity audit passed: $SNAPSHOT_DIR"
 
 # Keep the desktop user's Ollama service untouched. Copy the already
 # installed models into the dedicated r2-owned model store.
-root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
-OLLAMA_UNIT_STATE="$(root_run systemctl is-active r2-ollama.service 2>/dev/null || true)"
-case "$OLLAMA_UNIT_STATE" in
-    inactive|failed|unknown) ;;
-    active|activating|deactivating|reloading)
-        fail "the private Ollama service remains active or transitioning after the stop request; refusing to mutate its live model store."
-        ;;
-    *)
-        fail "could not verify that the private Ollama service stopped; refusing to mutate its model store."
-        ;;
-esac
+OLLAMA_STOP_ATTEMPTED=1
+if ! root_run systemctl stop r2-ollama.service >/dev/null 2>&1; then
+    [[ "$OLLAMA_ENABLED_STATE" == not-found ]] ||
+        fail "private Ollama stop request failed; original configuration has not been replaced."
+fi
+unit_stopped r2-ollama.service "$OLLAMA_ENABLED_STATE" ||
+    fail "could not verify that the private Ollama service stopped; refusing to mutate its model store."
 if root_run pgrep -u r2 -x ollama >/dev/null 2>&1; then
     fail "an r2-owned Ollama process remains after the stop request; refusing to mutate its live model store."
 else
@@ -445,14 +678,16 @@ StandardError=journal
 WantedBy=multi-user.target
 R2_SERVICE_UNIT_EOF
 
-root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-ollama.service" "$OLLAMA_UNIT_DEST"
-root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-3po.service" "$UNIT_DEST"
-root_run systemctl daemon-reload
-cleanup_unit_staging
-UNIT_STAGING_DIR=""
+# Both files were generated by this protected process. Set their final
+# ownership/mode while still in private staging, never through a destination
+# symlink. The original entries were captured before stopping either service.
+chown root:root "$UNIT_STAGING_DIR/r2-ollama.service" "$UNIT_STAGING_DIR/r2-3po.service"
+chmod 0644 "$UNIT_STAGING_DIR/r2-ollama.service" "$UNIT_STAGING_DIR/r2-3po.service"
+publish_unit_configuration || fail "could not install the trusted embedded unit files."
 
 log "Starting R2's dedicated Ollama server as user r2..."
-if ! root_run systemctl enable --now r2-ollama.service; then
+OLLAMA_NEW_START_ATTEMPTED=1
+if ! root_run systemctl start r2-ollama.service; then
     root_run systemctl --no-pager --full status r2-ollama.service || true
     root_run journalctl -u r2-ollama.service -n 80 --no-pager || true
     fail "R2's private Ollama server could not start. The existing user's Ollama service was not modified."
@@ -535,7 +770,6 @@ if [[ "$PREFLIGHT_STATUS" == "75" && "$PREFLIGHT_POLICY_DEFAULTED" == "1" ]]; th
     done
 fi
 if [[ "$PREFLIGHT_STATUS" != 0 ]]; then
-    root_run systemctl stop r2-ollama.service >/dev/null 2>&1 || true
     fail "R2's private Ollama server failed text and vision preflight. The previous R2 executable was preserved."
 fi
 
@@ -547,6 +781,7 @@ fi
 if [[ -e "$R2_EXEC" ]]; then
     [[ -f "$R2_EXEC" && -x "$R2_EXEC" ]] ||
         fail "existing executable is not a regular executable file: $R2_EXEC"
+    PRIOR_EXEC_PRESENT=1
     BACKUP_EXEC="$(run_as_r2 mktemp "$R2_ROOT/r2.previous.XXXXXX")" ||
         fail "could not reserve a rollback copy path as r2."
     if ! run_as_r2 cp "$R2_EXEC" "$BACKUP_EXEC"; then
@@ -558,8 +793,10 @@ if [[ -e "$R2_EXEC" ]]; then
     log "Previous executable preserved at $BACKUP_EXEC"
 fi
 
-run_as_r2 mv -fT -- "$TEMP_EXEC" "$R2_EXEC"
+# The EXIT trap must also cover a signal immediately after the rename.
+# Restoring the previous state is safe even when the rename itself failed.
 NEW_EXEC_INSTALLED=1
+run_as_r2 mv -fT -- "$TEMP_EXEC" "$R2_EXEC"
 run_as_r2 chmod 0755 "$R2_EXEC"
 
 log "Starting the reviewed R2 release..."
@@ -567,8 +804,7 @@ CORE_START_ATTEMPTED=1
 if ! root_run systemctl start r2-3po.service; then
     root_run systemctl --no-pager --full status r2-3po.service || true
     root_run journalctl -u r2-3po.service -n 100 --no-pager || true
-    rollback_previous_executable || log "WARNING: automatic executable rollback was incomplete."
-    fail "systemd could not start R2. The previous executable was restored when available; fix the reported preflight/dependency issue before relying on overnight operation."
+    fail "systemd could not start R2. Activation did not complete; inspect the reported preflight/dependency issue and rollback result."
 fi
 
 # Type=simple becomes active before ExecStart finishes its dependency checks.
@@ -576,13 +812,16 @@ fi
 if ! wait_for_core_ready; then
     root_run systemctl --no-pager --full status r2-3po.service || true
     root_run journalctl -u r2-3po.service -n 100 --no-pager || true
-    rollback_previous_executable || log "WARNING: automatic executable rollback was incomplete."
-    fail "R2 did not reach active state. The previous executable was restored when available; inspect the service logs before retrying deployment."
+    fail "R2 did not reach active state. Inspect the service logs and rollback result before retrying deployment."
 fi
 
-if ! root_run systemctl enable r2-3po.service; then
-    rollback_previous_executable || log "WARNING: automatic executable rollback was incomplete."
+if ! publish_boot_links; then
     fail "R2 reached readiness, but could not be enabled at boot. Inspect service state before retrying."
+fi
+
+if ! root_run systemctl is-active --quiet r2-3po.service ||
+   [[ "$(root_run systemctl show -p InvocationID --value r2-3po.service)" != "$CORE_READY_INVOCATION" ]]; then
+    fail "R2 invocation changed during boot-link publication; activation was not completed."
 fi
 
 INSTALL_SUCCEEDED=1

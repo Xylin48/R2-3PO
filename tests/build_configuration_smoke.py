@@ -65,8 +65,11 @@ require(
     and "Ollama preflight will verify GPU placement" in service_runner
     and "Ollama preflight will verify GPU placement" in installer
     and "Verify placement with Ollama preflight." in hardware_preflight
-    and 'root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-ollama.service"' in installer
-    and 'root_run install -o root -g root -m 0644 "$UNIT_STAGING_DIR/r2-3po.service"' in installer
+    and 'chown root:root "$UNIT_STAGING_DIR/r2-ollama.service" "$UNIT_STAGING_DIR/r2-3po.service"' in installer
+    and 'chmod 0644 "$UNIT_STAGING_DIR/r2-ollama.service" "$UNIT_STAGING_DIR/r2-3po.service"' in installer
+    and 'replace_unit_artifact "$UNIT_STAGING_DIR/r2-ollama.service" "$OLLAMA_UNIT_DEST"' in installer
+    and 'replace_unit_artifact "$UNIT_STAGING_DIR/r2-3po.service" "$UNIT_DEST"' in installer
+    and 'mv -fT -- "$UNIT_REPLACE_DIR/artifact" "$dest"' in installer
     and 'root_run install -m 0644 "$OLLAMA_UNIT_SOURCE"' not in installer
     and 'root_run install -m 0644 "$UNIT_SOURCE"' not in installer,
     "privileged bootstrap is root-only and installs embedded trusted unit definitions, not mutable source-tree units",
