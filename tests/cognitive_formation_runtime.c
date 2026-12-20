@@ -22,6 +22,9 @@ static int replacing_reader(void *ctx,R2EvidenceOwner owner,int64_t after,int64_
     }
     return rc;
 }
+static R2CIFormationProbeResult capacity_probe(const R2CIFormationOffer *offer,
+    R2CISourceReader read,void *source,int (*yield)(void *),void *yield_ctx,void *budget)
+{return r2_ci_formation_probe_context(offer,read,source,yield,yield_ctx,*(size_t *)budget);}
 static int parse(const R2CIFormationInput *in,const char *s,R2CIFormationDecision *d)
 {
     struct json_object *o=json_tokener_parse(s);assert(o);
@@ -53,6 +56,47 @@ int main(void)
     assert(!r2_ci_formation_offer_add(s.queue,&b->queue,&b->target,&g,1,2,&replay) && replay==offer);
     R2CIFormationInput in={0};R2CIFormationDecision d={0};R2CIFormationResult result={0};
     int formation_writes=sqlite3_total_changes(s.queue),index_writes=sqlite3_total_changes(s.index);
+    R2CIFormationOffer pending={0};
+    assert(r2_ci_formation_offer_read_tx(s.queue,offer,0,&pending)==1);
+    char *sized=r2_ci_formation_json_pair(&pending,"I like green apples",
+        strlen("I like green apples"),"I prefer ripe fruit",strlen("I prefer ripe fruit"));
+    assert(sized);size_t exact=strlen(sized),small=exact-1;free(sized);
+    JournalReplacement probe_reads={src,s.index,0,0};
+    /* An unchanged, context-deferred offer is visited fairly but never
+       re-observed or made terminal, even in a fresh finite round. */
+    for(int round=0;round<2;round++) {
+        probe_reads.calls=0;
+        assert(r2_ci_scheduler_formation_next_probed(&s,replacing_reader,&probe_reads,NULL,NULL,
+            capacity_probe,&small,&in)==R2_CI_FORM_NEXT_CONTEXT_DEFERRED &&
+            !in.offer.id && !in.receipts[0].observation && probe_reads.calls==2 &&
+            s.formation_after==offer && s.formation_through==offer &&
+            sqlite3_total_changes(s.queue)==formation_writes && sqlite3_total_changes(s.index)==index_writes &&
+            scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_PENDING);
+        assert(r2_ci_scheduler_formation_next_probed(&s,replacing_reader,&probe_reads,NULL,NULL,
+            capacity_probe,&small,&in)==R2_CI_FORM_NEXT_IDLE && probe_reads.calls==2 &&
+            !s.formation_after && !s.formation_through);
+    }
+    /* Same bytes become eligible when capacity grows; changed source
+       bytes also become eligible at the earlier configuration. */
+    assert(r2_ci_formation_probe_context(&pending,reader,src,NULL,NULL,exact)==R2_CI_FORM_PROBE_ALLOW);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='x' WHERE event_id=2;");
+    assert(r2_ci_formation_probe_context(&pending,reader,src,NULL,NULL,small)==R2_CI_FORM_PROBE_ALLOW);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text=char(1)||char(2)||char(34)||char(92) WHERE event_id=2;");
+    const char escaped_native[]={1,2,34,92,0};
+    sized=r2_ci_formation_json_pair(&pending,"I like green apples",strlen("I like green apples"),
+        escaped_native,sizeof(escaped_native)-1);
+    assert(sized);size_t escaped_size=strlen(sized);free(sized);
+    assert(r2_ci_formation_probe_context(&pending,reader,src,NULL,NULL,escaped_size-1)==R2_CI_FORM_PROBE_DEFER &&
+        r2_ci_formation_probe_context(&pending,reader,src,NULL,NULL,escaped_size)==R2_CI_FORM_PROBE_ALLOW);
+    sql(src,"UPDATE r2_log_pending_conversations SET user_text='I prefer ripe fruit' WHERE event_id=2;");
+    probe_reads.calls=0;
+    assert(r2_ci_formation_probe_context(&pending,replacing_reader,&probe_reads,NULL,NULL,
+        R2_CI_FORMATION_JSON_UPPER)==R2_CI_FORM_PROBE_ALLOW && !probe_reads.calls);
+    int probe_yield=5;
+    assert(r2_ci_scheduler_formation_next_probed(&s,replacing_reader,&probe_reads,
+        yield_on_receipt_check,&probe_yield,capacity_probe,&small,&in)==R2_CI_FORM_NEXT_YIELDED &&
+        probe_reads.calls==1 && !s.formation_after && !s.formation_through && !in.offer.id &&
+        sqlite3_total_changes(s.queue)==formation_writes && sqlite3_total_changes(s.index)==index_writes);
     for(int check=1;check<=2;check++) {
         int stop=check;
         assert(r2_ci_scheduler_formation_next_mode(&s,reader,src,yield_on_receipt_check,&stop,&in)==R2_CI_FORM_NEXT_YIELDED &&
@@ -165,7 +209,10 @@ int main(void)
     r2_ci_scheduler_close(&s);
     assert(r2_ci_scheduler_open(&s,work,queue,index,q)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
     sql(s.queue,"DROP TRIGGER fail_ack;");
-    assert(r2_ci_scheduler_formation_next(&s,reader,NULL,&in)==R2_CI_FORM_NEXT_PROGRESS);
+    size_t no_capacity=0;
+    JournalReplacement replay_reads={src,s.index,0,0};
+    assert(r2_ci_scheduler_formation_next_probed(&s,replacing_reader,&replay_reads,NULL,NULL,
+        capacity_probe,&no_capacity,&in)==R2_CI_FORM_NEXT_PROGRESS && !replay_reads.calls);
     assert(scalar(s.queue,"SELECT state FROM ci_formation_offer;")==R2_CI_FORM_DECIDED);
     assert(scalar(s.queue,"SELECT candidate FROM ci_formation_offer;")==candidate);
     R2CIConceptReview before={0},after={0};
@@ -270,10 +317,25 @@ int main(void)
     assert(!r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result));
     assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_IDLE);
     sql(s.queue,"UPDATE ci_formation_offer SET prior_id=1 WHERE id=(SELECT min(id) FROM ci_formation_offer WHERE state=1);");
-    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==bad);
+    R2CIFormationOffer later_offer={0};
+    assert(r2_ci_formation_offer_read_tx(s.queue,later,0,&later_offer)==1);
+    sized=r2_ci_formation_json_pair(&later_offer,"I prefer pears",strlen("I prefer pears"),
+        "I read a second book",strlen("I read a second book"));
+    assert(sized);size_t later_budget=strlen(sized);free(sized);
+    /* A larger earlier offer cannot starve a later fitting pair. */
+    int before_index=sqlite3_total_changes(s.index);
+    assert(r2_ci_scheduler_formation_next_probed(&s,reader,src,NULL,NULL,
+        capacity_probe,&later_budget,&in)==R2_CI_FORM_NEXT_CONTEXT_DEFERRED &&
+        s.formation_after==bad && !in.offer.id && sqlite3_total_changes(s.index)==before_index);
+    assert(r2_ci_scheduler_formation_next_probed(&s,reader,src,NULL,NULL,
+        capacity_probe,&later_budget,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==later);
     assert(!parse(&in,"{\"proposal\":null}",&d));
     assert(!r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result));
-    assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==later);
+    assert(r2_ci_scheduler_formation_next_probed(&s,reader,src,NULL,NULL,
+        capacity_probe,&later_budget,&in)==R2_CI_FORM_NEXT_IDLE);
+    later_budget=R2_CI_FORMATION_JSON_UPPER;
+    assert(r2_ci_scheduler_formation_next_probed(&s,reader,src,NULL,NULL,
+        capacity_probe,&later_budget,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==bad);
     assert(!parse(&in,"{\"proposal\":null}",&d));
     assert(!r2_ci_scheduler_formation_accept(&s,&in,&d,reader,src,&result));
     assert(scalar(s.queue,"SELECT count(*) FROM ci_formation_offer WHERE state=1;")==0);

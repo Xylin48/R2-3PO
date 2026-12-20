@@ -150,14 +150,18 @@ static int r2_prepared_host_formation_tick_impl(R2PreparedHostExperiment *h,uint
         pthread_mutex_unlock(&prepared_host_lock);return 0;
     }
     R2CIPreparedFormationCursor before=h->scheduler.formation;
-    R2CIPreparedTickStatus n=r2_ci_prepared_scheduler_formation_input(&h->placement,&h->scheduler,
-        r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,&in,&report);
+    R2CIPreparedTickStatus n=r2_ci_prepared_scheduler_formation_input_probed(&h->placement,&h->scheduler,
+        r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,
+        r2_cognitive_formation_context_probe,NULL,&in,&report);
     if(n==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(&h->placement))
         h->recovery_pause=1;
     pthread_mutex_unlock(&prepared_host_lock);
     if(h->recovery_pause) {
         fprintf(stderr,"[R2 Cognitive] Prepared formation recovery required.\n");
         return 0;
+    }
+    if(n==R2_CI_PREPARED_TICK_CONSUMED && report.visit==R2_CI_PREPARED_FORM_CONTEXT_DEFERRED) {
+        metric->context_deferrals++;return 1;
     }
     if(n!=R2_CI_PREPARED_TICK_INPUT) {
         if(n==R2_CI_PREPARED_TICK_PROGRESS) metric->preparation_progress++;
@@ -168,8 +172,12 @@ static int r2_prepared_host_formation_tick_impl(R2PreparedHostExperiment *h,uint
     }
     char *data=r2_ci_formation_json(&in);
     int predict=512;
-    if(!data || r2_fit_complete_input(strlen(R2_CI_FORMATION_SYSTEM)+(data?strlen(data):0),
-        r2_ollama_context_tokens(),&predict)) {free(data);return 1;}
+    if(!data) return 1;
+    if(r2_fit_complete_input(strlen(R2_CI_FORMATION_SYSTEM)+strlen(data),
+        r2_ollama_context_tokens(),&predict)) {
+        if(errno==E2BIG) metric->context_deferrals++;
+        free(data);return 1;
+    }
     if(r2_cognitive_scheduler_yield(NULL)) {
         pthread_mutex_lock(&prepared_host_lock);
         h->scheduler.formation=before;

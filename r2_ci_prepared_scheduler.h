@@ -281,16 +281,17 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
 /* Optional inference opportunities stay outside scheduler_step. The
  * serialized caller owns the returned input and the existing model.
  * A missing/replaced selection is not authorization for another save. */
-static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_formation_input(R2CIPreparedConnections *p,
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_formation_input_probed(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
-    R2CIFormationInput *out,R2CIPreparedFormationLaneReport *report)
+    R2CIFormationProbe probe,void *probe_ctx,R2CIFormationInput *out,R2CIPreparedFormationLaneReport *report)
 {
     if(!out || !report) return R2_CI_PREPARED_TICK_ERROR;
     *out=(R2CIFormationInput){0};*report=(R2CIPreparedFormationLaneReport){0};
     if(!s || s->core.host_reasoning_disabled || !read ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return R2_CI_PREPARED_TICK_ERROR;
-    R2CIPreparedFormationLaneStatus n=r2_ci_prepared_formation_next_mode(p,&s->formation,read,native,yield,yield_ctx,out,report);
+    R2CIPreparedFormationLaneStatus n=r2_ci_prepared_formation_next_probed(p,&s->formation,read,native,yield,yield_ctx,probe,probe_ctx,out,report);
     switch(n) {
+    case R2_CI_PREPARED_LANE_CONTEXT_DEFERRED:return R2_CI_PREPARED_TICK_CONSUMED;
     case R2_CI_PREPARED_LANE_INPUT:return R2_CI_PREPARED_TICK_INPUT;
     case R2_CI_PREPARED_LANE_PROGRESS:return R2_CI_PREPARED_TICK_PROGRESS;
     case R2_CI_PREPARED_LANE_IDLE:return R2_CI_PREPARED_TICK_IDLE;
@@ -299,6 +300,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_formation_input(R2
     default:return R2_CI_PREPARED_TICK_BLOCKED;
     }
 }
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_formation_input(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIFormationInput *out,R2CIPreparedFormationLaneReport *report)
+{return r2_ci_prepared_scheduler_formation_input_probed(p,s,read,native,yield,yield_ctx,NULL,NULL,out,report);}
 static inline R2CIPreparedFormationStatus r2_ci_prepared_scheduler_formation_accept(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,const R2CIFormationInput *input,const R2CIFormationDecision *decision,
     R2CISourceReader read,void *native,R2CIFormationResult *out)

@@ -2,6 +2,7 @@
 #include "r2_ci_single_file_scheduler_experiment.h"
 #include "r2_ci_single_file_manifest_experiment.h"
 #include "r2_evidence_identity_sqlite.h"
+#include "r2_ci_formation_model.h"
 #include <stdio.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -771,6 +772,10 @@ static int exercise_formation_admission(sqlite3 *db,const R2CISingleFileExpected
     return 0;
 }
 
+static R2CIFormationProbeResult exercise_formation_capacity(const R2CIFormationOffer *offer,
+    R2CISourceReader read,void *source,int (*yield)(void *),void *yield_ctx,void *budget)
+{return r2_ci_formation_probe_context(offer,read,source,yield,yield_ctx,*(size_t *)budget);}
+
 static int exercise_formation(sqlite3 *db,const R2CISingleFileExpected *expected,
     const R2EvidenceGeneration *generation,R2CIGapReader *reader)
 {
@@ -801,9 +806,28 @@ static int exercise_formation(sqlite3 *db,const R2CISingleFileExpected *expected
         R2_CI_FORM_NEXT_YIELDED || scheduler.formation_after!=bad-1 || reader->reads!=reads ||
         r2_ci_single_file_formation_next(&scheduler,gap_reader,reader,NULL,NULL,&input)!=
         R2_CI_FORM_NEXT_ERROR || scheduler.formation_after!=bad || scheduler.formation_through!=id ||
-        input.offer.id || reader->reads!=reads || !sqlite3_get_autocommit(db) ||
-        r2_ci_single_file_formation_next(&scheduler,gap_reader,reader,NULL,NULL,&input)!=
-        R2_CI_FORM_NEXT_INPUT || input.offer.id!=id || scheduler.formation_after!=id ||
+        input.offer.id || reader->reads!=reads || !sqlite3_get_autocommit(db)) return -1;
+    size_t capacity=1;
+    int changes=sqlite3_total_changes(db);
+    if(r2_ci_single_file_formation_next_probed(&scheduler,gap_reader,reader,NULL,NULL,
+        exercise_formation_capacity,&capacity,&input)!=R2_CI_FORM_NEXT_CONTEXT_DEFERRED ||
+        scheduler.formation_after!=id || input.offer.id || reader->reads!=reads+2 ||
+        sqlite3_total_changes(db)!=changes || !sqlite3_get_autocommit(db) ||
+        r2_ci_single_file_formation_next_probed(&scheduler,gap_reader,reader,NULL,NULL,
+        exercise_formation_capacity,&capacity,&input)!=R2_CI_FORM_NEXT_IDLE ||
+        reader->reads!=reads+2 || sqlite3_total_changes(db)!=changes) return -1;
+    r2_ci_single_file_scheduler_reset(&scheduler);
+    /* Reopen at the real durable handoff, then recheck the exact pending
+       offer with a larger model context. No persisted result was invented. */
+    if(reopen_exercise(&reader->derived,expected)) return -1;
+    db=reader->derived;
+    if(r2_ci_single_file_formation_read(db,expected,id,&after)!=1 || after.state!=R2_CI_FORM_PENDING ||
+        r2_ci_single_file_scheduler_init(&scheduler,db,expected,generation)) return -1;
+    scheduler.formation_after=bad;scheduler.formation_through=id;
+    capacity=R2_CI_FORMATION_JSON_UPPER;
+    if(r2_ci_single_file_formation_next_probed(&scheduler,gap_reader,reader,NULL,NULL,
+        exercise_formation_capacity,&capacity,&input)!=R2_CI_FORM_NEXT_INPUT ||
+        input.offer.id!=id || scheduler.formation_after!=id ||
         !r2_ci_formation_input_valid(&input) || !sqlite3_get_autocommit(db)) return -1;
     r2_ci_single_file_scheduler_reset(&scheduler);
     if(reopen_exercise(&reader->derived,expected)) return -1;

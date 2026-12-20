@@ -18472,6 +18472,20 @@ static int r2_cognitive_extended_review_continues(const R2CIReasoningInput *inpu
     return input->extended.progress.session.start && saved->state==R2_CI_THREAD_SUSPENDED;
 }
 
+/* One policy for every physical host: check the exact model input size
+ * before committing fresh formation observations. A capacity miss is a
+ * pending offer, not a failed model operation. Re-read on a future visit
+ * so a changed source or context can immediately become eligible. */
+static R2CIFormationProbeResult r2_cognitive_formation_context_probe(const R2CIFormationOffer *offer,
+    R2CISourceReader read,void *source,int (*yield)(void *),void *yield_ctx,void *probe_ctx)
+{
+    (void)probe_ctx;
+    size_t maximum=r2_text_input_bytes(r2_ollama_context_tokens(),R2_TEXT_MIN_GENERATION);
+    size_t policy=strlen(R2_CI_FORMATION_SYSTEM);
+    return r2_ci_formation_probe_context(offer,read,source,yield,yield_ctx,
+        maximum>policy?maximum-policy:0);
+}
+
 #if defined(R2_TEST_SINGLE_LAYOUT)
 #include "tests/r2_ci_single_host_experiment.h"
 #elif defined(R2_TEST_PREPARED_LAYOUT)
@@ -18587,8 +18601,11 @@ static int r2_cognitive_formation_tick_impl(R2CISchedulerRuntime *runtime,
         r2_cognitive_scheduler_yield(NULL)) return 0;
     int64_t before_after = runtime->formation_after, before_through = runtime->formation_through;
     R2CIFormationInput input = {0};
-    R2CIFormationNext next = r2_ci_scheduler_formation_next_mode(runtime, r2_ci_owner_reader, NULL,
-        r2_cognitive_scheduler_yield, NULL, &input);
+    R2CIFormationNext next = r2_ci_scheduler_formation_next_probed(runtime, r2_ci_owner_reader, NULL,
+        r2_cognitive_scheduler_yield, NULL, r2_cognitive_formation_context_probe, NULL, &input);
+    if (next == R2_CI_FORM_NEXT_CONTEXT_DEFERRED) {
+        metric->context_deferrals++;return 1;
+    }
     if (next == R2_CI_FORM_NEXT_YIELDED) return 1;
     if (next == R2_CI_FORM_NEXT_IDLE) return 0;
     if (next == R2_CI_FORM_NEXT_ERROR) {
@@ -18602,8 +18619,10 @@ static int r2_cognitive_formation_tick_impl(R2CISchedulerRuntime *runtime,
     const char *system = R2_CI_FORMATION_SYSTEM;
     char *data = r2_ci_formation_json(&input);
     int predict = 512;
-    if (!data || r2_fit_complete_input(strlen(system) + (data ? strlen(data) : 0),
+    if (!data) return 1;
+    if (r2_fit_complete_input(strlen(system) + strlen(data),
             r2_ollama_context_tokens(), &predict) != 0) {
+        if(errno==E2BIG) metric->context_deferrals++;
         free(data);return 1;
     }
     if (r2_cognitive_scheduler_yield(NULL)) {

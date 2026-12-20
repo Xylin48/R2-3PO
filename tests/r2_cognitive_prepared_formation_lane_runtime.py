@@ -37,7 +37,7 @@ def run(binary, formation):
             native_path = native_dir / "native.db"
             native = sqlite3.connect(native_path)
             seed_native(native, journal)
-            for turn in (3, 12, 15, 18, 21, 24, 27):
+            for turn in (3, 12, 15, 18, 21, 24, 27, 30):
                 native.execute("INSERT INTO r2_log_events SELECT ?,utc_time,local_time,monotonic_ms,session_id,category,event_type,summary,details,source,related_event_id,memory_saved FROM r2_log_events WHERE id=9", (turn,))
                 native.execute("INSERT INTO r2_log_pending_conversations VALUES(?,'fixture user','fixture reply')", (turn,))
             native.execute("UPDATE r2_log_pending_conversations SET user_text=? WHERE event_id=15", ("x"*1537,))
@@ -148,7 +148,8 @@ def run(binary, formation):
             v = call(formation, "ack-deny", e)
             assert v[:3] == (8, 8, 1)
             check("normal", expect(1, a, e, a, 3, reads=4), unavailable=9)
-            check("normal", expect(1, e, e, e, 2, 2, candidate=2))
+            # The committed result takes precedence even at zero model capacity.
+            check("capacity-0", expect(1, e, e, e, 2, 2, candidate=2))
             disposition(e, 2, 2)
             check("normal", expect(0))
             # Deliberate null proposal is also an exact receipt, never obsolete.
@@ -174,6 +175,26 @@ def run(binary, formation):
             native.execute("DELETE FROM r2_log_events WHERE id=9")
             check("normal", expect(1, a, g, a, 4, 3, reads=4))
             disposition(a, 3)
+            # Context-size misses are neither observations nor terminal
+            # native dispositions. The same fair round reaches the next
+            # fitting pair, and a later source correction becomes eligible.
+            h, i = admit(27), admit(30)
+            native.execute("UPDATE r2_log_pending_conversations SET user_text=? WHERE event_id=27", ("x"*1000,))
+            def capacity_image():
+                return (source.execute(f"SELECT COALESCE(max(sequence),0) FROM {E}").fetchone(),
+                        rows_hash(source, schema), rows_hash(target, schema),
+                        queue.execute("SELECT id,state,candidate FROM ci_formation_offer ORDER BY id").fetchall())
+            old = capacity_image()
+            for _ in range(2):
+                check("capacity-256", expect(5, h, i, h, 9, reads=2), at=(g, i))
+                assert capacity_image() == old
+            disposition(h, 1)
+            check("capacity-256", expect(2, i, i, i, 1, reads=6, input_id=i), at=(h, i))
+            native.execute("UPDATE r2_log_pending_conversations SET user_text='short' WHERE event_id=27")
+            check("capacity-256", expect(2, h, i, h, 1, reads=6, input_id=h), at=(g, i))
+            check("capacity-20000", expect(2, h, i, h, 1, reads=4, input_id=h), at=(g, i))
+            disposition(h, 1)
+            disposition(i, 1)
             # Invalid cursor rejected without consuming a visit.
             check("normal", expect(-1, 10, 9), at=(10, 9))
             assert target.execute("SELECT count(*) FROM ci_candidate_evidence").fetchone() == (0,)

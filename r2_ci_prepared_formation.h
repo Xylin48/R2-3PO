@@ -12,7 +12,8 @@ typedef enum {
     R2_CI_PREPARED_FORM_ERROR=-1,R2_CI_PREPARED_FORM_IDLE=0,
     R2_CI_PREPARED_FORM_INPUT,R2_CI_PREPARED_FORM_ACKED,R2_CI_PREPARED_FORM_WAIT,
     R2_CI_PREPARED_FORM_STALE,R2_CI_PREPARED_FORM_TOO_LARGE,R2_CI_PREPARED_FORM_YIELDED,
-    R2_CI_PREPARED_FORM_RECONSIDER,R2_CI_PREPARED_FORM_RECOVERY_REQUIRED
+    R2_CI_PREPARED_FORM_RECONSIDER,R2_CI_PREPARED_FORM_RECOVERY_REQUIRED,
+    R2_CI_PREPARED_FORM_CONTEXT_DEFERRED
 } R2CIPreparedFormationStatus;
 
 static inline int r2_ci_prepared_formation_connections(const R2CIPreparedConnections *p)
@@ -77,8 +78,9 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_preparation_s
     default:return R2_CI_PREPARED_FORM_ERROR;
     }
 }
-static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observed(R2CIPreparedConnections *p,int64_t id,
-    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIFormationResult *replayed,R2CIFormationOffer *selected,R2CIPreparedFormationWitness *witness)
+static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_probed(R2CIPreparedConnections *p,int64_t id,
+    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,
+    R2CIFormationProbe probe,void *probe_ctx,R2CIFormationInput *out,R2CIFormationResult *replayed,R2CIFormationOffer *selected,R2CIPreparedFormationWitness *witness)
 {
     if(!out || !replayed) return R2_CI_PREPARED_FORM_ERROR;
     *out=(R2CIFormationInput){0};*replayed=(R2CIFormationResult){0};
@@ -102,6 +104,23 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observe
     if(ack==R2_CI_PREPARED_ACK_COMMITTED) return R2_CI_PREPARED_FORM_ACKED;
     if(ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
     if(ack!=R2_CI_PREPARED_ACK_NO_RECEIPT) return R2_CI_PREPARED_FORM_ERROR;
+    if(probe) {
+        R2CIFormationProbeResult capacity=probe(&offer,read,context,yield,yield_context,probe_ctx);
+        if(capacity==R2_CI_FORM_PROBE_YIELD || (yield && yield(yield_context)))
+            return R2_CI_PREPARED_FORM_YIELDED;
+        state=r2_ci_prepared_connections_state(p);
+        if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_formation_connections(p)?
+            R2_CI_PREPARED_FORM_ERROR:R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
+        if(state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_FORM_WAIT;
+        R2CIFormationOffer current={0};
+        n=r2_ci_prepared_formation_offer_read(p,id,&current);
+        if(n==-2) return R2_CI_PREPARED_FORM_RECOVERY_REQUIRED;
+        if(n!=1 || current.state!=R2_CI_FORM_PENDING ||
+            !r2_ci_formation_offer_same(&offer,&current)) return R2_CI_PREPARED_FORM_ERROR;
+        if(yield && yield(yield_context)) return R2_CI_PREPARED_FORM_YIELDED;
+        if(capacity==R2_CI_FORM_PROBE_DEFER) return R2_CI_PREPARED_FORM_CONTEXT_DEFERRED;
+        if(capacity!=R2_CI_FORM_PROBE_ALLOW) return R2_CI_PREPARED_FORM_ERROR;
+    }
     R2CIFormationInput value={0};R2CIFormationPreparation prepared=r2_ci_prepared_formation_prepare_observed_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&offer,read,context,yield,yield_context,&value,witness);
     if(prepared!=R2_CI_FORMATION_READY) return r2_ci_prepared_formation_preparation_status(prepared);
     R2CIFormationOffer actual={0};
@@ -111,6 +130,9 @@ static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observe
         actual.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_FORM_ERROR;
     *out=value;return R2_CI_PREPARED_FORM_INPUT;
 }
+static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit_observed(R2CIPreparedConnections *p,int64_t id,
+    R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIFormationResult *replayed,R2CIFormationOffer *selected,R2CIPreparedFormationWitness *witness)
+{return r2_ci_prepared_formation_visit_probed(p,id,read,context,yield,yield_context,NULL,NULL,out,replayed,selected,witness);}
 static inline R2CIPreparedFormationStatus r2_ci_prepared_formation_visit(R2CIPreparedConnections *p,int64_t id,
     R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,R2CIFormationInput *out,R2CIFormationResult *replayed)
 {return r2_ci_prepared_formation_visit_observed(p,id,read,context,yield,yield_context,out,replayed,NULL,NULL);}

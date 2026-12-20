@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_prepared_formation_lane.h"
+#include "r2_ci_formation_model.h"
 #include "r2_ci_test_rollback.h"
 
 typedef struct {R2CIPreparedConnections *p;sqlite3 *native;int reads,yields,invalid;const char *mode;int64_t unavailable;} Fixture;
@@ -20,6 +21,9 @@ static int yield(void *context)
     return !strncmp(f->mode,"yield",5) && f->yields==atoi(f->mode+5);
 }
 static int deny(void *context) {(void)context;return 1;}
+static R2CIFormationProbeResult capacity_probe(const R2CIFormationOffer *offer,
+    R2CISourceReader read,void *source,int (*should_yield)(void *),void *yield_ctx,void *budget)
+{return r2_ci_formation_probe_context(offer,read,source,should_yield,yield_ctx,*(size_t *)budget);}
 int main(int argc,char **argv)
 {
     if(argc!=12) return 2;
@@ -68,6 +72,13 @@ int main(int argc,char **argv)
         status=r2_ci_prepared_formation_next_mode(&p,&cursor,reader,&ctx,NULL,NULL,&in,&report);
         if(r2_ci_test_rollback_release(p.queue,&fault) || status!=R2_CI_PREPARED_LANE_RECOVERY_REQUIRED ||
             cursor.after!=saved.after || cursor.through!=saved.through || ctx.reads || in.offer.id) return 2;
+    } else if(!strncmp(ctx.mode,"capacity-",9)) {
+        char *end=NULL;
+        unsigned long long parsed=strtoull(ctx.mode+9,&end,10);
+        if(end==ctx.mode+9 || *end || parsed>2U*R2_CI_FORMATION_JSON_UPPER) return 2;
+        size_t budget=(size_t)parsed;
+        status=r2_ci_prepared_formation_next_probed(&p,&cursor,reader,&ctx,yield,&ctx,
+            capacity_probe,&budget,&in,&report);
     } else status=r2_ci_prepared_formation_next_mode(&p,&cursor,reader,&ctx,yield,&ctx,&in,&report);
     if(ctx.invalid || !r2_ci_prepared_formation_connections(&p) || !sqlite3_get_autocommit(native) || sqlite3_next_stmt(native,NULL)) return 2;
     if(in.offer.id && (status!=R2_CI_PREPARED_LANE_INPUT || in.offer.id!=report.selected || !r2_ci_formation_input_valid(&in))) return 2;

@@ -7,14 +7,19 @@
 /* The model receives only the two exact utterances and their ordered
  * identities. Retrieval relevance is explicitly not a relationship.
  * These strings never enter the foreground conversation history. */
-static inline char *r2_ci_formation_json(const R2CIFormationInput *in)
+static inline char *r2_ci_formation_json_pair(const R2CIFormationOffer *offer,
+    const char *prior,size_t prior_length,const char *turn,size_t turn_length)
 {
-    if(!r2_ci_formation_input_valid(in)) return NULL;
+    if(!r2_ci_formation_offer_valid(offer) || offer->state!=R2_CI_FORM_PENDING ||
+        !prior || !turn || !prior_length || !turn_length ||
+        prior_length>R2_CI_FORMATION_TEXT_BYTES || turn_length>R2_CI_FORMATION_TEXT_BYTES ||
+        prior[prior_length] || turn[turn_length] || memchr(prior,0,prior_length) ||
+        memchr(turn,0,turn_length) || !r2_input_is_utf8(prior) || !r2_input_is_utf8(turn)) return NULL;
     struct json_object *root=json_object_new_object();
-    int ok=root && !r2_ci_reasoning_json_add(root,"prior_event",json_object_new_int64(in->offer.prior)) &&
-        !r2_ci_reasoning_json_add(root,"prior_user_text",json_object_new_string_len(in->user[0],(int)in->lengths[0])) &&
-        !r2_ci_reasoning_json_add(root,"current_event",json_object_new_int64(in->offer.turn)) &&
-        !r2_ci_reasoning_json_add(root,"current_user_text",json_object_new_string_len(in->user[1],(int)in->lengths[1]));
+    int ok=root && !r2_ci_reasoning_json_add(root,"prior_event",json_object_new_int64(offer->prior)) &&
+        !r2_ci_reasoning_json_add(root,"prior_user_text",json_object_new_string_len(prior,(int)prior_length)) &&
+        !r2_ci_reasoning_json_add(root,"current_event",json_object_new_int64(offer->turn)) &&
+        !r2_ci_reasoning_json_add(root,"current_user_text",json_object_new_string_len(turn,(int)turn_length));
     char *result=NULL;
     if(ok) {
         const char *s=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
@@ -28,6 +33,56 @@ static inline char *r2_ci_formation_json(const R2CIFormationInput *in)
     }
     if(root) json_object_put(root);
     return result;
+}
+static inline char *r2_ci_formation_json(const R2CIFormationInput *in)
+{
+    if(!r2_ci_formation_input_valid(in)) return NULL;
+    return r2_ci_formation_json_pair(&in->offer,in->user[0],in->lengths[0],
+        in->user[1],in->lengths[1]);
+}
+
+/* Worst case: six JSON bytes per source byte, two positive int64 IDs,
+ * four keys, punctuation. At a sufficiently large window no probe reads
+ * are needed. Otherwise resolve exact native endpoints without publishing
+ * a registry observation or claiming a revision receipt. The normal
+ * preparation path still owns stale/invalid/oversized native disposition
+ * and fresh receipt validation. No input bytes survive this probe. */
+#define R2_CI_FORMATION_JSON_UPPER (12U*R2_CI_FORMATION_TEXT_BYTES+256U)
+static inline R2CIFormationProbeResult r2_ci_formation_probe_context(
+    const R2CIFormationOffer *offer,R2CISourceReader read,void *source,
+    int (*yield)(void *),void *yield_ctx,size_t json_budget)
+{
+    if(!r2_ci_formation_offer_valid(offer) || offer->state!=R2_CI_FORM_PENDING || !read)
+        return R2_CI_FORM_PROBE_ERROR;
+    if(yield && yield(yield_ctx)) return R2_CI_FORM_PROBE_YIELD;
+    if(json_budget>=R2_CI_FORMATION_JSON_UPPER) return R2_CI_FORM_PROBE_ALLOW;
+    char text[2][R2_CI_FORMATION_TEXT_BYTES+1]={{0}};
+    size_t lengths[2]={0};
+    for(size_t i=0;i<2;i++) {
+        if(yield && yield(yield_ctx)) return R2_CI_FORM_PROBE_YIELD;
+        R2EvidenceKey key={offer->generation,R2_EVIDENCE_LIFE_LOG,i?offer->turn:offer->prior};
+        R2EvidenceScopedPage page={0};
+        R2CIResolution status=r2_ci_resolve_key(read,source,&key,&page);
+        const R2EvidenceField *field=status==R2_CI_RESOLVED?
+            r2_ci_reasoning_user(page.page.records):NULL;
+        int usable=field && field->length<=R2_CI_FORMATION_TEXT_BYTES;
+        if(usable) {
+            lengths[i]=field->length;
+            memcpy(text[i],field->bytes,lengths[i]);
+            usable=r2_input_is_utf8(text[i]);
+        }
+        r2_evidence_scoped_release(&page);
+        if(yield && yield(yield_ctx)) return R2_CI_FORM_PROBE_YIELD;
+        /* Never turn a native owner failure or source-size violation into
+         * a configuration miss. Let the established owner resolve it. */
+        if(!usable) return R2_CI_FORM_PROBE_ALLOW;
+    }
+    char *json=r2_ci_formation_json_pair(offer,text[0],lengths[0],text[1],lengths[1]);
+    if(!json) return R2_CI_FORM_PROBE_ERROR;
+    size_t length=strlen(json);
+    free(json);
+    if(yield && yield(yield_ctx)) return R2_CI_FORM_PROBE_YIELD;
+    return length>json_budget?R2_CI_FORM_PROBE_DEFER:R2_CI_FORM_PROBE_ALLOW;
 }
 static inline int r2_ci_formation_model_text(struct json_object *obj,const char *key,char *out,size_t capacity)
 {

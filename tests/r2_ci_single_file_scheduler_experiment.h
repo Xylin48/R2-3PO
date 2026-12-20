@@ -206,8 +206,9 @@ static inline int r2_ci_single_file_intent_visit(R2CISingleScheduler *s,R2CIPend
 /* Formation returns bounded, explicit request-local input only.
  * Reconcile historical results before reading native records; a
  * temporary outage advances only the finite-round cursor. */
-static inline R2CIFormationNext r2_ci_single_file_formation_next(R2CISingleScheduler *s,
-    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
+static inline R2CIFormationNext r2_ci_single_file_formation_next_probed(R2CISingleScheduler *s,
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,
+    R2CIFormationProbe probe,void *probe_ctx,R2CIFormationInput *out)
 {
     if(!out) return R2_CI_FORM_NEXT_ERROR;
     *out=(R2CIFormationInput){0};
@@ -234,6 +235,23 @@ static inline R2CIFormationNext r2_ci_single_file_formation_next(R2CISingleSched
     n=r2_ci_single_file_formation_replay(s->db,&s->expected,&offer,&replay);
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
     if(n==1) return R2_CI_FORM_NEXT_PROGRESS;
+    if(probe) {
+        R2CIFormationProbeResult capacity=probe(&offer,read,source,yield,yield_ctx,probe_ctx);
+        if(capacity==R2_CI_FORM_PROBE_YIELD || (yield && yield(yield_ctx))) {
+            s->formation_after=old_after;s->formation_through=old_through;
+            return R2_CI_FORM_NEXT_YIELDED;
+        }
+        R2CIFormationOffer current={0};
+        if(r2_ci_single_file_formation_read(s->db,&s->expected,offer.id,&current)!=1 ||
+            current.state!=R2_CI_FORM_PENDING || !r2_ci_formation_offer_same(&offer,&current))
+            return R2_CI_FORM_NEXT_ERROR;
+        if(yield && yield(yield_ctx)) {
+            s->formation_after=old_after;s->formation_through=old_through;
+            return R2_CI_FORM_NEXT_YIELDED;
+        }
+        if(capacity==R2_CI_FORM_PROBE_DEFER) return R2_CI_FORM_NEXT_CONTEXT_DEFERRED;
+        if(capacity!=R2_CI_FORM_PROBE_ALLOW) return R2_CI_FORM_NEXT_ERROR;
+    }
     R2CIFormationPreparation rc=r2_ci_single_file_formation_prepare(s->db,&s->expected,
         &offer,read,source,yield,yield_ctx,out);
     if(rc==R2_CI_FORMATION_YIELDED) {
@@ -248,6 +266,10 @@ static inline R2CIFormationNext r2_ci_single_file_formation_next(R2CISingleSched
     }
     return R2_CI_FORM_NEXT_PROGRESS;
 }
+
+static inline R2CIFormationNext r2_ci_single_file_formation_next(R2CISingleScheduler *s,
+    R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
+{return r2_ci_single_file_formation_next_probed(s,read,source,yield,yield_ctx,NULL,NULL,out);}
 
 /* Each independent maintenance lane visits a finite candidate round.
  * No native observation is counted as semantic acceptance. */

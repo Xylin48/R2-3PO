@@ -9,7 +9,7 @@ typedef struct {int64_t after,through;} R2CIPreparedFormationCursor;
 typedef enum {
     R2_CI_PREPARED_LANE_ERROR=-1,R2_CI_PREPARED_LANE_IDLE=0,
     R2_CI_PREPARED_LANE_PROGRESS,R2_CI_PREPARED_LANE_INPUT,R2_CI_PREPARED_LANE_YIELDED,
-    R2_CI_PREPARED_LANE_RECOVERY_REQUIRED
+    R2_CI_PREPARED_LANE_RECOVERY_REQUIRED,R2_CI_PREPARED_LANE_CONTEXT_DEFERRED
 } R2CIPreparedFormationLaneStatus;
 typedef struct {
     int64_t selected;
@@ -103,9 +103,9 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_terminal(R2CIPrepar
  * yield restores its position as in the existing scheduler, never
  * reversing durable observations. Recovery does not consume an offer.
  * The caller invokes the model only on INPUT and outside all locks. */
-static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode(R2CIPreparedConnections *p,
+static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_probed(R2CIPreparedConnections *p,
     R2CIPreparedFormationCursor *cursor,R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,
-    R2CIFormationInput *out,R2CIPreparedFormationLaneReport *report)
+    R2CIFormationProbe probe,void *probe_ctx,R2CIFormationInput *out,R2CIPreparedFormationLaneReport *report)
 {
     if(!out || !report) return R2_CI_PREPARED_LANE_ERROR;
     *out=(R2CIFormationInput){0};*report=(R2CIPreparedFormationLaneReport){0};
@@ -132,12 +132,15 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     if(n<0) return R2_CI_PREPARED_LANE_ERROR;
     if(!n || offer.state!=R2_CI_FORM_PENDING) return R2_CI_PREPARED_LANE_PROGRESS;
     R2CIPreparedFormationWitness witness={0};R2CIFormationOffer observed={0};
-    R2CIPreparedFormationStatus visit=r2_ci_prepared_formation_visit_observed(p,selected,read,context,yield,yield_context,
-        out,&report->replayed,&observed,&witness);
+    R2CIPreparedFormationStatus visit=r2_ci_prepared_formation_visit_probed(p,selected,read,context,yield,yield_context,
+        probe,probe_ctx,out,&report->replayed,&observed,&witness);
     report->visit=visit;
     if(visit==R2_CI_PREPARED_FORM_YIELDED) {*cursor=saved;report->selected=0;return R2_CI_PREPARED_LANE_YIELDED;}
     if(visit==R2_CI_PREPARED_FORM_ERROR) return R2_CI_PREPARED_LANE_ERROR;
     if(visit==R2_CI_PREPARED_FORM_RECOVERY_REQUIRED) {*cursor=saved;return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;}
+    if(visit==R2_CI_PREPARED_FORM_CONTEXT_DEFERRED)
+        return r2_ci_formation_offer_same(&offer,&observed)?
+            R2_CI_PREPARED_LANE_CONTEXT_DEFERRED:R2_CI_PREPARED_LANE_ERROR;
     if(visit==R2_CI_PREPARED_FORM_INPUT) {
         if(!r2_ci_formation_offer_same(&offer,&out->offer)) {*out=(R2CIFormationInput){0};return R2_CI_PREPARED_LANE_ERROR;}
         return R2_CI_PREPARED_LANE_INPUT;
@@ -156,4 +159,8 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode
     }
     return R2_CI_PREPARED_LANE_PROGRESS;
 }
+static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_mode(R2CIPreparedConnections *p,
+    R2CIPreparedFormationCursor *cursor,R2CISourceReader read,void *context,int (*yield)(void *),void *yield_context,
+    R2CIFormationInput *out,R2CIPreparedFormationLaneReport *report)
+{return r2_ci_prepared_formation_next_probed(p,cursor,read,context,yield,yield_context,NULL,NULL,out,report);}
 #endif

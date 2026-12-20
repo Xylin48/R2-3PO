@@ -163,16 +163,21 @@ static int r2_single_host_formation_tick_impl(R2SingleHostExperiment *h,uint64_t
     R2CIFormationInput in={0};
     pthread_mutex_lock(&single_host_lock);
     int64_t after=h->scheduler.formation_after,through=h->scheduler.formation_through;
-    R2CIFormationNext n=r2_ci_single_file_formation_next(&h->scheduler,r2_ci_owner_reader,NULL,
-        r2_cognitive_scheduler_yield,NULL,&in);
+    R2CIFormationNext n=r2_ci_single_file_formation_next_probed(&h->scheduler,r2_ci_owner_reader,NULL,
+        r2_cognitive_scheduler_yield,NULL,r2_cognitive_formation_context_probe,NULL,&in);
     pthread_mutex_unlock(&single_host_lock);
+    if(n==R2_CI_FORM_NEXT_CONTEXT_DEFERRED) {metric->context_deferrals++;return 1;}
     if(n!=R2_CI_FORM_NEXT_INPUT) {
         if(n==R2_CI_FORM_NEXT_PROGRESS) metric->preparation_progress++;
         return n==R2_CI_FORM_NEXT_PROGRESS || n==R2_CI_FORM_NEXT_YIELDED;
     }
     char *data=r2_ci_formation_json(&in);int predict=512;
-    if(!data || r2_fit_complete_input(strlen(R2_CI_FORMATION_SYSTEM)+(data?strlen(data):0),
-        r2_ollama_context_tokens(),&predict)) {free(data);return 1;}
+    if(!data) return 1;
+    if(r2_fit_complete_input(strlen(R2_CI_FORMATION_SYSTEM)+strlen(data),
+        r2_ollama_context_tokens(),&predict)) {
+        if(errno==E2BIG) metric->context_deferrals++;
+        free(data);return 1;
+    }
     if(r2_cognitive_scheduler_yield(NULL)) {
         pthread_mutex_lock(&single_host_lock);
         h->scheduler.formation_after=after;h->scheduler.formation_through=through;

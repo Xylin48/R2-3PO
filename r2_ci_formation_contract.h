@@ -34,6 +34,15 @@ static inline int r2_ci_formation_offer_same(const R2CIFormationOffer *a,const R
         !memcmp(a->generation.bytes,b->generation.bytes,16);
 }
 
+/* Capacity admission is a read-only, retryable scheduling decision,
+ * never a native observation, terminal disposition or model result. */
+typedef enum {
+    R2_CI_FORM_PROBE_ERROR=-1,R2_CI_FORM_PROBE_ALLOW=0,
+    R2_CI_FORM_PROBE_DEFER,R2_CI_FORM_PROBE_YIELD
+} R2CIFormationProbeResult;
+typedef R2CIFormationProbeResult (*R2CIFormationProbe)(const R2CIFormationOffer *,
+    R2CISourceReader,void *,int (*)(void *),void *,void *);
+
 #define R2_CI_FORMATION_TEXT_BYTES 1536
 typedef enum {
     R2_CI_FORMATION_ERROR=-1,R2_CI_FORMATION_READY=0,

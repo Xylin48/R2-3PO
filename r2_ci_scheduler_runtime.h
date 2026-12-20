@@ -28,7 +28,7 @@ typedef int (*R2CIBoundsReader)(void *context,R2EvidenceBounds *out);
  * Idle probes are counted at the actual fall-through boundary, not by
  * guessing from the final dispatched lane. */
 typedef struct {
-    uint64_t visits,consumed,preparation_progress,model_attempts,accepted;
+    uint64_t visits,consumed,preparation_progress,model_attempts,accepted,context_deferrals;
 } R2CIOptionalCount;
 enum {R2_CI_OPTIONAL_FORMATION=0,R2_CI_OPTIONAL_REASONING=1,R2_CI_OPTIONAL_COUNT=2};
 typedef struct {
@@ -52,6 +52,9 @@ static inline void r2_ci_scheduler_aux_emit(const R2CISchedulerAuxMetrics *m,con
             " consumed=%" PRIu64 " preparation_progress=%" PRIu64 " model_attempts=%" PRIu64
             " accepted=%" PRIu64 "\n",layout,names[i],c->visits,c->consumed,
             c->preparation_progress,c->model_attempts,c->accepted);
+        if(i==R2_CI_OPTIONAL_FORMATION)
+            fprintf(stderr,"[R2 Scheduler Formation Capacity] layout=%s context_deferrals=%" PRIu64 "\n",
+                layout,c->context_deferrals);
     }
     const R2CIProbeMetrics *p=&m->probes;
     fprintf(stderr,"[R2 Scheduler Probes] layout=%s recent_idle=%" PRIu64 " gap_idle=%" PRIu64
@@ -939,10 +942,12 @@ static inline int r2_ci_scheduler_intent(R2CISchedulerRuntime *s,R2CISourceReade
  * No inference runs inside this interface or a SQLite transaction. */
 typedef enum {
     R2_CI_FORM_NEXT_ERROR=-1,R2_CI_FORM_NEXT_IDLE=0,
-    R2_CI_FORM_NEXT_PROGRESS,R2_CI_FORM_NEXT_INPUT,R2_CI_FORM_NEXT_YIELDED
+    R2_CI_FORM_NEXT_PROGRESS,R2_CI_FORM_NEXT_INPUT,R2_CI_FORM_NEXT_YIELDED,
+    R2_CI_FORM_NEXT_CONTEXT_DEFERRED
 } R2CIFormationNext;
-static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
-    R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
+static inline R2CIFormationNext r2_ci_scheduler_formation_next_probed(
+    R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,
+    R2CIFormationProbe probe,void *probe_ctx,R2CIFormationInput *out)
 {
     if(!out) return R2_CI_FORM_NEXT_ERROR;
     *out=(R2CIFormationInput){0};
@@ -967,6 +972,24 @@ static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
     if(n<0) return R2_CI_FORM_NEXT_ERROR;
     if(n) return r2_ci_formation_offer_finish(s->queue,&offer,R2_CI_FORM_DECIDED,result.candidate)?
         R2_CI_FORM_NEXT_ERROR:R2_CI_FORM_NEXT_PROGRESS;
+    if(probe) {
+        R2CIFormationProbeResult capacity=probe(&offer,read,source,yield,yield_ctx,probe_ctx);
+        if(capacity==R2_CI_FORM_PROBE_YIELD || (yield && yield(yield_ctx))) {
+            s->formation_after=before_after;s->formation_through=before_through;
+            return R2_CI_FORM_NEXT_YIELDED;
+        }
+        R2CIFormationOffer current={0};
+        if(!r2_ci_scheduler_binding_matches(s) ||
+            r2_ci_formation_offer_read_tx(s->queue,offer.id,0,&current)!=1 ||
+            current.state!=R2_CI_FORM_PENDING || !r2_ci_formation_offer_same(&offer,&current))
+            return R2_CI_FORM_NEXT_ERROR;
+        if(yield && yield(yield_ctx)) {
+            s->formation_after=before_after;s->formation_through=before_through;
+            return R2_CI_FORM_NEXT_YIELDED;
+        }
+        if(capacity==R2_CI_FORM_PROBE_DEFER) return R2_CI_FORM_NEXT_CONTEXT_DEFERRED;
+        if(capacity!=R2_CI_FORM_PROBE_ALLOW) return R2_CI_FORM_NEXT_ERROR;
+    }
     R2CIFormationPreparation rc=r2_ci_formation_prepare_bound(s->index,&offer,
         &s->recurrent.maintenance.journal,read,source,yield,yield_ctx,out);
     if(rc==R2_CI_FORMATION_YIELDED) {
@@ -984,6 +1007,9 @@ static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
     }
     return R2_CI_FORM_NEXT_PROGRESS;
 }
+static inline R2CIFormationNext r2_ci_scheduler_formation_next_mode(
+    R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIYield yield,void *yield_ctx,R2CIFormationInput *out)
+{return r2_ci_scheduler_formation_next_probed(s,read,source,yield,yield_ctx,NULL,NULL,out);}
 static inline R2CIFormationNext r2_ci_scheduler_formation_next(
     R2CISchedulerRuntime *s,R2CISourceReader read,void *source,R2CIFormationInput *out)
 {
