@@ -54,7 +54,8 @@ assert worker.count("r2_reflection_try_claim(reflection_activity_ms)") == 2
 commit = worker.index("int diary_saved = r2_store_reflection(")
 assert worker.rfind("r2_reflection_try_claim(reflection_activity_ms)", 0, commit) >= 0
 assert worker.index("pthread_mutex_unlock(&conversation_turn_lock)", commit) < worker.index("publish_structured_self_report", commit)
-assert worker.index("pthread_mutex_unlock(&conversation_turn_lock)", commit) < worker.index("r2_diary_replay_mirrors()", commit)
+assert worker.index("pthread_mutex_unlock(&conversation_turn_lock)", commit) < worker.index("atomic_store(&diary_mirror_repair_requested, 1)", commit)
+assert "r2_diary_replay_mirrors()" not in worker
 if "THINK_INTERVAL 900" not in core:
     raise SystemExit("The established 900-second idle interval was changed.")
 
@@ -65,8 +66,13 @@ scheduler = core[scheduler_start:scheduler_end]
 sweep = core[core.index("static void replay_persistent_evidence(void)"):scheduler_start]
 assert "replay_persistent_evidence();" in scheduler
 assert scheduler.index("replay_persistent_evidence();") < scheduler.index("resume_post_turn_learning();")
-for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()", "r2_diary_replay_mirrors()"):
+for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()"):
     assert operation in sweep
+assert "r2_diary_replay_mirrors()" not in sweep
+assert "diary_repair_pending = R2_DIARY_REPAIR_HISTORY | R2_DIARY_REPAIR_MIRRORS" in scheduler
+assert "atomic_exchange(&diary_mirror_repair_requested, 0)" in scheduler
+assert scheduler.index("atomic_exchange(&diary_mirror_repair_requested, 0)") < scheduler.index("r2_diary_repair_step((int)lane, 16, r2_diary_repair_yield)")
+assert "if ((periodic || native_due) && diary_repair_pending && !r2_diary_repair_yield())" in scheduler
 for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()"):
     assert operation not in worker
 assert "diary_running" not in sweep
