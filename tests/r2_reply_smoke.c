@@ -142,9 +142,20 @@ int main(void)
 
     reply = r2_reply_sanitize(
         "```xml\n<think>private text without a matching close\n```\nSafe prose resumes.");
-    assert(reply && strstr(reply, "<think>[unclosed content omitted]"));
-    assert(!strstr(reply, "private text without a matching close"));
-    assert(strstr(reply, "Safe prose resumes."));
+    assert(reply && !strcmp(reply,
+        "```xml\n<think>[unclosed content omitted]\n```\nSafe prose resumes."));
+    free(reply);
+
+    reply = r2_reply_sanitize(
+        "Example:\r\n~~~xml\r\n<think>omitted\r\n  ~~~~\r\nSafe prose.");
+    assert(reply && !strcmp(reply,
+        "Example:\r\n~~~xml\r\n<think>[unclosed content omitted]\r\n  ~~~~\r\nSafe prose."));
+    free(reply);
+
+    reply = r2_reply_sanitize(
+        "Analysis: Planning.\n```xml\n<think>omitted\nFinal: private example.\n"
+        "```\nFinal: Public answer.");
+    assert(reply && !strcmp(reply, "Public answer."));
     free(reply);
 
     reply = r2_reply_sanitize("A stray ` marker must not hide <think>private material</think>.");
