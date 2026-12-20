@@ -1590,9 +1590,15 @@ int main(void)
     if (r2_reality_fridge_eat("inventory_crash_eat_commit", -1.0) == 0)
         fail("injected post-commit interruption must be reported as incomplete");
     unsetenv("R2_TEST_INVENTORY_CRASH_AFTER_FRIDGE_EAT_COMMIT");
+    if (count_factual_events("[food_consumed] R2 ate inventory_crash_eat_commit,") != 0 ||
+        count_factual_events("[fridge_food_consumed] R2 ate inventory_crash_eat_commit directly") != 0)
+        fail("post-commit injection did not stop before factual delivery");
     r2_reality_shutdown();
-    if (r2_reality_init() != 0)
+    if (r2_reality_init() != 0 || r2_reality_tick() != 0 || r2_reality_tick() != 0)
         fail("Reality restart could not recover committed fridge meal");
+    if (count_factual_events("[food_consumed] R2 ate inventory_crash_eat_commit,") != 1 ||
+        count_factual_events("[fridge_food_consumed] R2 ate inventory_crash_eat_commit directly") != 1)
+        fail("committed meal did not replay each original factual record exactly once");
 
     if (sqlite3_open(R2_HOME "/r2_reality.db", &transfer_db) != SQLITE_OK)
         fail("could not verify committed meal after restart");
@@ -2191,6 +2197,30 @@ int main(void)
             fail("concurrent threshold observer failed");
     if (!starvation_flag_is_yes() || count_threshold_events() != threshold_before + 1)
         fail("concurrent observers must publish exactly one threshold event");
+
+    /* A partial append cannot be overtaken by an unrelated append, and
+       a subsequent meal must not erase the earlier threshold receipt. */
+    if (sqlite3_open(path, &db) != SQLITE_OK ||
+        sqlite3_exec(db,
+            "UPDATE r2_reality_self SET seconds_since_meal=259200 WHERE id=1;"
+            "UPDATE r2_reality_self_facts SET value='no' WHERE key='starvation_72h_logged';",
+            NULL, NULL, NULL) != SQLITE_OK || sqlite3_close(db) != SQLITE_OK)
+        fail("could not seed interrupted threshold fixture");
+    threshold_before = count_threshold_events();
+    if (setenv("R2_TEST_FACTUAL_STOP_AFTER_MIRROR_PREFIX", "1", 1) != 0 ||
+        r2_reality_tick() != 0 || !starvation_flag_is_yes() ||
+        r2_fridge_add_item("threshold_recovery_meal", "Recovery test", 1,
+                           25.0, 2.0, "fixture", "fixture") != 0 ||
+        r2_reality_fridge_eat("threshold_recovery_meal", -1.0) != 0 ||
+        starvation_flag_is_yes() ||
+        count_threshold_events() != threshold_before)
+        fail("partial factual append lost the claim or prevented the later meal");
+    unsetenv("R2_TEST_FACTUAL_STOP_AFTER_MIRROR_PREFIX");
+    r2_reality_shutdown();
+    if (r2_reality_init() != 0 || r2_reality_tick() != 0 || r2_reality_tick() != 0 ||
+        starvation_flag_is_yes() || count_threshold_events() != threshold_before + 1 ||
+        count_factual_events("[fridge_food_consumed] R2 ate threshold_recovery_meal directly") != 1)
+        fail("restart did not finish the old threshold and meal facts exactly once");
 
     /* A backward host-clock correction must retain the already-accounted
        watermark, both at runtime and across restart. */

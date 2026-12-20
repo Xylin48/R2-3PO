@@ -1375,9 +1375,6 @@ Pinned source ref: 45cb0cb147588b6fc05184d3957dbe5df3cac713.
 FULL_READ | tests/reality_needs_smoke.c | lines 1–2386 | blob ab613d85a3b393a738b6c40872ee0f94e9c457a5 | 137106 bytes.
 Read legacy migration and in-place identity, exact mirrors/metrics, both named-location delivery boundaries, world/composed UI context, equivalent failure and exact-readback guards, home/away food policy, native wallet recovery, and authoritative clock, meal, sleep, starvation and self-fact scenarios. The sleep test expects ordinary elapsed drain followed by restoration and confirms those are separate modeled phases. Named location explicitly tests both partial publication windows and verifies exact competing Life Log state. The early crash cases for move/take stop before their Reality object write; they do not exercise E027's interval after the Reality write and before the cross-store journal commit.
 
-E034 — CONFIRMED: the persistent starvation flag can suppress a threshold event that was never durably recorded.
-Reality.c:909–958,4023–4064,4067–4120,4998–5007,5037–5039; tests/reality_needs_smoke.c:2088–2133. The 72-hour claimant writes and commits starvation_72h_logged=yes before trying to append the factual file or Life Log event. No publication receipt or pending delivery accompanies it, and the bridge returns no status to the claimant. If the process stops before publication or both factual destinations fail, the stored flag suppresses retries on restart and later ticks until a meal resets it. If only one append fails, the two histories can legitimately diverge without repair. Keep exact-once threshold claiming, real catch-up semantics and the existing meal reset. The test verifies the text-log count with concurrent successful callers, not recovery from an interrupted publication or a missing structured event.
-
 Cumulative complete source coverage: 355/651 files, 225/225 non-test and 130/426 tests, 110729 physical lines, 5389001/10248477 bytes (52.58%). No repair, build, execution or acceptance work. Next fixture group: tests/r2_overnight_service_smoke.py and other remaining uncredited tests from the pinned inventory.
 
 ALL-FILE AUDIT — CONTINUATION BLOCK 34, SERVICE AND OWNER FIXTURES
@@ -2017,15 +2014,15 @@ Added 1 unique file, 2602 physical lines and 146917 bytes. Corrected cumulative 
 
 CURRENT REPAIR FOLLOW-UP — 2026-12-20
 
-E049 — Committed fridge transfers can lose their completion history
+E050 — Committed food experiences can lose their separate reinforcement and habit-choice consequences
 
 Classification: Confirmed defect
-Location: Reality.c:980–1030 (factual bridge), 2773–2828 (inventory_transfer_recover_locked), 2839–2924 (r2_fridge_take), 2929–3031 (r2_reality_fridge_eat_with_experience), 4798–4868 (reality_move_item_to_fridge); tests/reality_needs_smoke.c (committed fridge meal restart scenario).
-Trigger: Stop or a publication failure after a fridge transfer committed and before one or more completion records reached their destinations.
-Root cause: The journal records the stock transaction phase but carries no pending publication receipts. Committed recovery discards the journal. Ordinary take, store and fridge-meal completion can clear it before the outer factual bridge runs. The bridge supplies no acknowledgement from either destination.
-Actual behavior: On restart R2 can retain the changed stock, tracked item or food experience while the corresponding factual completion record is absent.
-Intended behavior: Reconcile each committed transfer's existing public factual records with their exact event identity after interruption, without duplicating a record already published or emitting facts for rolled-back operations.
-Affected dependencies: Reality inventory journal and recovery, Life Log event persistence, the append-only factual text mirror, and the post-commit history and memory callers.
-Consequences: Current inventory and remembered factual chronology can disagree after restart, and future reading has no pending record from which to distinguish missing publication from an action that never committed.
-Evidence: For a fridge meal, the existing injection stops after the meal transaction commits but before the outer fridge completion bridge. On initialization the committed recovery branch clears the journal without replay. For take and store, the outer bridge runs after a clear attempt, and neither the clear nor startup replay stages a missing event. E027 fixed premature publication from rolled-back Reality mutations; the new defect concerns committed outcomes with incomplete publication.
-Uncertainty: Exact committed/crash cases were traced from source. No fixture or program was executed. Determine which internal facts and searchable mirrors share the durable owner when designing the publication receipt; preserve the distinction from E034's starvation threshold and E041's sampled input attribution.
+Location: Reality.c:reality_eat_internal (food experience commit and post-commit reward/habit calls); Reward.c:reward_apply_internal, r2_reward_reconnect_history; Addiction.c:r2_addiction_record_food_choice, record_choice.
+Trigger: Stop after the meal commit but before the independent habit or reward write, or failure of either post-commit owner.
+Root cause: Reality commits the original food experience and then calls the other owners without a durable delivery identity or checking their results. Reward history reconciliation starts from existing reward_events rows, not committed Reality food experiences. The food-choice entry point records a new choice on each call and accepts no experience identity.
+Actual behavior: A qualifying meal can remain in Reality with no corresponding reward or habit choice, or with only one of them. Retrying a non-idempotent call blindly risks creating a second consequence for the same meal.
+Intended behavior: Retain each applicable consequence under the original committed experience identity, capture the applicable enjoyment evidence, and reconcile independently without duplicate reinforcement or choice history. Preserve the existing reward/choice policies and chronology; do not infer missing historical choices from incomplete legacy data.
+Affected dependencies: Tracked and fridge meal transactions, Reality food experience identity and learned preferences, Reward owner and its existing downstream reconciliation, Addiction choice owner and its existing history/status semantics.
+Consequences: Persistent learning and reinforcement may diverge from actual committed meal history.
+Evidence: The native transaction returns success before the ignored r2_addiction_record_food_choice and r2_reward_apply calls. Neither owner can discover the absent receipt from its own rows. The E049/E034 factual-delivery repair does not alter those independent learning effects.
+Uncertainty: Source control flow only. No executable, fixture or physical-machine observation. Exact new receipt ownership and time/retry behavior need source tracing before repair.

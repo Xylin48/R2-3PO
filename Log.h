@@ -132,6 +132,19 @@ int64_t r2_log_event_with_memory(
     int save_as_memory
 );
 
+/* Exact source occurrence, captured before the native Reality commit.
+ * A delayed publication must not acquire the restart session or time. */
+typedef struct {
+    char utc[40], local[48];
+    int64_t monotonic_ms, session_id;
+} R2LogOccurrence;
+void r2_log_capture_occurrence(R2LogOccurrence *occurrence);
+/* The source retains its pending receipt until both event and requested
+ * exact memory pointer are durable. Repeating a key cannot add an event. */
+int64_t r2_log_save_reality_once(const char *key, const R2LogOccurrence *occurrence,
+                                const char *type, const char *summary,
+                                const char *details, int remember);
+
 /* Lifecycle/session helpers. */
 int r2_log_session_start(void);
 int r2_log_session_end(const char *reason);

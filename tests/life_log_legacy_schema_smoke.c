@@ -20,6 +20,8 @@ static int journal_index_calls = 0;
 static int reject_welcome = 0;
 static int welcome_attempts = 0;
 static int activity_choice_calls = 0;
+static int reject_reality_pointer = 0;
+static int reality_pointer_attempts = 0;
 
 void r2_sj_index_event(int64_t event_id, const char *category,
                        const char *event_type, const char *source)
@@ -30,6 +32,10 @@ void r2_sj_index_event(int64_t event_id, const char *category,
 
 int r2_save_memory(const char *memory, const char *category)
 {
+    if (strcmp(category, "experience") == 0 && strstr(memory, "[world/reality_replay_fixture]")) {
+        ++reality_pointer_attempts;
+        if (reject_reality_pointer) return -1;
+    }
     if (strcmp(category, "private_notification") == 0) {
         assert(strcmp(memory, "Welcome Home. You have returned home after being away.") == 0);
         ++welcome_attempts;
@@ -531,6 +537,46 @@ int main(void)
     assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_sessions;") == count_before + 1);
     assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_events WHERE event_type='session_started' "
                           "AND session_id=(SELECT MAX(id) FROM r2_log_sessions);") == 1);
+    R2LogOccurrence occurrence;
+    r2_log_capture_occurrence(&occurrence);
+    const char *key = "0123456789abcdef0123456789abcdef";
+    reject_reality_pointer = 1;
+    assert(r2_log_save_reality_once(key, &occurrence, "reality_replay_fixture",
+                                    "Original committed occurrence", "Original details", 1) == -1);
+    assert(reality_pointer_attempts == 1);
+    assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_events WHERE event_type='reality_replay_fixture'") == 1);
+    assert(scalar(writer, "SELECT memory_saved FROM r2_log_events WHERE event_type='reality_replay_fixture'") == 0);
+    r2_log_shutdown();
+    assert(r2_log_init() == 0);
+    reject_reality_pointer = 0;
+    assert(sqlite3_exec(writer,
+        "CREATE TRIGGER reject_reality_ack BEFORE UPDATE OF memory_saved ON r2_log_events "
+        "WHEN NEW.event_type='reality_replay_fixture' BEGIN SELECT RAISE(IGNORE); END;",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_log_save_reality_once(key, &occurrence, "reality_replay_fixture",
+                                    "Original committed occurrence", "Original details", 1) == -1);
+    assert(sqlite3_exec(writer, "DROP TRIGGER reject_reality_ack;", NULL, NULL, NULL) == SQLITE_OK);
+    int64_t replay_id = r2_log_save_reality_once(key, &occurrence, "reality_replay_fixture",
+                                    "Original committed occurrence", "Original details", 1);
+    assert(replay_id > 0 && reality_pointer_attempts == 3);
+    assert(r2_log_save_reality_once(key, &occurrence, "reality_replay_fixture",
+                                    "Original committed occurrence", "Original details", 1) == replay_id);
+    assert(r2_log_save_reality_once(key, &occurrence, "reality_replay_fixture",
+                                    "Changed occurrence", "Original details", 1) == -1);
+    assert(reality_pointer_attempts == 3);
+    assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_events WHERE event_type='reality_replay_fixture'") == 1);
+    assert(scalar(writer, "SELECT memory_saved FROM r2_log_events WHERE event_type='reality_replay_fixture'") == 1);
+    sqlite3_stmt *occurrence_check = NULL;
+    assert(sqlite3_prepare_v2(writer,
+        "SELECT utc_time,local_time,monotonic_ms,session_id FROM r2_log_events WHERE id=?",
+        -1, &occurrence_check, NULL) == SQLITE_OK);
+    assert(sqlite3_bind_int64(occurrence_check, 1, replay_id) == SQLITE_OK);
+    assert(sqlite3_step(occurrence_check) == SQLITE_ROW);
+    assert(strcmp((const char *)sqlite3_column_text(occurrence_check, 0), occurrence.utc) == 0);
+    assert(strcmp((const char *)sqlite3_column_text(occurrence_check, 1), occurrence.local) == 0);
+    assert(sqlite3_column_int64(occurrence_check, 2) == occurrence.monotonic_ms);
+    assert(sqlite3_column_int64(occurrence_check, 3) == occurrence.session_id);
+    sqlite3_finalize(occurrence_check);
     r2_log_shutdown();
     sqlite3_close(writer);
     puts("Life Log legacy schema migration preserved old events and accepted new writable events.");

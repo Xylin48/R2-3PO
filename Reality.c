@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -38,6 +39,10 @@ static pthread_mutex_t fridge_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t purchase_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Serialize staged location delivery across the two persistent databases. */
 static pthread_mutex_t location_transition_lock = PTHREAD_MUTEX_INITIALIZER;
+/* Serializes independent destination publication and Reality acknowledgements.
+ * Mirror reservations and all file writers are protected by reality_lock. */
+static pthread_mutex_t factual_replay_lock = PTHREAD_MUTEX_INITIALIZER;
+static int64_t factual_log_cursor = 0;
 
 static int reality_ready = 0;
 static int reality_eat_internal(const char *food, double fullness, int consume_tracked_item, double energy_override,
@@ -48,6 +53,7 @@ static int inventory_prepare_mutation(void);
 /* Clock/needs changes share the inventory transaction owner's lock. */
 static int reality_tick_purchase_locked(void);
 static int location_delivery_replay(void);
+static int record_starvation_owned(void);
 static int reality_add_item_internal(const char *name, const char *description,
                                      const char *container, int quantity, int from_fridge);
 static int reality_remove_item_internal(const char *name, int to_fridge);
@@ -977,39 +983,492 @@ static int make_room_dirs(void)
     return 0;
 }
 
+/* The original append-only text mirror and structured Life Log are two
+ * independent destinations. A committed source row retains the exact
+ * occurrence and the remaining destination acknowledgements. Ordinary
+ * bridge calls also stage their text append here so they cannot overtake
+ * or corrupt a partially written reserved block. */
+#define FACTUAL_REPLAY_BATCH 16
+
+typedef struct {
+    int64_t id;
+    char key[33];
+    R2LogOccurrence occurrence;
+    char *type, *summary, *details;
+    int remember, reserved;
+    int mirror_done, log_done;
+    int64_t offset, device, inode;
+} FactualDelivery;
+
+static void factual_delivery_free(FactualDelivery *d)
+{
+    free(d->type);
+    free(d->summary);
+    free(d->details);
+    *d = (FactualDelivery){0};
+}
+
+static int factual_bind_text(sqlite3_stmt *st, int col, const char *value)
+{
+    return value ? sqlite3_bind_text(st, col, value, -1, SQLITE_TRANSIENT)
+                 : sqlite3_bind_null(st, col);
+}
+
+/* Returns zero only after a checked COMMIT of the caller's own transaction. */
+static int factual_finish_owned(int valid)
+{
+    if (valid && sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK)
+        return 0;
+    if (!sqlite3_get_autocommit(reality_db))
+        (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
+    return -1;
+}
+
+/* Caller owns the authoritative Reality write transaction. A failure to
+ * retain the exact event must abort the affected native operation. */
+static int factual_stage_owned(const char *type, const char *summary,
+                              const char *details, int needs_log, int remember)
+{
+    if (!reality_db || sqlite3_get_autocommit(reality_db) ||
+        !type || !*type || strlen(type) > 128 ||
+        !summary || !*summary || (needs_log && strlen(summary) > 8192) ||
+        (needs_log != 0 && needs_log != 1) || (remember != 0 && remember != 1))
+        return -1;
+    unsigned char bytes[16];
+    static const char hex[] = "0123456789abcdef";
+    char key[33];
+    sqlite3_randomness(sizeof(bytes), bytes);
+    for (size_t i = 0; i < sizeof(bytes); ++i) {
+        key[2*i] = hex[bytes[i] >> 4];
+        key[2*i+1] = hex[bytes[i] & 15];
+    }
+    key[32] = 0;
+    R2LogOccurrence o;
+    r2_log_capture_occurrence(&o);
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "INSERT INTO r2_reality_factual_outbox(delivery_key,event_type,summary,details,"
+        "utc_time,local_time,monotonic_ms,session_id,remember,log_done) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)", -1, &st, NULL);
+#define FACTUAL_BIND_ARGS() do { \
+    if (rc == SQLITE_OK) rc = factual_bind_text(st, 1, key); \
+    if (rc == SQLITE_OK) rc = factual_bind_text(st, 2, type); \
+    if (rc == SQLITE_OK) rc = factual_bind_text(st, 3, summary); \
+    if (rc == SQLITE_OK) rc = factual_bind_text(st, 4, details); \
+    if (rc == SQLITE_OK) rc = factual_bind_text(st, 5, o.utc); \
+    if (rc == SQLITE_OK) rc = factual_bind_text(st, 6, o.local); \
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 7, o.monotonic_ms); \
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 8, o.session_id); \
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 9, remember); \
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 10, !needs_log); \
+} while (0)
+    FACTUAL_BIND_ARGS();
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (valid) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(reality_db,
+            "SELECT 1 FROM r2_reality_factual_outbox WHERE delivery_key=?1 COLLATE BINARY "
+            "AND event_type=?2 COLLATE BINARY AND summary=?3 COLLATE BINARY "
+            "AND details IS ?4 COLLATE BINARY AND utc_time=?5 COLLATE BINARY "
+            "AND local_time=?6 COLLATE BINARY AND monotonic_ms=?7 AND session_id=?8 "
+            "AND remember=?9 AND log_done=?10 AND mirror_done=0 "
+            "AND start_offset IS NULL AND device IS NULL AND inode IS NULL", -1, &st, NULL);
+        FACTUAL_BIND_ARGS();
+        valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+                sqlite3_step(st) == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    }
+#undef FACTUAL_BIND_ARGS
+    return valid ? 0 : -1;
+}
+
+static int factual_stagef_owned(const char *type, const char *summary,
+                               const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    char *details = NULL;
+    int length = vasprintf(&details, format, args);
+    va_end(args);
+    if (length < 0) return -1;
+    int rc = factual_stage_owned(type, summary, details, 1, 1);
+    free(details);
+    return rc;
+}
+
+static int factual_read_text(sqlite3_stmt *st, int col, char **out, int nullable)
+{
+    if (nullable && sqlite3_column_type(st, col) == SQLITE_NULL) {
+        *out = NULL;
+        return 0;
+    }
+    if (sqlite3_column_type(st, col) != SQLITE_TEXT) return -1;
+    const unsigned char *value = sqlite3_column_text(st, col);
+    int length = sqlite3_column_bytes(st, col);
+    if (!value || length < 0 || strlen((const char *)value) != (size_t)length)
+        return -1;
+    *out = strdup((const char *)value);
+    return *out ? 0 : -1;
+}
+
+static int factual_read_fixed(sqlite3_stmt *st, int col, char *out, size_t capacity)
+{
+    if (sqlite3_column_type(st, col) != SQLITE_TEXT) return -1;
+    const unsigned char *value = sqlite3_column_text(st, col);
+    int length = sqlite3_column_bytes(st, col);
+    if (!value || length <= 0 || (size_t)length >= capacity ||
+        strlen((const char *)value) != (size_t)length) return -1;
+    memcpy(out, value, (size_t)length + 1);
+    return 0;
+}
+
+/* Mirror order is strict. Structured delivery can visit later exact keys
+ * after one destination failure; the source cursor only controls fairness,
+ * never whether a pending row is retained. */
+static int factual_load_locked(int mirror, int64_t after, FactualDelivery *d)
+{
+    *d = (FactualDelivery){0};
+    if (!reality_db || !sqlite3_get_autocommit(reality_db)) return -1;
+    sqlite3_stmt *st = NULL;
+    const char *sql = mirror
+        ? "SELECT id,delivery_key,event_type,summary,details,utc_time,local_time,"
+          "monotonic_ms,session_id,remember,start_offset,device,inode,mirror_done,log_done "
+          "FROM r2_reality_factual_outbox WHERE mirror_done=0 ORDER BY id LIMIT 1"
+        : "SELECT id,delivery_key,event_type,summary,details,utc_time,local_time,"
+          "monotonic_ms,session_id,remember,start_offset,device,inode,mirror_done,log_done "
+          "FROM r2_reality_factual_outbox WHERE log_done=0 AND id>? ORDER BY id LIMIT 1";
+    int rc = sqlite3_prepare_v2(reality_db, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK && !mirror) rc = sqlite3_bind_int64(st, 1, after);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int result = rc == SQLITE_DONE ? 0 : -1;
+    if (rc == SQLITE_ROW) {
+        d->id = sqlite3_column_int64(st, 0);
+        d->occurrence.monotonic_ms = sqlite3_column_int64(st, 7);
+        d->occurrence.session_id = sqlite3_column_int64(st, 8);
+        d->remember = sqlite3_column_int(st, 9);
+        d->reserved = sqlite3_column_type(st, 10) != SQLITE_NULL;
+        d->offset = sqlite3_column_int64(st, 10);
+        d->device = sqlite3_column_int64(st, 11);
+        d->inode = sqlite3_column_int64(st, 12);
+        d->mirror_done = sqlite3_column_int(st, 13);
+        d->log_done = sqlite3_column_int(st, 14);
+        int valid = sqlite3_column_type(st, 13) == SQLITE_INTEGER &&
+            sqlite3_column_type(st, 14) == SQLITE_INTEGER &&
+            (d->mirror_done == 0 || d->mirror_done == 1) &&
+            (d->log_done == 0 || d->log_done == 1) &&
+            (mirror ? d->mirror_done == 0 : d->log_done == 0) && sqlite3_column_type(st, 0) == SQLITE_INTEGER && d->id > 0 &&
+            sqlite3_column_type(st, 7) == SQLITE_INTEGER && d->occurrence.monotonic_ms >= 0 &&
+            sqlite3_column_type(st, 8) == SQLITE_INTEGER && d->occurrence.session_id >= 0 &&
+            sqlite3_column_type(st, 9) == SQLITE_INTEGER &&
+            (d->remember == 0 || d->remember == 1) &&
+            (d->reserved ? sqlite3_column_type(st, 10) == SQLITE_INTEGER && d->offset >= 0 &&
+                           sqlite3_column_type(st, 11) == SQLITE_INTEGER &&
+                           sqlite3_column_type(st, 12) == SQLITE_INTEGER
+                         : sqlite3_column_type(st, 11) == SQLITE_NULL &&
+                           sqlite3_column_type(st, 12) == SQLITE_NULL) &&
+            factual_read_fixed(st, 1, d->key, sizeof(d->key)) == 0 &&
+            strlen(d->key) == 32 && strspn(d->key, "0123456789abcdef") == 32 &&
+            factual_read_text(st, 2, &d->type, 0) == 0 && *d->type &&
+            factual_read_text(st, 3, &d->summary, 0) == 0 && *d->summary &&
+            factual_read_text(st, 4, &d->details, 1) == 0 &&
+            factual_read_fixed(st, 5, d->occurrence.utc, sizeof(d->occurrence.utc)) == 0 &&
+            factual_read_fixed(st, 6, d->occurrence.local, sizeof(d->occurrence.local)) == 0;
+        if (valid && sqlite3_step(st) == SQLITE_DONE) result = 1;
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) result = -1;
+    if (result != 1) factual_delivery_free(d);
+    return result;
+}
+
+static int factual_bind_identity(sqlite3_stmt *st, const FactualDelivery *d)
+{
+    int rc = sqlite3_bind_int64(st, 1, d->id);
+    if (rc == SQLITE_OK) rc = factual_bind_text(st, 2, d->key);
+    return rc;
+}
+
+/* A destination receipt is retired only when both destinations are
+ * acknowledged. The delete and its checked acknowledgement share a write. */
+static int factual_ack_locked(const FactualDelivery *d, int mirror)
+{
+    if (!reality_db || sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT mirror_done,log_done FROM r2_reality_factual_outbox WHERE id=?1 AND delivery_key=?2",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = factual_bind_identity(st, d);
+    int old_mirror = -1, old_log = -1;
+    if (rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_column_type(st, 0) == SQLITE_INTEGER &&
+        sqlite3_column_type(st, 1) == SQLITE_INTEGER) {
+        old_mirror = sqlite3_column_int(st, 0);
+        old_log = sqlite3_column_int(st, 1);
+        if (sqlite3_step(st) != SQLITE_DONE) old_mirror = -1;
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK ||
+        (old_mirror != 0 && old_mirror != 1) || (old_log != 0 && old_log != 1) ||
+        (mirror ? old_mirror : old_log) != 0)
+        return factual_finish_owned(0);
+    st = NULL;
+    rc = sqlite3_prepare_v2(reality_db, mirror
+        ? "UPDATE r2_reality_factual_outbox SET mirror_done=1 WHERE id=?1 AND delivery_key=?2 AND mirror_done=0 AND log_done=?3"
+        : "UPDATE r2_reality_factual_outbox SET log_done=1 WHERE id=?1 AND delivery_key=?2 AND log_done=0 AND mirror_done=?3",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = factual_bind_identity(st, d);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, mirror ? old_log : old_mirror);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    int both = 0;
+    if (valid) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(reality_db,
+            "SELECT mirror_done,log_done FROM r2_reality_factual_outbox WHERE id=?1 AND delivery_key=?2",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = factual_bind_identity(st, d);
+        valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+            sqlite3_column_type(st, 0) == SQLITE_INTEGER &&
+            sqlite3_column_type(st, 1) == SQLITE_INTEGER &&
+            sqlite3_column_int(st, 0) == (mirror ? 1 : old_mirror) &&
+            sqlite3_column_int(st, 1) == (mirror ? old_log : 1);
+        if (valid) {
+            both = sqlite3_column_int(st, 0) == 1 && sqlite3_column_int(st, 1) == 1;
+            valid = sqlite3_step(st) == SQLITE_DONE;
+        }
+        if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    }
+    if (valid && both) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(reality_db,
+            "DELETE FROM r2_reality_factual_outbox WHERE id=?1 AND delivery_key=?2 AND mirror_done=1 AND log_done=1",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = factual_bind_identity(st, d);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+        if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+        if (valid) {
+            st = NULL;
+            rc = sqlite3_prepare_v2(reality_db,
+                "SELECT 1 FROM r2_reality_factual_outbox WHERE id=?1 OR delivery_key=?2",
+                -1, &st, NULL);
+            if (rc == SQLITE_OK) rc = factual_bind_identity(st, d);
+            valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_DONE;
+            if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+        }
+    }
+    return factual_finish_owned(valid);
+}
+
+/* Persist an exact offset and inode before writing any bytes. A later
+ * restart must not reserve a second offset for the same occurrence. */
+static int factual_reserve_locked(FactualDelivery *d, const struct stat *state)
+{
+    if (d->reserved)
+        return d->device == (int64_t)state->st_dev &&
+               d->inode == (int64_t)state->st_ino ? 0 : -1;
+    if (state->st_size < 0 ||
+        sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "UPDATE r2_reality_factual_outbox SET start_offset=?3,device=?4,inode=?5 "
+        "WHERE id=?1 AND delivery_key=?2 AND mirror_done=0 AND start_offset IS NULL",
+        -1, &st, NULL);
+#define FACTUAL_RESERVATION_ARGS() do { \
+    if (rc == SQLITE_OK) rc = factual_bind_identity(st, d); \
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, (int64_t)state->st_size); \
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 4, (int64_t)state->st_dev); \
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, (int64_t)state->st_ino); \
+} while (0)
+    FACTUAL_RESERVATION_ARGS();
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (valid) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(reality_db,
+            "SELECT 1 FROM r2_reality_factual_outbox WHERE id=?1 AND delivery_key=?2 "
+            "AND mirror_done=0 AND start_offset=?3 AND device=?4 AND inode=?5",
+            -1, &st, NULL);
+        FACTUAL_RESERVATION_ARGS();
+        valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+                sqlite3_step(st) == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    }
+#undef FACTUAL_RESERVATION_ARGS
+    if (factual_finish_owned(valid) != 0) return -1;
+    d->reserved = 1;
+    d->offset = (int64_t)state->st_size;
+    d->device = (int64_t)state->st_dev;
+    d->inode = (int64_t)state->st_ino;
+    return 0;
+}
+
+static int factual_mirror_prefix(int fd, int64_t start, const char *record,
+                                 size_t length, size_t *present)
+{
+    struct stat state;
+    if (fstat(fd, &state) != 0 || start < 0 ||
+        (int64_t)(off_t)start != start || state.st_size < (off_t)start)
+        return -1;
+    uintmax_t available = (uintmax_t)(state.st_size - (off_t)start);
+    *present = available < length ? (size_t)available : length;
+    char buffer[8192];
+    for (size_t done = 0; done < *present;) {
+        size_t chunk = *present - done;
+        if (chunk > sizeof(buffer)) chunk = sizeof(buffer);
+        ssize_t n = pread(fd, buffer, chunk, (off_t)start + (off_t)done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0 || memcmp(buffer, record + done, (size_t)n) != 0)
+            return -1;
+        done += (size_t)n;
+    }
+    return 0;
+}
+
+static int factual_mirror_one_locked(FactualDelivery *d)
+{
+    char directory[1200];
+    int n = snprintf(directory, sizeof(directory), "%s/log", R2_ROOT);
+    if (n <= 0 || (size_t)n >= sizeof(directory) || ensure_dir_tree(directory) != 0)
+        return -1;
+    char *record = NULL;
+    int length = d->details && *d->details
+        ? asprintf(&record, "[%s] [%s] %s\n  Details: %s\n\n",
+                   d->occurrence.local, d->type, d->summary, d->details)
+        : asprintf(&record, "[%s] [%s] %s\n\n",
+                   d->occurrence.local, d->type, d->summary);
+    if (length < 0) return -1;
+    int dir = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    int fd = dir >= 0 ? openat(dir, "log.txt",
+        O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0666) : -1;
+    int result = -1;
+    struct stat state, named, opened_dir, named_dir;
+    if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0 ||
+        fstat(fd, &state) != 0 || !S_ISREG(state.st_mode) || fsync(dir) != 0 ||
+        factual_reserve_locked(d, &state) != 0)
+        goto done;
+    size_t present;
+    if (factual_mirror_prefix(fd, d->offset, record, (size_t)length, &present) != 0)
+        goto done;
+#ifdef R2_INVENTORY_TEST_FAILURE_INJECTION
+    if (getenv("R2_TEST_FACTUAL_STOP_AFTER_MIRROR_PREFIX")) {
+        /* Retain a real partial prefix at the persisted offset. */
+        if (present == 0 && length > 1) {
+            ssize_t written = write(fd, record, (size_t)length / 2);
+            if (written > 0) (void)fsync(fd);
+        }
+        goto done;
+    }
+#endif
+    while (present < (size_t)length) {
+        ssize_t written = write(fd, record + present, (size_t)length - present);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) goto done;
+        present += (size_t)written;
+    }
+    if (fsync(fd) != 0 ||
+        factual_mirror_prefix(fd, d->offset, record, (size_t)length, &present) != 0 ||
+        present != (size_t)length ||
+        fstat(fd, &state) != 0 ||
+        fstatat(dir, "log.txt", &named, AT_SYMLINK_NOFOLLOW) != 0 ||
+        fstat(dir, &opened_dir) != 0 || lstat(directory, &named_dir) != 0 ||
+        !S_ISREG(named.st_mode) || !S_ISDIR(named_dir.st_mode) ||
+        state.st_dev != named.st_dev || state.st_ino != named.st_ino ||
+        opened_dir.st_dev != named_dir.st_dev || opened_dir.st_ino != named_dir.st_ino)
+        goto done;
+    /* Preserve file lock through the checked close and source ACK. */
+    int guard = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (guard < 0) goto done;
+    int closed = close(fd);
+    fd = guard;
+    if (closed != 0) goto done;
+    result = factual_ack_locked(d, 1);
+done:
+    if (fd >= 0) (void)close(fd);
+    if (dir >= 0) (void)close(dir);
+    free(record);
+    return result;
+}
+
+static int factual_mirror_replay_locked(void)
+{
+    for (int i = 0; i < FACTUAL_REPLAY_BATCH; ++i) {
+        FactualDelivery d;
+        int found = factual_load_locked(1, 0, &d);
+        if (found <= 0) return found;
+        int rc = factual_mirror_one_locked(&d);
+        factual_delivery_free(&d);
+        if (rc != 0) return -1;
+    }
+    return 0;
+}
+
+static void factual_delivery_replay(void)
+{
+    pthread_mutex_lock(&factual_replay_lock);
+    pthread_mutex_lock(&reality_lock);
+    int mirror = reality_db ? factual_mirror_replay_locked() : -1;
+    pthread_mutex_unlock(&reality_lock);
+    if (mirror != 0)
+        fprintf(stderr, "[R2 Reality] Factual text delivery remains pending.\n");
+
+    /* The ordinary memory writer must not run while Reality's owner lock
+     * is held. The retained key and replay mutex fence the independent ACK. */
+    if (r2_log_is_initialized()) {
+        for (int i = 0; i < FACTUAL_REPLAY_BATCH; ++i) {
+            FactualDelivery d;
+            pthread_mutex_lock(&reality_lock);
+            int found = factual_load_locked(0, factual_log_cursor, &d);
+            pthread_mutex_unlock(&reality_lock);
+            if (found <= 0) {
+                if (found == 0) factual_log_cursor = 0;
+                else fprintf(stderr, "[R2 Reality] Factual Life Log pending row could not be read.\n");
+                break;
+            }
+            factual_log_cursor = d.id;
+            int64_t event = r2_log_save_reality_once(d.key, &d.occurrence,
+                d.type, d.summary, d.details, d.remember);
+            if (event > 0) {
+                pthread_mutex_lock(&reality_lock);
+                int ack = factual_ack_locked(&d, 0);
+                pthread_mutex_unlock(&reality_lock);
+                if (ack != 0)
+                    fprintf(stderr, "[R2 Reality] Factual Life Log acknowledgement remains pending.\n");
+            } else {
+                fprintf(stderr, "[R2 Reality] Factual Life Log delivery remains pending.\n");
+            }
+            factual_delivery_free(&d);
+        }
+    }
+    pthread_mutex_unlock(&factual_replay_lock);
+}
+
+/* Ordinary callers already committed their domain change. Preserve their
+ * existing structured bridge, but use the same ordered mirror owner so
+ * no direct append can overtake an unfinished reserved record. */
+static void append_factual_log_file_locked(const char *type, const char *summary,
+                                            const char *details)
+{
+    if (!reality_db || sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
+        fprintf(stderr, "[R2 Reality] Could not stage factual text event.\n");
+        return;
+    }
+    int valid = factual_stage_owned(type && *type ? type : "world_event",
+        summary && *summary ? summary : "(no summary)", details, 0, 0) == 0;
+    if (factual_finish_owned(valid) != 0 || factual_mirror_replay_locked() != 0)
+        fprintf(stderr, "[R2 Reality] Could not finish factual text event.\n");
+}
+
 static void append_factual_log_file(const char *type, const char *summary,
                                    const char *details)
 {
-    char directory[1200], path[1400];
-    int n = snprintf(directory, sizeof(directory), "%s/log", R2_ROOT);
-    if (n <= 0 || (size_t)n >= sizeof(directory)) return;
-    if (ensure_dir_tree(directory) != 0) {
-        fprintf(stderr, "[R2 Reality] Could not create factual log directory %s\n", directory);
-        return;
-    }
-    n = snprintf(path, sizeof(path), "%s/log.txt", directory);
-    if (n <= 0 || (size_t)n >= sizeof(path)) return;
-
-    FILE *fp = fopen(path, "a");
-    if (!fp) {
-        fprintf(stderr, "[R2 Reality] Could not append factual event to %s\n", path);
-        return;
-    }
-    time_t now = time(NULL);
-    struct tm local_now;
-    char timestamp[40] = "time-unavailable";
-    if (localtime_r(&now, &local_now))
-        strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S %z", &local_now);
-
-    /* One complete, timestamped factual event per block. */
-    fprintf(fp, "[%s] [%s] %s\n", timestamp,
-            type && *type ? type : "world_event",
-            summary && *summary ? summary : "(no summary)");
-    if (details && *details)
-        fprintf(fp, "  Details: %s\n", details);
-    fputc('\n', fp);
-    if (fclose(fp) != 0)
-        fprintf(stderr, "[R2 Reality] Error closing factual log %s\n", path);
+    pthread_mutex_lock(&reality_lock);
+    append_factual_log_file_locked(type, summary, details);
+    pthread_mutex_unlock(&reality_lock);
 }
 
 static void bridge_event(const char *type, const char *summary, const char *details,
@@ -2817,11 +3276,22 @@ static int inventory_transfer_recover_locked(void)
     }
     inventory_transfer_snapshot_free(&snapshot);
     if (inventory_transfer_journal_clear_locked() != 0) return -1;
-    bridge_eventf("inventory_transfer_recovered",
-                  "R2 restored the prior state of an interrupted inventory transfer.", 0, 0,
-                  "Object=%s; operation=%s; recovery=rollback to the persisted pre-transfer "
-                  "snapshot; both Reality and fridge databases were restored.",
-                  snapshot.name, snapshot.operation);
+    /* Recovery already holds reality_lock; do not re-enter the ordinary
+       bridge's mirror lock. This diagnostic does not claim a committed action. */
+    char *recovery_details = NULL;
+    if (asprintf(&recovery_details,
+            "Object=%s; operation=%s; recovery=rollback to the persisted pre-transfer "
+            "snapshot; both Reality and fridge databases were restored.",
+            snapshot.name, snapshot.operation) >= 0) {
+        const char *summary = "R2 restored the prior state of an interrupted inventory transfer.";
+        if (sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK) {
+            int staged = factual_stage_owned("inventory_transfer_recovered", summary,
+                                             recovery_details, 1, 0) == 0;
+            if (factual_finish_owned(staged) != 0)
+                fprintf(stderr, "[R2 Reality] Rollback diagnostic publication could not be staged.\n");
+        }
+        free(recovery_details);
+    }
     fprintf(stderr, "[R2 Reality] Rolled back interrupted %s transfer for '%s' to its pre-transfer state.\n",
             snapshot.operation, snapshot.name);
     return 0;
@@ -2910,14 +3380,16 @@ int r2_fridge_take(const char *food)
         pthread_mutex_unlock(&purchase_lock);
         return -1;
     }
+#ifdef R2_INVENTORY_TEST_FAILURE_INJECTION
+    if (getenv("R2_TEST_INVENTORY_CRASH_AFTER_FRIDGE_TAKE_COMMIT")) {
+        pthread_mutex_unlock(&purchase_lock);
+        return -1;
+    }
+#endif
     if (inventory_transfer_journal_clear() != 0)
         fprintf(stderr, "[R2 Fridge] Committed take journal retained for startup cleanup ('%s').\n", food);
 
-    char summary[REALITY_MAX_TEXT + 128];
-    snprintf(summary, sizeof(summary), "R2 took %s from the fridge into his pockets.", food);
-    bridge_eventf("fridge_item_taken", summary, 1, 0,
-                  "Food=%s; source=fridge database; destination=pockets; one verified stock unit consumed.",
-                  food);
+    factual_delivery_replay();
     pthread_mutex_unlock(&purchase_lock);
     return 0;
 }
@@ -3020,11 +3492,7 @@ int r2_reality_fridge_eat_with_experience(const char *food, double fullness,
 
     if (inventory_transfer_journal_clear() != 0)
         fprintf(stderr, "[R2 Fridge] Committed meal journal retained for startup cleanup ('%s').\n", food);
-    char summary[REALITY_MAX_TEXT + 128];
-    snprintf(summary, sizeof(summary), "R2 ate %s directly from the fridge.", food);
-    bridge_eventf("fridge_food_consumed", summary, 1, 0,
-                  "Food=%s; source=fridge database; fullness=%.1f; an empty fridge remains empty.",
-                  food, stored_fullness);
+    factual_delivery_replay();
     pthread_mutex_unlock(&purchase_lock);
     if (experience_out) *experience_out = experience_id;
     return 0;
@@ -3571,6 +4039,18 @@ int r2_reality_init(void)
     const char *schema =
         "CREATE TABLE IF NOT EXISTS r2_reality_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
         "CREATE TABLE IF NOT EXISTS r2_location_delivery (id INTEGER PRIMARY KEY CHECK(id=1),location TEXT NOT NULL,is_home INTEGER NOT NULL CHECK(is_home IN (0,1)));"
+        "CREATE TABLE IF NOT EXISTS r2_reality_factual_outbox ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT,delivery_key TEXT NOT NULL UNIQUE,"
+        "event_type TEXT NOT NULL,summary TEXT NOT NULL,details TEXT,"
+        "utc_time TEXT NOT NULL,local_time TEXT NOT NULL,monotonic_ms INTEGER NOT NULL,"
+        "session_id INTEGER NOT NULL,remember INTEGER NOT NULL CHECK(remember IN (0,1)),"
+        "mirror_done INTEGER NOT NULL DEFAULT 0 CHECK(mirror_done IN (0,1)),"
+        "log_done INTEGER NOT NULL CHECK(log_done IN (0,1)),"
+        "start_offset INTEGER,device INTEGER,inode INTEGER,"
+        "CHECK((start_offset IS NULL AND device IS NULL AND inode IS NULL) OR "
+        "(start_offset>=0 AND device IS NOT NULL AND inode IS NOT NULL)));"
+        "CREATE INDEX IF NOT EXISTS r2_reality_factual_mirror_idx ON r2_reality_factual_outbox(mirror_done,id);"
+        "CREATE INDEX IF NOT EXISTS r2_reality_factual_log_idx ON r2_reality_factual_outbox(log_done,id);"
         "CREATE TABLE IF NOT EXISTS r2_reality_item_memory (id INTEGER PRIMARY KEY AUTOINCREMENT, item_name TEXT NOT NULL COLLATE NOCASE, description TEXT, exact_quantity INTEGER, approximate_quantity INTEGER, precision TEXT NOT NULL DEFAULT 'exact' CHECK(precision IN ('exact','approximate','vague')), collected_at INTEGER NOT NULL, last_decay_at INTEGER NOT NULL);"
         "CREATE INDEX IF NOT EXISTS r2_reality_item_memory_age_idx ON r2_reality_item_memory(collected_at);"
         "CREATE TABLE IF NOT EXISTS r2_food_experiences (id INTEGER PRIMARY KEY AUTOINCREMENT, food_name TEXT NOT NULL COLLATE NOCASE, ingredients TEXT, fullness REAL NOT NULL, energy_bonus REAL NOT NULL, satisfaction INTEGER, notes TEXT, eaten_at INTEGER NOT NULL, rated_at INTEGER, taste TEXT);"
@@ -3783,6 +4263,8 @@ int r2_reality_init(void)
         catchup_rc = SQLITE_ERROR;
     if (catchup_rc == SQLITE_OK && now > last && write_last_tick_locked(now) != 0)
         catchup_rc = SQLITE_ERROR;
+    if (catchup_rc == SQLITE_OK && record_starvation_owned() != 0)
+        catchup_rc = SQLITE_ERROR;
     if (catchup_rc == SQLITE_OK)
         catchup_rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
     if (catchup_rc != SQLITE_OK) {
@@ -3856,6 +4338,7 @@ int r2_reality_init(void)
         return -1;
     }
     money_mirror_write(carried_cash, bank_cash);
+    factual_delivery_replay();
     bridge_event("reality_engine_started", "R2's persistent reality engine started.",
         "Self-continuity and world-continuity are stored in dedicated r2_reality.db; Life Log and searchable memory remain in r2_memory.db. Physical hierarchy: room/shelf/box and piggybank under room; portable pockets/wallet and fixed home fridge under R2_Home; factual events in log/log.txt.", 0, 0);
     return 0;
@@ -3871,6 +4354,7 @@ void r2_reality_shutdown(void)
        this same location -> purchase -> Reality order. */
     pthread_mutex_lock(&location_transition_lock);
     pthread_mutex_lock(&purchase_lock);
+    pthread_mutex_lock(&factual_replay_lock);
     pthread_mutex_lock(&reality_lock);
     if (reality_db) {
         sqlite3_wal_checkpoint_v2(reality_db, NULL, SQLITE_CHECKPOINT_PASSIVE, NULL, NULL);
@@ -3879,7 +4363,9 @@ void r2_reality_shutdown(void)
     }
     r2_fridge_shutdown();
     reality_ready = 0;
+    factual_log_cursor = 0;
     pthread_mutex_unlock(&reality_lock);
+    pthread_mutex_unlock(&factual_replay_lock);
     pthread_mutex_unlock(&purchase_lock);
     pthread_mutex_unlock(&location_transition_lock);
     r2_addiction_shutdown();
@@ -4109,48 +4595,44 @@ int r2_reality_set_location(int home)
 }
 
 
-static void maybe_record_starvation(void)
+/* Claim and enqueue both facts within the same transaction as the elapsed
+ * clock. A meal reset never deletes an already-committed occurrence. */
+static int record_starvation_owned(void)
 {
     static const char key[] = "starvation_72h_logged";
     static const char evidence[] =
         "The modeled elapsed time since the last qualifying meal reached 72 hours.";
-    int recorded = 0;
-    pthread_mutex_lock(&reality_lock);
-    if (reality_begin_write_locked()) {
-        sqlite3_stmt *st = NULL;
-        int rc = sqlite3_prepare_v2(reality_db,
-            "SELECT seconds_since_meal,(SELECT value FROM r2_reality_self_facts "
-            "WHERE key='starvation_72h_logged') FROM r2_reality_self WHERE id=1",
-            -1, &st, NULL);
-        int valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
-        double since_meal = 0.0;
-        int already_logged = 0;
-        if (valid) {
-            int type = sqlite3_column_type(st, 0);
-            since_meal = sqlite3_column_double(st, 0);
-            valid = (type == SQLITE_INTEGER || type == SQLITE_FLOAT) &&
-                isfinite(since_meal) && since_meal >= 0.0;
-            already_logged = reality_text_matches(st, 1, "yes");
-            valid = valid && (already_logged || reality_text_matches(st, 1, "no") ||
-                              sqlite3_column_type(st, 1) == SQLITE_NULL) &&
-                sqlite3_step(st) == SQLITE_DONE;
-        }
-        if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
-        /* Recheck and claim while still holding the same lock as a meal.
-           Concurrent ticks cannot both claim the same modeled threshold. */
-        int claim = valid && since_meal >= 72.0 * 3600.0 && !already_logged;
-        if (claim) valid = write_self_fact_locked(key, "yes", evidence);
-        recorded = reality_finish_write_locked(valid) == 0 && claim;
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT seconds_since_meal,(SELECT value FROM r2_reality_self_facts "
+        "WHERE key='starvation_72h_logged') FROM r2_reality_self WHERE id=1",
+        -1, &st, NULL);
+    int valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW;
+    double since_meal = 0.0;
+    int already_logged = 0;
+    if (valid) {
+        int type = sqlite3_column_type(st, 0);
+        since_meal = sqlite3_column_double(st, 0);
+        valid = (type == SQLITE_INTEGER || type == SQLITE_FLOAT) &&
+            isfinite(since_meal) && since_meal >= 0.0;
+        already_logged = reality_text_matches(st, 1, "yes");
+        valid = valid && (already_logged || reality_text_matches(st, 1, "no") ||
+                          sqlite3_column_type(st, 1) == SQLITE_NULL) &&
+            sqlite3_step(st) == SQLITE_DONE;
     }
-    pthread_mutex_unlock(&reality_lock);
-    if (recorded) {
-        bridge_eventf("self_state_updated", "R2 self-continuity updated: starvation_72h_logged = yes.",
-                      1, 0, "State key=%s; value=yes; evidence=%s", key, evidence);
-        bridge_event("prolonged_starvation",
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (!valid) return -1;
+    if (since_meal < 72.0 * 3600.0 || already_logged) return 0;
+    if (!write_self_fact_locked(key, "yes", evidence) ||
+        factual_stagef_owned("self_state_updated",
+            "R2 self-continuity updated: starvation_72h_logged = yes.",
+            "State key=%s; value=yes; evidence=%s", key, evidence) != 0 ||
+        factual_stage_owned("prolonged_starvation",
             "R2 reached 72 modeled hours without a qualifying meal.",
             "Hunger is near its maximum modeled level. This is a simulation state, not a claim of biological metabolism.",
-            1, 0);
-    }
+            1, 1) != 0)
+        return -1;
+    return 0;
 }
 
 /* Caller owns purchase_lock. Resolve any retained pre-meal snapshot before
@@ -4202,10 +4684,12 @@ static int reality_tick_purchase_locked(void)
     }
     if (rc == SQLITE_OK && now > last && write_last_tick_locked(now) != 0)
         rc = SQLITE_ERROR;
+    if (rc == SQLITE_OK && record_starvation_owned() != 0)
+        rc = SQLITE_ERROR;
     if (transaction_started)
         rc = reality_finish_write_locked(rc == SQLITE_OK) == 0 ? SQLITE_OK : SQLITE_ERROR;
     pthread_mutex_unlock(&reality_lock);
-    if (rc == SQLITE_OK) maybe_record_starvation();
+    if (rc == SQLITE_OK) factual_delivery_replay();
     return rc == SQLITE_OK ? 0 : -1;
 }
 
@@ -4769,21 +5253,36 @@ static int reality_add_item_internal(const char *name, const char *description,
         if (st) sqlite3_finalize(st);
     }
 
-    if (rc == SQLITE_DONE && from_fridge)
-        rc = inventory_transfer_commit_owned("take_from_fridge", name);
+    char summary[REALITY_MAX_TEXT + 128];
+    int length = snprintf(summary, sizeof(summary), "R2 recorded item '%s' in %s.", name, container);
+    if (length < 0 || (size_t)length >= sizeof(summary))
+        snprintf(summary, sizeof(summary), "R2 recorded item '%s' in his tracked world.", name);
+    if (rc == SQLITE_DONE && from_fridge) {
+        char transfer_summary[REALITY_MAX_TEXT + 128];
+        snprintf(transfer_summary, sizeof(transfer_summary), "R2 took %s from the fridge into his pockets.", name);
+        if (factual_stagef_owned("object_added", summary,
+                "Item=%s; description=%s; container=%s; quantity=%d",
+                name, description ? description : "", container, quantity) != 0 ||
+            factual_stagef_owned("fridge_item_taken", transfer_summary,
+                "Food=%s; source=fridge database; destination=pockets; one verified stock unit consumed.",
+                name) != 0)
+            rc = SQLITE_ERROR;
+        else
+            rc = inventory_transfer_commit_owned("take_from_fridge", name);
+    }
     int result = reality_finish_write_locked(rc == SQLITE_DONE);
     pthread_mutex_unlock(&reality_lock);
     if (result != 0) return -1;
     if (*old_container) mirror_remove(name, old_container);
     if (mirror_write(name, description, total_quantity, container) != 0)
         fprintf(stderr, "[R2 Reality] Database saved, but room mirror file could not be updated for '%s'.\n", name);
-    char summary[REALITY_MAX_TEXT + 128];
-    int length = snprintf(summary, sizeof(summary), "R2 recorded item '%s' in %s.", name, container);
-    if (length < 0 || (size_t)length >= sizeof(summary))
-        snprintf(summary, sizeof(summary), "R2 recorded item '%s' in his tracked world.", name);
-    bridge_eventf("object_added", summary, 1, 1,
-                  "Item=%s; description=%s; container=%s; quantity=%d",
-                  name, description ? description : "", container, quantity);
+    if (from_fridge) {
+        if (r2_diary_active()) r2_diary_write(summary);
+    } else {
+        bridge_eventf("object_added", summary, 1, 1,
+                      "Item=%s; description=%s; container=%s; quantity=%d",
+                      name, description ? description : "", container, quantity);
+    }
     return 0;
 }
 int r2_reality_add_item(const char *name, const char *description,
@@ -4853,14 +5352,16 @@ static int reality_move_item_to_fridge(const char *name)
             fprintf(stderr, "[R2 Reality] CRITICAL: failed move rollback for '%s' is pending recovery.\n", name);
         return -1;
     }
+#ifdef R2_INVENTORY_TEST_FAILURE_INJECTION
+    if (getenv("R2_TEST_INVENTORY_CRASH_AFTER_FRIDGE_STORE_COMMIT")) {
+        inventory_transfer_snapshot_free(&snapshot);
+        return -1;
+    }
+#endif
     if (inventory_transfer_journal_clear() != 0)
         fprintf(stderr, "[R2 Reality] Committed transfer journal retained for startup cleanup ('%s').\n", name);
 
-    char summary[REALITY_MAX_TEXT + 128];
-    snprintf(summary, sizeof(summary), "R2 stored %s in the fridge.", name);
-    bridge_eventf("fridge_item_stored", summary, 1, 0,
-                  "Object=%s; source container=%s; quantity=%d; destination=separate fridge database.",
-                  name, snapshot.reality_container, snapshot.reality_quantity);
+    factual_delivery_replay();
     inventory_transfer_snapshot_free(&snapshot);
     return 0;
 }
@@ -4972,16 +5473,19 @@ static int reality_remove_item_internal(const char *name, int to_fridge)
 {
     if(!name||!*name||!r2_reality_is_initialized())return -1;
     char *old_container = NULL;
+    int old_quantity = 0;
     pthread_mutex_lock(&reality_lock);
     if (!reality_begin_write_locked()) {
         pthread_mutex_unlock(&reality_lock);
         return -1;
     }
     sqlite3_stmt *prior = NULL;
-    int prior_rc = sqlite3_prepare_v2(reality_db, "SELECT container FROM r2_reality_objects WHERE name=? COLLATE NOCASE", -1, &prior, NULL);
+    int prior_rc = sqlite3_prepare_v2(reality_db, "SELECT container,quantity FROM r2_reality_objects WHERE name=? COLLATE NOCASE", -1, &prior, NULL);
     if (prior_rc == SQLITE_OK) prior_rc = bind_text(prior, 1, name) == 0 ? sqlite3_step(prior) : SQLITE_ERROR;
     if (prior_rc == SQLITE_ROW) {
-        if (inventory_read_text(prior, 0, &old_container) != SQLITE_OK)
+        if (inventory_read_text(prior, 0, &old_container) != SQLITE_OK ||
+            (to_fridge && (inventory_read_quantity(prior, 1, &old_quantity) != SQLITE_OK ||
+                          old_quantity < 1)))
             prior_rc = SQLITE_ERROR;
     }
     if (prior) sqlite3_finalize(prior);
@@ -4997,19 +5501,33 @@ static int reality_remove_item_internal(const char *name, int to_fridge)
     if(rc==SQLITE_OK)rc=bind_text(st,1,name)==0?sqlite3_step(st):SQLITE_ERROR;
     if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1) rc = SQLITE_NOTFOUND;
     if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_DONE) rc = SQLITE_ERROR;
-    if (rc == SQLITE_DONE && to_fridge)
-        rc = inventory_transfer_commit_owned("move_to_fridge", name);
+    char summary[REALITY_MAX_TEXT + 128];
+    int length = snprintf(summary, sizeof(summary),
+                          "R2 removed '%s' from his tracked world.", name);
+    const char *removal_summary = length >= 0 && (size_t)length < sizeof(summary)
+        ? summary : "R2 removed an object from his tracked world.";
+    if (rc == SQLITE_DONE && to_fridge) {
+        char transfer_summary[REALITY_MAX_TEXT + 128];
+        snprintf(transfer_summary, sizeof(transfer_summary), "R2 stored %s in the fridge.", name);
+        if (factual_stagef_owned("object_removed", removal_summary,
+                "Object=%s; previous container=%s", name, old_container) != 0 ||
+            factual_stagef_owned("fridge_item_stored", transfer_summary,
+                "Object=%s; source container=%s; quantity=%d; destination=separate fridge database.",
+                name, old_container, old_quantity) != 0)
+            rc = SQLITE_ERROR;
+        else
+            rc = inventory_transfer_commit_owned("move_to_fridge", name);
+    }
     int result = reality_finish_write_locked(rc == SQLITE_DONE);
     pthread_mutex_unlock(&reality_lock);
     if (result == 0) {
         mirror_remove(name, old_container);
-        char summary[REALITY_MAX_TEXT + 128];
-        int length = snprintf(summary, sizeof(summary),
-                              "R2 removed '%s' from his tracked world.", name);
-        bridge_eventf("object_removed",
-                      length >= 0 && (size_t)length < sizeof(summary)
-                          ? summary : "R2 removed an object from his tracked world.",
-                      1, 1, "Object=%s; previous container=%s", name, old_container);
+        if (to_fridge) {
+            if (r2_diary_active()) r2_diary_write(removal_summary);
+        } else {
+            bridge_eventf("object_removed", removal_summary,
+                          1, 1, "Object=%s; previous container=%s", name, old_container);
+        }
     }
     free(old_container);
     return result;
@@ -5057,6 +5575,7 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
                                 int64_t *experience_out)
 {
     if (!food || !*food || !r2_reality_is_initialized()) return -1;
+    double original_fullness = fullness;
     R2FoodMetric metric = {0};
     if (!fridge_ingredients && load_food_metric(food, &metric) < 0)
         return -1;
@@ -5169,18 +5688,47 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
         if (st) sqlite3_finalize(st);
     }
     free(metric.line);
+    char summary[REALITY_MAX_TEXT + 128];
+    int length = snprintf(summary, sizeof(summary),
+                          "R2 ate %s, a food with a configured %.1f-point fullness value.",
+                          food, fullness);
+    if (rc == SQLITE_DONE && fridge_ingredients) {
+        char transfer_summary[REALITY_MAX_TEXT + 128];
+        snprintf(transfer_summary, sizeof(transfer_summary), "R2 ate %s directly from the fridge.", food);
+        if (factual_stagef_owned("food_consumed",
+                length >= 0 && (size_t)length < sizeof(summary) ? summary : "R2 ate a meal.",
+                "Food=%s; modeled fullness and satisfaction credit=%.1f points; "
+                "fullness is capped at 100 and satisfaction at 150; tracked object consumed=%s; "
+                "food source=%s.", food, fullness, consumed_tracked_item ? "yes" : "no",
+                "fridge database") != 0 ||
+            factual_stagef_owned("fridge_food_consumed", transfer_summary,
+                "Food=%s; source=fridge database; fullness=%.1f; an empty fridge remains empty.",
+                food, original_fullness) != 0)
+            rc = SQLITE_ERROR;
+    }
     if (rc == SQLITE_DONE && fridge_ingredients) {
         st = NULL;
         rc = sqlite3_prepare_v2(reality_db,
             "UPDATE r2_inventory_transfer_journal SET phase='committed' "
-            "WHERE id=1 AND operation='eat_from_fridge' AND phase='pending'",
+            "WHERE id=1 AND operation='eat_from_fridge' AND phase='pending' AND item_name=? COLLATE NOCASE",
             -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = bind_text(st, 1, food) == 0 ? SQLITE_OK : SQLITE_ERROR;
         if (rc == SQLITE_OK) {
             rc = sqlite3_step(st);
             if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1)
                 rc = SQLITE_NOTFOUND;
         }
-        if (st) sqlite3_finalize(st);
+        if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_DONE) rc = SQLITE_ERROR;
+        if (rc == SQLITE_DONE) {
+            st = NULL;
+            rc = sqlite3_prepare_v2(reality_db,
+                "SELECT 1 FROM r2_inventory_transfer_journal WHERE id=1 "
+                "AND operation='eat_from_fridge' AND phase='committed' AND item_name=? COLLATE NOCASE",
+                -1, &st, NULL);
+            if (rc == SQLITE_OK) rc = bind_text(st, 1, food) == 0 ? SQLITE_OK : SQLITE_ERROR;
+            if (rc == SQLITE_OK) rc = sqlite3_step(st) == SQLITE_ROW ? sqlite3_step(st) : SQLITE_CONSTRAINT;
+            if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_DONE) rc = SQLITE_ERROR;
+        }
     }
     if (rc == SQLITE_DONE) {
         rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
@@ -5200,10 +5748,7 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
     if (rc != SQLITE_OK) return -1;
     if (experience_out) *experience_out = experience_id;
 
-    char summary[REALITY_MAX_TEXT + 128];
-    int length = snprintf(summary, sizeof(summary),
-                          "R2 ate %s, a food with a configured %.1f-point fullness value.",
-                          food, fullness);
+    if (!fridge_ingredients)
     bridge_eventf("food_consumed",
                   length >= 0 && (size_t)length < sizeof(summary) ? summary : "R2 ate a meal.",
                   1, 0, "Food=%s; modeled fullness and satisfaction credit=%.1f points; "

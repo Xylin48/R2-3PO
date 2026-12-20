@@ -567,6 +567,11 @@ static int ensure_tables(void)
         " FOREIGN KEY(session_id) REFERENCES r2_log_sessions(id),"
         " FOREIGN KEY(related_event_id) REFERENCES r2_log_events(id)"
         ");"
+        "CREATE TABLE IF NOT EXISTS r2_log_reality_keys ("
+        " delivery_key TEXT PRIMARY KEY NOT NULL,"
+        " event_id INTEGER NOT NULL UNIQUE REFERENCES r2_log_events(id),"
+        " remember INTEGER NOT NULL CHECK(remember IN (0,1))"
+        ");"
         "CREATE TABLE IF NOT EXISTS r2_log_visual_keys ("
         " archive_key TEXT PRIMARY KEY NOT NULL,"
         " event_id INTEGER NOT NULL UNIQUE REFERENCES r2_log_events(id)"
@@ -1572,6 +1577,155 @@ int64_t r2_log_save_visual_once(const char *archive_key, const char *description
     pthread_mutex_unlock(&log_lock);
     if (id > 0) r2_sj_index_event(id, "sensory", type, source);
     return id;
+}
+
+/* Preserve the producer's occurrence rather than assigning publication time
+ * or the current (possibly restarted) Life Log session to old experience. */
+void r2_log_capture_occurrence(R2LogOccurrence *occurrence)
+{
+    if (!occurrence) return;
+    *occurrence = (R2LogOccurrence){0};
+    pthread_mutex_lock(&log_lock);
+    timestamp_pair(occurrence->utc, sizeof(occurrence->utc),
+                   occurrence->local, sizeof(occurrence->local));
+    if (log_initialized && log_db) {
+        occurrence->monotonic_ms = (int64_t)r2_log_elapsed_ms();
+        occurrence->session_id = current_session_id;
+    }
+    pthread_mutex_unlock(&log_lock);
+}
+
+/* 0 = absent key, >0 = exact original event, -1 = damaged or unavailable
+ * receipt. The LEFT JOIN deliberately distinguishes a missing event from
+ * a key that has never been published. Caller owns log_lock/transaction. */
+static int64_t log_find_reality_locked(const char *key, const R2LogOccurrence *o,
+    const char *type, const char *summary, const char *details, int remember, int *saved)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT k.event_id,e.memory_saved,CASE WHEN "
+        "e.id=k.event_id AND k.remember=?2 AND e.category='world' "
+        "AND e.source='Reality.c' COLLATE BINARY "
+        "AND e.event_type=?3 COLLATE BINARY AND e.summary=?4 COLLATE BINARY "
+        "AND e.details IS ?5 COLLATE BINARY AND e.utc_time=?6 COLLATE BINARY "
+        "AND e.local_time=?7 COLLATE BINARY AND e.monotonic_ms=?8 "
+        "AND e.session_id IS ?9 AND typeof(e.memory_saved)='integer' "
+        "AND e.memory_saved IN (0,1) THEN 1 ELSE 0 END "
+        "FROM r2_log_reality_keys k LEFT JOIN r2_log_events e ON e.id=k.event_id "
+        "WHERE k.delivery_key=?1 COLLATE BINARY", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 1, key);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 2, remember);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 3, type);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 4, summary);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 5, details);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 6, o->utc);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 7, o->local);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 8, o->monotonic_ms);
+    if (rc == SQLITE_OK) rc = o->session_id > 0
+        ? sqlite3_bind_int64(st, 9, o->session_id) : sqlite3_bind_null(st, 9);
+    int64_t id = -1;
+    if (rc == SQLITE_OK) {
+        rc = sqlite3_step(st);
+        if (rc == SQLITE_DONE) id = 0;
+        else if (rc == SQLITE_ROW && sqlite3_column_int(st, 2) == 1) {
+            id = sqlite3_column_int64(st, 0);
+            *saved = sqlite3_column_int(st, 1);
+            if (id <= 0 || sqlite3_step(st) != SQLITE_DONE) id = -1;
+        }
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) id = -1;
+    return id;
+}
+
+int64_t r2_log_save_reality_once(const char *key, const R2LogOccurrence *o,
+    const char *type, const char *summary, const char *details, int remember)
+{
+    if (!key || strlen(key) != 32 || strspn(key, "0123456789abcdef") != 32 ||
+        !o || !memchr(o->utc, 0, sizeof(o->utc)) ||
+        !memchr(o->local, 0, sizeof(o->local)) || !valid_text(o->utc) ||
+        !valid_text(o->local) || o->monotonic_ms < 0 || o->session_id < 0 ||
+        !valid_text(type) || !valid_text(summary) || strlen(type) > 128 ||
+        strlen(summary) > 8192 || (remember != 0 && remember != 1))
+        return -1;
+    pthread_mutex_lock(&log_lock);
+    if (!log_initialized || !log_db || exec_sql("BEGIN IMMEDIATE;") != 0) {
+        pthread_mutex_unlock(&log_lock);
+        return -1;
+    }
+    int saved = 0;
+    int64_t id = log_find_reality_locked(key, o, type, summary, details, remember, &saved);
+    if (id == 0) {
+        sqlite3_stmt *st = NULL;
+        int rc = sqlite3_prepare_v2(log_db,
+            "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,session_id,category,"
+            "event_type,summary,details,source) VALUES(?,?,?,?,'world',?,?,?,'Reality.c')",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 1, o->utc);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 2, o->local);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, o->monotonic_ms);
+        if (rc == SQLITE_OK) rc = o->session_id > 0
+            ? sqlite3_bind_int64(st, 4, o->session_id) : sqlite3_bind_null(st, 4);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 5, type);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 6, summary);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 7, details);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        id = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1
+            ? sqlite3_last_insert_rowid(log_db) : -1;
+        if (sqlite3_finalize(st) != SQLITE_OK) id = -1;
+        st = NULL;
+        if (id > 0) {
+            rc = sqlite3_prepare_v2(log_db,
+                "INSERT INTO r2_log_reality_keys(delivery_key,event_id,remember) VALUES(?,?,?)",
+                -1, &st, NULL);
+            if (rc == SQLITE_OK) rc = bind_optional_text(st, 1, key);
+            if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, id);
+            if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, remember);
+            if (rc == SQLITE_OK) rc = sqlite3_step(st);
+            if (rc != SQLITE_DONE || sqlite3_changes(log_db) != 1) id = -1;
+            if (sqlite3_finalize(st) != SQLITE_OK) id = -1;
+        }
+        if (id > 0 && (log_find_reality_locked(key, o, type, summary, details,
+                                               remember, &saved) != id || saved))
+            id = -1;
+    }
+    int result = log_finish_write(id > 0);
+    pthread_mutex_unlock(&log_lock);
+    if (result != 0) return -1;
+    if (!remember || saved) return id;
+
+    /* The existing memory owner matches exact memory/category bytes before
+     * insertion. Retrying after its commit but before the marker therefore
+     * refreshes the same pointer, not a second memory or occurrence. */
+    char *memory = NULL;
+    if (asprintf(&memory, "Life Log event %" PRId64 ": [world/%s] %s",
+                 id, type, summary) < 0)
+        return -1;
+    result = r2_save_memory(memory, "experience");
+    free(memory);
+    if (result != 0) return -1;
+
+    pthread_mutex_lock(&log_lock);
+    if (!log_initialized || !log_db || exec_sql("BEGIN IMMEDIATE;") != 0) {
+        pthread_mutex_unlock(&log_lock);
+        return -1;
+    }
+    int valid = log_find_reality_locked(key, o, type, summary, details,
+                                        remember, &saved) == id;
+    if (valid && !saved) {
+        sqlite3_stmt *st = NULL;
+        int rc = sqlite3_prepare_v2(log_db,
+            "UPDATE r2_log_events SET memory_saved=1 WHERE id=? AND memory_saved=0",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, id);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        valid = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
+        if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+        valid = valid && log_find_reality_locked(key, o, type, summary, details,
+                                                 remember, &saved) == id && saved;
+    }
+    result = log_finish_write(valid);
+    pthread_mutex_unlock(&log_lock);
+    return result == 0 ? id : -1;
 }
 
 /* Check a stable source identifier before replaying an outbox event. */
