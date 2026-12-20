@@ -12,13 +12,14 @@ static void sql(sqlite3 *db,const char *s)
 typedef struct {sqlite3 *writer;int fired;} Change;
 
 /* Inject a committed concurrent change after the identity read, immediately
- * before the evidence SELECT. WAL lets the writer commit during our read. */
+ * before the raw evidence SELECT, after metadata selection on modern SQLite.
+ * WAL lets the writer commit during our read. */
 static int change_between_reads(unsigned event,void *arg,void *stmt,void *unused)
 {
     (void)unused;
     Change *c=arg;
     const char *query=event==SQLITE_TRACE_STMT ? sqlite3_sql(stmt) : NULL;
-    if (!c->fired && query && strstr(query,"FROM main.memories")) {
+    if (!c->fired && query && strstr(query,"FROM main.memories") && !strstr(query,"octet_length(")) {
         c->fired=1;
         sql(c->writer,"BEGIN IMMEDIATE; UPDATE main.r2_ci_store_identity SET generation=x'01010101010101010101010101010101';"
                       "UPDATE main.memories SET memory='after' WHERE id=1; COMMIT;");
