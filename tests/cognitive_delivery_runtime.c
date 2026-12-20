@@ -136,6 +136,30 @@ int main(void)
     sql(idx,"INSERT INTO main.ci_change SELECT * FROM temp.saved_change;DROP TABLE temp.saved_change;");
     drain(db,idx);
     assert(!r2_ci_delivery_cursor_tx(db,&cursor) && cursor.done==12 && !cursor.active);
+    sql(src,"INSERT INTO memories VALUES(3,'prefix','a','a','a');");
+    R2EvidenceKey prefix_key={g,R2_EVIDENCE_MEMORY,3};
+    R2CIRevision prefix=refresh(idx,src,prefix_key);
+    drain(db,idx);
+    int64_t frontier[2]={0};
+    for(int i=0;i<2*R2_CI_THREAD_PAGE_MAX+2;i++) {
+        R2CIThread terminal={0};assert(!r2_ci_thread_prepare(db,idx,&terminal));
+        terminal.deps[0]=prefix;terminal.count=1;terminal.state=R2_CI_THREAD_COMPLETED;
+        assert(!r2_ci_thread_save(db,idx,&terminal,reader,src));
+        if(i==R2_CI_THREAD_PAGE_MAX-1) frontier[0]=terminal.id;
+        if(i==2*R2_CI_THREAD_PAGE_MAX-1) frontier[1]=terminal.id;
+    }
+    R2CIThread live=thread(db,idx,src,prefix);
+    sql(src,"UPDATE memories SET memory='changed prefix' WHERE id=3;");
+    (void)refresh(idx,src,prefix_key);
+    assert(r2_ci_delivery_step(db,idx)==1 && !r2_ci_delivery_cursor_tx(db,&cursor) && cursor.active && !cursor.after);
+    int64_t event_id=cursor.active;
+    for(size_t i=0;i<2;i++) {
+        assert(r2_ci_delivery_step(db,idx)==1 && !r2_ci_delivery_cursor_tx(db,&cursor) &&
+            cursor.active==event_id && cursor.after==frontier[i]);
+        assert(r2_ci_thread_load(db,live.id,&saved)==1 && saved.version==live.version && saved.state==R2_CI_THREAD_ACTIVE);
+    }
+    assert(r2_ci_delivery_step(db,idx)==1 && !r2_ci_delivery_cursor_tx(db,&cursor) && cursor.done==event_id && !cursor.active);
+    assert(r2_ci_thread_load(db,live.id,&saved)==1 && saved.version==live.version+1 && saved.state==R2_CI_THREAD_WAITING);
     sql(idx,"UPDATE ci_change_meta SET token=randomblob(16);");assert(r2_ci_delivery_step(db,idx)==-1 && r2_ci_delivery_workspace_init(db,idx)==-1);
     assert(sqlite3_close(db)==SQLITE_OK && sqlite3_close(idx)==SQLITE_OK && sqlite3_close(src)==SQLITE_OK && !unlink(wp) && !unlink(ip));
     puts("Cognitive durable observed-change delivery fixture passed.");return 0;

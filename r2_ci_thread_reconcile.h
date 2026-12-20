@@ -57,8 +57,77 @@ static inline int r2_ci_thread_dependents_tx(sqlite3 *db,R2EvidenceOwner owner,c
     *out=p;return 0;
 }
 
-static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
-    int64_t after,int64_t through,size_t limit,R2CIThreadPage *out,R2CIPageFault *fault)
+/* The change-journal cursor also advances across bounded, examined
+ * terminal dependencies. Other dependency readers still page by
+ * eligible results and keep their original interface. */
+static inline int r2_ci_thread_delivery_page_tx(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
+    int64_t after,int64_t through,R2CIThreadPage *page,R2CIPageFault *fault)
+{
+    if(fault) *fault=(R2CIPageFault){0};
+    if(!page) return -1;
+    *page=(R2CIThreadPage){0};
+    if(!db || sqlite3_get_autocommit(db) || after<0 || through<after ||
+        !r2_ci_registry_caps(owner) || (key && (!r2_evidence_key_valid(key) || key->owner!=owner))) return -1;
+    /* Bound examined dependency identities before filtering terminal
+     * threads. Joining the eligible states before LIMIT can instead
+     * walk an arbitrarily long prefix of old dependencies. */
+    const char *sql=key?
+        "SELECT d.thread,EXISTS(SELECT 1 FROM main.ci_thread WHERE id=d.thread AND state IN(1,2,3)) "
+        "FROM main.ci_thread_dep d INDEXED BY ci_thread_dep_source "
+        "WHERE d.generation=?5 AND d.owner=?3 AND d.native_id=?6 AND d.thread>?1 AND d.thread<=?2 "
+        "ORDER BY d.thread LIMIT ?4;":
+        "SELECT page.thread,EXISTS(SELECT 1 FROM main.ci_thread WHERE id=page.thread AND state IN(1,2,3)) FROM ("
+        "SELECT DISTINCT thread FROM main.ci_thread_dep INDEXED BY ci_thread_dep_owner "
+        "WHERE owner=?3 AND thread>?1 AND thread<=?2 ORDER BY thread LIMIT ?4"
+        ") page ORDER BY page.thread;";
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+    if(rc==SQLITE_ERROR) {
+        /* Preserve the original reader for older workspace schemas
+         * without the ordinary source or owner index. */
+        if(sqlite3_finalize(st)!=SQLITE_OK) return -1;
+        return r2_ci_thread_dependents_tx(db,owner,key,after,through,1,page,fault);
+    }
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,owner);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,4,R2_CI_THREAD_PAGE_MAX+1);
+    if(rc==SQLITE_OK && key) rc=sqlite3_bind_blob(st,5,key->generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK && key) rc=sqlite3_bind_int64(st,6,key->id);
+    int64_t frontier=after,selected=0;
+    size_t visited=0;int more=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t thread=sqlite3_column_int64(st,0);int eligible=sqlite3_column_int(st,1);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || thread<=frontier || thread>through) {
+            if(fault) fault->id=thread;
+            rc=SQLITE_ERROR;break;
+        }
+        if(visited==R2_CI_THREAD_PAGE_MAX || (selected && eligible)) {
+            more=1;rc=SQLITE_DONE;break;
+        }
+        frontier=thread;visited++;
+        if(eligible) selected=thread;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    *page=(R2CIThreadPage){.next_after=frontier,.has_more=more};
+    if(!selected) return 0;
+    R2CIThread *thread=&page->items[0];
+    if(r2_ci_thread_load_tx(db,selected,thread)!=1 || thread->state>=R2_CI_THREAD_COMPLETED) {
+        if(fault) fault->id=selected;
+        return -1;
+    }
+    for(size_t i=0;i<thread->count;i++) {
+        const R2EvidenceKey *dependency=&thread->deps[i].key;
+        if(dependency->owner==owner && (!key || r2_evidence_key_equal(dependency,key))) {
+            page->count=1;return 0;
+        }
+    }
+    if(fault) fault->id=selected;
+    return -1;
+}
+
+static inline int r2_ci_thread_dependents_read(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
+    int64_t after,int64_t through,size_t limit,int delivery,R2CIThreadPage *out,R2CIPageFault *fault)
 {
     if(fault) *fault=(R2CIPageFault){0};
     if(!out) return -1;
@@ -68,13 +137,18 @@ static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner o
         !r2_ci_workspace_db_ready(db) || !sqlite3_get_autocommit(db) ||
         sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIThreadPage page={0};R2CIPageFault local={0};
-    int n=r2_ci_thread_dependents_tx(db,owner,key,after,through,limit,&page,&local);
+    int n=delivery?r2_ci_thread_delivery_page_tx(db,owner,key,after,through,&page,&local):
+        r2_ci_thread_dependents_tx(db,owner,key,after,through,limit,&page,&local);
     if(r2_ci_finish(db,!n)) {
         if(fault && sqlite3_get_autocommit(db)) *fault=local;
         return -1;
     }
     *out=page;return 0;
 }
+
+static inline int r2_ci_thread_dependents_observed(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
+    int64_t after,int64_t through,size_t limit,R2CIThreadPage *out,R2CIPageFault *fault)
+{return r2_ci_thread_dependents_read(db,owner,key,after,through,limit,0,out,fault);}
 
 static inline int r2_ci_thread_dependents(sqlite3 *db,R2EvidenceOwner owner,const R2EvidenceKey *key,
     int64_t after,int64_t through,size_t limit,R2CIThreadPage *out)

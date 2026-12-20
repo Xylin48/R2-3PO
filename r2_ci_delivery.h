@@ -208,9 +208,9 @@ static inline int r2_ci_delivery_step_using(sqlite3 *db,sqlite3 *index,R2CIDeliv
     } else {
         R2CIThreadPage p={0};R2CIPageFault failed={0};
         fault->stage=R2_CI_DELIVERY_FAULT_DEPENDENT;
-        int scan=layout?
-            r2_ci_thread_dependents_tx(db,event.owner,event.exact?&event.key:NULL,old.after,old.through,1,&p,&failed):
-            r2_ci_thread_dependents_observed(db,event.owner,event.exact?&event.key:NULL,old.after,old.through,1,&p,&failed);
+        const R2EvidenceKey *key=event.exact?&event.key:NULL;
+        int scan=layout?r2_ci_thread_delivery_page_tx(db,event.owner,key,old.after,old.through,&p,&failed):
+            r2_ci_thread_dependents_read(db,event.owner,key,old.after,old.through,1,1,&p,&failed);
         if(scan) {
             fault->thread=failed.id;return -1;
         }
@@ -221,8 +221,8 @@ static inline int r2_ci_delivery_step_using(sqlite3 *db,sqlite3 *index,R2CIDeliv
                 r2_ci_thread_reconcile_using_tx(db,layout,expected,&p.items[0],&out,&review):
                 r2_ci_thread_reconcile(db,index,&p.items[0],&out,&review);
             if(result!=R2_CI_RECONCILE_WAITING && result!=R2_CI_RECONCILE_UNCHANGED) return -1;
-            next.after=p.next_after;
         }
+        next.after=p.next_after;
         if(!p.has_more) {next.done=old.active;next.active=next.through=next.after=0;}
     }
     fault->stage=R2_CI_DELIVERY_FAULT_CHECKPOINT;
