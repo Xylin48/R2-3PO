@@ -983,6 +983,15 @@ typedef struct {
 } ActiveTurnHistory;
 
 static ActiveTurnHistory active_turn_history;
+/* Guarded by messages_lock until the first admitted foreground turn ends. */
+static const char *startup_dialogue_anchor;
+
+static void message_release(Message *message)
+{
+    if (message->content == startup_dialogue_anchor) startup_dialogue_anchor = NULL;
+    free(message->role);
+    free(message->content);
+}
 
 static int message_is_protected(const Message *message)
 {
@@ -1264,7 +1273,7 @@ static int message_history_system(const Message *message)
 static int message_plan_oldest_eviction(unsigned char *evict, size_t preserve_index,
                                         size_t *kept_count, size_t *kept_bytes)
 {
-    size_t group_end = 0;
+    size_t group_end = 0, selected = SIZE_MAX, selected_end = 0;
     for (size_t i = 0; i < messages.count; ++i) {
         if (evict[i]) continue;
         if (message_history_system(&messages.items[i])) {
@@ -1281,25 +1290,32 @@ static int message_plan_oldest_eviction(unsigned char *evict, size_t preserve_in
         while (group_end < messages.count &&
                !message_history_user(&messages.items[group_end]))
             ++group_end;
-        int removable = 1;
+        int removable = 1, startup_anchor = 0;
         for (size_t j = i; j < group_end; ++j) {
             if (message_history_system(&messages.items[j])) continue;
             if (j == preserve_index || message_is_protected(&messages.items[j])) {
                 removable = 0;
                 break;
             }
+            if (startup_dialogue_anchor && messages.items[j].content == startup_dialogue_anchor)
+                startup_anchor = 1;
         }
         if (!removable) continue;
-        for (size_t j = i; j < group_end; ++j) {
-            if (evict[j] || message_history_system(&messages.items[j])) continue;
-            evict[j] = 1;
-            --*kept_count;
-            *kept_bytes -= strlen(messages.items[j].role ? messages.items[j].role : "") + 1;
-            *kept_bytes -= strlen(messages.items[j].content ? messages.items[j].content : "") + 1;
-        }
-        return 0;
+        selected = i;
+        selected_end = group_end;
+        /* Prefer evicting later unanswered history before the restart
+         * anchor. Exact new input can still displace the anchor if needed. */
+        if (!startup_anchor) break;
     }
-    return -1;
+    if (selected == SIZE_MAX) return -1;
+    for (size_t j = selected; j < selected_end; ++j) {
+        if (evict[j] || message_history_system(&messages.items[j])) continue;
+        evict[j] = 1;
+        --*kept_count;
+        *kept_bytes -= strlen(messages.items[j].role ? messages.items[j].role : "") + 1;
+        *kept_bytes -= strlen(messages.items[j].content ? messages.items[j].content : "") + 1;
+    }
+    return 0;
 }
 
 static int message_add_ex(
@@ -1379,8 +1395,7 @@ static int message_add_ex(
     size_t write_index = 0;
     for (size_t i = 0; i < messages.count; ++i) {
         if (evict[i]) {
-            free(messages.items[i].role);
-            free(messages.items[i].content);
+            message_release(&messages.items[i]);
             continue;
         }
         if (write_index != i)
@@ -1518,8 +1533,7 @@ static int message_add_pair_planned_locked(const char *role_a, const char *conte
     size_t write_index = 0;
     for (size_t i = 0; i < messages.count; ++i) {
         if (evict[i]) {
-            free(messages.items[i].role);
-            free(messages.items[i].content);
+            message_release(&messages.items[i]);
             continue;
         }
         if (write_index != i)
@@ -1547,6 +1561,42 @@ static int message_add_pair_locked(const char *role_a, const char *content_a,
     return message_add_pair_preserving_locked(role_a, content_a, role_b, content_b, SIZE_MAX);
 }
 
+/* Startup already admitted its persistent sections. Budget the exact live
+ * remainder before adding dialogue, with priority for the answered anchor. */
+static void restore_dialogue_locked(const char *user, const char *reply,
+                                    char *const *unanswered, size_t count)
+{
+    size_t slots = MAX_MESSAGES - messages.count;
+    size_t budget = MAX_LIVE_MESSAGE_BYTES;
+    for (size_t i = 0; i < messages.count; ++i)
+        budget -= strlen(messages.items[i].role) + strlen(messages.items[i].content) + 2;
+    if (reply) {
+        size_t user_bytes = strlen(user) + sizeof("user") + 1;
+        size_t reply_bytes = strlen(reply) + sizeof("assistant") + 1;
+        if (slots >= 2 && user_bytes <= budget && reply_bytes <= budget - user_bytes &&
+            message_add_pair_locked("user", user, "assistant", reply) == 0) {
+            startup_dialogue_anchor = messages.items[messages.count - 2].content;
+            slots -= 2;
+            budget -= user_bytes + reply_bytes;
+        } else {
+            fprintf(stderr, "[R2 Context] Could not restore the latest answered exchange.\\n");
+        }
+    }
+    size_t kept = 0;
+    while (kept < count && kept < slots) {
+        size_t bytes = strlen(unanswered[kept]) + sizeof("user") + 1;
+        if (bytes > budget) break;
+        budget -= bytes;
+        kept++;
+    }
+    if (kept < count)
+        fprintf(stderr, "[R2 Context] Older restored dialogue exceeds the available live-history budget.\\n");
+    while (kept) {
+        if (message_add("user", unanswered[--kept]) != 0)
+            fprintf(stderr, "[R2 Context] Could not restore a committed unanswered turn.\\n");
+    }
+}
+
 /* Seed the immediate antecedent before the first new user turn. Both the
  * retrieval planner and conversation serializer use this same live history. */
 static void restore_latest_conversation(void)
@@ -1555,6 +1605,7 @@ static void restore_latest_conversation(void)
     size_t count = 0, bytes = 0;
     char *user = NULL, *reply = NULL;
     int64_t before = 0;
+    int found_anchor = 0;
     /* The newest answered exchange anchors any subsequent unanswered turns.
        An interruption is not a new subject or a model-generated reply. */
     while (count < MAX_MESSAGES) {
@@ -1566,19 +1617,13 @@ static void restore_latest_conversation(void)
         }
         if (!r2_input_is_utf8(user) || (reply && !r2_input_is_utf8(reply)))
             break;
-        size_t remaining = MAX_LIVE_MESSAGE_BYTES - bytes;
-        size_t user_bytes = strlen(user) + sizeof("user") + 1;
-        size_t reply_bytes = reply ? strlen(reply) + sizeof("assistant") + 1 : 0;
-        if (user_bytes > remaining || reply_bytes > remaining - user_bytes ||
-            (reply && count > MAX_MESSAGES - 2)) {
-            fprintf(stderr, "[R2 Context] Older restored dialogue exceeds the live-history budget.\n");
+        if (reply) {
+            found_anchor = 1;
             break;
         }
-        if (reply) {
-            pthread_mutex_lock(&messages_lock);
-            if (message_add_pair_locked("user", user, "assistant", reply) != 0)
-                fprintf(stderr, "[R2 Context] Could not restore the latest answered exchange.\n");
-            pthread_mutex_unlock(&messages_lock);
+        size_t user_bytes = strlen(user) + sizeof("user") + 1;
+        if (user_bytes > MAX_LIVE_MESSAGE_BYTES - bytes) {
+            fprintf(stderr, "[R2 Context] Older restored dialogue exceeds the live-history budget.\\n");
             break;
         }
         unanswered[count++] = user;
@@ -1586,16 +1631,12 @@ static void restore_latest_conversation(void)
         user = NULL;
         before = id;
     }
+    pthread_mutex_lock(&messages_lock);
+    restore_dialogue_locked(user, found_anchor ? reply : NULL, unanswered, count);
+    pthread_mutex_unlock(&messages_lock);
     free(user);
     free(reply);
-    pthread_mutex_lock(&messages_lock);
-    while (count) {
-        char *message = unanswered[--count];
-        if (message_add("user", message) != 0)
-            fprintf(stderr, "[R2 Context] Could not restore a committed unanswered turn.\n");
-        free(message);
-    }
-    pthread_mutex_unlock(&messages_lock);
+    while (count) free(unanswered[--count]);
 }
 
 
@@ -1665,8 +1706,7 @@ static void message_free_all(void)
          i < messages.count;
          ++i) {
 
-        free(messages.items[i].role);
-        free(messages.items[i].content);
+        message_release(&messages.items[i]);
     }
 
     free(messages.items);
@@ -13804,8 +13844,7 @@ static void remove_pending_hands_result_locked(void)
             !strcmp(messages.items[i - 1].content, hands_result_request))
             first--;
         for (size_t j = first; j <= i; ++j) {
-            free(messages.items[j].role);
-            free(messages.items[j].content);
+            message_release(&messages.items[j]);
         }
         memmove(&messages.items[first], &messages.items[i + 1],
                 (messages.count - i - 1) * sizeof(*messages.items));
@@ -19454,6 +19493,7 @@ char *r2_talk(const char *message)
     char *reply = r2_talk_impl(message, &turn_event_id);
     r2_turn_reality_stale = 0;
     pthread_mutex_lock(&messages_lock);
+    if (active_turn_history.user) startup_dialogue_anchor = NULL;
     remove_pending_hands_result_locked();
     active_turn_history = (ActiveTurnHistory){0};
     pthread_mutex_unlock(&messages_lock);

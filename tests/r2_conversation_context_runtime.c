@@ -614,6 +614,24 @@ int main(void)
     }
     message_free_all();
 
+    for (size_t i = 0; i < MAX_MESSAGES - 4; ++i)
+        ok &= message_add_pinned("system", "restart fixture context") == 0;
+    char *unanswered[] = {"newest notice input", "previous notice input", "oldest notice input"};
+    restore_dialogue_locked("restart anchor user", "restart anchor answer", unanswered, 3);
+    ok &= check(messages.count == MAX_MESSAGES && startup_dialogue_anchor &&
+                !strcmp(messages.items[MAX_MESSAGES - 4].content, "restart anchor user") &&
+                !strcmp(messages.items[MAX_MESSAGES - 3].content, "restart anchor answer") &&
+                !strcmp(messages.items[MAX_MESSAGES - 2].content, unanswered[1]) &&
+                !strcmp(messages.items[MAX_MESSAGES - 1].content, unanswered[0]),
+                "restart budgets pinned sections and preserves the complete answered anchor");
+    ok &= check(message_add("user", "first live input") == 0 && startup_dialogue_anchor &&
+                messages.count == MAX_MESSAGES &&
+                !strcmp(messages.items[MAX_MESSAGES - 4].content, "restart anchor user") &&
+                !strcmp(messages.items[MAX_MESSAGES - 3].content, "restart anchor answer") &&
+                !strcmp(messages.items[MAX_MESSAGES - 2].content, unanswered[0]),
+                "first live input displaces the oldest notice before the restart anchor");
+    message_free_all();
+
     /* The slot allocator must not orphan the old assistant or tool pair
        when a new user needs only one slot. A pinned system message between
        the old user and answer is independent of that exchange. */
