@@ -194,6 +194,7 @@ def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sle
     deadline = started + seconds
     observer = DrainObservation()
     interrupted = False
+    last_sample_within_deadline = False
     while is_running():
         before = clock()
         progress, resources = sample()
@@ -203,6 +204,9 @@ def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sle
             break
         observer.record((after - started) * 1000, (after - before) * 1000,
                         progress, resources)
+        # A sample crossing the deadline may describe the endpoint, but
+        # cannot prove that the exact observed state existed within budget.
+        last_sample_within_deadline = before <= deadline and after <= deadline
         if on_sample is not None:
             on_sample(before, after, progress)
         if not fixed_window and all(not values['remaining'] for values in progress['cohorts'].values()):
@@ -218,6 +222,9 @@ def observe_live_drain(seconds, sample, is_running, *, clock=time.monotonic, sle
         "requested_duration_ms": seconds * 1000,
         "sampling_interval_ms": None if interval_seconds is None else interval_seconds * 1000,
         "fixed_window": fixed_window,
+        "last_sample_within_deadline": last_sample_within_deadline,
+        "complete_at_last_sample_within_deadline":
+            last_sample_within_deadline and result["complete_at_last_sample"],
         "process_exited": interrupted or not is_running(),
     })
     return result
