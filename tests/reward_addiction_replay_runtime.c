@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define R2_HOME "/tmp/r2-reward-addiction-replay-fixture"
+#define R2_HOME "."
 #define R2_DIARY_DATABASE R2_HOME "/r2_memory.db"
 #include "../Reward.c"
 
@@ -22,6 +22,7 @@ static int log_ready = 0;
 static int fail_first_delivery = 1;
 static int delivery_attempts = 0;
 static int choice_events = 0;
+static int64_t last_delivery_occurrence;
 static char last_choice_details[REWARD_DETAILS_CAPACITY];
 
 int r2_log_is_initialized(void) { return log_ready; }
@@ -39,15 +40,16 @@ int r2_save_memory(const char *text, const char *category)
     (void)text; (void)category;
     return -1;
 }
-int r2_addiction_record_choice(const char *target, const char *target_type,
-                               int enjoyment, const char *source,
-                               const char *details)
+int r2_addiction_record_choice_at(const char *target, const char *target_type,
+                                  int enjoyment, const char *source,
+                                  const char *details, int64_t occurred_at)
 {
     assert(target && *target && strcmp(target_type, "activity") == 0);
     assert(enjoyment >= 0 && enjoyment <= 100);
     assert(strcmp(source, "reinforcement") == 0);
     assert(strstr(details, "reward_event_id=") == details);
     ++delivery_attempts;
+    last_delivery_occurrence = occurred_at;
     if (fail_first_delivery) {
         fail_first_delivery = 0;
         return -1; /* Reward committed but no Addiction event was written. */
@@ -58,13 +60,13 @@ int r2_addiction_record_choice(const char *target, const char *target_type,
     }
     return 0;
 }
-static int scalar(sqlite3 *db, const char *sql)
+static sqlite3_int64 scalar(sqlite3 *db, const char *sql)
 {
     sqlite3_stmt *st = NULL;
-    int value = -1;
+    sqlite3_int64 value = -1;
     assert(sqlite3_prepare_v2(db, sql, -1, &st, NULL) == SQLITE_OK);
     assert(sqlite3_step(st) == SQLITE_ROW);
-    value = sqlite3_column_int(st, 0);
+    value = sqlite3_column_int64(st, 0);
     assert(sqlite3_finalize(st) == SQLITE_OK);
     return value;
 }
@@ -79,20 +81,16 @@ static void exec_sql(sqlite3 *db, const char *sql)
 }
 int main(void)
 {
-    char path[sizeof(REWARD_DB_PATH) + 8U];
-    for (int i = 0; i < 3; ++i) {
-        snprintf(path, sizeof(path), "%s%s", REWARD_DB_PATH,
-                 i == 0 ? "" : i == 1 ? "-wal" : "-shm");
-        if (unlink(path) != 0) assert(errno == ENOENT);
-    }
-    if (unlink(R2_DIARY_DATABASE) != 0) assert(errno == ENOENT);
-    if (rmdir(R2_HOME) != 0) assert(errno == ENOENT);
-    assert(mkdir(R2_HOME, 0700) == 0);
+    char root[] = "/tmp/r2-reward-addiction-replay-XXXXXX";
+    assert(mkdtemp(root) && chdir(root) == 0);
 
     assert(r2_reward_init() == 0);
     assert(r2_reward_apply_once("reading", "habit_choice", 3,
                                 "R2 made a deliberate reading choice", 1) == 0);
     assert(delivery_attempts == 1 && choice_events == 0);
+    int64_t original_occurrence = last_delivery_occurrence;
+    assert(original_occurrence > 0 && original_occurrence ==
+           scalar(reward_db, "SELECT occurred_at FROM reward_events"));
     assert(scalar(reward_db, "SELECT COUNT(*) FROM reward_events") == 1);
     assert(scalar(reward_db, "SELECT reward_event_id=(SELECT id FROM reward_events LIMIT 1) FROM reward_once_keys") == 1);
     assert(scalar(reward_db, "SELECT points FROM reward_totals WHERE id=1") == 3);
@@ -108,6 +106,7 @@ int main(void)
     log_ready = 1;
     assert(r2_reward_reconnect_history(1) == 0);
     assert(delivery_attempts == 2 && choice_events == 1);
+    assert(last_delivery_occurrence == original_occurrence);
     assert(scalar(reward_db,
         "SELECT addiction_choice_indexed FROM reward_events") == 1);
     assert(r2_reward_reconnect_history(1) == 0);
@@ -128,6 +127,7 @@ int main(void)
              "UPDATE reward_events SET addiction_choice_indexed=0");
     assert(r2_reward_reconnect_history(1) == 0);
     assert(delivery_attempts == 3 && choice_events == 1);
+    assert(last_delivery_occurrence == original_occurrence);
     assert(scalar(reward_db,
         "SELECT addiction_choice_indexed FROM reward_events") == 1);
 
@@ -148,7 +148,7 @@ int main(void)
     assert(scalar(reward_db,
         "SELECT COUNT(*) FROM reward_events WHERE target='legacy'") == 1);
     assert(scalar(reward_db, "SELECT points FROM reward_totals WHERE id=1") == 3);
-    assert(choice_events == 2);
+    assert(choice_events == 2 && last_delivery_occurrence == 100);
     assert(scalar(reward_db,
         "SELECT reward_event_id=(SELECT id FROM reward_events WHERE target='legacy') "
         "FROM reward_once_keys WHERE target='legacy'") == 1);
@@ -239,7 +239,11 @@ int main(void)
     assert(scalar(reward_db,
         "SELECT addiction_choice_indexed FROM reward_events WHERE target='later'") == 1);
 
+    assert(last_delivery_occurrence == 111);
     r2_reward_shutdown();
+    assert(unlink(REWARD_DB_PATH) == 0);
+    assert(unlink(R2_DIARY_DATABASE) == 0);
+    assert(chdir("/") == 0 && rmdir(root) == 0);
     puts("Reward-to-Addiction crash replay, legacy intent upgrade and no duplicate choices passed.");
     return 0;
 }
