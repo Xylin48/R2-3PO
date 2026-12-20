@@ -57,6 +57,15 @@ require("active_foreground_turn && ollama_foreground_turn_mode && !requested" in
         and "serialized_current_user -= optional_visual_count" in pack,
         "over-budget incidental observations can be omitted without discarding the foreground text")
 
+require("r2_required_visual_inference_bytes(" in core
+        and "wire_messages * 64U" in core
+        and "visual_bytes ? 64U : 0U" in core
+        and "r2_admit_required_visual(msgs, count, current_user_index" in core
+        and core.index("ollama_collect_required_visual(explicit_requested") <
+            core.index("r2_order_inference_messages(\n        msgs, include, count")
+        and "ollama_admit_incidental_visual(arr, explicit_incidental, actual_input_budget)" in core,
+        "explicit observations and unavailable-source notices reserve exact wire overhead before whole-history admission")
+
 require("r2_add_inference_message_bytes(&required, &system_count" in core
         and "size_t separator = system && *system_count ? 2U : 0U;" in core
         and "used += n + separator;" in core,

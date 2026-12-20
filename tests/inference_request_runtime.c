@@ -4631,6 +4631,43 @@ static void check_missing_live_frame_is_current_evidence(void)
         assert(!captured_contains("CURRENT MEDIA DISPLAY VISUAL EVIDENCE (Qwen3-VL"));
         free(answer);
     }
+    /* The previous whole exchange fits the text-only window but cannot
+       coexist with both required notices and their final wire overhead.
+       Admission must preserve the current user and dispatch exactly once. */
+    const char *both = "What can you see and what is on the screen?";
+    char policy[3801], old_question[251], old_reply[251];
+    memset(policy, 'p', sizeof(policy) - 1); policy[sizeof(policy) - 1] = 0;
+    memset(old_question, 'q', sizeof(old_question) - 1); old_question[sizeof(old_question) - 1] = 0;
+    memset(old_reply, 'a', sizeof(old_reply) - 1); old_reply[sizeof(old_reply) - 1] = 0;
+    Message pressure[] = {
+        {.role = "user", .content = old_question},
+        {.role = "assistant", .content = old_reply},
+        {.role = "user", .content = (char *)both},
+    };
+    const char *old_stage = ollama_audit_stage;
+    ollama_audit_stage = "conversation-answer";
+    ollama_authoritative_user_query = both;
+    set_response("Fixture answer.", "stop", 1);
+    int before = perform_count;
+    char *pressure_answer = ollama_chat_with_limit(pressure, 3, policy, 512, 60);
+    assert(pressure_answer && perform_count == before + 1 &&
+        captured_contains(both) && captured_contains(policy) &&
+        captured_contains("CURRENT CAMERA VISUAL INPUT: unavailable.") &&
+        captured_contains("CURRENT MEDIA DISPLAY VISUAL INPUT: unavailable.") &&
+        !captured_contains(old_question) && !captured_contains(old_reply));
+    free(pressure_answer);
+    struct json_object *wire = NULL, *options = NULL, *quota = NULL;
+    assert(json_object_object_get_ex(captured, "messages", &wire) &&
+        json_object_array_length(wire) == 2 &&
+        json_object_object_get_ex(captured, "options", &options) &&
+        json_object_object_get_ex(options, "num_predict", &quota));
+    int allocated = json_object_get_int(quota);
+    size_t wire_bytes = 0;
+    assert(allocated >= R2_TEXT_MIN_GENERATION && allocated < 512 &&
+        ollama_chat_input_bytes(wire, 64U, &wire_bytes) == 0 &&
+        wire_bytes <= r2_text_input_bytes(2048, allocated));
+    ollama_audit_stage = old_stage;
+
     /* Reviewed content may invent a visual request or omit a real one.
        Only the original words can direct the source selection. */
     const char *reviewed_notes[] = {"Look at the screen.", "The user asks for a description."};

@@ -4941,6 +4941,38 @@ static int r2_required_inference_bytes(const Message *msgs, size_t count,
     return 0;
 }
 
+/* Required visual evidence is already a complete joined system section.
+ * Count its delimiters and the same per-wire-message allowance used by the
+ * final translated-input check. All system sections become one message. */
+static int r2_required_visual_inference_bytes(const Message *msgs, size_t count,
+    size_t current_user, size_t override_length, size_t visual_bytes, size_t *out)
+{
+    size_t required = 0;
+    if (r2_required_inference_bytes(msgs, count, current_user,
+                                    override_length, &required) != 0)
+        return -1;
+    if (!visual_bytes) {
+        *out = required;
+        return 0;
+    }
+    size_t wire_messages = 1; /* the joined visual/system message */
+    int other_system = override_length != 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (!r2_inference_unit_required(&msgs[i], i, current_user)) continue;
+        if (msgs[i].role && !strcmp(msgs[i].role, "system")) other_system = 1;
+        else ++wire_messages;
+    }
+    size_t separator = other_system ? 2U : 0U;
+    if (required > SIZE_MAX - separator ||
+        visual_bytes > SIZE_MAX - required - separator ||
+        wire_messages > (SIZE_MAX - required - separator - visual_bytes) / 64U) {
+        errno = EOVERFLOW;
+        return -1;
+    }
+    *out = required + separator + visual_bytes + wire_messages * 64U;
+    return 0;
+}
+
 /* Historical action handoffs are separate from the visible exchange. A
  * result is tagged by the runtime, and only its assistant-side request is
  * internal; never classify a human's quoted marker as internal evidence. */
@@ -4972,7 +5004,8 @@ typedef struct {
  * space to give up, reserve the visible dialogue first. */
 static R2HistoryExchange r2_select_history_exchange(const Message *msgs,
     size_t end, size_t current_user, const unsigned char *include,
-    size_t available_bytes, size_t available_slots, int prefer_dialogue)
+    size_t available_bytes, size_t available_slots, int prefer_dialogue,
+    size_t message_overhead)
 {
     R2HistoryExchange selected = {.start = end};
     size_t full_bytes = 0, visible_bytes = 0;
@@ -4984,7 +5017,8 @@ static R2HistoryExchange r2_select_history_exchange(const Message *msgs,
         const Message *m = &msgs[index];
         if (m->role && !strcmp(m->role, "system")) continue;
         size_t n = strlen(m->content ? m->content : "");
-        int eligible = n && (!include || include[index]);
+        int eligible = n && (!include || include[index]) && n <= SIZE_MAX - message_overhead;
+        if (eligible) n += message_overhead;
         ++full_slots;
         if (!eligible || n > available_bytes - full_bytes)
             full_fits = 0;
@@ -5151,16 +5185,16 @@ static void r2_admit_learned_relation(const Message *msgs, size_t count,
 static int r2_preserve_inference_units(const Message *msgs, size_t count,
                                        unsigned char *include, size_t *limits,
                                        size_t current_user, size_t override_length,
-                                       size_t input_budget, size_t *required_out)
+                                       size_t input_budget, size_t visual_bytes, size_t *required_out)
 {
     size_t required = 0;
-    if (r2_required_inference_bytes(msgs, count, current_user,
-                                    override_length, &required) != 0)
+    if (r2_required_visual_inference_bytes(msgs, count, current_user,
+                                    override_length, visual_bytes, &required) != 0)
         return -1;
     if (required_out) *required_out = required;
     if (required > input_budget) { errno = E2BIG; return -1; }
     size_t used = required;
-    size_t system_count = override_length != 0;
+    size_t system_count = override_length != 0 || visual_bytes != 0;
     /* Reserve required system sections now. Startup memory, learning
      * snapshots and the original archive can use space after live dialogue. */
     for (size_t i = 0; i < count; ++i) {
@@ -5186,7 +5220,8 @@ static int r2_preserve_inference_units(const Message *msgs, size_t count,
     int relation_considered = 0;
     for (size_t end = history_end; end > 0;) {
         R2HistoryExchange exchange = r2_select_history_exchange(msgs, end,
-            current_user, include, input_budget - used, message_slots, 0);
+            current_user, include, input_budget - used, message_slots, 0,
+            visual_bytes ? 64U : 0U);
         for (size_t i = exchange.start; i < end; ++i) {
             if (msgs[i].role && !strcmp(msgs[i].role, "system")) continue;
             int keep = exchange.keep &&
@@ -5249,7 +5284,7 @@ static char *ollama_submit_chat(const char *payload, int num_ctx, int num_predic
  * historical (not active) action evidence. */
 static size_t r2_prior_exchange_bytes(const Message *msgs, size_t count,
                                       size_t current_user, size_t available_bytes,
-                                      int prefer_dialogue)
+                                      int prefer_dialogue, size_t message_overhead)
 {
     if (current_user == SIZE_MAX || current_user >= count) return 0;
     size_t slots = OLLAMA_MAX_RECENT_MESSAGES;
@@ -5258,7 +5293,7 @@ static size_t r2_prior_exchange_bytes(const Message *msgs, size_t count,
         if (slots) --slots;
     }
     R2HistoryExchange exchange = r2_select_history_exchange(msgs, current_user,
-        current_user, NULL, available_bytes, slots, prefer_dialogue);
+        current_user, NULL, available_bytes, slots, prefer_dialogue, message_overhead);
     return exchange.keep ? exchange.bytes : 0;
 }
 
@@ -5288,6 +5323,101 @@ static int r2_selected_dialogue_covers_overlap(const Message *messages,
         }
     }
     return 0;
+}
+
+/* Capture the two independently available sources as before, but only the
+ * explicitly requested evidence/notice is mandatory. Qwen runs once per
+ * available source; allocation never repeats it. The caller owns both arrays. */
+static int ollama_collect_required_visual(int requested, const char *query,
+    struct json_object *required, struct json_object *incidental,
+    int *frames, int *observations)
+{
+    R2VisionRequestSource camera = {0}, media = {0};
+    char *camera_frame = r2_vision_current_frame_base64(&camera);
+    char *media_frame = atomic_load(&media_attention_selected)
+        ? r2_vision_media_current_frame_base64(&media) : NULL;
+    char *camera_description = ollama_describe_visual_source(camera_frame, &camera,
+        (requested & R2_LIVE_CAMERA) ? query : NULL);
+    char *media_description = ollama_describe_visual_source(media_frame, &media,
+        (requested & R2_LIVE_DISPLAY) ? query : NULL);
+    struct json_object *camera_sections = requested & R2_LIVE_CAMERA ? required : incidental;
+    struct json_object *media_sections = requested & R2_LIVE_DISPLAY ? required : incidental;
+    int rc = ollama_append_visual_observation(camera_sections, "CAMERA",
+        camera_frame, camera_description, &camera);
+    *frames = json_object_array_length(camera_sections) ? R2_LIVE_CAMERA : 0;
+    size_t before_media = json_object_array_length(media_sections);
+    if (rc == 0)
+        rc = ollama_append_visual_observation(media_sections, "MEDIA DISPLAY",
+            media_frame, media_description, &media);
+    if (json_object_array_length(media_sections) > before_media) *frames |= R2_LIVE_DISPLAY;
+    *observations = *frames & ((camera_description ? R2_LIVE_CAMERA : 0) |
+        (media_description ? R2_LIVE_DISPLAY : 0));
+    if (rc == 0) rc = ollama_append_missing_visual_inputs(required, requested, *frames);
+    free(camera_description); free(media_description);
+    free(camera_frame); free(media_frame);
+    return rc;
+}
+
+/* Both section arrays retain their ownership until the caller releases them. */
+static int ollama_append_prepared_sections(struct json_object *out,
+    struct json_object *sections)
+{
+    for (size_t i = 0; i < json_object_array_length(sections); ++i) {
+        struct json_object *entry = json_object_array_get_idx(sections, i);
+        json_object_get(entry);
+        if (json_object_array_add(out, entry) != 0) {
+            json_object_put(entry);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* Incidental evidence can use only spare room after the explicit request,
+ * whole dialogue and generation have been allocated. There is already a
+ * joined system message, so each additional section costs its text plus 2. */
+static int ollama_admit_incidental_visual(struct json_object *sections,
+    struct json_object *incidental, size_t input_budget)
+{
+    if (!json_object_array_length(incidental)) return 0;
+    struct json_object *messages = ollama_json_chat_messages(sections);
+    if (!messages) return -1;
+    size_t used = 0, extra = 0;
+    int rc = ollama_chat_input_bytes(messages, 64U, &used);
+    json_object_put(messages);
+    if (rc != 0 || ollama_chat_input_bytes(incidental, 2U, &extra) != 0)
+        return -1;
+    if (used > input_budget || extra > input_budget - used) return 0;
+    return ollama_append_prepared_sections(sections, incidental) == 0 ? 1 : -1;
+}
+
+/* Reserve complete visual evidence before choosing optional whole history.
+ * This is local prompt allocation, not another model request. */
+static int r2_admit_required_visual(const Message *msgs, size_t count,
+    size_t current_user, size_t override_length, size_t visual_bytes,
+    unsigned char *include, size_t *limits, int num_ctx, int *num_predict,
+    size_t *input_budget, size_t *required_out, int prefer_prior)
+{
+    size_t maximum = r2_text_input_bytes(num_ctx, R2_TEXT_MIN_GENERATION);
+    size_t required;
+    if (!visual_bytes || r2_required_visual_inference_bytes(msgs, count,
+        current_user, override_length, visual_bytes, &required) != 0)
+        return -1;
+    if (required_out) *required_out = required;
+    if (required > maximum) { errno = E2BIG; return -1; }
+    size_t prior = prefer_prior ? r2_prior_exchange_bytes(msgs, count,
+        current_user, maximum - required, 1, 64U) : 0;
+    if (r2_fit_complete_input(required + prior, num_ctx, num_predict) != 0)
+        return -1;
+    *input_budget = r2_text_input_bytes(num_ctx, *num_predict);
+    memset(include, 0, count);
+    memset(limits, 0, count * sizeof(*limits));
+    for (size_t i = 0; i < current_user; ++i) {
+        if (msgs[i].role && !strcmp(msgs[i].role, "system")) continue;
+        if (msgs[i].content && *msgs[i].content) include[i] = 1;
+    }
+    return r2_preserve_inference_units(msgs, count, include, limits, current_user,
+        override_length, *input_budget, visual_bytes, required_out);
 }
 
 static char *ollama_chat_with_limit(
@@ -5324,6 +5454,7 @@ static char *ollama_chat_with_limit(
 
     int num_ctx = r2_ollama_context_tokens();
     num_predict = r2_text_predict_limit(num_ctx, num_predict);
+    int requested_predict = num_predict;
 
     struct json_object *options = json_object_new_object();
     if (!options) {
@@ -5696,7 +5827,7 @@ static char *ollama_chat_with_limit(
                                        complete_override_length, &required_context_chars) == 0 &&
             required_context_chars <= maximum)
             prior = r2_prior_exchange_bytes(msgs, count, current_user_index,
-                                           maximum - required_context_chars, 1);
+                                           maximum - required_context_chars, 1, 0);
         if (prior) {
             int fitted = num_predict;
             if (r2_fit_complete_input(required_context_chars + prior, num_ctx, &fitted) == 0 &&
@@ -5714,7 +5845,7 @@ static char *ollama_chat_with_limit(
         }
     }
     int preservation_rc = r2_preserve_inference_units(msgs, count, include, limits, current_user_index,
-                                    complete_override_length, actual_input_budget,
+                                    complete_override_length, actual_input_budget, 0,
                                     &required_context_chars);
     if (preservation_rc != 0 && errno == E2BIG) {
         int previous_predict = num_predict;
@@ -5728,7 +5859,7 @@ static char *ollama_chat_with_limit(
             }
             actual_input_budget = r2_text_input_bytes(num_ctx, num_predict);
             preservation_rc = r2_preserve_inference_units(msgs, count, include, limits, current_user_index,
-                                    complete_override_length, actual_input_budget, &required_context_chars);
+                                    complete_override_length, actual_input_budget, 0, &required_context_chars);
             fprintf(stderr, "[R2 Ollama] Complete input retained by reallocating generation reserve: "
                             "%d -> %d tokens; context remains %d.\n",
                     previous_predict, num_predict, num_ctx);
@@ -5817,8 +5948,46 @@ static char *ollama_chat_with_limit(
         }
     }
 
+    /* Exact active text has passed validation. Collect explicit evidence once,
+     * then rerun only the allocation with that evidence already reserved. */
+    struct json_object *explicit_visual = NULL, *explicit_incidental = NULL;
+    int explicit_frames = 0, explicit_observations = 0;
+    int explicit_requested = current_user_index != SIZE_MAX &&
+        authoritative_query && *authoritative_query && !ollama_isolated_request
+        ? query_requested_live_sources(r2_inference_user_intent()) : 0;
+    if (explicit_requested) {
+        explicit_visual = json_object_new_array();
+        explicit_incidental = json_object_new_array();
+        size_t visual_bytes = 0;
+        int prefer_prior = ollama_audit_stage &&
+            (!strcmp(ollama_audit_stage, "conversation-answer") ||
+             !strcmp(ollama_audit_stage, "association-planner"));
+        num_predict = requested_predict;
+        struct json_object *request_options = NULL;
+        if (!explicit_visual || !explicit_incidental ||
+            ollama_collect_required_visual(explicit_requested, authoritative_query,
+                explicit_visual, explicit_incidental, &explicit_frames, &explicit_observations) != 0 ||
+            !json_object_array_length(explicit_visual) ||
+            ollama_chat_input_bytes(explicit_visual, 2U, &visual_bytes) != 0 ||
+            r2_admit_required_visual(msgs, count, current_user_index,
+                complete_override_length, visual_bytes - 2U, include, limits,
+                num_ctx, &num_predict, &actual_input_budget, &required_context_chars,
+                prefer_prior) != 0 ||
+            !json_object_object_get_ex(root, "options", &request_options) ||
+            ollama_json_object_add_checked(request_options, "num_predict",
+                json_object_new_int(num_predict)) != 0) {
+            fprintf(stderr, "[R2 Ollama] Complete requested visual evidence and required "
+                            "input cannot be admitted; no partial payload sent.\n");
+            if (explicit_visual) json_object_put(explicit_visual);
+            if (explicit_incidental) json_object_put(explicit_incidental);
+            free(include); free(limits); json_object_put(arr); json_object_put(root);
+            return NULL;
+        }
+    }
     size_t *message_order = count ? calloc(count, sizeof(*message_order)) : NULL;
     if (count && !message_order) {
+        if (explicit_visual) json_object_put(explicit_visual);
+        if (explicit_incidental) json_object_put(explicit_incidental);
         free(include);
         free(limits);
         json_object_put(arr);
@@ -5856,58 +6025,66 @@ static char *ollama_chat_with_limit(
             content = overlap->section_without_duplicate;
             content_length = strlen(content);
         }
-        char *owned_image = NULL;
-        char *owned_media_image = NULL;
-        R2VisionRequestSource camera = {0}, media = {0};
-        int active_foreground_turn = ollama_authoritative_user_query &&
-            *ollama_authoritative_user_query &&
-            strstr(content, ollama_authoritative_user_query);
-        if (i == current_user_index && !strcmp(role, "user") &&
-            !ollama_isolated_request &&
-            (active_foreground_turn || ollama_autonomous_sensory_input)) {
-            /* Each source may provide a frame independently. */
-            owned_image = r2_vision_current_frame_base64(&camera);
-            if (atomic_load(&media_attention_selected))
-                owned_media_image = r2_vision_media_current_frame_base64(&media);
-        }
-        /* Describe the two independent sensory sources through Qwen3-VL.
-         * Never attach JPEG data to the text-only Llama conversation model. */
-        const char *query = ollama_authoritative_user_query;
-        int requested = i == current_user_index && active_foreground_turn && !ollama_isolated_request
-            ? query_requested_live_sources(r2_inference_user_intent()) : 0;
-        size_t before_visual_evidence = json_object_array_length(arr);
-        char *camera_description = ollama_describe_visual_source(owned_image, &camera,
-            (requested & R2_LIVE_CAMERA) ? query : NULL);
-        char *media_description = ollama_describe_visual_source(owned_media_image, &media,
-            (requested & R2_LIVE_DISPLAY) ? query : NULL);
-        int append_rc = ollama_append_visual_observation(
-            arr, "CAMERA", owned_image, camera_description, &camera);
-        size_t after_camera = json_object_array_length(arr);
-        if (append_rc == 0)
-            append_rc = ollama_append_visual_observation(
-                arr, "MEDIA DISPLAY", owned_media_image, media_description, &media);
-        int available = (after_camera > before_visual_evidence ? R2_LIVE_CAMERA : 0) |
-            (json_object_array_length(arr) > after_camera ? R2_LIVE_DISPLAY : 0);
-        if (append_rc == 0)
-            append_rc = ollama_append_missing_visual_inputs(arr, requested, available);
-        if (i == current_user_index) {
-            current_visual_frames = available;
-            current_visual_observations = available &
-                ((camera_description ? R2_LIVE_CAMERA : 0) |
-                 (media_description ? R2_LIVE_DISPLAY : 0));
-        }
-        size_t visual_count = json_object_array_length(arr) - before_visual_evidence;
-        if (visual_count) {
+        int append_rc = 0;
+        if (i == current_user_index && explicit_visual) {
+            append_rc = ollama_append_prepared_sections(arr, explicit_visual);
             translated_visual_inputs = 1;
-            if (active_foreground_turn && ollama_foreground_turn_mode && !requested) {
-                visual_start = before_visual_evidence;
-                optional_visual_count = visual_count;
+            current_visual_frames = explicit_frames & explicit_requested;
+            current_visual_observations = explicit_observations & explicit_requested;
+        } else {
+            char *owned_image = NULL;
+            char *owned_media_image = NULL;
+            R2VisionRequestSource camera = {0}, media = {0};
+            int active_foreground_turn = ollama_authoritative_user_query &&
+                *ollama_authoritative_user_query &&
+                strstr(content, ollama_authoritative_user_query);
+            if (i == current_user_index && !strcmp(role, "user") &&
+                !ollama_isolated_request &&
+                (active_foreground_turn || ollama_autonomous_sensory_input)) {
+                /* Each source may provide a frame independently. */
+                owned_image = r2_vision_current_frame_base64(&camera);
+                if (atomic_load(&media_attention_selected))
+                    owned_media_image = r2_vision_media_current_frame_base64(&media);
             }
+            /* Describe the two independent sensory sources through Qwen3-VL.
+             * Never attach JPEG data to the text-only Llama conversation model. */
+            const char *query = ollama_authoritative_user_query;
+            int requested = i == current_user_index && active_foreground_turn && !ollama_isolated_request
+                ? query_requested_live_sources(r2_inference_user_intent()) : 0;
+            size_t before_visual_evidence = json_object_array_length(arr);
+            char *camera_description = ollama_describe_visual_source(owned_image, &camera,
+                (requested & R2_LIVE_CAMERA) ? query : NULL);
+            char *media_description = ollama_describe_visual_source(owned_media_image, &media,
+                (requested & R2_LIVE_DISPLAY) ? query : NULL);
+            append_rc = ollama_append_visual_observation(
+                arr, "CAMERA", owned_image, camera_description, &camera);
+            size_t after_camera = json_object_array_length(arr);
+            if (append_rc == 0)
+                append_rc = ollama_append_visual_observation(
+                    arr, "MEDIA DISPLAY", owned_media_image, media_description, &media);
+            int available = (after_camera > before_visual_evidence ? R2_LIVE_CAMERA : 0) |
+                (json_object_array_length(arr) > after_camera ? R2_LIVE_DISPLAY : 0);
+            if (append_rc == 0)
+                append_rc = ollama_append_missing_visual_inputs(arr, requested, available);
+            if (i == current_user_index) {
+                current_visual_frames = available;
+                current_visual_observations = available &
+                    ((camera_description ? R2_LIVE_CAMERA : 0) |
+                     (media_description ? R2_LIVE_DISPLAY : 0));
+            }
+            size_t visual_count = json_object_array_length(arr) - before_visual_evidence;
+            if (visual_count) {
+                translated_visual_inputs = 1;
+                if (active_foreground_turn && ollama_foreground_turn_mode && !requested) {
+                    visual_start = before_visual_evidence;
+                    optional_visual_count = visual_count;
+                }
+            }
+            free(media_description);
+            free(camera_description);
+            free(owned_media_image);
+            free(owned_image);
         }
-        free(media_description);
-        free(camera_description);
-        free(owned_media_image);
-        free(owned_image);
         if (append_rc == 0) {
             if (i == current_user_index)
                 serialized_current_user = json_object_array_length(arr);
@@ -5918,12 +6095,28 @@ static char *ollama_chat_with_limit(
             fprintf(stderr,
                     "[R2 Ollama] refusing inference: could not serialize message %zu/%zu; no partial payload will be sent.\n",
                     pos + 1, ordered_count);
+            if (explicit_visual) json_object_put(explicit_visual);
+            if (explicit_incidental) json_object_put(explicit_incidental);
             free(message_order);
             free(include);
             free(limits);
             json_object_put(arr);
             json_object_put(root);
             return NULL;
+        }
+    }
+    if (explicit_visual) json_object_put(explicit_visual);
+    if (explicit_incidental) {
+        int admitted = ollama_admit_incidental_visual(arr, explicit_incidental, actual_input_budget);
+        json_object_put(explicit_incidental);
+        if (admitted < 0) {
+            free(message_order); free(include); free(limits);
+            json_object_put(arr); json_object_put(root);
+            return NULL;
+        }
+        if (admitted) {
+            current_visual_frames = explicit_frames;
+            current_visual_observations = explicit_observations;
         }
     }
     free(message_order);
@@ -6914,10 +7107,10 @@ static char *r2_compact_foreground_chat(Message *messages, size_t count,
         size_t wire_budget = r2_text_input_bytes(ctx, num_predict);
         if (total <= wire_budget)
             recent_reserve = r2_prior_exchange_bytes(messages, count, user,
-                                                      wire_budget - total, 0);
+                                                      wire_budget - total, 0, 0);
         if (!recent_reserve)
             recent_reserve = r2_prior_exchange_bytes(messages, count, user,
-                                                      capacity - total, 1);
+                                                      capacity - total, 1, 0);
         /* Reallocate output space only to preserve the required input and
            prior dialogue. Keep earlier action evidence if it already fits. */
         if (r2_fit_complete_input(total + recent_reserve, ctx, &num_predict) != 0)
@@ -7210,19 +7403,19 @@ static char *r2_foreground_chat(Message *messages, size_t count,
        whether the full conversation policy fits. Historical retrieval must
        not consume the space needed to understand a direct follow-up. */
     size_t recent_exchange = r2_prior_exchange_bytes(messages, count, user,
-        immutable <= capacity ? capacity - immutable : 0, 1);
+        immutable <= capacity ? capacity - immutable : 0, 1, 0);
     if (conversation_policy) {
         int wire_predict = r2_text_predict_limit(ctx, num_predict);
         size_t dialogue_capacity = r2_text_input_bytes(ctx, wire_predict);
         /* Measure at the actual available budget so the selector can keep
            visible dialogue even when old action evidence is too large. */
         size_t dialogue_exchange = required <= dialogue_capacity
-            ? r2_prior_exchange_bytes(messages, count, user, dialogue_capacity - required, 0) : 0;
+            ? r2_prior_exchange_bytes(messages, count, user, dialogue_capacity - required, 0, 0) : 0;
         if (r2_focused_records_need_compact(messages, count, required, dialogue_capacity,
                 r2_query_explicitly_requests_recall(query)) ||
             (required > capacity &&
              (immutable >= capacity || capacity - immutable < 384)) ||
-            (!dialogue_exchange && r2_prior_exchange_bytes(messages, count, user, capacity, 1)))
+            (!dialogue_exchange && r2_prior_exchange_bytes(messages, count, user, capacity, 1, 0)))
             return r2_compact_foreground_chat(messages, count, user, query,
                                               num_predict, timeout, capacity);
         if (dialogue_exchange) recent_exchange = dialogue_exchange;

@@ -98,9 +98,111 @@ static int test_incidental_visual_budget(void)
     return ok;
 }
 
+/* Exercise the same explicit admission and final wire measurement as the
+ * conversation path, using already prepared evidence (no camera or model). */
+static int test_required_visual_admission(int missing)
+{
+    char policy[3801], old[1001], recent[251], observation[1801];
+    size_t policy_bytes = missing ? 3800U : 1000U;
+    memset(policy, 'p', policy_bytes); policy[policy_bytes] = 0;
+    memset(old, 'o', sizeof(old) - 1); old[sizeof(old) - 1] = 0;
+    memset(recent, 'r', sizeof(recent) - 1); recent[sizeof(recent) - 1] = 0;
+    memset(observation, 'v', sizeof(observation) - 1); observation[sizeof(observation) - 1] = 0;
+    const char *query = "what do you see and what is on the screen";
+    Message msgs[] = {
+        {.role = "system", .content = policy},
+        {.role = "user", .content = old}, {.role = "assistant", .content = old},
+        {.role = "user", .content = recent}, {.role = "assistant", .content = recent},
+        {.role = "user", .content = (char *)query},
+        {.role = "user", .content = "completed current action",
+            .internal_tool_result = R2_INTERNAL_RECORDED_ACTION_RESULT}
+    };
+    const size_t count = sizeof(msgs) / sizeof(*msgs), user = 5;
+    unsigned char include[sizeof(msgs) / sizeof(*msgs)] = {0};
+    size_t limits[sizeof(msgs) / sizeof(*msgs)] = {0};
+    size_t order[sizeof(msgs) / sizeof(*msgs)] = {0};
+    struct json_object *visual = json_object_new_array();
+    struct json_object *sections = json_object_new_array();
+    struct json_object *incidental = json_object_new_array();
+    struct json_object *wire = NULL;
+    int ok = 0, predict = 512, omitted = 0;
+    size_t measured = 0, budget = 0, required = 0, visual_bytes = 0;
+    if (!visual || !sections || !incidental) goto done;
+    if (missing) {
+        if (ollama_append_missing_visual_inputs(visual, R2_LIVE_CAMERA | R2_LIVE_DISPLAY, 0) != 0)
+            goto done;
+    } else if (ollama_json_append_message(visual, "system", observation,
+            strlen(observation), NULL, NULL) != 0) goto done;
+    if (ollama_chat_input_bytes(visual, 2U, &visual_bytes) != 0 ||
+        r2_admit_required_visual(msgs, count, user, 0, visual_bytes - 2U,
+            include, limits, 2048, &predict, &budget, &required, 1) != 0)
+        goto done;
+    if (!include[0] || include[1] || include[2] ||
+        include[3] != !missing || include[4] != !missing ||
+        !include[5] || !include[6] || limits[5] != strlen(query) ||
+        limits[6] != strlen(msgs[6].content) ||
+        predict >= 512 || predict < R2_TEXT_MIN_GENERATION) goto done;
+    size_t selected = r2_order_inference_messages(msgs, include, count, order, count);
+    for (size_t pos = 0; pos < selected; ++pos) {
+        size_t i = order[pos];
+        if (i == user && ollama_append_prepared_sections(sections, visual) != 0)
+            goto done;
+        if (ollama_json_append_message(sections,
+                msgs[i].internal_tool_result ? "tool" : msgs[i].role,
+                msgs[i].content, limits[i], NULL, NULL) != 0) goto done;
+    }
+    int reserved_predict = predict;
+    wire = ollama_fit_chat_messages(sections, 1, 0, 0, 2048, budget,
+        &predict, &omitted);
+    if (!wire || omitted || predict != reserved_predict ||
+        ollama_chat_input_bytes(wire, 64U, &measured) != 0 || measured > budget ||
+        measured != required + (missing ? 0U : 2U * (250U + 64U))) goto done;
+    struct json_object *system = NULL, *current = NULL, *result = NULL;
+    size_t n = json_object_array_length(wire);
+    if (n != (missing ? 3U : 5U) ||
+        !json_object_object_get_ex(json_object_array_get_idx(wire, 0), "content", &system) ||
+        !json_object_object_get_ex(json_object_array_get_idx(wire, n - 2), "content", &current) ||
+        !json_object_object_get_ex(json_object_array_get_idx(wire, n - 1), "content", &result) ||
+        strcmp(json_object_get_string(current), query) ||
+        strcmp(json_object_get_string(result), msgs[6].content)) goto done;
+    if (missing) {
+        if (!strstr(json_object_get_string(system), "CURRENT CAMERA VISUAL INPUT: unavailable.") ||
+            !strstr(json_object_get_string(system), "CURRENT MEDIA DISPLAY VISUAL INPUT: unavailable."))
+            goto done;
+    } else if (!strstr(json_object_get_string(system), observation)) goto done;
+
+    /* A secondary source cannot displace required evidence or selected history;
+       it is admitted whole only when the already reserved budget allows it. */
+    const char extra[] = "incidental secondary evidence";
+    if (ollama_json_append_message(incidental, "system", extra, sizeof(extra) - 1, NULL, NULL) != 0)
+        goto done;
+    size_t section_count = json_object_array_length(sections);
+    if (ollama_admit_incidental_visual(sections, incidental, measured + sizeof(extra)) != 0 ||
+        json_object_array_length(sections) != section_count ||
+        ollama_admit_incidental_visual(sections, incidental, measured + sizeof(extra) + 1U) != 1 ||
+        json_object_array_length(sections) != section_count + 1U) goto done;
+
+    /* Truly unadmittable required evidence remains an explicit failure. */
+    predict = 512;
+    errno = 0;
+    if (r2_admit_required_visual(msgs, count, user, 0, 4800U, include, limits,
+        2048, &predict, &budget, &required, 1) == 0 || errno != E2BIG) goto done;
+    ok = 1;
+done:
+    if (wire) json_object_put(wire);
+    if (visual) json_object_put(visual);
+    if (sections) json_object_put(sections);
+    if (incidental) json_object_put(incidental);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
+    ok &= check(test_required_visual_admission(0),
+        "required visual evidence and exact current action fit before optional whole history");
+    ok &= check(test_required_visual_admission(1),
+        "two unavailable-source notices fit without evicting the exact foreground turn");
     ok &= check(test_incidental_visual_budget(),
         "incidental visual evidence cannot crowd out a complete foreground turn");
 
