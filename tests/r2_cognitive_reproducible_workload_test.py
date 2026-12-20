@@ -193,7 +193,10 @@ class PinnedWorkloadTests(unittest.TestCase):
         timeline.record("drain", 100, 104, snapshot(final, 0), {10, 11})
         writer, live = writer_fixture(), live_fixture(final)
         receipt = timeline.report(writer)
-        template = {"receipt": {"manifest_sha256": "a" * 64}}
+        _, _, content, _ = native_owner_case("detached-restore")
+        action_sha256 = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        template = {"receipt": {"manifest_sha256": "a" * 64,
+                                "original_action_sha256": action_sha256}}
         plan, results = [], []
         for layout in ("disabled", "one-file", "three-file", "four-file"):
             enabled = layout != "disabled"
@@ -201,6 +204,7 @@ class PinnedWorkloadTests(unittest.TestCase):
                      "drain_observer": "poll" if enabled else "none",
                      "binary_sha256": "b" * 64, "seeded_native_identity": "c" * 64,
                      "template_manifest_sha256": "a" * 64,
+                     "original_action_sha256": action_sha256,
                      "delivery_timeline": receipt if enabled else None,
                      "semantic_backlog": empty_report(layout) if enabled else None,
                      "model_observation": empty_model_observation(),
@@ -234,7 +238,8 @@ class PinnedWorkloadTests(unittest.TestCase):
             retained = deepcopy(report)
             _, filename, content, _ = native_owner_case("detached-restore")
             action_bytes = content.encode("utf-8")
-            retained["common_template"]["original_action_sha256"] = hashlib.sha256(action_bytes).hexdigest()
+            self.assertEqual(retained["common_template"]["original_action_sha256"],
+                             hashlib.sha256(action_bytes).hexdigest())
             common = root / "common-source" / "workspace"
             common.mkdir(parents=True)
             (common / filename).write_bytes(action_bytes)
@@ -250,6 +255,14 @@ class PinnedWorkloadTests(unittest.TestCase):
                 validate_result(standalone, trial["enabled"], "poll", layout, template,
                                 artifact_root=base)
             self.assertEqual(acceptance_errors(retained, artifact_root=root), [])
+            for invalid in (None, "f" * 64):
+                changed = deepcopy(retained)
+                if invalid is None:
+                    del changed["results"][1]["original_action_sha256"]
+                else:
+                    changed["results"][1]["original_action_sha256"] = invalid
+                self.assertTrue(any("trial original action receipt differs" in error
+                                    for error in acceptance_errors(changed, artifact_root=root)))
             action = root / "1" / "one-file-poll" / "workspace" / filename
             action.write_bytes(action_bytes + b"changed")
             self.assertTrue(any("retained trial action verification failed" in error
@@ -309,6 +322,9 @@ class PinnedWorkloadTests(unittest.TestCase):
         matrix, _, _ = self.matrix_report()
         matrix["configuration"] = vars(parse_workload_args(["--layout-matrix"]))
         (self.path.parent / "matrix-fixture.json").write_text(json.dumps(matrix), encoding="utf-8")
+        _, filename, content, _ = native_owner_case("detached-restore")
+        (self.path.parent / "matrix-action.json").write_text(
+            json.dumps({"filename": filename, "content": content}), encoding="utf-8")
         for name in ("r2_cognitive_model_observation.py", "r2_cognitive_reasoning_observation.py"):
             shutil.copyfile(Path(__file__).with_name(name), self.path.parent / name)
         self.path.write_text('''import argparse, json
@@ -321,10 +337,15 @@ parser.add_argument("--history", type=int, default=4096)
 args = parser.parse_args()
 report = json.loads(Path(__file__).with_name("matrix-fixture.json").read_text())
 report["configuration"].update(output_dir=str(args.output_dir), history=args.history)
+action = json.loads(Path(__file__).with_name("matrix-action.json").read_text(encoding="utf-8"))
+common = args.output_dir / "common-source" / "workspace"
+common.mkdir(parents=True)
+(common / action["filename"]).write_bytes(action["content"].encode("utf-8"))
 for trial in report["results"]:
     layout = trial["physical_layout"]
     base = args.output_dir / "1" / (layout + "-poll" if trial["enabled"] else "disabled")
-    base.mkdir(parents=True)
+    (base / "workspace").mkdir(parents=True)
+    (base / "workspace" / action["filename"]).write_bytes(action["content"].encode("utf-8"))
     observer = ModelObservation(ORIGINAL_CONVERSATION_OPENING)
     trial["model_observation"] = observer.retain(base / "model-transcript.json")
 target = args.output_dir / "1" / "one-file-poll" / "model-transcript.json"
@@ -332,6 +353,12 @@ if args.history == 101:
     target.write_bytes(target.read_bytes() + b" ")
 if args.history == 102:
     target.unlink()
+if args.history == 103:
+    (target.parent / "workspace" / action["filename"]).unlink()
+if args.history == 104:
+    del report["results"][1]["original_action_sha256"]
+if args.history == 105:
+    (common / action["filename"]).write_bytes(b"changed")
 print(json.dumps(report))
 ''', encoding="utf-8")
         self.git("add", ".")
@@ -342,7 +369,7 @@ print(json.dumps(report))
         self.assertIsNone(report["requested_configuration"]["output_dir"])
         self.assertFalse(report["transcript_artifact_retention_requested"])
         self.assertFalse(Path(report["effective_configuration"]["output_dir"]).exists())
-        for history in (4096, 101, 102):
+        for history in (4096, 101, 102, 103, 104, 105):
             with self.subTest(history=history):
                 root = self.repo / ("evidence-" + str(history))
                 root.mkdir()
@@ -353,8 +380,13 @@ print(json.dumps(report))
                 self.assertEqual(report["effective_configuration"]["output_dir"], str(root))
                 self.assertEqual(status, 0 if history == 4096 else 2)
                 self.assertTrue((root / "1" / "disabled" / "model-transcript.json").is_file())
-                if history != 4096:
-                    self.assertTrue(any("retained model transcript verification failed" in error
+                expected = {101: "retained model transcript verification failed",
+                            102: "retained model transcript verification failed",
+                            103: "retained trial action verification failed",
+                            104: "trial original action receipt differs",
+                            105: "retained common action verification failed"}
+                if history in expected:
+                    self.assertTrue(any(expected[history] in error
                                         for error in report["acceptance_errors"]))
 
     def test_invalid_revision_fails_without_running_driver(self):
