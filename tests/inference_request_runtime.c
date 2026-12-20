@@ -1764,6 +1764,55 @@ static void check_post_turn_retry(void)
     db = NULL;
 }
 
+static void check_exact_memory_lookup_index(void)
+{
+    assert(init_db() == 0);
+    assert(db_exec("BEGIN IMMEDIATE;") == 0);
+    assert(db_exec(
+        "INSERT INTO memories(memory,category,created_at,updated_at) VALUES"
+        "('exact-index-fixture','knowledge','old','old'),"
+        "('exact-index-fixture','knowledge','old','old'),"
+        "('EXACT-index-fixture','knowledge','old','old'),"
+        "('exact-index-fixture','Knowledge','old','old');"
+        "WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1024) "
+        "INSERT INTO memories(memory,category,created_at,updated_at) "
+        "SELECT 'unrelated-index-fixture-'||n,'knowledge','old','old' FROM seq;") == 0);
+    const char *plans[] = {
+        "EXPLAIN QUERY PLAN SELECT id FROM memories INDEXED BY idx_memories_exact_text "
+        "WHERE typeof(memory)='text' AND typeof(category)='text' "
+        "AND CAST(memory AS BLOB)=CAST(? AS BLOB) AND CAST(category AS BLOB)=CAST(? AS BLOB);",
+        "EXPLAIN QUERY PLAN UPDATE memories INDEXED BY idx_memories_exact_text SET updated_at=? "
+        "WHERE typeof(memory)='text' AND typeof(category)='text' "
+        "AND CAST(memory AS BLOB)=CAST(? AS BLOB) AND CAST(category AS BLOB)=CAST(? AS BLOB);"
+    };
+    for (size_t i = 0; i < sizeof(plans)/sizeof(plans[0]); ++i) {
+        sqlite3_stmt *plan = NULL;
+        assert(sqlite3_prepare_v2(db, plans[i], -1, &plan, NULL) == SQLITE_OK);
+        int indexed_search = 0, rc;
+        while ((rc = sqlite3_step(plan)) == SQLITE_ROW) {
+            const char *detail = (const char *)sqlite3_column_text(plan, 3);
+            assert(detail);
+            if (strstr(detail, "SEARCH") && strstr(detail, "idx_memories_exact_text"))
+                indexed_search = 1;
+            assert(!strstr(detail, "SCAN memories"));
+        }
+        assert(rc == SQLITE_DONE && indexed_search);
+        assert(sqlite3_finalize(plan) == SQLITE_OK);
+    }
+    assert(write_memory(db, "exact-index-fixture", "knowledge") == 0);
+    assert(memory_fixture_count("SELECT count(*) FROM memories WHERE "
+        "memory COLLATE BINARY='exact-index-fixture' AND category COLLATE BINARY='knowledge' "
+        "AND updated_at!='old';") == 2);
+    assert(memory_fixture_count("SELECT count(*) FROM memories WHERE "
+        "(memory COLLATE BINARY='EXACT-index-fixture' OR category COLLATE BINARY='Knowledge') "
+        "AND updated_at='old';") == 2);
+    assert(write_memory(db, "new-exact-index-fixture", "knowledge") == 0);
+    assert(memory_fixture_count("SELECT count(*) FROM memories WHERE memory='new-exact-index-fixture';") == 1);
+    assert(db_exec("ROLLBACK;") == 0);
+    assert(sqlite3_close(db) == SQLITE_OK);
+    db = NULL;
+}
+
 static void check_evaluated_memory_atomicity(void)
 {
     assert(init_db() == 0);
@@ -5610,6 +5659,7 @@ int main(void)
     stored = r2_log_search("ollama_output_limit_reached", 10);
     assert(stored && strstr(stored, partial)); free(stored);
     check_imagination_persistence_and_feedback();
+    check_exact_memory_lookup_index();
     check_evaluated_memory_atomicity();
     check_conversation_learning_record_boundaries();
     check_learning_dispatch_without_diary();
