@@ -22,6 +22,22 @@ static inline int r2_ci_prepared_cursor_group(const R2CIPreparedCursor *a,const 
 static inline int r2_ci_prepared_delivery_connections(sqlite3 *source,sqlite3 *target)
 {return source && target && source!=target && sqlite3_get_autocommit(source) && sqlite3_get_autocommit(target) &&
     !sqlite3_next_stmt(source,NULL) && !sqlite3_next_stmt(target,NULL);}
+/* Observe, rather than authorize, a single owner's metadata statement.
+ * Extra trigger programs, FK actions or unexpected SQL force the full
+ * validation path even if SQLite's total change count cannot see an
+ * implicit REPLACE deletion. The original statement is still executed. */
+typedef struct {const char *table;int action,uncertain;} R2CIPreparedMetaTrace;
+static inline int r2_ci_prepared_meta_trace(void *context,int action,const char *first,
+    const char *second,const char *schema,const char *program)
+{
+    (void)second;
+    R2CIPreparedMetaTrace *t=context;
+    if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE)
+        return SQLITE_OK;
+    if(action==t->action && first && schema && !program && !strcmp(schema,"main") &&
+        !sqlite3_stricmp(first,t->table)) return SQLITE_OK;
+    t->uncertain=1;return SQLITE_OK;
+}
 static inline int r2_ci_prepared_advance_tx(sqlite3 *db,int role,const R2CIPreparedCursor *before,const R2CIPreparedGroup *g)
 {
     if(!db || !before || !g || (role!=R2_CI_PREPARED_EPISODIC && role!=R2_CI_PREPARED_KNOWLEDGE) ||
@@ -52,6 +68,27 @@ static inline int r2_ci_prepared_receipt_tx(sqlite3 *db,const R2CIPreparedCursor
     int ok=rc==SQLITE_DONE && sqlite3_changes(db)==1;
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
+/* Return the original write result. A separate output records whether
+ * the exact metadata operation had no possible trigger/FK side effects.
+ * Callers may use this witness only inside the same owned transaction. */
+static inline int r2_ci_prepared_delivery_meta_tx(sqlite3 *db,int operation,
+    const R2CIPreparedCursor *before,const R2CIPreparedGroup *group,int *direct)
+{
+    if(!direct) return -1;
+    *direct=0;
+    if(operation<0 || operation>2 || !db) return -1;
+    R2CIPreparedMetaTrace trace={
+        .table=operation==0?"r2_ci_projection_group_receipt_v1":
+            operation==1?"r2_ci_projection_group_target_v1":"r2_ci_projection_group_ack_v1",
+        .action=operation==0?SQLITE_INSERT:SQLITE_UPDATE};
+    sqlite3_int64 changes=sqlite3_total_changes64(db);
+    if(sqlite3_set_authorizer(db,r2_ci_prepared_meta_trace,&trace)!=SQLITE_OK) return -1;
+    int rc=operation==0?r2_ci_prepared_receipt_tx(db,before,group):
+        r2_ci_prepared_advance_tx(db,operation==1?R2_CI_PREPARED_KNOWLEDGE:R2_CI_PREPARED_EPISODIC,before,group);
+    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK) return -2;
+    if(!rc && !trace.uncertain && sqlite3_total_changes64(db)-changes==1) *direct=1;
+    return rc;
+}
 static inline int r2_ci_prepared_same_rows_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m)
 {
     return r2_ci_prepared_rows_equal_tx(source,target,m);
@@ -80,18 +117,24 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_delivery_finish(sqlite3 
  * handles. It is not a new authorization policy. A protected metadata
  * write or any unrecognized operation makes the append optimization
  * unavailable; the original full receipt check remains the fallback. */
-typedef struct {int uncertain;} R2CIPreparedProjectionTrace;
+typedef struct {int uncertain,indirect;} R2CIPreparedProjectionTrace;
 static inline int r2_ci_prepared_projection_trace(void *context,int action,const char *first,
     const char *second,const char *schema,const char *program)
 {
-    (void)program;
     R2CIPreparedProjectionTrace *t=context;
     if(action==SQLITE_READ || action==SQLITE_SELECT || action==SQLITE_FUNCTION || action==SQLITE_RECURSIVE ||
         (action==SQLITE_PRAGMA && r2_ci_prepared_identity_pragma(first,second))) return SQLITE_OK;
     if((action==SQLITE_INSERT || action==SQLITE_UPDATE || action==SQLITE_DELETE) && first &&
         schema && !strcmp(schema,"main") && sqlite3_strnicmp(first,"sqlite_",7) &&
-        sqlite3_strnicmp(first,"r2_ci_projection_",17) && sqlite3_stricmp(first,"r2_ci_split_role_v1"))
+        sqlite3_strnicmp(first,"r2_ci_projection_",17) && sqlite3_stricmp(first,"r2_ci_split_role_v1")) {
+        int canonical=0;
+        for(size_t i=0;i<3;i++) if(!sqlite3_stricmp(first,r2_ci_prepared_tables[i])) canonical=1;
+        /* Even an unexecuted extra trigger mutation makes direct-only
+           replay uncertain. Counts alone cannot see implicit REPLACE
+           conflict deletes. Local semantic side effects remain legal. */
+        if(program || !canonical) t->indirect=1;
         return SQLITE_OK;
+    }
     t->uncertain=1;return SQLITE_OK;
 }
 static inline int r2_ci_prepared_new_receipt_tx(sqlite3 *target,const R2CIPreparedManifest *m,
@@ -148,16 +191,32 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
     }
     R2CIPreparedProjectionTrace trace={0};
     int tracing=owned && sqlite3_set_authorizer(target,r2_ci_prepared_projection_trace,&trace)==SQLITE_OK;
-    int applied=r2_ci_prepared_group_images_tx(source,target,m,&g,1);
+    int direct=0;
+    int applied=r2_ci_prepared_group_images_observed_tx(source,target,m,&g,1,&direct);
     if(tracing && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {
         status=R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED;goto done;
     }
-    if(applied || !r2_ci_prepared_fk_clean(target)) goto done;
+    /* The pending proof authenticated the full source/preview equality
+       and both FK sets before rolling back that preview. A hit pins the
+       same unchanged target, schema, source group and receipt prefix.
+       Independently require both replays to be exclusively the exact
+       typed operations, with no additional SQL writes (including
+       compiled trigger programs). Their final canonical/FK state is
+       then the previously verified preview state. */
+    int exact_preview=owned && proof->direct_preview && tracing &&
+        !trace.uncertain && !trace.indirect && direct;
+    if(applied || (!exact_preview && !r2_ci_prepared_fk_clean(target))) goto done;
     sqlite3_int64 changes=sqlite3_total_changes64(target);
-    if(r2_ci_prepared_receipt_tx(target,&a,&g) || r2_ci_prepared_advance_tx(target,R2_CI_PREPARED_KNOWLEDGE,&a,&g)) goto done;
+    int receipt_direct=0,cursor_direct=0;
+    int metadata=r2_ci_prepared_delivery_meta_tx(target,0,&a,&g,&receipt_direct);
+    if(!metadata) metadata=r2_ci_prepared_delivery_meta_tx(target,1,&a,&g,&cursor_direct);
+    if(metadata) {
+        if(metadata==-2) status=R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED;
+        goto done;
+    }
     /* The authenticated old prefix was untouched during typed replay;
        the two direct append/cursor writes are the only later changes. */
-    int append_only=tracing && !trace.uncertain &&
+    int append_only=tracing && !trace.uncertain && receipt_direct && cursor_direct &&
         sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE &&
         sqlite3_txn_state(target,"main")==SQLITE_TXN_WRITE &&
         sqlite3_total_changes64(target)-changes==2;
@@ -165,7 +224,8 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
         r2_ci_prepared_target_cursor_tx(source,target,m,&verify)) ||
         !r2_ci_prepared_cursor_group(&verify,&g) ||
         r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
-        (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
+        (exact_preview && !append_only && !r2_ci_prepared_fk_clean(target)) ||
+        (g.last==head && !(exact_preview && append_only) && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
     if(owned && !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
         retained.head==head && r2_ci_prepared_cursor_equal(&a,&retained.cursor) &&
         r2_ci_prepared_cursor_equal(&verify,&retained.target_cursor)) {
@@ -213,16 +273,21 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next_proof(sqlite3 *
         (r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
          !r2_ci_prepared_fk_clean(target) || (g.last==head && !r2_ci_prepared_same_rows_tx(source,target,m))))) goto done;
     sqlite3_int64 source_changes=sqlite3_total_changes64(source);
-    if(r2_ci_prepared_advance_tx(source,R2_CI_PREPARED_EPISODIC,&a,&g) ||
-        r2_ci_prepared_source_cursor_tx(source,m,&verify,&verify_head) || verify_head!=head ||
+    int direct=0;
+    int advanced=r2_ci_prepared_delivery_meta_tx(source,2,&a,&g,&direct);
+    if(advanced) {
+        if(advanced==-2) status=R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED;
+        goto done;
+    }
+    if(r2_ci_prepared_source_cursor_tx(source,m,&verify,&verify_head) || verify_head!=head ||
         !r2_ci_prepared_cursor_equal(&verify,&b)) goto done;
     /* When only the ACK changed, the target read snapshot and source
        canonical rows still carry the proof above. Recheck both roles in
        full if the ACK caused additional writes. */
-    if(g.last==head && (sqlite3_total_changes64(source)-source_changes!=1 ||
+    if(g.last==head && (!direct || sqlite3_total_changes64(source)-source_changes!=1 ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(target,"main")!=SQLITE_TXN_READ) &&
         r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
-    if(owned && sqlite3_total_changes64(source)-source_changes==1 &&
+    if(owned && direct && sqlite3_total_changes64(source)-source_changes==1 &&
         !r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&retained) &&
         r2_ci_prepared_cursor_equal(&b,&retained.cursor)) retained.fk_checked=1;
     else r2_ci_prepared_cut_proof_clear(&retained);

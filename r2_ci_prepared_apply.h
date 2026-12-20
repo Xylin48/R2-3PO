@@ -174,9 +174,10 @@ static inline void r2_ci_prepared_mirror_gate(sqlite3_context *ctx,int n,sqlite3
  * writer; verify mode only reads final images (including repeated keys).
  * On any apply failure the caller MUST roll back the entire transaction.
  * All statements are finalized and the connection-local gate is removed. */
-static inline int r2_ci_prepared_group_images_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,
-    const R2CIPreparedGroup *expected,int apply)
+static inline int r2_ci_prepared_group_images_observed_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,
+    const R2CIPreparedGroup *expected,int apply,int *direct_only)
 {
+    if(direct_only) *direct_only=0;
     if(!source || !target || source==target || !expected || expected->first<=0 ||
         sqlite3_get_autocommit(source) || sqlite3_get_autocommit(target) || sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
         (apply && sqlite3_txn_state(target,"main")!=SQLITE_TXN_WRITE)) return -1;
@@ -184,6 +185,10 @@ static inline int r2_ci_prepared_group_images_tx(sqlite3 *source,sqlite3 *target
     if(r2_ci_prepared_group_next_tx(source,m,expected->first-1,&group)!=1 || group.last!=expected->last ||
         memcmp(group.digest,expected->digest,32) || r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&target_identity)) return -1;
     if(apply && sqlite3_create_function_v2(target,"r2_ci_apply_projection_v1",0,SQLITE_UTF8,NULL,r2_ci_prepared_mirror_gate,NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    /* Each typed mutation verifies one direct change. Count actual
+       statements, not capture events: a typed REPLACE consumes its
+       validated conflict-delete events in the one INSERT OR REPLACE. */
+    sqlite3_int64 changes=sqlite3_total_changes64(target),writes=0;
     sqlite3_stmt *events=NULL,*spans=NULL;R2CIPreparedImages images={0};
     int rc=sqlite3_prepare_v2(source,"SELECT sequence,entity,operation,before_row,after_row FROM main.r2_ci_projection_event_v1 WHERE sequence BETWEEN ? AND ? ORDER BY sequence;",-1,&events,NULL);
     int ok=rc==SQLITE_OK && sqlite3_bind_int64(events,1,group.first)==SQLITE_OK && sqlite3_bind_int64(events,2,group.last)==SQLITE_OK;
@@ -202,18 +207,27 @@ static inline int r2_ci_prepared_group_images_tx(sqlite3 *source,sqlite3 *target
                 conflicts[conflict_count++]=old;
             } else {
                 if(has_old || !has_new || (apply && r2_ci_prepared_replace_row(target,conflicts,conflict_count,&row))) {ok=0;break;}
+                if(apply) writes++;
                 conflict_count=0;sr=sqlite3_step(spans);
                 span_first=sr==SQLITE_ROW?sqlite3_column_int64(spans,0):0;span_last=sr==SQLITE_ROW?sqlite3_column_int64(spans,1):0;
             }
-        } else if(apply && r2_ci_prepared_change_row(target,has_old?&old:NULL,has_new?&row:NULL)) {ok=0;break;}
+        } else if(apply) {
+            if(r2_ci_prepared_change_row(target,has_old?&old:NULL,has_new?&row:NULL)) {ok=0;break;}
+            writes++;
+        }
     }
     int a=sqlite3_finalize(events),b=sqlite3_finalize(spans);
     ok=ok && a==SQLITE_OK && b==SQLITE_OK && rc==SQLITE_DONE && sr==SQLITE_DONE && !conflict_count;
     for(size_t i=0;ok && i<images.count;i++) ok=r2_ci_prepared_image_matches(target,&images.items[i].row,images.items[i].present);
     sqlite3_free(images.items);
     if(apply && sqlite3_create_function_v2(target,"r2_ci_apply_projection_v1",0,SQLITE_UTF8,NULL,NULL,NULL,NULL,NULL)!=SQLITE_OK) ok=0;
+    sqlite3_int64 after=sqlite3_total_changes64(target);
+    if(ok && apply && direct_only && changes>=0 && after>=changes && after-changes==writes) *direct_only=1;
     return ok?0:-1;
 }
+static inline int r2_ci_prepared_group_images_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,
+    const R2CIPreparedGroup *expected,int apply)
+{return r2_ci_prepared_group_images_observed_tx(source,target,m,expected,apply,NULL);}
 /* Check the exact last acknowledged group's final images before carrying
  * a current proof across a new pending source append. At zero the
  * current-cut proof already checked the sealed seed. */

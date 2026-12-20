@@ -46,6 +46,7 @@ def run(binary):
                 setup(db, i)
             capture(source)
             source.execute("CREATE TABLE ci_test_source_audit(observation INTEGER)")
+            source.execute("CREATE TABLE ci_turn_gap_progress(scan_id INTEGER,native_id INTEGER,through_scan INTEGER,through_native INTEGER)")
             source.execute("CREATE TRIGGER ci_test_owner_update AFTER UPDATE ON ci_owner_probe BEGIN INSERT INTO ci_test_source_audit VALUES(new.observation); END")
             target.execute("CREATE TABLE ci_test_target_audit(old INTEGER)")
             target.execute("CREATE TRIGGER ci_test_replace BEFORE INSERT ON ci_ref BEGIN INSERT INTO ci_test_target_audit SELECT native_id FROM ci_ref WHERE id=new.id; END")
@@ -91,14 +92,14 @@ def run(binary):
                     assert db.execute("SELECT observation FROM ci_source_revision").fetchone() == (obs,)
                     db.execute("BEGIN IMMEDIATE")
                     db.rollback()
-                assert source.execute("SELECT observation FROM ci_test_source_audit").fetchall() == ([(2,)] if src_obs == 2 else [])
+                assert source.execute("SELECT observation FROM ci_test_source_audit").fetchall() == [(n,) for n in range(2,src_obs+1)]
                 assert target.execute("SELECT old FROM ci_test_target_audit").fetchall() == [(n,) for n in audit]
                 assert target.execute(f"SELECT COALESCE(max(last),0) FROM {RECEIPT}").fetchone() == (b,)
                 checks += 1
             seed = [(1, 3)]
             check("noop", 0, 0, 0, 0, seed, seed)
             check("identity", 0, 0, 0, 0, seed, seed)
-            for mode in ("stale", "deny-event", "deny-span", "deny-commit", "deny-pragma", "deny-role", "commit-deny", "delete"):
+            for mode in ("stale", "deny-event", "deny-span", "deny-commit", "deny-pragma", "deny-role", "deny-target", "commit-deny", "delete"):
                 check(mode, -1, 0, 0, 0, seed, seed)
             check("batch", -1, 0, 0, 0, seed, seed, busy=source)
             check("batch", -1, 0, 0, 0, seed, seed, busy=target)
@@ -115,13 +116,33 @@ def run(binary):
             check("ack", 3, 5, 5, 5, replaced, replaced, 2, 2, (3,), (4, 5))
             check("delete", -1, 5, 5, 5, replaced, replaced, 2, 2, (3,))
             check("noop", 0, 5, 5, 5, replaced, replaced, 2, 2, (3,))
+            # Exercise the actual same-handle proof through a local-only
+            # write, canonical no-op fallback, direct preview, target
+            # publication and separate ACK at an established nonzero cut.
+            check("proof-cycle", 3, 7, 7, 7, replaced, replaced, 3, 3, (3,), (6, 7))
+            assert source.execute("SELECT * FROM ci_turn_gap_progress").fetchall() == [(1,2,3,4)]
+            # The original target BEFORE INSERT audit is an extra write,
+            # so the typed REPLACE must retain the complete replay check.
+            replaced_again = [(1, 10), (2, 8)]
+            check("proof-cycle-side-effect", 3, 9, 9, 9, replaced_again, replaced_again, 3, 3, (3,9), (8,9))
+            # An extra compiled staging metadata trigger forces the
+            # existing complete checks rather than certifying local-only.
+            source.execute("CREATE TABLE ci_test_meta_audit(first INTEGER)")
+            source.execute(f"CREATE TRIGGER ci_test_meta_append AFTER INSERT ON {O} BEGIN INSERT INTO ci_test_meta_audit VALUES(new.first); END")
+            source.commit()
+            record["catalogs"]["episodic"] = catalog(source).hex()
+            manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
+            check("proof-meta-fallback", 0, 9, 9, 9, replaced_again, replaced_again, 3, 3, (3,9))
+            assert source.execute("SELECT first FROM ci_test_meta_audit").fetchall() == [(10,)]
+            source.execute("DROP TRIGGER ci_test_meta_append")
             # A resealed catalog without one capture trigger must still fail
             # the full canonical source/preview equality check.
             source.execute("DROP TRIGGER r2_ci_projection_ci_ref_update_v1")
             source.commit()
             record["catalogs"]["episodic"] = catalog(source).hex()
             manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
-            check("uncaptured", -1, 5, 5, 5, replaced, replaced, 2, 2, (3,))
+            check("uncaptured", -1, 9, 9, 9, replaced_again, replaced_again, 3, 3, (3,9))
+            check("proof-uncaptured", -1, 9, 9, 9, replaced_again, replaced_again, 3, 3, (3,9))
             source.close()
             target.close()
     print(f"prepared source capture: {checks}/{checks} passed")

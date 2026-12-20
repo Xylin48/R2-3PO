@@ -309,6 +309,7 @@ typedef struct {
     R2CIPreparedGroup pending;
     R2CIPreparedCutVersion version[2];
     int valid,fk_checked,phase; /* 0 current, 1 previewed pending, 2 applied awaiting ACK */
+    int direct_preview; /* phase 1 only: exact typed replay without extra DML */
 } R2CIPreparedCutProof;
 static inline void r2_ci_prepared_cut_proof_clear(R2CIPreparedCutProof *p)
 {if(p) *p=(R2CIPreparedCutProof){0};}
