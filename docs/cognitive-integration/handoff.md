@@ -1,141 +1,228 @@
-# R2-3PO Phase G — outgoing handoff to Work Mode
+# R2-3PO — Phase G Development Handoff
 
-**19 December 2026 | Fresh all-file manual audit | Blocks 1–28 recorded | IN PROGRESS**
+**Date:** December 20, 2026  
+**Document role:** Replaceable, work-specific continuation record.  
+**Repository:** `Xylin48/R2-3PO`  
+**Recorded active branch:** `phase-g/migration-resource-evaluation-2026-12-13`  
+**Current stage:** Post-audit manual defect repair.  
+**Intended placement:** `docs/cognitive-integration/handoff.md`.
 
-## 1. Current assignment — read before doing anything
+> **READ THE PERMANENT INFORMATION BOOK FIRST:** [R2_DEVELOPMENT_INFORMATION_BOOK.md](R2_DEVELOPMENT_INFORMATION_BOOK.md). That file explains the accumulated methodology and reasoning behind how to work on R2, regardless of task. It belongs alongside this handoff and is not a rotating document. Do not delete, clear, summarize away, replace or overwrite the permanent information book when updating this handoff or clearing an old return handoff. This document tells you the current work state; the information book preserves how and why the work must be done.
 
-The creator's latest assignment supersedes the earlier outgoing repair assignment. Phase G's 55/55 source implementation milestone is already established. The current job is to **manually reread the entire repository's source and trace whether R2 behaves as intended, recording every discovered defect in error.txt before starting repairs**. Do not confuse implemented features with verified behavior. This handoff transfers the unfinished audit, not authorization to start fixing the new findings.
+## 1. Purpose and authority
 
-Read this document, [error.txt](../../error.txt), [READ_FIRST.txt](READ_FIRST.txt), and the five original cognitive-integration workbook volumes. Read the historical repair dispositions as well as the new audit section. The five volumes were reread during the earlier audit, but their complete fresh reread has not been established in the current pass. Use the workbook as the functional authority, not a PR, changelist, CI result, gate percentage, or a count of passing tests. Consult the original intended native behavior when reviewing pre-existing non-cognitive subsystems.
+This is a continuation of the existing Phase G development and manual debugging workload, not an assignment to reimplement Phase G, reopen the whole workbook, restart the audit, begin future updates, or perform physical acceptance. The creator should be able to say “continue working,” and the assistant should be able to resume from the actual current state using these two files together.
 
-## 2. Verified checkpoint
+This handoff was reconstructed from available project history, historical records and the recovered account of the December 20 conversation named **“Audit Progress Update.”** The creator specifically prohibited checking GitHub for that historical recovery. Accordingly, no repository connection was used to create this handoff, and no fresh branch HEAD, ledger contents, implementation state or test result is asserted. Exact historical commits and counts below are recorded reports. They must not be represented as newly verified evidence. When source work is actually authorized and repository access is permitted, reconcile the current source and ledger against the latest valid checkpoint rather than blindly restoring an older revision.
 
-| Item | Value |
+The permanent methodology, the creator's current instructions, the original five workbook volumes, actual source and existing implementation records serve complementary purposes. Do not substitute this handoff for reading source or understanding the original requirements. The creator's current authorized task takes priority over obsolete instructions preserved in historical handoffs. If a historical handoff directed work on formal acceptance and the current task is source-only debugging, follow the current task.
+
+## 2. How we reached the current stage
+
+Phase G (Migration and Resource Evaluation, historically workload P5) compared the established native storage arrangement against experimental single-file and four-file placements and their compatibility, semantic, recovery and resource obligations. The original workbook and its evidence requirements must remain intact. Do not infer from this historical description that a topology has been selected or that deployment is authorized.
+
+The December 17 project reports established a source implementation milestone of **55/55** and treated it as complete/frozen except for demonstrated defects. Earlier route counts, including the old 87.5% estimate and an identified 11/11 source-route inventory, were not universal correctness or acceptance measures. Additional inspection had identified obligations that earlier accounting missed. This is one of the concrete reasons the creator requires full source understanding and does not accept a coverage number as proof that everything works.
+
+Historical formal acceptance was reported as **4/11 (36.36%)**, with G02, G05, G06 and G10 accepted, G01, G03, G04, G07, G08, G09 and G11 not formally accepted at that checkpoint, and G12 deferred. This historical ledger describes the evidence classification at that time; it is not the current debugging workload or an instruction to pursue open gates. No new acceptance is claimed in this handoff. In the later December 19 instruction, the creator explicitly corrected the interpretation: if the required implementation is there, the issue is debugging and manually establishing that it works as intended, not repeatedly referring to open gates as if source features were absent. Final executable/physical acceptance belongs to the creator.
+
+Relevant earlier evidence included original native-owner initialization, persistent state recovery and sealed catalog work; detached workspace-header reconstruction and exact identities; Life Log lifecycle and foreign-key dependency work; component execution, native regeneration, contention cases, rollback/projection recovery, and scripted semantic-owner trials. These are historical evidence categories. Preserve the actual records in the repository and do not repeat qualifying executions without an evidentiary reason. Detached owner execution does not establish complete full-host acceptance. The exact latest audit/commit details for each historical execution should be recovered from the existing implementation records if they become relevant, rather than reconstructed from a vague summary.
+
+The creator then directed a different stage:
+
+1. Read the original workbook completely and inspect every relevant implementation file and line manually, following actual execution as R2.
+2. Record every confirmed defect and conditional concern in `error.txt`, rather than fixing findings during the discovery pass.
+3. Complete the audit inventory and then transition to repair.
+4. Read the entire outstanding ledger, understand the interconnected findings, fix the actual causes and all affected dependencies, manually verify each completed correction and delete resolved entries from the ledger.
+
+The current task is step 4. The audit-reading stage is reported complete. Do not restart steps 1–3 solely because a new conversation began. Use the completed audit and read the relevant original material and affected source as needed to repair the actual remaining ledger.
+
+## 3. Manual audit completion — recovered historical checkpoint
+
+The conversation “Audit Progress Update” began at a reported coverage checkpoint of **477 of 651 files**, continuation Block 65, starting with `tests/cognitive_turn_queue_scan_runtime.c`. Earlier audit records also mention a corrected duplicate-file count (466 actual unique files at an earlier starting point). Do not conflate these checkpoints or use an old intermediate count as the current inventory. The reported final audit result was:
+
+| Measure | Reported completed audit |
+|---|---:|
+| Unique files | 651 / 651 (100%) |
+| Lines reviewed | 196,818 |
+| Bytes reviewed | 10,248,477 |
+| Production and configuration files | 225 / 225 |
+| Tests and fixtures | 426 / 426 |
+
+The category totals reconcile: 225 + 426 = 651. Completion was reported approximately 8:42 AM on December 20 (local conversation time).
+
+**Reported audit completion commit:** `5206ea6ca557e7261ed315e31c035e4e5eb69ccd`
+
+The historical defect identifiers reached **E048** and conditional-concern identifiers reached **C027**. Those values are identifier boundaries, not verified counts of outstanding entries. The audit was a discovery stage: no new production repair or executable testing was supposed to occur merely as part of that reading pass. The next stage began after audit completion.
+
+100% inventory coverage does not mean the system is correct, the ledger is empty, every original obligation is present, or final acceptance has occurred. The creator's missing-card principle in the permanent information book explains why. Do not discard the audit evidence, and do not treat it as proof against a newly demonstrated omission.
+
+## 4. Current repair methodology and scope
+
+The outstanding `error.txt` ledger is the source of active defects and conditional concerns. The repair order is not fixed by this handoff. Understand the whole ledger and decide the sensible order from actual dependencies and shared causes, within the current authorized scope. Do not begin an unrelated redesign or assign a new feature simply because the historical record discusses it.
+
+The creator's central repair instruction is to complete the entire correction rather than only its immediately visible line. When a change in one component requires a change elsewhere to preserve the intended result, make that dependent change even if the other component would still compile and would not report an error. Trace the complete experience, not the surface symptom. Preserve existing functionality, original workbook intent, identity, memory, data, compatibility, architecture and model separation. Do not introduce generic fallback replies, artificial recovery mechanisms or workload reductions to make a defect less visible.
+
+Read the entire current ledger and affected source; trace producers, consumers, callers, persistence, ownership, failure paths, interruption, and the next operation as appropriate. Correct the actual cause and all necessary dependent contracts. Retrace after editing. **Delete each resolved entry entirely from `error.txt` only once its source repair and affected dependencies are established.** Record newly identified defects or conditional concerns in the ledger. Preserve historical findings and repair details in implementation records, commit history and this handoff, not in a resolved section of the outstanding list. Keep unresolved entries intact. Do not mistake removing an entry for physical acceptance.
+
+The current pass is source-only. Regression source can be added or corrected as necessary to express an existing contract, but tests written are not tests run. The creator will perform final executable and physical-machine verification. Do not run the live R2 machine, perform deployment, manipulate production databases, select a storage topology or begin deferred work. Do not use PR, CL or CI success as proof of source correctness.
+
+The permanent information book contains the full method and rationale. This section summarizes only its application to the present workload; it does not supersede or shorten the permanent reference.
+
+## 5. Completed repair workload 01 — historical record
+
+Reported approximately **9:24 AM**, December 20, 2026.
+
+**Reported commit:** `8b7eef40d6ca06faafb2c224ae8ed5b33f45b025`
+
+Eleven ledger entries were reported repaired and removed. The following summaries were recovered from the conversation. They do not supply the exact changed file/function locations or independently establish the source changes; retain and reconcile the actual existing logs rather than invent missing details.
+
+| Identifier | Reported correction |
 |---|---|
-| Repository | Xylin48/R2-3PO |
-| Branch | phase-g/migration-resource-evaluation-2026-12-13 |
-| Last audit commit before this handoff | `38509efa144697ff7c3a3517c7ecec329eb1089d` |
-| Tree at that commit | `2762571741d43346222f3d4d890e16d4922beabc` |
-| Actual source baseline of fresh audit | `9eee75df72458b73af7410f6535e34ef75d4db3e` (Audit 8765) |
-| Pinned source used for blocks 23–28 | `8e03a7b0f5c0c4c040c8487984cdd169affe4d73` |
-| Error ledger blob | `39d9e61eba5089a6c48aacb529ad1e3750371b71` |
-| Latest recorded block | 28 — Life Log |
-| Scope of changes during fresh audit | error.txt only |
-| Implementation changes / tests executed in fresh audit | None |
-| Tracked blobs | 856 |
-| Source/config/test inventory | 651 files, 10,248,477 bytes |
-| Fully reread source/config/test files | 336/651 (51.61%) |
-| Physical lines fully reread | 75,346 |
-| Bytes of fully reread files | 3,748,401/10,248,477 (36.58%) |
-| Non-test source/config files | 217/225 (96.44%) |
-| Test files | 119/426 (27.93%) |
+| E014 | Corrected closing-fence line-ending handling. |
+| E015 | Preserved original occurrence timestamps during replay. |
+| E016 | Corrected aging of behavioral evidence. |
+| E017 | Decoupled live events from `Activity.txt`. |
+| E042 | Aligned reflection behavior and fixtures with bounded diary scheduling. |
+| E044 | Corrected obsolete diary mirror/replay expectations. |
+| E045 | Corrected outdated identity-policy assertions. |
+| E046 | Aligned the scheduler harness with recovery-pause behavior. |
+| E047 | Corrected receipt verification and associated fixtures. |
+| E048 | Corrected associated receipt fixture behavior. |
+| C027 | Isolated Reward subsystem temporary directories. |
 
-The recursive trees at the original fresh-audit baseline and block 28 commit were independently compared and were untruncated. Both contain 856 blobs. The only changed blob is error.txt; there are no deleted blobs. All executable-source bytes remain identical across this fresh audit, even though each ledger append advanced the branch. The handoff itself is a documentation-only commit.
+E022 was deliberately not closed in this workload because raw closing-delimiter handling interacted with action parsing and required a more comprehensive correction. It was addressed in workload 03 below. No executable tests were reported for workload 01.
 
-Verify the live branch tip before starting, and reconcile any subsequent changes or local uncommitted work. Never reset, replace newer work, or merge into main.
+## 6. Completed repair workload 02 — historical record
 
-The exact complete-read inventory is recorded in error.txt beginning at the section headed "2026-12-19 — NEW CREATOR-REQUESTED ALL-FILE MANUAL AUDIT (IN PROGRESS)". Use its FULL_READ entries and the Fully reread lists in each continuation block. Do not count historical Audit 8749 reads, partial excerpts, retrieved-but-unread data, or repeated dependency reads toward fresh unique coverage.
+Reported approximately **9:38 AM**, December 20, 2026.
 
-The source inventory matches paths ending in .c, .h, .py, .sh, .yml, .yaml, .sql, .service, plus Makefile. Tests are the paths under tests/. There are 205 additional tracked blobs outside this count, including documentation, configuration/data in other formats, retained evidence and archives. The 651-file metric is not the entire repository inventory. Classify the remaining blobs and review relevant readable source/configuration/documentation; preserve binary evidence, and document any items that cannot meaningfully be line-read. Do not claim full repository audit merely from closing the 651-file metric.
+**Reported commit:** `d21c055c9c649955d51840b11a734594613b134a`
 
-## 3. Latest substantial workload (blocks 23–28)
+Eleven additional entries were reported repaired and removed.
 
-| Block | Entire files manually read | Physical lines |
-|---|---|---:|
-| 23 | r2_ci_reasoning_model.h (1–929), r2_ci_scheduler_runtime.h (1–1370) | 2299 |
-| 24 | Visual.c (1–2057) | 2057 |
-| 25 | r2_diary.c (1–3258) | 3258 |
-| 26 | shell.c (1–3107) | 3107 |
-| 27 | R2_Launch_Code.sh (1–999), GameBoyAdvance.py (1–1464) | 2463 |
-| 28 | Log.c (1–5606) | 5606 |
-| Total | 8 files | 18,790 |
-
-The reasoning review covered exact utterance slots, selected evidence, attribution, model decision types, retry/adoption and post-inference revalidation, plus the original scheduler's native binding, role locks, bounded visits, invalidation, freshness lanes, and foreground yielding. Visual was traced through frame ownership, cancellation, model response validation, shared/detached publication, archive recovery and Life Log ACK. Diary was traced through migrations, durable staging, mirror recovery, bounded repair and legacy workspace interfaces. Shell ownership concerns were checked against actual core locking and token semantics, not guessed from return codes. Launcher and console review covered lifecycle, runtime identity, database migration, cartridge state, process identity and event delivery. Life Log review covered the complete schema, migrations, archive staging, structured history, reflection publication, activities, recall, evidence and learning/intention queries.
-
-No new confirmed issue was found in blocks 23–26. Block 27 recorded E018 and C014; block 28 recorded E019. The older empty-prefix Visual archive recovery limitation remains documented, not duplicated as a new confirmed finding. The suspected Watch cleanup issue was ruled out by r2_lock_watch_owner's exact-token checks and retry while the token is still owned. All precise cross-file ranges and qualifications are in error.txt. The core r2.c was only partially read at targeted locations; it is not a fully reviewed file.
-
-## 4. New audit findings — preserve, do not repair yet
-
-The original Audit 8749's E001–E013 and C001–C009 retain their historical repair dispositions. At Audit 8765, E001 remains PARTIAL, E006 has a source repair, and the other original confirmed and conditional dispositions are recorded in the ledger. Do not revive old defects from superseded revisions or mark E001 closed. The fresh audit has appended six new confirmed source findings (E014–E019) and five conditional concerns (C010–C014). These are additional findings, not changes to the earlier repair denominator.
-
-| ID | Current new-audit finding |
+| Identifier | Reported correction |
 |---|---|
-| E014 | Reply sanitizer removes the newline preceding a closing fenced-code delimiter when redacting an unclosed private tag. |
-| E015 | Reward-to-Addiction recovery uses replay time rather than original choice time. |
-| E016 | Current Addiction report combines stale classification with freshly aged-out choice counts. |
-| E017 | Observer live display depends on historical Activity.txt writes. |
-| E018 | A retained but missing loose cartridge can still be physically moved and recorded as a successful world action. |
-| E019 | Periodic Life Log conversation archive and reflection replay have no aggregate work bound or cooperative foreground yield. |
-| C010 | Camera geometry contract discrepancy; establish intended legacy policy. |
-| C011 | Observer deduplication assumes persistent database identity. |
-| C012 | Prepared cue reconciliation can wait on missing canonical endpoints; current valid legacy writer creates both endpoints, so only older-schema/restore reachability remains conditional. |
-| C013 | Narrow integer read of seal_required can hide malformed out-of-range values; ordinary schema constrains values to 0/1. |
-| C014 | NOCASE cartridge key collapses distinct case-sensitive filenames; intended policy is not established. |
+| E043 | Corrected exact numeric validation in Reality. |
+| E028 | Preserved whitespace in quoted Ollama configuration paths. |
+| E037 | Prevented late drain-observer samples from qualifying as on-time completion. |
+| E019 | Bounded Life Log replay so it yields rather than monopolizing the scheduler. |
+| E026 | Imported legacy television inventory before default inventory initialization could obscure it. |
+| E033 | Corrected a fridge transaction rollback boundary. |
+| E018 | Prevented physical movement of Game Boy cartridges whose ROMs were missing. |
+| E023 | Prevented fictitious Game Boy state transitions. |
+| E035 | Corrected retry-policy behavior. |
+| E029 | Completed launcher and configuration preflight validation. |
+| E031 | Correctly distinguished empty and valid SQLite fixtures. |
 
-Use the full error.txt entries for exact locations, conditions, and evidence. Do not treat conditional concerns as confirmed ordinary-path defects. No runtime reproduction or measured performance claims have been made for these new findings.
+At this checkpoint, 22 entries were reported removed cumulatively. No executable tests or physical acceptance were reported.
 
-### E018 / C014 — latest inventory findings
+## 7. Repair workload 03 — last recovered checkpoint
 
-GameBoyAdvance.py:899–980,1262–1265 preserves a historical inventory entry when the loose ROM file disappears, and lists file_available=false, but move_cartridge permits a physical move of that unavailable record. Later repair must retain history while distinguishing actual availability from valid physical movement. Inspect both shell and model consumers and the existing symbolic-link rejection fixture. The separate NOCASE concern is at lines 336,909–940,943–980,1203–1241. Determine the intended collision policy before changing any historical identity or migration semantics.
+Reported approximately **9:55 AM**, December 20, 2026.
 
-### E019 — latest scheduler finding
+### E022 — action parsing and file-write delimiters
 
-Log.c:1901–1938 and 4081–4104 replay conversation archives/turn links and reflection completions until no higher pending ID remains. r2.c:18028–18038 invokes these synchronously, with reflection_publication_lock held over the reflection pass. At r2.c:18383–18418 this happens before the cognitive foreground-yield branch. The existing E010 correction bounds diary history/mirror repair but does not bound these distinct Life Log lanes. A large pending backlog can therefore postpone scheduler progress. This is a source-level scheduling defect, not a measured stall. A later coherent repair must preserve explicit/startup full-pass semantics, transaction and acknowledgment ownership, error replay, stable continuation, high-water boundaries and safe publication-lock release between periodic units. No repair is authorized by this handoff.
+The parser issue left unresolved in workload 01 was revisited. The defect involved unfinished Markdown or HTML constructs interfering with recognition of a legitimate file-write closing delimiter.
 
-### Original unresolved E001
+Reported correction:
 
-Prepared current-cut proof improvements remain intact. Outstanding full-history work includes source staging receipt-prefix and canonical/FK comparisons (r2_ci_prepared_source.h:176–179), post-apply canonical equality/FK comparisons (r2_ci_prepared_delivery.h:155–168), and other already recorded E001 scope. See the final Audit 8765 disposition. This is not a new numbered defect.
+- Unfinished Markdown or HTML could not conceal the closing delimiter of a recognized file-write envelope.
+- Examples outside recognized write envelopes remained inert.
+- Recognized file-write content continued to be processed correctly.
+- An exact-file regression fixture was added.
 
-## 5. Next source operation — continue at block 29
+E022 was reported repaired and removed from the outstanding ledger. This is a record of a prior correction, not permission to expand the action language or change execution authorization. Exact source details and unexecuted fixture status should be preserved through existing records when relevant.
 
-**Start with r2.c, from line 1, and read the entire actual file.** The targeted excerpts previously inspected do not constitute a complete reread. Work in contiguous line ranges, explicitly tracking the last fully inspected line and any cross-file dependencies. The primary priority is the core because it connects all the owners already audited. Follow R2's actual experience, not isolated function names. Finish Reality.c next (or interleave it when a core path requires it), then complete the deployment/tool sources and outstanding test inventory.
+### E021 — native memory duplicate detection
 
-Remaining eight non-test source/config paths, verified against the actual tree:
+The reported repair addressed duplicate lookup and refresh using a nonunique, byte-exact index. The intended result was to improve the lookup behavior without imposing an inappropriate uniqueness constraint on existing records or changing the atomic Life Log transaction contract.
 
-- [ ] r2.c
-- [ ] Reality.c
-- [ ] tools/audit_r2_databases.py
-- [ ] tools/audit_r2_sound_assets.py
-- [ ] tools/copy_ollama_model.py
-- [ ] tools/preflight_r2_hardware.sh
-- [ ] tools/r2_install_root_bootstrap.sh
-- [ ] .github/workflows/build.yml
+E021 was reported repaired and removed from the ledger. This is the **last individually identified repair operation recovered from the conversation**, following E022. The exact final commit hash for workload 03 was not recovered; do not invent one, do not represent workload 02's commit as the latest known current HEAD, and do not assert that there was no later work merely because the retrieved history ended here.
 
-Remaining test files: 307 of 426. Reconstruct the exact outstanding list by subtracting the fresh complete-read path set in error.txt from the recursive tree inventory. Do not rerun old tests simply to increase a metric. Read fixture source against actual runtime paths and contracts; identify meaningful gaps and incorrect expectations. The user requested all files, so finish the remaining test sources and reconcile the readable non-inventory files too.
+No executable tests or physical acceptance are credited for these repairs.
 
-For the core and Reality review, prioritize coherent traces through input and successive turns, context allocation and memory retrieval, exact native evidence identity, text/vision model separation, source binding, model result handling, durable writes and replay, reflection/scheduler interaction, user decisions and sensory ownership, world/inventory transactions and location persistence, startup/shutdown and partial failures. Trace all relevant caller/consumer paths and establish whether the intended behavior actually follows. Do not count reading a call site as having reviewed the entire owning file.
+## 8. Cumulative recovered repair status
 
-## 6. Audit operating rules
+| Measure | Recovered report |
+|---|---:|
+| Manual audit inventory | 651 / 651 (100%) |
+| Workload 01 removed entries | 11 |
+| Workload 02 removed entries | 11 |
+| Workload 03 individually recovered removed entries | 2 |
+| Cumulative individually recovered removed entries | **24** |
+| Confirmed-defect identifiers among those entries | 23 |
+| Conditional-concern identifiers among those entries | 1 (C027) |
+| Exact current outstanding ledger count | Unknown without authorized access to the current ledger |
+| Current repair percentage | Unknown; do not substitute audit coverage or acceptance percentage |
+| New executable/physical acceptance | None credited by this handoff |
 
-- Work in long, complete blocks. Intermediate progress reports are checkpoints, not reasons to terminate while independent review remains.
-- Manually read the actual source, every line. A file inventory, search hits, automatic static analysis, or tool output truncated before all lines were presented does not constitute a complete review. Use tooling for navigation, exact line extraction, inventory reconciliation and saving records, not as a substitute for understanding.
-- Mentally execute R2's behavior across owners, locks, data generations, transactions, pending queues, status propagation, retry, restart, later experience and downstream consumers. Determine root causes and distinguish concrete defects, redundant work, resource problems, compatibility concerns and intended limitations.
-- Append each new finding to error.txt with a stable unused ID (next confirmed E020, next conditional C015, after checking the live ledger), source revision, file/line references, causal chain, relevant consumers, reproducibility assumptions, and confidence. Preserve prior observations and dispositions; do not overwrite the historical ledger.
-- **Log only.** Do not edit production implementation or fixture code yet. Do not compile or run R2, initiate CI/PR/CL workloads, deploy, change host state, or attempt formal acceptance. The creator will authorize the repair phase separately after the audit.
-- At substantial checkpoints append precise complete file/range inventory, line count, partial ranges, newly confirmed and conditional findings, remaining obligations, and blockers. Reconcile unique paths and actual bytes against the tree. Report file count and byte coverage distinctly, and retain source identity for each read. If a file changes later, reconcile its prior coverage against the new blob rather than assuming it remains verified.
-- Preserve exact source evidence, historical records, architecture, backward compatibility, native ownership, four logical storage roles, the original/prepared/experimental layouts, canonical identity and revision semantics, independent ACK/replay, bounded foreground-aware processing, and the established Llama 3.1:8b / Qwen-VL 4B split. Do not reopen already implemented workbook requirements without concrete evidence, or expand the assignment to deferred G12, Living Colors or Alternate-Self integration.
+Recovered removed identifiers, for reconciliation only:
 
-When a later repair is authorized, make the complete dependency-aware change: if changing X requires changing Y to preserve downstream behavior, handle both. A compilation result is not proof of intended behavior. Do not hide defects with fallback logic or merely change tests to agree with incorrect code.
+`E014 E015 E016 E017 E042 E044 E045 E046 E047 E048 C027 E043 E028 E037 E019 E026 E033 E018 E023 E035 E029 E031 E022 E021`
 
-## 7. Historical references and verification boundaries
+These are historical records, not a second outstanding list. They should not be reinserted into `error.txt` merely because they are listed here. If the actual ledger or a later source trace contradicts a reported closure, reconcile the evidence and record the real defect rather than blindly trust the earlier report.
 
-The prior outgoing handoff (blob `5a76599ba3a764bff32fc4c128191976b0b4165f`, preserved in commit `38509efa144697ff7c3a3517c7ecec329eb1089d`) contains detailed older repair plans and retained execution evidence. Those plans are historical during this log-only audit. Consult them for context, not to resume an obsolete repair assignment.
+Do not calculate a remaining count as 48 minus 23 plus 27 minus 1. Identifier gaps, prior changes, conditional status, new findings and the complete current ledger are not established by the recovered boundary values.
 
-Other retained references:
-- [Phase G source obligations](PHASE_G_SOURCE_OBLIGATIONS.md)
-- [Phase G acceptance closure](PHASE_G_ACCEPTANCE_CLOSURE.md)
-- [Storage evaluation](PHASE_G_STORAGE_EVALUATION.md)
-- [Execution trace](PHASE_G_EXECUTION_TRACE.md)
-- [Implementation log](IMPLEMENTATION_LOG.txt)
-- [Native handoff](PHASE_G_NATIVE_HANDOFF.md)
-- [Earlier return handoff](R2_PHASE_G_RETURN_HANDOFF.md)
+## 9. Outstanding areas known from the recovered conversation
 
-Historical source milestone: 55/55 implemented. Last formal acceptance checkpoint inherited from Audit 8747: 9/11, 49 executed/5 partial/1 blocked; G08/G11 evidence not fully qualified, G12 deferred. These are historical evidence statuses, not a list of missing source features, not this audit's progress, and not newly verified by this session. No requirement to repeat acceptance workloads during this audit.
+The historical recovery explicitly identified the following unresolved areas. They are included so the state is not lost; they are **not an assigned next target, a priority sequence, a complete ledger, or a direction to repeat prior work.** Use the actual current `error.txt` and source dependencies to determine what remains, after access is authorized.
 
-## 8. Returning responsibility
+| Area | Recovered description of unresolved concern |
+|---|---|
+| Foreground visual context | Live visual evidence could push a text-generation request beyond its input budget. |
+| Native memory publication | Ordinary memory publication could scan native memory while holding a Life Log write reservation. |
+| Wallet recovery | A cash receipt operation could fail after the wallet had already been credited. |
+| Fridge transfers | Additional cross-system atomicity and factual-history consistency concerns remained beyond the already addressed rollback boundary. |
+| Sensory provenance | Durable preservation of sensory provenance still required attention. |
 
-Continue the fresh review until all independently actionable source reads and dependency traces are completed. If transferring back to regular ChatGPT, replace R2_PHASE_G_RETURN_HANDOFF.md with the actual latest commit, pinned source identities, latest audit block, exact complete and partial coverage, new findings, remaining paths, blockers and the first next source operation. Do not claim completion when only a checkpoint was achieved.
+The exact entry IDs, file/function locations, triggers, status after workload 03 and full remaining inventory were not recovered. Do not invent those details. These descriptions are historical starting evidence, not newly verified defects in the latest revision. Confirm their actual conditions in the source when they are relevant to the authorized work.
 
-Once every remaining source has been read and all findings are recorded, reconcile the actual repository inventory and provide the creator with the complete findings ledger. Wait for separate repair authorization before changing implementation. Preserve earlier handoffs in Git history.
+## 10. Required continuity records and branch discipline
 
-**Current stopping boundary: block 28 complete; block 29 starts with r2.c. No new source fixes have been made.**
+When authorized to resume repository work, keep the following in their existing roles:
+
+- Permanent methodology: `docs/cognitive-integration/R2_DEVELOPMENT_INFORMATION_BOOK.md` (proposed stable filename provided with this handoff).
+- Rotating outgoing work record: `docs/cognitive-integration/handoff.md`.
+- Current outstanding findings: `error.txt` (historically repository root).
+- Original authority: `docs/cognitive-integration/READ_FIRST.txt` and all five original Cognitive Integration workbook volumes, plus existing creator-approved instructions and implementation records.
+- Historical development records: `docs/cognitive-integration/IMPLEMENTATION_LOG_CACHE.txt`, `PHASE_G_STORAGE_EVALUATION.md`, `PHASE_G_SOURCE_CLOSURE.md` and existing detailed implementation logs, where present.
+- Temporary return records: previously used `R2_PHASE_G_RETURN_HANDOFF.md` and `WORK_MODE_RETURN_HANDOFF.md`. Use the current established filename/role rather than creating conflicting copies. A consumed return handoff can be cleared or replaced when the creator directs; never confuse it with the permanent information book.
+
+These paths are historical or proposed references, not newly verified repository listings. The exact branch should remain the active Phase G branch unless the creator explicitly authorizes another. Do not reset to an older reported hash, delete existing history, overwrite newer changes, merge main, modify live databases, perform privileged host changes, or deploy. Do not check GitHub while the creator's explicit prohibition is in effect. When the creator authorizes actual repository continuation, use the permitted tools to reconcile the current branch, source and outstanding ledger. A current repository check is a prerequisite to that development, not a completed workload.
+
+Preserve exact source identities, raw evidence and existing implementation records. Do not repeat valid prior audit or execution work without a reason. New source changes should be coherently recorded with actual affected paths/functions, resolved ledger IDs, causes, corrected behavior, dependency verification and unexecuted requirements. Keep implementation records current so a conversation restriction cannot erase all knowledge of the most recent repair.
+
+## 11. Present workload boundaries
+
+The current task is the complete authorized manual debugging of the already-implemented Phase G source. It is not the later allocation-overhaul project, a new storage topology evaluation, an Alternate Self Lab integration, a Living Colors integration, a new identity or memory design, a general expansion of acceptance criteria, or live host deployment. Fix a demonstrated allocation or resource defect when it belongs to the current existing contract; do not use it as authorization to commence a separate overhaul. Preserve deferred requirements and architectural ideas for the appropriate later scope.
+
+Preserve existing model separation (historically the creator's selected arrangement was Llama 3.1 8B text and Qwen vision 4B), original identity/startup prompt, native memory/data ownership, history, scheduling and behavioral semantics. Do not change model choices, hardware placement or storage selection merely to simplify debugging. Exact configuration should come from the authorized current source, not historical values.
+
+Do not reopen unrelated source requirements just because their formal physical acceptance is deferred. Do not ignore an actual source defect because the source milestone was previously recorded complete. These positions are compatible: the authorized repair pass fixes real remaining defects while preserving the original completed implementation and requirements.
+
+## 12. Workload continuation and reporting
+
+Work in substantial continuous blocks. Use the permanent methodology book for the full reasoning behind this instruction. Read and understand the current outstanding problems as a connected set before repairing them. Choose a sensible next repair or related group from the current ledger and complete the required dependency closure. Document and remove each genuinely resolved entry, then continue independently actionable authorized work.
+
+After a substantial block, report actual new accomplishments with an accurate progress panel and checklist, including the relevant audit/commit when known, actual repaired IDs, affected source, source verification, any new findings, outstanding ledger counts where available, and tests written versus executed. Do not use a progress report, commit, identified next issue or individual completed repair as an automatic stopping point. Continue within available tools and genuine limits. Do not require the creator to repeatedly say “keep going.”
+
+If something needs an environment not currently available, record the exact missing dependency and operation without claiming it was performed. Continue independent source work. Do not keep repeating environment diagnostics, branch reconnaissance, a completed audit or an old verification run. The creator wants fewer, longer, complete workloads and useful handoffs only when necessary, not many tiny turns that waste allowance and lose context.
+
+The next work is deliberately **not specified by individual defect or file** in this handoff. The correct continuation is to use the current authoritative outstanding ledger and the established repair method, without restarting the completed audit or changing the assignment. That is the distinction the creator requested between the enduring method and the present work state.
+
+## 13. How to update this handoff without damaging the permanent reference
+
+When ending a genuine workload or switching environments, update this work-specific file or the appropriate temporary return handoff with the actual latest checkpoint. Record branch and full commit, audit/workload identity, baseline, actual source paths/functions changed, original problems, underlying causes, corrections, dependent contracts reconciled, precise verification evidence, entries removed and newly added, remaining ledger state, and genuine blockers. State whether anything was not run or not independently verified. Preserve the distinction between the last implementation commit and any subsequent handoff-only commit. If the creator later asks for a more precise next operation, include the actual verified continuation dependency rather than speculate.
+
+Keep the permanent information book at its stable path. Do not replace it with this shorter checkpoint. If a new general lesson emerges, preserve it in the permanent reference with the creator's instruction and rationale, without deleting earlier valid knowledge. Phase-specific numbers, bug IDs and branch tips belong here, not in the permanent methodology.
+
+## 14. Known limitations of this reconstructed handoff
+
+- The full verbatim “Audit Progress Update” transcript was not available in the recovered history. The conversation's reported repair details above are the fullest individually recovered account available in this context, not an independently verified complete transcript.
+- The exact final workload 03 commit hash, current HEAD, current complete `error.txt` contents and count, and exact paths/functions modified in each repair were not recovered.
+- No fresh repository verification, new audit, new repair, source modification, test execution, host operation or formal acceptance was performed to create these documents.
+- No next individual defect or repair sequence has been prescribed, as requested. Actual remaining work must be determined from the authorized current ledger and source.
+- The permanent information-book filename/placement and this document's relative link are proposed organizational choices. Neither file has been uploaded to or committed in the repository by the creation of this handoff.
+
+**Last individually recovered operation:** E021 correction and ledger removal following E022 in repair workload 03. The task remains the source-only repair stage, with the audit inventory already reported complete. Continue from the actual latest valid checkpoint when authorized. Read and preserve the permanent information book; it contains the accumulated understanding required to do the work correctly.
