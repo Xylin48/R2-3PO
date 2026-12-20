@@ -37,7 +37,7 @@ static inline int r2_ci_prepared_job_select(R2CIPreparedConnections *p,R2CICoord
         sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CICoordinator next=*c;int64_t id=0;int selected=-1,replay=next.replay_first;
     R2CIJobState expected=R2_CI_JOB_PENDING;
-    if(r2_ci_prepared_queue_binding_tx(p->queue,&p->manifest)) goto done;
+    if(r2_ci_prepared_queue_binding_proof_tx(p->queue,&p->manifest,&p->queue_integrity)) goto done;
     selected=0;
     if(next.retry_deferred) {
         if(next.deferred_wait) next.deferred_wait--;
@@ -56,7 +56,7 @@ static inline int r2_ci_prepared_job_select(R2CIPreparedConnections *p,R2CICoord
         replay=!replay;
     }
 done:
-    if(r2_ci_prepared_rollback_owned(p->queue)) return -2;
+    if(r2_ci_prepared_rollback_owned(p->queue)) {p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};return -2;}
     if(selected<0) return -1;
     *c=next;*out=id;if(selected) *state=expected;return selected;
 }

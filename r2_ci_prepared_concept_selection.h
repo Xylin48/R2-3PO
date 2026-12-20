@@ -224,7 +224,7 @@ static inline int r2_ci_prepared_selection_check_read(sqlite3 *index,void *conte
     R2CIPreparedAuxBinding binding={0};
     if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->status=R2_CI_PREPARED_CONCEPT_ERROR;
-    if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding)) {
+    if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding)) {
         c->status=r2_ci_prepared_selection_current_tx(p,c->selection);
         if(c->finish && c->status==R2_CI_PREPARED_CONCEPT_PROGRESS) {
             R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
@@ -238,7 +238,7 @@ static inline int r2_ci_prepared_selection_check_read(sqlite3 *index,void *conte
                 !r2_ci_concept_same(&c->review,&c->selection->review)) c->status=R2_CI_PREPARED_CONCEPT_RETRY;
         }
     }
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return c->status<0?-1:(c->status==R2_CI_PREPARED_CONCEPT_PROGRESS || c->status==R2_CI_PREPARED_CONCEPT_COMPLETE)?0:1;
 }
 static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_check(R2CIPreparedConnections *p,

@@ -3,6 +3,57 @@
 #include <errno.h>
 #include <stdint.h>
 #include "r2_ci_prepared_aux_binding.h"
+typedef struct {int fk,thread;} AuxTrace;
+static int aux_trace(unsigned mask,void *ctx,void *statement,void *unused)
+{
+    (void)unused;
+    if(mask!=SQLITE_TRACE_STMT) return 0;
+    AuxTrace *trace=ctx;const char *sql=sqlite3_sql((sqlite3_stmt*)statement);
+    if(!sql) return 0;
+    if(!strcmp(sql,"PRAGMA main.foreign_key_check;")) trace->fk++;
+    if(!strcmp(sql,"SELECT 1 FROM main.ci_thread WHERE target IS NOT ?1 LIMIT 1;")) trace->thread++;
+    return 0;
+}
+static int aux_proof_fixture(R2CIPreparedConnections *p,const size_t quota[5],const char *work_path)
+{
+    AuxTrace w={0},q={0};R2CIPreparedAuxBinding bound={0};
+    if(sqlite3_trace_v2(p->work,SQLITE_TRACE_STMT,aux_trace,&w)!=SQLITE_OK ||
+        sqlite3_trace_v2(p->queue,SQLITE_TRACE_STMT,aux_trace,&q)!=SQLITE_OK) return -1;
+    int rc=-1;sqlite3 *other=NULL;sqlite3_stmt *st=NULL;
+    /* Force an independently complete witness, then revisit unchanged roles. */
+    p->work_integrity=p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+    if(r2_ci_prepared_aux_binding(p,quota,&bound) || w.fk!=1 || w.thread!=1 || q.fk!=1) goto done;
+    int reusable_work=p->work_integrity.valid,reusable_queue=p->queue_integrity.valid;
+    w=q=(AuxTrace){0};
+    if(r2_ci_prepared_aux_binding(p,quota,&bound) ||
+        (reusable_work && (w.fk || w.thread)) ||
+        (reusable_queue && q.fk)) goto done;
+    /* Even a no-op SQL update changes the owning handle's total changes.
+       Neither a writer nor its later reader may reuse the old witness. */
+    if(sqlite3_exec(p->work,"UPDATE main.ci_thread SET target=target WHERE id=1;",NULL,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_exec(p->queue,"UPDATE main.ci_job SET observation=observation WHERE id=1;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    w=q=(AuxTrace){0};
+    if(r2_ci_prepared_aux_binding(p,quota,&bound) || w.fk!=1 || w.thread!=1 || q.fk!=1) goto done;
+    /* A separate connection commits a mismatched thread target. Its
+       old witness must not authorize the subsequent binding. */
+    if(sqlite3_open_v2(work_path,&other,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
+        sqlite3_exec(other,"UPDATE main.ci_thread SET target=zeroblob(16) WHERE id=1;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    w=q=(AuxTrace){0};
+    if(r2_ci_prepared_aux_binding(p,quota,&bound)!=-1 || w.thread!=1 || bound.workspace.next_id || p->work_integrity.valid) goto done;
+    if(sqlite3_prepare_v2(other,"UPDATE main.ci_thread SET target=?1 WHERE id=1;",-1,&st,NULL)!=SQLITE_OK ||
+        sqlite3_bind_blob(st,1,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16,SQLITE_STATIC)!=SQLITE_OK ||
+        sqlite3_step(st)!=SQLITE_DONE) goto done;
+    if(sqlite3_finalize(st)!=SQLITE_OK) {st=NULL;goto done;}st=NULL;
+    w=q=(AuxTrace){0};
+    if(r2_ci_prepared_aux_binding(p,quota,&bound) || w.fk!=1 || w.thread!=1 || q.fk!=1) goto done;
+    rc=0;
+done:
+    sqlite3_finalize(st);
+    if(other && sqlite3_close(other)!=SQLITE_OK) rc=-1;
+    if(sqlite3_trace_v2(p->work,0,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_trace_v2(p->queue,0,NULL,NULL)!=SQLITE_OK) rc=-1;
+    return rc;
+}
 int main(int argc,char **argv)
 {
     size_t quota[]={2,2,2,2,2};
@@ -31,6 +82,7 @@ int main(int argc,char **argv)
     } else {
         state=p.state;
         if(!strcmp(argv[7],"job")) status=r2_ci_prepared_job_snapshot(&p,strtoll(argv[8],NULL,10),&job,&receipt);
+        if(!strcmp(argv[7],"proof") && aux_proof_fixture(&p,quota,paths[0])) return 2;
         if(status<=0 && (job.id || receipt)) return 2;
         if(!r2_ci_prepared_aux_connections(&p)) return 2;
     }

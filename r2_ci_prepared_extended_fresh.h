@@ -89,9 +89,9 @@ static inline int r2_ci_prepared_extended_select_callback(sqlite3 *knowledge,voi
     R2CIPreparedAuxBinding binding={0};
     if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int n=-1;
-    if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding))
+    if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding))
         n=r2_ci_prepared_extended_select_tx(p->work,knowledge,&p->manifest,c->pending,c->fresh,&c->selection);
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return n==1?0:n==0?1:-1;
 }
 /* Bind an observation to an exact immutable source frame. An unavailable

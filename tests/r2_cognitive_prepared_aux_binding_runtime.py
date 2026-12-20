@@ -85,6 +85,7 @@ def run(binary, formation):
                 return status, state, count, done, active, through, after, job, jobstate, episode, receipt
             failure = want(-1, -1, 0)
             check(want())  # stale generation is a valid retained activation, not fresh evidence
+            check(want(), "proof")  # unchanged roles and same/other-handle invalidation
             check(want(1, job=1, jobstate=2, receipt=5), "job", 1)
             check(want(1, job=2, jobstate=1), "job", 2)
             check(want(), "job", 999)

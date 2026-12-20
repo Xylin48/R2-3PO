@@ -28,7 +28,7 @@ static inline int r2_ci_prepared_discovery_read(sqlite3 *index,void *context)
     int rc=-1;const char *sql=NULL;sqlite3 *owner=p->work;
     const R2EvidenceGeneration *workspace=NULL,*target=NULL;
     int64_t next=0;size_t count=0;int more=0;
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&aux)) goto done;
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&aux)) goto done;
     switch(c->lane) {
     case R2_CI_RECURRENT_ATTENTION:sql="SELECT coalesce(max(id),0) FROM main.ci_thread;";break;
     case R2_CI_RECURRENT_PROSPECTIVE:sql="SELECT coalesce(max(id),0) FROM main.ci_trigger;";break;
@@ -67,7 +67,7 @@ static inline int r2_ci_prepared_discovery_read(sqlite3 *index,void *context)
     c->step.status=count?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
     rc=0;
 done:
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return rc;
 }
 

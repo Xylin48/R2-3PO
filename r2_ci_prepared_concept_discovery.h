@@ -25,7 +25,7 @@ static inline int r2_ci_prepared_concept_discovery_read(sqlite3 *index,void *con
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
     R2CIConceptPage page={.workspace=b.workspace,.target=b.target,.next_after=c->scan.after};
     int rc=-1;int64_t ids[R2_CI_THREAD_PAGE_MAX+1]={0};size_t n=0;
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&aux)) goto done;
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&aux)) goto done;
     if(!c->scan.through && (r2_ci_scalar(p->work,"SELECT coalesce(max(thread),0) FROM main.ci_concept_checkpoint;",&c->scan.through) ||
         c->scan.through<0)) goto done;
     if(r2_ci_concept_page_ids(p->work,c->scan.after,c->scan.through,c->limit,ids,&n)) goto done;
@@ -49,7 +49,7 @@ static inline int r2_ci_prepared_concept_discovery_read(sqlite3 *index,void *con
     if(!r2_ci_recurrent_page_valid(&b,&page.workspace,&page.target,c->scan,page.next_after,page.count,c->limit,page.has_more)) goto done;
     c->page=page;rc=0;
 done:
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return rc;
 }
 
