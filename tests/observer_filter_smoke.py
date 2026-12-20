@@ -208,5 +208,46 @@ with tempfile.TemporaryDirectory() as directory:
     assert cursor == 4
     assert output.read_bytes() == original + b"[2026-11-26] Fourth (event #4)\n"
     db.close()
-assert "display_cutoff = event_id" in poll
+assert poll.index("next_display, live_rows = public_event_page(") < poll.index("display_cutoff = next_display") < poll.index("next_cursor, _ = reconcile_activity_page(")
+assert poll.index("except OSError as exc:") < poll.index("last_id = next_cursor")
+
+# A blocked historical file cannot hold back the live public-event cursor.
+with tempfile.TemporaryDirectory() as directory:
+    output = Path(directory) / "Activity.txt"
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE r2_log_events "
+               "(id INTEGER PRIMARY KEY,local_time TEXT,category TEXT,event_type TEXT,summary TEXT)")
+    db.executemany("INSERT INTO r2_log_events VALUES(?,?,?,?,?)", [
+        (i, "2026-11-26", "world", "object_added", str(i))
+        for i in range(1, 11)
+    ])
+    writer = module.ActivityWriter(output)
+    archive_cursor = 0
+    display_cursor = 10
+    db.executemany("INSERT INTO r2_log_events VALUES(?,?,?,?,?)", [
+        (11, "2026-11-26", "thinking", "thought", "PRIVATE"),
+        (12, "2026-11-26", "world", "object_moved", "New public event"),
+    ])
+    output.write_bytes(b"unrecoverable partial line")
+    display_cursor, rows = module.public_event_page(db, display_cursor, 12, batch_size=2)
+    assert display_cursor == 12 and [row["id"] for row in rows] == [12]
+    try:
+        archive_cursor, _ = module.reconcile_activity_page(db, writer, archive_cursor, 12, batch_size=2)
+    except OSError:
+        pass
+    else:
+        raise AssertionError("historical file failure was not reported")
+    assert archive_cursor == 0
+    db.execute("INSERT INTO r2_log_events VALUES(13,'2026-11-26','media','activity_ended','Newer public event')")
+    display_cursor, rows = module.public_event_page(db, display_cursor, 13, batch_size=2)
+    assert display_cursor == 13 and [row["id"] for row in rows] == [13]
+    output.unlink()
+    archive_cursor, rows = module.reconcile_activity_page(db, writer, archive_cursor, 13, batch_size=2)
+    assert archive_cursor == 2 and [row["id"] for row in rows] == [1, 2]
+    while archive_cursor < 13:
+        archive_cursor, _ = module.reconcile_activity_page(db, writer, archive_cursor, 13, batch_size=2)
+    assert "PRIVATE" not in output.read_text(encoding="utf-8")
+    assert module.public_event_page(db, display_cursor, 13, batch_size=2) == (13, [])
+    db.close()
 print("Observer live rotation, truncation, mid-page replacement and popup high-water regression passed.")
