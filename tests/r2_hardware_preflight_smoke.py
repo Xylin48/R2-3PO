@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -152,6 +153,41 @@ for marker in (
 ):
     if launcher.index(marker) < preflight_at:
         raise SystemExit(f"startup preflight must precede {marker!r}")
+# Compare the actual launcher inventory to the detached report, including
+# regular-file checks and the explicitly enabled cognitive configuration.
+launcher_inventory = launcher.split("REQUIRED_FILES=(\n", 1)[1].split("\n)", 1)[0]
+source_files = re.findall(r'"\$R2_SOURCE/([^"]+)"', launcher_inventory)
+assert source_files
+source_block = script.split("# Mirror the complete source/header set", 1)[1]
+source_block = source_block.split("\nfor file in ", 1)[1].split("\nfor file in ", 1)[0]
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    for name in ("Makefile", *source_files):
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("fixture", encoding="utf-8")
+    fixture = """R2_SOURCE="$1"
+fail() { printf '[FAIL] %s\\n' "$*"; }
+pass() { :; }
+""" + "for file in " + source_block
+    def source_report(enabled, paths=("", "", "")):
+        env = {**os.environ, "R2_ENABLE_COGNITIVE_INTEGRATION": str(enabled),
+               **dict(zip(("R2_COGNITIVE_WORKSPACE", "R2_COGNITIVE_QUEUE",
+                           "R2_COGNITIVE_INDEX"), paths))}
+        return subprocess.run(["bash", "-ec", fixture, "fixture", temp],
+                              env=env, text=True, capture_output=True, check=True).stdout
+    assert "[FAIL]" not in source_report(0)
+    for name in source_files:
+        path = root / name
+        path.unlink()
+        assert str(path) in source_report(0), f"hardware report missed {name}"
+        path.write_text("fixture", encoding="utf-8")
+    assert "three explicit absolute database paths" in source_report(1)
+    cognitive_paths = tuple(str(root / name) for name in ("workspace.db", "queue.db", "index.db"))
+    assert "r2_ci_scheduler_runtime.h" in source_report(1, cognitive_paths)
+    (root / "r2_ci_scheduler_runtime.h").write_text("fixture", encoding="utf-8")
+    assert "[FAIL]" not in source_report(1, cognitive_paths)
+
 # Verify the exact awk predicate treats the standard header-only output
 # from `ollama ps` as empty, but recognizes a real model row.
 model_row_predicate = 'NR > 1 && NF && $1 != "NAME" { found=1 } END { exit found ? 0 : 1 }'
@@ -295,8 +331,19 @@ with tempfile.TemporaryDirectory() as temp:
     if memory.read_bytes() != original or set(data.iterdir()) != {memory}:
         raise SystemExit("integrity check modified the detached database or created missing stores")
 
-    for name in ("r2_reality.db", "r2_fridge.db", "r2_rewards.db", "r2_addictions.db"):
+    other_roles = ("r2_reality.db", "r2_fridge.db", "r2_rewards.db", "r2_addictions.db")
+    for name in other_roles:
         sqlite3.connect(data / name).close()
+    result = run_probe()
+    if result.returncode != 1 or "unmarked original native role is empty" not in result.stdout:
+        raise SystemExit(f"zero-byte original role set passed activation check: {result}")
+
+    # This fixture exercises unmarked pre-initialization store admission,
+    # not the full owner-schema or established-installation contract.
+    for name in other_roles:
+        with sqlite3.connect(data / name) as database:
+            database.execute("CREATE TABLE fixture_native_store(id INTEGER PRIMARY KEY)")
+        database.close()
     for args in ((), ("--activate-reviewed",)):
         result = run_probe(*args)
         if result.returncode != 0 or "5/5 required database files found" not in result.stdout:
