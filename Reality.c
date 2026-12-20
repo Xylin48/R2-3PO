@@ -4214,6 +4214,60 @@ char *r2_reality_room_look(void)
     return out;
 }
 
+/* One authoritative numeric snapshot for display and decision-making. */
+static int read_needs_locked(double *hunger, double *since, double *sleepiness,
+                             double *energy, double *satisfaction)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT hunger,seconds_since_meal,sleepiness,energy,satisfaction "
+        "FROM r2_reality_self WHERE id=1", -1, &st, NULL);
+    double values[5] = {0};
+    if (rc == SQLITE_OK) {
+        rc = sqlite3_step(st);
+        if (rc == SQLITE_ROW) {
+            rc = SQLITE_OK;
+            for (int i = 0; i < 5; ++i) {
+                int type = sqlite3_column_type(st, i);
+                if (type != SQLITE_INTEGER && type != SQLITE_FLOAT) {
+                    rc = SQLITE_CORRUPT;
+                    break;
+                }
+                values[i] = sqlite3_column_double(st, i);
+            }
+            if (rc == SQLITE_OK && sqlite3_step(st) != SQLITE_DONE)
+                rc = SQLITE_CORRUPT;
+        } else if (rc == SQLITE_DONE) {
+            rc = SQLITE_NOTFOUND;
+        }
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_OK)
+        rc = SQLITE_ERROR;
+    if (rc != SQLITE_OK) return rc;
+    for (int i = 0; i < 5; ++i)
+        if (!isfinite(values[i]) || values[i] < 0.0) return SQLITE_CORRUPT;
+    if (values[0] > 100.0 || values[2] > 100.0 ||
+        values[3] > 100.0 || values[4] > 150.0)
+        return SQLITE_CORRUPT;
+    *hunger = values[0]; *since = values[1]; *sleepiness = values[2];
+    *energy = values[3]; *satisfaction = values[4];
+    return SQLITE_OK;
+}
+
+int r2_reality_needs_snapshot(double *fullness, double *sleepiness)
+{
+    if (!fullness || !sleepiness || r2_reality_tick() != 0) return -1;
+    double hunger, since, sleepy, energy, satisfaction;
+    pthread_mutex_lock(&reality_lock);
+    int rc = reality_ready && reality_db ?
+        read_needs_locked(&hunger, &since, &sleepy, &energy, &satisfaction) : SQLITE_MISUSE;
+    pthread_mutex_unlock(&reality_lock);
+    if (rc != SQLITE_OK) return -1;
+    *fullness = hunger;
+    *sleepiness = sleepy;
+    return 0;
+}
+
 char *r2_reality_status(void)
 {
     if (r2_reality_tick() != 0)
@@ -4234,41 +4288,7 @@ char *r2_reality_status(void)
     double sleepiness = 0.0, energy = 0.0;
     sqlite3_int64 world_elapsed = 0;
     int object_count = 0;
-    int rc = sqlite3_prepare_v2(reality_db,
-        "SELECT hunger,seconds_since_meal,sleepiness,energy,satisfaction "
-        "FROM r2_reality_self WHERE id=1", -1, &st, NULL);
-    if (rc == SQLITE_OK) {
-        rc = sqlite3_step(st);
-        if (rc == SQLITE_ROW) {
-            for (int column = 0; column < 5; ++column) {
-                int type = sqlite3_column_type(st, column);
-                if (type != SQLITE_INTEGER && type != SQLITE_FLOAT) {
-                    rc = SQLITE_CORRUPT;
-                    break;
-                }
-            }
-            if (rc == SQLITE_ROW) {
-                hunger = sqlite3_column_double(st, 0);
-                since = sqlite3_column_double(st, 1);
-                sleepiness = sqlite3_column_double(st, 2);
-                energy = sqlite3_column_double(st, 3);
-                satisfaction = sqlite3_column_double(st, 4);
-                rc = SQLITE_OK;
-            }
-        } else if (rc == SQLITE_DONE) {
-            rc = SQLITE_NOTFOUND;
-        }
-    }
-    if (st) sqlite3_finalize(st);
-    st = NULL;
-
-    if (rc == SQLITE_OK &&
-        (!isfinite(hunger) || hunger < 0.0 || hunger > 100.0 ||
-         !isfinite(since) || since < 0.0 ||
-         !isfinite(sleepiness) || sleepiness < 0.0 || sleepiness > 100.0 ||
-         !isfinite(energy) || energy < 0.0 || energy > 100.0 ||
-         !isfinite(satisfaction) || satisfaction < 0.0 || satisfaction > 150.0))
-        rc = SQLITE_CORRUPT;
+    int rc = read_needs_locked(&hunger, &since, &sleepiness, &energy, &satisfaction);
 
     if (rc == SQLITE_OK) {
         rc = sqlite3_prepare_v2(reality_db,
