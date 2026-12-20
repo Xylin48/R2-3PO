@@ -159,33 +159,55 @@ void r2_addiction_shutdown(void)
 }
 
 static int upsert_target_locked(const char *target, const char *target_type,
-                                int enjoyment, sqlite3_int64 now)
+                                int enjoyment, sqlite3_int64 occurred_at,
+                                sqlite3_int64 now)
 {
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(addiction_db,
         "INSERT INTO addiction_targets(target,target_type,enjoyment,status,first_seen,last_chosen,updated_at)"
         " VALUES(?,?,?,'inactive',?,NULL,?)"
         " ON CONFLICT(target) DO UPDATE SET target_type=excluded.target_type,"
-        " enjoyment=excluded.enjoyment,updated_at=excluded.updated_at",
+        " enjoyment=excluded.enjoyment,updated_at=excluded.updated_at,"
+        " first_seen=CASE WHEN excluded.first_seen>0 AND "
+        " (addiction_targets.first_seen<=0 OR excluded.first_seen<addiction_targets.first_seen)"
+        " THEN excluded.first_seen ELSE addiction_targets.first_seen END",
         -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 1, target, -1, SQLITE_TRANSIENT);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, target_type && *target_type ? target_type : "activity", -1, SQLITE_TRANSIENT);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, enjoyment);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 4, now);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 4, occurred_at);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, now);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (st) sqlite3_finalize(st);
     return rc == SQLITE_DONE && sqlite3_changes(addiction_db) == 1 ? 0 : -1;
 }
 
+/* Evaluate a current label from a single observation time. A dormant
+ * label remains dormant until a new choice or qualifying frequency changes it.
+ * A report must not persist or invent a historical status transition. */
+static const char *addiction_status_at(const char *previous, int enjoyment,
+                                       int count, int days, sqlite3_int64 last,
+                                       sqlite3_int64 now)
+{
+    if (count >= 8 && days >= 3 && enjoyment >= 75)
+        return "active";
+    if (count >= 4 && days >= 2 && enjoyment >= 60)
+        return "emerging";
+    if (previous && (!strcasecmp(previous, "active") ||
+                     !strcasecmp(previous, "dormant")) &&
+        last > 0 && last < now - 7 * 86400)
+        return "dormant";
+    return "inactive";
+}
+
 static int update_status_locked(const char *target, const char *target_type,
-                                int *changed, char *old_status, size_t old_cap,
+                                sqlite3_int64 now, int *changed, char *old_status, size_t old_cap,
                                 char *new_status, size_t new_cap,
                                 int *choice_count_out, int *distinct_days_out,
                                 int *enjoyment_out)
 {
     sqlite3_stmt *st = NULL;
-    sqlite3_int64 now = (sqlite3_int64)time(NULL), last = 0;
+    sqlite3_int64 last = 0;
     char previous[32] = "inactive";
     int enjoyment = 50, count = 0, days = 0;
     int rc = sqlite3_prepare_v2(addiction_db,
@@ -209,11 +231,13 @@ static int update_status_locked(const char *target, const char *target_type,
     st = NULL;
     rc = sqlite3_prepare_v2(addiction_db,
         "SELECT COUNT(*),COUNT(DISTINCT date(occurred_at,'unixepoch','localtime')) "
-        "FROM addiction_events WHERE target=? COLLATE NOCASE AND event_kind='choice' AND occurred_at>=?",
+        "FROM addiction_events WHERE target=? COLLATE NOCASE AND event_kind='choice'"
+        " AND occurred_at>0 AND occurred_at>=? AND occurred_at<=?",
         -1, &st, NULL);
     if (rc == SQLITE_OK) {
         rc = sqlite3_bind_text(st, 1, target, -1, SQLITE_TRANSIENT);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, now - 14 * 86400);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 3, now);
         if (rc == SQLITE_OK) {
             int step_rc = sqlite3_step(st);
             if (step_rc == SQLITE_ROW) {
@@ -225,15 +249,7 @@ static int update_status_locked(const char *target, const char *target_type,
     if (st) sqlite3_finalize(st);
     if (rc != SQLITE_OK) return -1;
 
-    const char *next = "inactive";
-    /* Frequent voluntary choices spread across days matter more than a single
-       intense experience. A high enjoyment score alone cannot qualify. */
-    if (count >= 8 && days >= 3 && enjoyment >= 75)
-        next = "active";
-    else if (count >= 4 && days >= 2 && enjoyment >= 60)
-        next = "emerging";
-    else if (!strcasecmp(previous, "active") && last > 0 && now - last > 7 * 86400)
-        next = "dormant";
+    const char *next = addiction_status_at(previous, enjoyment, count, days, last, now);
 
     if (old_status && old_cap) snprintf(old_status, old_cap, "%s", previous);
     if (new_status && new_cap) snprintf(new_status, new_cap, "%s", next);
@@ -277,11 +293,12 @@ static void log_status_change(const char *target, const char *old_status,
 
 static int record_choice(const char *target, const char *target_type,
                          int enjoyment_0_100, const char *source,
-                         const char *details, int use_supplied_enjoyment)
+                         const char *details, int use_supplied_enjoyment,
+                         sqlite3_int64 occurred_at, sqlite3_int64 now)
 {
-    if (!valid_target(target) || enjoyment_0_100 < 0 || enjoyment_0_100 > 100)
+    if (!valid_target(target) || enjoyment_0_100 < 0 || enjoyment_0_100 > 100 ||
+        occurred_at < 0 || now <= 0)
         return -1;
-    sqlite3_int64 now = (sqlite3_int64)time(NULL);
     char old_status[32] = "inactive", new_status[32] = "inactive";
     int changed = 0, count = 0, days = 0, enjoyment = enjoyment_0_100;
     pthread_mutex_lock(&addiction_lock);
@@ -359,7 +376,7 @@ static int record_choice(const char *target, const char *target_type,
         pthread_mutex_unlock(&addiction_lock);
         return -1;
     }
-    if (upsert_target_locked(target, target_type, enjoyment, now) != 0) {
+    if (upsert_target_locked(target, target_type, enjoyment, occurred_at, now) != 0) {
         (void)sqlite3_exec(addiction_db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(&addiction_lock);
         return -1;
@@ -371,7 +388,7 @@ static int record_choice(const char *target, const char *target_type,
     if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 2, enjoyment_0_100);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, source && *source ? source : "unknown", -1, SQLITE_TRANSIENT);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 4, details ? details : "", -1, SQLITE_TRANSIENT);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, now);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, occurred_at);
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
     if (rc == SQLITE_DONE && sqlite3_changes(addiction_db) != 1)
         rc = SQLITE_CONSTRAINT;
@@ -379,9 +396,11 @@ static int record_choice(const char *target, const char *target_type,
     if (rc == SQLITE_DONE) {
         st = NULL;
         rc = sqlite3_prepare_v2(addiction_db,
-            "UPDATE addiction_targets SET last_chosen=?,updated_at=? WHERE target=? COLLATE NOCASE",
+            "UPDATE addiction_targets SET last_chosen=CASE WHEN ?1>0 AND "
+            "(last_chosen IS NULL OR last_chosen<?1) THEN ?1 ELSE last_chosen END,"
+            "updated_at=?2 WHERE target=?3 COLLATE NOCASE",
             -1, &st, NULL);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, now);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, occurred_at);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, now);
         if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, target, -1, SQLITE_TRANSIENT);
         if (rc == SQLITE_OK) rc = sqlite3_step(st);
@@ -390,7 +409,7 @@ static int record_choice(const char *target, const char *target_type,
         if (st) sqlite3_finalize(st);
     }
     if (rc == SQLITE_DONE)
-        rc = update_status_locked(target, target_type, &changed, old_status, sizeof(old_status),
+        rc = update_status_locked(target, target_type, now, &changed, old_status, sizeof(old_status),
                                   new_status, sizeof(new_status), &count, &days, &enjoyment);
     if (rc == 0) {
         rc = sqlite3_exec(addiction_db, "COMMIT;", NULL, NULL, NULL);
@@ -408,7 +427,16 @@ int r2_addiction_record_choice(const char *target, const char *target_type,
                                int enjoyment_0_100, const char *source,
                                const char *details)
 {
-    return record_choice(target, target_type, enjoyment_0_100, source, details, 0);
+    sqlite3_int64 now = (sqlite3_int64)time(NULL);
+    return record_choice(target, target_type, enjoyment_0_100, source, details, 0, now, now);
+}
+
+int r2_addiction_record_choice_at(const char *target, const char *target_type,
+                                  int enjoyment_0_100, const char *source,
+                                  const char *details, int64_t occurred_at)
+{
+    return record_choice(target, target_type, enjoyment_0_100, source, details, 0,
+                         occurred_at, (sqlite3_int64)time(NULL));
 }
 
 int r2_addiction_record_food_choice(const char *food, int learned_enjoyment,
@@ -416,7 +444,8 @@ int r2_addiction_record_food_choice(const char *food, int learned_enjoyment,
 {
     if (learned_enjoyment == -1)
         return r2_addiction_record_choice(food, "food", 50, "eating", details);
-    return record_choice(food, "food", learned_enjoyment, "eating", details, 1);
+    sqlite3_int64 now = (sqlite3_int64)time(NULL);
+    return record_choice(food, "food", learned_enjoyment, "eating", details, 1, now, now);
 }
 
 int r2_addiction_rate_enjoyment(const char *target, const char *target_type,
@@ -426,6 +455,7 @@ int r2_addiction_rate_enjoyment(const char *target, const char *target_type,
     if (!valid_target(target) || enjoyment_0_100 < 0 || enjoyment_0_100 > 100)
         return -1;
     sqlite3_int64 now = (sqlite3_int64)time(NULL);
+    if (now <= 0) return -1;
     int old_enjoyment = 50, changed = 0, count = 0, days = 0, current = enjoyment_0_100;
     char old_status[32] = "inactive", new_status[32] = "inactive";
     pthread_mutex_lock(&addiction_lock);
@@ -460,7 +490,7 @@ int r2_addiction_rate_enjoyment(const char *target, const char *target_type,
         pthread_mutex_unlock(&addiction_lock);
         return -1;
     }
-    if (upsert_target_locked(target, target_type, enjoyment_0_100, now) != 0) {
+    if (upsert_target_locked(target, target_type, enjoyment_0_100, now, now) != 0) {
         (void)sqlite3_exec(addiction_db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(&addiction_lock);
         return -1;
@@ -479,7 +509,7 @@ int r2_addiction_rate_enjoyment(const char *target, const char *target_type,
         rc = SQLITE_CONSTRAINT;
     if (st) sqlite3_finalize(st);
     if (rc == SQLITE_DONE)
-        rc = update_status_locked(target, target_type, &changed, old_status, sizeof(old_status),
+        rc = update_status_locked(target, target_type, now, &changed, old_status, sizeof(old_status),
                                   new_status, sizeof(new_status), &count, &days, &current);
     if (rc == 0) {
         rc = sqlite3_exec(addiction_db, "COMMIT;", NULL, NULL, NULL);
@@ -516,8 +546,11 @@ char *r2_addiction_report(void)
 
     const char *sql =
         "SELECT t.target,t.target_type,t.enjoyment,t.status,"
-        "(SELECT COUNT(*) FROM addiction_events e WHERE e.target=t.target COLLATE NOCASE AND e.event_kind='choice' AND e.occurred_at>=?),"
-        "(SELECT COUNT(DISTINCT date(e.occurred_at,'unixepoch','localtime')) FROM addiction_events e WHERE e.target=t.target COLLATE NOCASE AND e.event_kind='choice' AND e.occurred_at>=?),"
+        "(SELECT COUNT(*) FROM addiction_events e WHERE e.target=t.target COLLATE NOCASE AND e.event_kind='choice' "
+        "AND e.occurred_at>0 AND e.occurred_at>=?1 AND e.occurred_at<=?2),"
+        "(SELECT COUNT(DISTINCT date(e.occurred_at,'unixepoch','localtime')) FROM addiction_events e "
+        "WHERE e.target=t.target COLLATE NOCASE AND e.event_kind='choice' "
+        "AND e.occurred_at>0 AND e.occurred_at>=?1 AND e.occurred_at<=?2),"
         "COALESCE(t.last_chosen,0) FROM addiction_targets t ORDER BY t.updated_at DESC LIMIT 17";
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(addiction_db, sql, -1, &st, NULL);
@@ -529,10 +562,10 @@ char *r2_addiction_report(void)
         return strdup("Addiction context unavailable: learning records could not be read.\n");
     }
 
-    sqlite3_int64 since = (sqlite3_int64)time(NULL) - 14 * 86400;
-    rc = sqlite3_bind_int64(st, 1, since);
+    sqlite3_int64 now = (sqlite3_int64)time(NULL);
+    rc = now > 0 ? sqlite3_bind_int64(st, 1, now - 14 * 86400) : SQLITE_ERROR;
     if (rc == SQLITE_OK)
-        rc = sqlite3_bind_int64(st, 2, since);
+        rc = sqlite3_bind_int64(st, 2, now);
     if (rc != SQLITE_OK) {
         fprintf(stderr, "[R2 Addiction] Could not bind learning-context window: %s\n",
                 sqlite3_errmsg(addiction_db));
@@ -570,12 +603,18 @@ char *r2_addiction_report(void)
             failed = 1;
             break;
         }
+        int enjoyment = sqlite3_column_int(st, 2);
+        int count = sqlite3_column_int(st, 4), days = sqlite3_column_int(st, 5);
+        const char *recorded = status ? status : "inactive";
+        const char *current = addiction_status_at(recorded, enjoyment, count, days,
+                                                    sqlite3_column_int64(st, 6), now);
+        int differs = strcasecmp(recorded, current) != 0;
         char *line = NULL;
         int n = asprintf(&line,
-            "%s [%s] enjoyment=%d/100; choices/14d=%d; choice_days=%d; status=%s\n",
+            "%s [%s] enjoyment=%d/100; choices/14d=%d; choice_days=%d; status=%s%s%s\n",
             target ? target : "unknown", type ? type : "activity",
-            sqlite3_column_int(st, 2), sqlite3_column_int(st, 4),
-            sqlite3_column_int(st, 5), status ? status : "inactive");
+            enjoyment, count, days, current,
+            differs ? "; last_recorded_status=" : "", differs ? recorded : "");
         if (n < 0) {
             failed = 1;
             break;
