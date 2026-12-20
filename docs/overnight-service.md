@@ -153,8 +153,8 @@ Do **not** run a source-tree script with `sudo`. The checkout under `/home/x/R2_
 Do **not** copy the bootstrap directly from `/home/x/R2_Home/R2`: that tree is writable by `r2`, so checking it and then running `sudo install` from the same path leaves a time-of-check/time-of-use gap. Fetch the reviewed bootstrap from an immutable commit into the desktop user's home (outside the R2-writable tree), verify its Git blob ID, then install that exact file:
 
 ```sh
-BOOTSTRAP_COMMIT=298baeced1f820c81fcbf855a11f163272cf919f
-BOOTSTRAP_BLOB_SHA=91638f5143735c97f3214fbadadad8ea4ab3bd72
+BOOTSTRAP_COMMIT=84c263ee2c2e876b0f0ee5681ca54874e826f9a3
+BOOTSTRAP_BLOB_SHA=2d22c575b529e025b7940d57eae8ef982f5ae3dd
 umask 077
 curl -fsSL \
   "https://raw.githubusercontent.com/Xylin48/R2-3PO/${BOOTSTRAP_COMMIT}/tools/r2_install_root_bootstrap.sh" \
