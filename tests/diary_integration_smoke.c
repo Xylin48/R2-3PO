@@ -353,12 +353,12 @@ int r2_sj_link_diary_event(int64_t event_id, int64_t diary_entry_id)
     return 0;
 }
 
-int r2_addiction_record_choice(const char *target, const char *target_type,
-                               int enjoyment_0_100, const char *source,
-                               const char *details)
+int r2_addiction_record_choice_at(const char *target, const char *target_type,
+                                  int enjoyment_0_100, const char *source,
+                                  const char *details, int64_t occurred_at)
 {
     (void)target; (void)target_type; (void)enjoyment_0_100;
-    (void)source; (void)details;
+    (void)source; (void)details; (void)occurred_at;
     return 0;
 }
 
