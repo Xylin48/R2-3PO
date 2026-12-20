@@ -1470,3 +1470,26 @@ E035 — CONFIRMED: the overnight operations guide describes an obsolete private
 docs/overnight-service.md:243–247; tools/r2_install_root_bootstrap.sh:496–539; tests/r2_overnight_service_smoke.py:428–453. The guide says the privileged installer's private-server probe uses only one default fallback at 12 layers/4096 tokens. The actual bootstrap loops through eligible layer/context pairs from 20 through 4 following a retriable failure, including the 8-layer probe the source fixture expects to reach. This is a documentation defect in a live-operation expectation. The older pinned release-bootstrap reference has a separate signoff contract and is not treated as authorization to change a trusted installer.
 
 Added 5 complete fixture files, 1398 physical lines, and 74460 source-inventory bytes. Cumulative 360/651 complete, 225/225 non-test and 135/426 tests, 112127 physical lines, 5463461/10248477 bytes (53.31%). Four additional text/config blobs were reviewed outside those totals. No execution or repairs. Next: continue the remaining tests, with exact coverage reconciled against the pinned inventory, and finish the remaining relevant text.
+
+ALL-FILE AUDIT — CONTINUATION BLOCK 35, PINNED COMPATIBILITY AND CATALOG FIXTURES
+Pinned source ref: 45cb0cb147588b6fc05184d3957dbe5df3cac713.
+FULL_READ | tests/gameboy_cli_lock_smoke.py | lines 1–129 | blob 5eb176b4fd1cafa8475d6de38d5d81ee5f330aab | 5124 bytes.
+FULL_READ | tests/r2_cognitive_boundary_catalog_test.py | lines 1–110 | blob 4829159da6d0460cd9ac3d597f6cc3ec33ef1b50 | 5261 bytes.
+FULL_READ | tests/r2_cognitive_mixed_layout.py | lines 1–96 | blob 1c3cf0af279419c86190727466a6908da0e831f2 | 5263 bytes.
+FULL_READ | tests/r2_cognitive_sqlite_profile.py | lines 1–84 | blob 20353f405bb6293332a13add1d4e53a678acb7ed | 5266 bytes.
+FULL_READ | tests/r2_cognitive_pending_compatibility.c | lines 1–118 | blob e76a81ae13ea638515d63a306722c9d3a30af298 | 5289 bytes.
+FULL_READ | tests/cognitive_prepared_knowledge_lane_runtime.c | lines 1–96 | blob 4726ecc67641470c93640bade4acd0b0af852dd2 | 5321 bytes.
+FULL_READ | tests/r2_sound_wiring_smoke.py | lines 1–53 | blob 455c231964a836fa524b50385d67843d607cdeb7 | 5379 bytes.
+FULL_READ | tests/cognitive_prepared_store_paths_runtime.c | lines 1–124 | blob bfcc7894f368340d162babd3e5371b38f76e8994 | 5418 bytes.
+FULL_READ | tests/r2_cognitive_prepared_consolidation_ack_runtime.py | lines 1–97 | blob 7d32ab9f6f21bb67dd463282b89a065455bfaf8a | 5434 bytes.
+FULL_READ | tests/r2_cognitive_revision_compatibility.py | lines 1–115 | blob 799168e611804eb29593cd503653cadc6ee684bb | 5503 bytes.
+FULL_READ | tests/cognitive_relation_bundle_runtime.c | lines 1–74 | blob 55afd164e5016171e16e9a84fbee6174bc55e6b3 | 5594 bytes.
+FULL_READ | tests/cognitive_attention_runtime.c | lines 1–59 | blob 05787f8ed4d3bc1c69e60306aebc8f185b393b98 | 5596 bytes.
+FULL_READ | tests/r2_cognitive_boundary_catalog.py | lines 1–159 | blob d1264d19889a52dfc89cd362116918b9c164c4e8 | 11202 bytes.
+FULL_READ | tests/r2_cognitive_topology_report.py | lines 1–113 | blob 8e2040c679b51d64bc38643fac4f585196f63fca | 6427 bytes.
+Read source-bound owner catalogs, exact detached layout inputs and original action identity, installed/fixture pending-result compatibility, profile-field and unavailable-counter parsing, prepared owner locks/cursor and ACK tests, atomic relation snapshot/readback, evidence-specific attention, Game Boy CLI single-launch ownership, and visible reply/sound wiring. No scripted test assertions, simulator, runtime or acceptance was executed.
+
+E036 — CONFIRMED: the live-tip source pin for the G02 boundary report was left behind after the scheduler progress repair.
+tests/r2_cognitive_boundary_catalog.py:13–30,114–127,154–159; tests/r2_cognitive_topology_report.py:39–45,61–77,102–109; r2_ci_scheduler_runtime.h:536–557. The branch catalog expects scheduler blob 538419906c59347f10d794b25a36aa94750c4ccd, while the exact pinned tree contains 4d9aca0498f036c04e5ec05dcb9cddabf34a15fa. The other fourteen pinned paths match the tree. The actual scheduler source counts a candidate visit as useful only on a change to its owner, as previously documented under repaired E004. The boundary reader compares the Git blob identity, reports different on the stale scheduler pin, and the default exact current-source topology comparison therefore exits 2 even if the sealed database itself and its schemas are correct. The unit test at tests/r2_cognitive_boundary_catalog_test.py:30–44 replaces every production pin with regenerated fixture values, and covers detection with fabricated changed bytes, leaving this stale current-source reference uncovered. Keep the exact source check and previously sealed historical receipts; reconcile the current pin with the reviewed scheduler behavior rather than treating this as an executable schema regression.
+
+Added 14 complete fixture paths, 1427 physical lines and 82077 bytes. Cumulative 374/651, 225/225 non-test and 149/426 tests, 113554 physical lines, 5545538/10248477 bytes (54.11%). The audit remains open for 277 fixtures and remaining readable non-inventory material. No repairs or acceptance changes.
