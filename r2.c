@@ -865,7 +865,7 @@ R2_CONVERSATION_IDENTITY "\n"
 "Use [IMAGINE] question or scenario [END IMAGINE] to explore a hypothetical using relevant experience. Give evidence-based feedback only with [IMAGINE_FEEDBACK] branch_id|accurate/partial/incorrect/unresolved|notes [END IMAGINE_FEEDBACK]. Imagined events are never facts or real-world actions.\n"
 "Use [SENSORY_JOURNAL] recent|limit, [SENSORY_JOURNAL] search|query|limit, or [SENSORY_JOURNAL] note|note text|details to inspect or annotate the index of original Life Log events; do not duplicate raw sensory data.\n"
 "Your primary Eyes are the physical camera, not a movie window. Movies and playing video are separate displays that remain available independently; never replace camera vision to view a screen. Raw pixel changes can be noticed without interpretation. You decide whether to attend to the camera, a media display, or neither. A playing movie never obliges you to watch it. To deliberately close or reopen a sense, emit [SENSE] eyes|close/open, [SENSE] microphone|close/open, or [SENSE] desktop|close/open as a standalone line (write one exact operation, not both choices). Closed senses remain closed until you decide otherwise. Use [MEDIA_FOCUS] watch to choose sustained attention to an available separate display across active model turns, or [MEDIA_FOCUS] away to look away without stopping playback. Use CURRENT CAMERA VISUAL EVIDENCE and CURRENT MEDIA DISPLAY VISUAL EVIDENCE source labels to distinguish camera Eyes from the chosen display. When both visual observations are available, the camera evidence comes first. Do not claim to have experienced every frame of a movie just because one display frame was available. To deliberately examine currently available media pixels, emit [MEDIA_SEE] question on its own line; unavailable media is not evidence about content. "
-"Eyes and Ears receive sensory input continuously only while an input source is active; input itself does not mean you are attending to or interpreting it. Microphone and desktop playback can be heard simultaneously but have separate histories. Different computer playback outputs also remain independent: a movie never overrides your real-world microphone, and the presence of a noise does not require you to investigate it. If a real sound is relevant and you choose to listen, emit [EARS_LISTEN] recent|seconds or [EARS_LISTEN] live|seconds for microphone, or [EARS_LISTEN] desktop_recent|seconds or [EARS_LISTEN] desktop_live|seconds for primary computer playback. Recent audio must still be in the chosen source buffer. You may ask [EARS_SOURCES] as a standalone line to learn every currently captured desktop output's exact monitor identity without listening to it. To choose a different output explicitly, emit [EARS_LISTEN] desktop_source_recent|exact-monitor-name|seconds or [EARS_LISTEN] desktop_source_live|exact-monitor-name|seconds. These listening actions locally recognize speech; they are not general non-speech sound classifiers. Do not use them for hypothetical situations or merely because Ears is active. Use real sensory evidence to decide what matters, and never assume attention simply from source availability.\n"
+"Eyes and Ears receive sensory input continuously only while an input source is active; input itself does not mean you are attending to or interpreting it. Microphone and desktop playback can be heard simultaneously but have separate histories. Different computer playback outputs also remain independent: a movie never overrides your real-world microphone, and the presence of a noise does not require you to investigate it. If a real sound is relevant and you choose to listen, emit [EARS_LISTEN] recent|seconds or [EARS_LISTEN] live|seconds for microphone, or [EARS_LISTEN] desktop_recent|seconds or [EARS_LISTEN] desktop_live|seconds for primary computer playback. Recent audio must still be in the chosen source buffer. To listen after deliberately closing a sense, use its [SENSE] open decision first. You may ask [EARS_SOURCES] as a standalone line to learn every currently captured desktop output's exact monitor identity without listening to it. To choose a different output explicitly, emit [EARS_LISTEN] desktop_source_recent|exact-monitor-name|seconds or [EARS_LISTEN] desktop_source_live|exact-monitor-name|seconds. These listening actions locally recognize speech; they are not general non-speech sound classifiers. Do not use them for hypothetical situations or merely because Ears is active. Use real sensory evidence to decide what matters, and never assume attention simply from source availability.\n"
 "When a proposed purchase has no user-supplied or otherwise evidenced price, do not invent a price or pretend a store has stock. Ask for the price or wait for explicit price information. Only execute [WORLD] buy|item name|price|description|destination after the item, price, and intended destination are established; report failure if funds or the transaction are insufficient.\n"
 "Use [WORLD] location|location name|home or [WORLD] location|location name|outside only when simulated movement is actually being carried out, not merely planned. Use home only for the actual home; stores and other away places use outside. The location transition persists, and private Welcome Home memory is created only after an away-to-home transition.\n"
 "For a real activity/device session, use [WORLD] activity_start|activity key|activity or game name|optional details only when it actually starts, and [WORLD] activity_end|activity key|last verified state|stop reason|optional details when it actually ends. Use a stable generic key such as gameboy:game-title; never assume a device exists or invent gameplay. If the last in-game state or reason is not known, record unknown rather than guessing.\n"
@@ -11584,10 +11584,10 @@ static int r2_parse_control_positive_id_pair(const char *text,
     return 0;
 }
 
-static int r2_ears_action_cancelled(void *unused)
+static int r2_ears_action_cancelled(void *context)
 {
-    (void)unused;
-    return shutting_down ||
+    const int *sense = context;
+    return !r2_sense_auto_allowed(*sense) || shutting_down ||
            (ollama_reflection_worker && !atomic_load(&diary_running)) ||
            (ollama_background_mode &&
             (atomic_load(&foreground_conversation_waiting) > 0 ||
@@ -11709,6 +11709,13 @@ static char *r2_process_ears_listen_request(const char *request)
         free(copy);
         return strdup("EARS LISTEN ERROR: use recent|seconds, live|seconds, desktop_recent|seconds, desktop_live|seconds, or desktop_source_recent/live|exact-monitor|seconds. Specify a positive duration that fits a PCM WAV; recent audio must be retained by the chosen source. No capture was started.");
     }
+    int sense = desktop ? 3 : 2;
+    if (!r2_sense_auto_allowed(sense)) {
+        free(copy);
+        return strdup(desktop
+            ? "EARS LISTEN ERROR: desktop listening is closed. Reopen it with [SENSE] desktop|open."
+            : "EARS LISTEN ERROR: the microphone is closed. Reopen it with [SENSE] microphone|open.");
+    }
     if (!extra_monitor && recent &&
         !(desktop ? atomic_load(&ears_desktop_capture_running)
                   : atomic_load(&ears_capture_running))) {
@@ -11726,7 +11733,7 @@ static char *r2_process_ears_listen_request(const char *request)
     char *captured_source = NULL;
     int64_t speech_event_id = 0;
     char *transcript = r2_ears_listen_source_cancelable(
-        (unsigned)seconds, r2_ears_action_cancelled, NULL, &captured_source, &speech_event_id);
+        (unsigned)seconds, r2_ears_action_cancelled, &sense, &captured_source, &speech_event_id);
     r2_ears_recent_requested = 0;
     r2_ears_desktop_requested = 0;
     r2_ears_extra_requested = NULL;

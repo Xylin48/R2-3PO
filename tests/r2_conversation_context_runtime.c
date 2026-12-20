@@ -103,6 +103,22 @@ int main(void)
     int ok = 1;
     ok &= check(test_incidental_visual_budget(),
         "incidental visual evidence cannot crowd out a complete foreground turn");
+
+    int microphone = 2, desktop = 3;
+    r2_sense_set_auto_allowed(microphone, 0);
+    char *audio_result = r2_process_ears_listen_request("live|1");
+    ok &= check(audio_result && strstr(audio_result, "microphone is closed") &&
+                r2_ears_action_cancelled(&microphone) && !r2_ears_action_cancelled(&desktop),
+                "closed microphone refuses model live listening without closing desktop");
+    free(audio_result);
+    r2_sense_set_auto_allowed(microphone, 1);
+    r2_sense_set_auto_allowed(desktop, 0);
+    audio_result = r2_process_ears_listen_request("desktop_source_recent|fixture-output|1");
+    ok &= check(audio_result && strstr(audio_result, "desktop listening is closed") &&
+                r2_ears_action_cancelled(&desktop) && !r2_ears_action_cancelled(&microphone),
+                "closed desktop refuses model listening even at a named monitor");
+    free(audio_result);
+    r2_sense_set_auto_allowed(desktop, 1);
 #ifdef R2_COMPLETED_FAILURE_TEST
     ok &= check(test_completed_retry(),
         "Hands completion evidence survives three allocation failures in original order");

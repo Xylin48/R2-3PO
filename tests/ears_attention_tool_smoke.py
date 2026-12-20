@@ -22,7 +22,7 @@ assert "do not use them for hypothetical situations" in prompt.lower()
 assert 'extract_marker(reply, "[EARS_LISTEN]", "\\n", &ears_listen_pos)' in tool
 assert "strtoul(seconds_text, &end, 10)" in ears_helper
 assert "seconds >= 1UL && seconds <= R2_EARS_MAX_WAV_SECONDS" in ears_helper
-assert "r2_ears_listen_source_cancelable(" in ears_helper and "r2_ears_action_cancelled, NULL" in ears_helper
+assert "r2_ears_listen_source_cancelable(" in ears_helper and "r2_ears_action_cancelled, &sense" in ears_helper
 assert "r2_ears_recent_requested = recent;" in ears_helper
 assert "r2_ears_write_buffered_audio(total_bytes, wav)" in core
 assert "r2_ears_write_recent_audio(total_bytes, start_total, generation, wav, cancelled, userdata)" in core
@@ -39,6 +39,7 @@ assert 'extract_marker(reply, "[EARS_SOURCES]"' in core
 assert "r2_ears_status_desktop()" in core
 assert "That source was left untouched" in ears_helper
 assert "Do not infer what was said." in ears_helper
+assert "r2_sense_auto_allowed(sense)" in ears_helper
 assert "r2_process_ears_listen_request(request)" in tool
 assert "r2_process_ears_listen_request(request)" in core
 reflection = core[core.index("static void *autonomous_thinking(void *arg)"):
