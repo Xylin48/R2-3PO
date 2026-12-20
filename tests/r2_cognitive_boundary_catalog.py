@@ -12,11 +12,11 @@ import re
 
 # Exact reviewed candidate source blobs, including the bounded host scheduling changes.
 SOURCE_BLOBS = {
-    "r2.c": "6bfc394e8447c393b10dd4b542c5710fe216f249",
-    "Log.c": "a422fc8a50da0bbed8843ca0e3ecf7cd7a211f2f",
+    "r2.c": "ab04144509858a6e53633160b3b004adc349184d",
+    "Log.c": "59c678e442a2d54528757ee5ebe752b2e757bc01",
     "r2_evidence_sqlite.h": "9fa8b65d092071015a4a688d00619f21a8f74313",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
-    "r2_ci_scheduler_runtime.h": "538419906c59347f10d794b25a36aa94750c4ccd",
+    "r2_ci_scheduler_runtime.h": "4d9aca0498f036c04e5ec05dcb9cddabf34a15fa",
     "r2_ci_turn_bridge.h": "366ccbf68db6830dea3e4950ec9e4ae2a327cd8f",
     "r2_ci_turn_queue_scan.h": "9263c6b3f83523dc83375fa3a1128dc8c77c537e",
     "r2_ci_turn_feed.h": "c74d43c41b784b66309fe527cfb311a567c5415c",
@@ -47,7 +47,8 @@ BOUNDARIES = (
       ("r2_evidence_sqlite.h", "r2_evidence_read_snapshot_budget_mode_sqlite")),
      (NATIVE, ("r2_memory.db", "r2_log_pending_turn_links r2_log_pending_learning r2_log_pending_self_reports")),
      "Atomically accept the event and exact pending conversation with applicable learning, self-report and link intents; "
-     "publish archive in a separate transaction; replay refused publication; native continuity and evidence reads retain pending identity."),
+     "publish archive in a separate transaction; replay pending archive and links, in bounded scheduler pages or through the full startup drain; "
+     "native continuity and evidence reads retain pending identity."),
     ("structured_self_report_revision",
      (("Log.c", "log_begin_structured"), ("Log.c", "log_save_structured_revision_locked"),
       ("Log.c", "r2_log_ack_self_report"), ("r2.c", "publish_structured_self_report")),

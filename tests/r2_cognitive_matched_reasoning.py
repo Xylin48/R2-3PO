@@ -585,6 +585,8 @@ def execute(base, revision, args):
                           "installed_template": template_seal}
         retain()
         require(catalog["original_runtime_source_comparison"]["status"] == "matched", "original runtime catalog differs")
+        require(catalog["original_application_boundaries"]["status"] == "matched",
+                "original application boundary catalog differs")
         reference_ledger = reference_result = reference_recall = reference_feedback = None
         for repetition, journal in product(range(1, args.repeat + 1), report["journals"]):
             cases = []
