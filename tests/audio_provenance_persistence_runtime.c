@@ -587,6 +587,7 @@ int main(void)
     char *result = r2_process_ears_listen_request(request);
     assert(result && strstr(result, expected));
     assert(strstr(result, "source=zzzzzzzz") && evidence.count == 2);
+    assert(strstr(result, "provenance=event_persisted_link_staged"));
     assert(!strstr(result, "source=a.different.source"));
     free(result); free(request);
     r2_ears_extra_requested = NULL;
@@ -597,6 +598,39 @@ int main(void)
     r2_audio_turn_evidence = NULL;
     free(evidence.events);
     verify_turn(connection, turn, expected, reply);
+    /* Valid ASR can succeed when native speech-event storage fails. Its
+       exact tool evidence must remain available without inventing an ID. */
+    sql(connection, "CREATE TRIGGER reject_selected_speech BEFORE INSERT ON r2_log_events "
+                    "WHEN NEW.event_type='speech_transcribed' BEGIN SELECT RAISE(ABORT,'fixture'); END;");
+    R2AudioTurnEvidence degraded = {0};
+    r2_audio_turn_evidence = &degraded;
+    request = NULL;
+    assert(asprintf(&request, "desktop_source_recent|%s|1", names[1]) > 0);
+    result = r2_process_ears_listen_request(request);
+    assert(result && strstr(result, "source=zzzzzzzz") &&
+           strstr(result, "provenance=source_event_not_persisted") &&
+           strstr(result, "no durable speech event or link established"));
+    const char *transcribed = strchr(result, '\n');
+    assert(transcribed && !strcmp(transcribed + 1, expected));
+    assert(!strstr(result, "speech_event_id=") && degraded.count == 0);
+    sql(connection, "DROP TRIGGER reject_selected_speech;");
+    int64_t degraded_turn = r2_log_conversation_turn_with_evidence(
+        "Selected speech storage fixture", "The transcript is available with a storage notice.",
+        degraded.events, degraded.count, NULL, 0, result);
+    assert(degraded_turn > 0);
+    sqlite3_stmt *degraded_st = NULL;
+    assert(sqlite3_prepare_v2(connection,
+        "SELECT substr(details,-length(?2))=?2,"
+        "(SELECT count(*) FROM r2_log_links WHERE from_event_id=?1 "
+        "AND relationship='speech_was_transcribed_for_turn') FROM r2_log_events WHERE id=?1",
+        -1, &degraded_st, NULL) == SQLITE_OK);
+    assert(sqlite3_bind_int64(degraded_st, 1, degraded_turn) == SQLITE_OK);
+    assert(sqlite3_bind_text(degraded_st, 2, result, -1, SQLITE_TRANSIENT) == SQLITE_OK);
+    assert(sqlite3_step(degraded_st) == SQLITE_ROW &&
+           sqlite3_column_int(degraded_st, 0) == 1 && sqlite3_column_int(degraded_st, 1) == 0);
+    assert(sqlite3_finalize(degraded_st) == SQLITE_OK);
+    r2_audio_turn_evidence = NULL;
+    free(degraded.events); free(result); free(request);
     char *recalled = r2_log_search("USER-END!", 5);
     assert(recalled && strstr(recalled, expected) && strstr(recalled, reply));
     assert(strstr(recalled, "speech_was_transcribed_for_turn"));
