@@ -3520,9 +3520,7 @@ int r2_reality_init(void)
         "('box','container','The general storage box in R2''s room','room'),"
         "('pockets','inventory','R2''s portable pockets','R2'),"
         "('wallet','inventory','R2''s wallet inside his pockets','pockets'),"
-        "('fridge','container','The fridge in R2''s home','home');"
-        "INSERT OR IGNORE INTO r2_reality_objects(name,description,quantity,container,owner) "
-        "VALUES('TV','CRT television with a built-in VCR and expandable external inputs.',1,'room','R2');";
+        "('fridge','container','The fridge in R2''s home','home');";
     if (exec_sql(schema) != 0) {
         sqlite3_close(reality_db); reality_db = NULL;
         pthread_mutex_unlock(&reality_lock); return -1;
@@ -3597,7 +3595,8 @@ int r2_reality_init(void)
         sqlite3_close(reality_db); reality_db = NULL;
         pthread_mutex_unlock(&reality_lock); return -1;
     }
-    /* Upgrade existing persistent containers without resetting any inventory. */
+    /* Normalize existing containers and seed an absent TV only after legacy
+       inventory import, so a default object cannot shadow its saved row. */
     if (exec_sql(
         "INSERT OR IGNORE INTO r2_reality_containers(name,kind,description,parent) VALUES"
         "('world','world','The simulated world root',''),"
