@@ -1850,7 +1850,12 @@ static int migrate_memory_schema(void)
     return db_exec("CREATE INDEX IF NOT EXISTS idx_memories_category_updated "
                    "ON memories(category,updated_at);"
                    "CREATE INDEX IF NOT EXISTS idx_memories_startup_order "
-                   "ON memories(updated_at DESC,id DESC);");
+                   "ON memories(updated_at DESC,id DESC);"
+                   /* Nonunique and byte-exact: legacy duplicate identities
+                      survive, while unrelated rows need not be examined. */
+                   "CREATE INDEX IF NOT EXISTS idx_memories_exact_text "
+                   "ON memories(CAST(memory AS BLOB),CAST(category AS BLOB)) "
+                   "WHERE typeof(memory)='text' AND typeof(category)='text';");
 }
 
 /* Insert into both canonical columns and any known legacy aliases that remain
@@ -2049,7 +2054,7 @@ static int write_memory(sqlite3 *connection, const char *memory, const char *cat
         "AND CAST(memory AS BLOB)=CAST(? AS BLOB) "
         "AND CAST(category AS BLOB)=CAST(? AS BLOB)";
     char sql[512];
-    int n = snprintf(sql, sizeof(sql), "SELECT id FROM memories WHERE %s;", match);
+    int n = snprintf(sql, sizeof(sql), "SELECT id FROM memories INDEXED BY idx_memories_exact_text WHERE %s;", match);
     if (n < 0 || (size_t)n >= sizeof(sql)) return -1;
     sqlite3_stmt *st = NULL;
     sqlite3_int64 *ids = NULL;
@@ -2086,7 +2091,7 @@ static int write_memory(sqlite3 *connection, const char *memory, const char *cat
         return db_insert_memory_compat(connection, memory, category, now) == SQLITE_DONE ? 0 : -1;
     }
 
-    n = snprintf(sql, sizeof(sql), "UPDATE memories SET updated_at=? WHERE %s;", match);
+    n = snprintf(sql, sizeof(sql), "UPDATE memories INDEXED BY idx_memories_exact_text SET updated_at=? WHERE %s;", match);
     if (n < 0 || (size_t)n >= sizeof(sql)) { free(ids); return -1; }
     rc = sqlite3_prepare_v2(connection, sql, -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 1, now, -1, SQLITE_TRANSIENT);
