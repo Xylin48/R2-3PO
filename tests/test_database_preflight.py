@@ -932,6 +932,40 @@ class DatabasePreflightTests(unittest.TestCase):
                                 and item["target_database"] == "r2_memory.db"
                                 for item in failures))
 
+    def test_relationship_target_stays_at_the_selected_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            memory = root / "r2_memory.db"
+            with contextlib.closing(sqlite3.connect(memory)) as writer:
+                writer.executescript(
+                    "PRAGMA journal_mode=WAL;"
+                    "CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY);"
+                    "INSERT INTO r2_log_events VALUES(1),(2);"
+                )
+                with contextlib.closing(sqlite3.connect(root / "r2_rewards.db")) as rewards:
+                    rewards.executescript(
+                        "CREATE TABLE reward_events(log_event_id INTEGER);"
+                        "INSERT INTO reward_events VALUES(1),(2);"
+                    )
+                original = audit._relationship_check
+
+                def change_live_target(*args):
+                    if args[2] == "reward_events":
+                        with writer:
+                            writer.execute("DELETE FROM r2_log_events WHERE id=2")
+                    return original(*args)
+
+                with patch.object(audit, "_relationship_check", side_effect=change_live_target):
+                    report = audit.audit_root(root)
+                link = next(item for item in report["relationships"]
+                            if item["source_table"] == "reward_events")
+                self.assertEqual(link["status"], "checked")
+                self.assertEqual(link["checked_rows"], 2)
+                self.assertEqual(link["orphan_count"], 0)
+                later = audit.audit_root(root)["summary"]["relationship_failures"]
+                self.assertEqual(len(later), 1)
+                self.assertEqual(later[0]["orphan_values"], [2])
+
     def test_relationship_blob_id_preserves_json_diagnostic(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

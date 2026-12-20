@@ -975,17 +975,26 @@ def _relationship_check(
 def audit_relationships(
     root: Path, reports: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Read-only check that organs' persisted cross-references still resolve."""
+    """Read-only relationship traversal with one read snapshot per database."""
     connections: dict[str, sqlite3.Connection | None] = {}
     reopen_errors: dict[str, str] = {}
-    for name in ("r2_memory.db", "r2_rewards.db"):
+    # Rewards references Life Log. Sample the referencing database first so
+    # a concurrent append cannot expose a newer reward against older events.
+    for name in ("r2_rewards.db", "r2_memory.db"):
         path = root / name
         if reports[name]["error"] is not None or not reports[name]["exists"]:
             connections[name] = None
             continue
+        connection = None
         try:
-            connections[name] = _readonly_connection(path)
+            connection = _readonly_connection(path)
+            connection.execute("BEGIN")
+            # A deferred BEGIN alone leaves the snapshot unselected.
+            connection.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+            connections[name] = connection
         except (OSError, sqlite3.Error) as exc:
+            if connection is not None:
+                connection.close()
             connections[name] = None
             reopen_errors[name] = f"{type(exc).__name__}: {exc}"
 
@@ -1376,6 +1385,7 @@ def audit_root(root: Path, *, gameboy_root: Path | None = None,
         "read_only": True,
         "databases": reports,
         "relationships": relationships,
+        "relationship_snapshot_scope": "one read snapshot per database; stop writers for a consistent set",
         "initialized_marker": {"present": marker_present, "error": marker_error},
         "native_provision": _native_provision_state(root),
         "native_cognitive_witness": native_witness,
@@ -1791,6 +1801,7 @@ def main() -> int:
               f"{len(summary['relationship_failures'])} broken relationship(s); "
               f"{len(summary['legacy_phantom_food_records'])} legacy phantom-food "
               "record group(s).")
+        print(f"Relationship snapshot scope: {report['relationship_snapshot_scope']}.")
         for relationship in summary["relationship_failures"]:
             print(f"  RELATIONSHIP ERROR: {relationship['name']}: "
                   f"status={relationship['status']}; "

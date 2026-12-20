@@ -29,6 +29,8 @@ python3 tools/audit_r2_databases.py \
 
 Add `--json` for machine-readable output. Omit `--gameboy-root` when auditing a detached snapshot. The snapshot already stores the optional databases under `Devices/GameBoyAdvance` relative to its root.
 
+Relationship queries keep a fixed read snapshot of each database for the full traversal. Each snapshot has its own boundary, and the integrity checks are a separate pass. Stop all writers for a consistent set, or audit a detached snapshot captured with the owners stopped. With live writers, treat cross-database findings as provisional.
+
 ## Snapshot and audit
 
 The script can use SQLite's backup API to create a per-database snapshot and audit the copies:
