@@ -114,10 +114,23 @@ def run(binary):
             target.execute("UPDATE ci_owner_probe SET observation=1")
             check("ack", 3, 4, 4, 7, [4, 9, 4, 5, 6, 7], 2, (4, 4))
             check("knowledge", 0, 4, 4, 7, [4, 9, 4, 5, 6, 7], 3)
+            # A cold pending prefix and a cold replay prefix each retain
+            # their independently validated receipts across warm recovery.
+            audit = [4, 9, 4, 5, 6, 7]
+            publish([(5, "ci_ref", "update", ref(7), ref(8))], 8)
+            publish([(6, "ci_ref", "update", ref(8), ref(9))], 9)
+            audit.extend((8, 9))
+            check("owned-backlog", 3, 6, 6, 9, audit, 3, (6, 6))
+            publish([(7, "ci_ref", "update", ref(9), ref(10))], 10)
+            publish([(8, "ci_ref", "update", ref(10), ref(11))], 11)
+            audit.append(10)
+            check("project", 1, 6, 7, 10, audit, 3, (7, 7))
+            audit.append(11)
+            check("owned-replay-backlog", 3, 8, 8, 11, audit, 3, (8, 8))
             # Target FK refusal: no projection receipt, cursor, or ACK.
-            publish([(5, "ci_ref", "delete", ref(7), None)], None)
-            check("project", -1, 4, 4, 7, [4, 9, 4, 5, 6, 7], 3)
-            check("ack", -1, 4, 4, 7, [4, 9, 4, 5, 6, 7], 3)
+            publish([(9, "ci_ref", "delete", ref(11), None)], None)
+            check("project", -1, 8, 8, 11, audit, 3)
+            check("ack", -1, 8, 8, 11, audit, 3)
             source.close()
             target.close()
     print(f"prepared group delivery: {checks}/{checks} passed")

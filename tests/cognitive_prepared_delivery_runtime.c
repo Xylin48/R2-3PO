@@ -1,8 +1,56 @@
 #include <stdlib.h>
-#include "r2_ci_prepared_delivery.h"
+#include "r2_ci_prepared_evidence.h"
 static int reject_commit(void *context) {(void)context;return 1;}
 static int knowledge(sqlite3 *db,void *context)
 {(void)context;return sqlite3_exec(db,"INSERT INTO ci_test_knowledge(ref) VALUES(1);",NULL,NULL,NULL)==SQLITE_OK?0:-1;}
+static int trace_prefix(unsigned mask,void *context,void *statement,void *unused)
+{
+    (void)unused;
+    const char *sql=mask==SQLITE_TRACE_STMT?sqlite3_sql(statement):NULL;
+    if(sql && !strcmp(sql,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;"))
+        ++*(int*)context;
+    return 0;
+}
+static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,int replay,const char *target_path,R2CIPreparedGroup *out)
+{
+    R2CIPreparedCutProof proof={0};int scans=0,rc=-99;
+    if(sqlite3_trace_v2(target,SQLITE_TRACE_STMT,trace_prefix,&scans)!=SQLITE_OK) return rc;
+    R2CIPreparedOpenState initial=replay?R2_CI_PREPARED_OPEN_REPLAY:R2_CI_PREPARED_OPEN_PENDING;
+    if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans!=1) goto done;
+    if(replay) {
+        /* An independent commit must invalidate the sampled clean prefix. */
+        sqlite3 *other=NULL;
+        int inserted=sqlite3_open_v2(target_path,&other,SQLITE_OPEN_READWRITE,NULL)==SQLITE_OK &&
+            sqlite3_exec(other,"PRAGMA foreign_keys=OFF;INSERT INTO ci_test_fk VALUES(999);",NULL,NULL,NULL)==SQLITE_OK;
+        int refused=inserted && r2_ci_prepared_recover_one_proof(source,target,m,&proof,out)==R2_CI_PREPARED_DELIVERY_FAILED &&
+            !proof.valid && !out->first && !out->last;
+        int restored=inserted && sqlite3_exec(other,"DELETE FROM ci_test_fk WHERE ref=999;",NULL,NULL,NULL)==SQLITE_OK;
+        if(sqlite3_close(other)!=SQLITE_OK || !refused || !restored) goto done;
+    } else {
+        sqlite3_commit_hook(target,reject_commit,NULL);
+        int refused=r2_ci_prepared_recover_one_proof(source,target,m,&proof,out)==R2_CI_PREPARED_DELIVERY_FAILED &&
+            !proof.valid && !out->first && !out->last;
+        sqlite3_commit_hook(target,NULL,NULL);
+        if(!refused) goto done;
+    }
+    scans=0;
+    if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans!=1) goto done;
+    int reusable=proof.valid;
+    if(reusable && (proof.phase!=(replay?2:1) || proof.pending.last>=proof.head || !proof.checked_span_width || proof.direct_preview || proof.canonical_preview)) goto done;
+    scans=0;
+    for(int i=replay;i<4;i++) {
+        R2CIPreparedDeliveryResult expected=i%2?R2_CI_PREPARED_DELIVERY_ACKED:R2_CI_PREPARED_DELIVERY_APPLIED;
+        if(r2_ci_prepared_recover_one_proof(source,target,m,&proof,out)!=expected ||
+            (reusable && (!proof.valid || proof.phase!=(i==3?0:i%2?1:2) || proof.checked_span_width!=(i!=3) || scans))) goto done;
+    }
+    R2CIPreparedGroup idle={0};
+    if(r2_ci_prepared_recover_one_proof(source,target,m,&proof,&idle)!=R2_CI_PREPARED_DELIVERY_IDLE ||
+        (reusable && scans)) goto done;
+    rc=R2_CI_PREPARED_DELIVERY_ACKED;
+done:
+    if(sqlite3_trace_v2(target,0,NULL,NULL)!=SQLITE_OK) return -99;
+    return rc;
+}
 int main(int argc,char **argv)
 {
     if(argc!=5) return 2;
@@ -21,6 +69,8 @@ int main(int argc,char **argv)
     if(!strncmp(mode,"project",7)) status=r2_ci_prepared_project_next(a,b,&m,&g);
     else if(!strncmp(mode,"ack",3)) status=r2_ci_prepared_ack_next(a,b,&m,&g);
     else if(!strcmp(mode,"knowledge")) status=r2_ci_prepared_write_current(a,b,&m,knowledge,NULL);
+    else if(!strcmp(mode,"owned-backlog") || !strcmp(mode,"owned-replay-backlog"))
+        status=owned_backlog(a,b,&m,!strcmp(mode,"owned-replay-backlog"),argv[3],&g);
     else return 2;
     if(!sqlite3_get_autocommit(a) || !sqlite3_get_autocommit(b) || sqlite3_next_stmt(a,NULL) || sqlite3_next_stmt(b,NULL) ||
         sqlite3_exec(b,"UPDATE ci_ref SET native_id=native_id WHERE id=1;",NULL,NULL,NULL)==SQLITE_OK ||

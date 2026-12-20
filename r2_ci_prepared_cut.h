@@ -207,8 +207,8 @@ static inline int r2_ci_prepared_current_rows_tx(sqlite3 *source,sqlite3 *target
 }
 /* An acknowledged nonzero source tail must name an authenticated group,
  * not just an existing last sequence. */
-static inline int r2_ci_prepared_source_cursor_tx(sqlite3 *db,const R2CIPreparedManifest *m,
-    R2CIPreparedCursor *out,int64_t *head)
+static inline int r2_ci_prepared_source_cursor_span_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    R2CIPreparedCursor *out,int64_t *head,int checked_width)
 {
     if(!out || !head) return -1;
     *out=(R2CIPreparedCursor){0};*head=0;
@@ -223,11 +223,14 @@ static inline int r2_ci_prepared_source_cursor_tx(sqlite3 *db,const R2CIPrepared
         int64_t first=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
         int ok=rc==SQLITE_ROW && first>0 && first<=cursor.after && r2_ci_prepared_int(st,0,first) && sqlite3_step(st)==SQLITE_DONE;
         R2CIPreparedGroup g={0};
-        if(sqlite3_finalize(st)!=SQLITE_OK || !ok || r2_ci_prepared_group_next_tx(db,m,first-1,&g)!=1 ||
+        if(sqlite3_finalize(st)!=SQLITE_OK || !ok || r2_ci_prepared_group_next_span_tx(db,m,first-1,checked_width,&g)!=1 ||
             g.last!=cursor.after || memcmp(g.digest,cursor.digest,32)) return -1;
     }
     *out=cursor;*head=tail;return 0;
 }
+static inline int r2_ci_prepared_source_cursor_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    R2CIPreparedCursor *out,int64_t *head)
+{return r2_ci_prepared_source_cursor_span_tx(db,m,out,head,0);}
 /* Verify a complete target receipt chain, including the exact source group
  * metadata for each receipt. The source tail is authenticated separately;
  * this is not a historical replay of every source event. */
@@ -308,7 +311,8 @@ typedef struct {
     int64_t head;
     R2CIPreparedGroup pending;
     R2CIPreparedCutVersion version[2];
-    int valid,fk_checked,phase; /* 0 current, 1 previewed pending, 2 applied awaiting ACK */
+    int valid,fk_checked,phase; /* 0 current, 1 authenticated pending, 2 applied awaiting ACK */
+    int checked_span_width; /* authenticated complete source history, pending/replay only */
     int direct_preview; /* phase 1 only: exact typed replay without extra DML */
     int canonical_preview; /* phase 1: complete typed canonical mutation witness */
 } R2CIPreparedCutProof;
@@ -369,9 +373,9 @@ static inline int r2_ci_prepared_cut_proof_snapshot_tx(sqlite3 *source,sqlite3 *
         !r2_ci_prepared_cut_same_cursor(&p.cursor,&p.target_cursor)) return -1;
     *out=p;return 0;
 }
-/* The previously verified preview or replay is reusable only for the
- * exact unmodified pair of SQLite snapshots and the one pending group.
- * This does not authorize current-cut consumers until the independent ACK. */
+/* A pending or applied group may belong to an earlier prefix of the
+ * source stream. Only the separately marked preview witnesses establish
+ * equality with the source head or validate the uncommitted replay. */
 static inline int r2_ci_prepared_cut_phase_hit_tx(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,int phase)
 {
@@ -384,7 +388,7 @@ static inline int r2_ci_prepared_cut_phase_hit_tx(sqlite3 *source,sqlite3 *targe
         !r2_ci_prepared_cut_version_equal(&p->version[0],&now.version[0]) ||
         !r2_ci_prepared_cut_version_equal(&p->version[1],&now.version[1]) ||
         (phase && (!p->fk_checked || p->cursor.after==INT64_MAX ||
-         p->pending.first!=p->cursor.after+1 || p->pending.last!=p->head ||
+         p->pending.first!=p->cursor.after+1 || p->pending.last<p->pending.first || p->pending.last>p->head ||
          (phase==1 && !r2_ci_prepared_cut_same_cursor(&p->cursor,&p->target_cursor)) ||
          (phase==2 && (p->target_cursor.after!=p->pending.last ||
           memcmp(p->target_cursor.digest,p->pending.digest,32)))))) {

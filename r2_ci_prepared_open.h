@@ -117,7 +117,7 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
     if(!full_history && r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,2)) {
         state=R2_CI_PREPARED_OPEN_REPLAY;retained_pending=1;goto done;
     }
-    if(proof) (void)r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&sampled);
+    if(proof) (void)r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&sampled);
     int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
     if(next<0 || !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) ||
         (full_history && r2_ci_prepared_history_tx(source,m,head))) goto done;
@@ -153,6 +153,19 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
                 !r2_ci_prepared_cursor_group(&b,&prior) || r2_ci_prepared_group_images_tx(source,target,m,&prior,0)) goto done;
         }
         state=R2_CI_PREPARED_OPEN_PENDING;
+    }
+    /* Record only what the independent open checks authenticated. A
+     * pending prefix has no rolled-back preview and cannot dispense with
+     * replay constraints or the final equality check. */
+    if(proof && sampled.valid && sampled.head==head &&
+        (state==R2_CI_PREPARED_OPEN_PENDING || state==R2_CI_PREPARED_OPEN_REPLAY) &&
+        r2_ci_prepared_cursor_equal(&sampled.cursor,&a) &&
+        r2_ci_prepared_cursor_equal(&sampled.target_cursor,&b)) {
+        sampled.fk_checked=1;
+        sampled.phase=state==R2_CI_PREPARED_OPEN_PENDING?1:2;
+        sampled.pending=g;
+        sampled.checked_span_width=full_history;
+        *proof=sampled;retained_pending=1;
     }
 done:
     {int a_rc=r2_ci_prepared_rollback_owned(target),b_rc=r2_ci_prepared_rollback_owned(source);

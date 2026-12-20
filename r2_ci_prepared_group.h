@@ -185,8 +185,8 @@ static inline int r2_ci_prepared_tail_span_index_tx(sqlite3 *db,int64_t last)
     return sqlite3_finalize(st)==SQLITE_OK && ok;
 }
 
-/* Retain the original hash byte order. Only the caller doing a complete
- * same-snapshot span audit may restrict the first key using the width. */
+/* Retain the original hash byte order. Using the checked-width lookup
+ * requires a complete span audit and proof that the span table is unchanged. */
 static inline int r2_ci_prepared_group_hash_span_tx(sqlite3 *db,const R2CIPreparedManifest *m,
     int64_t first,int64_t last,R2CIPreparedSpanLookup lookup,unsigned char out[32])
 {
@@ -298,8 +298,8 @@ static inline int r2_ci_prepared_history_tx(sqlite3 *db,const R2CIPreparedManife
 }
 /* Return 1 for an authenticated group, 0 at the exact tail, -1 on
  * inconsistent history. The caller's cursor may not split a group. */
-static inline int r2_ci_prepared_group_next_tx(sqlite3 *db,const R2CIPreparedManifest *m,
-    int64_t after,R2CIPreparedGroup *out)
+static inline int r2_ci_prepared_group_next_span_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    int64_t after,int checked_width,R2CIPreparedGroup *out)
 {
     if(!out) return -1;
     *out=(R2CIPreparedGroup){0};R2CIPreparedCursor identity={0};int64_t head=0;
@@ -324,7 +324,12 @@ static inline int r2_ci_prepared_group_next_tx(sqlite3 *db,const R2CIPreparedMan
         ok=group.last>=group.first && group.last<=head && sqlite3_step(st)==SQLITE_DONE;}
     if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
     unsigned char digest[32];
-    if(r2_ci_prepared_group_hash_tx(db,m,group.first,group.last,digest) || memcmp(digest,group.digest,32)) return -1;
+    int hash=checked_width?r2_ci_prepared_group_hash_span_tx(db,m,group.first,group.last,
+        R2_CI_PREPARED_SPAN_CHECKED_WIDTH,digest):r2_ci_prepared_group_hash_tx(db,m,group.first,group.last,digest);
+    if(hash || memcmp(digest,group.digest,32)) return -1;
     *out=group;return 1;
 }
+static inline int r2_ci_prepared_group_next_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    int64_t after,R2CIPreparedGroup *out)
+{return r2_ci_prepared_group_next_span_tx(db,m,after,0,out);}
 #endif

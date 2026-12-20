@@ -192,6 +192,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
     }
     R2CIPreparedProjectionTrace trace={0};
     int tracing=owned && sqlite3_set_authorizer(target,r2_ci_prepared_projection_trace,&trace)==SQLITE_OK;
+    int fk_enabled=tracing && r2_ci_prepared_scalar(target,"PRAGMA foreign_keys;",1);
     int direct=0;
     int applied=r2_ci_prepared_group_images_observed_tx(source,target,m,&g,1,&direct);
     if(tracing && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {
@@ -208,7 +209,10 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
         !trace.uncertain && !trace.indirect && direct;
     int exact_canonical=owned && proof->canonical_preview && tracing &&
         !trace.uncertain && !trace.canonical_indirect;
-    int fk_preserved=exact_preview || (exact_canonical && r2_ci_prepared_fk_resolved_tx(target));
+    /* A cold proof pinning an FK-clean prefix can also carry integrity
+       through direct typed replay with enforcement continuously enabled. */
+    int fk_preserved=exact_preview || ((exact_canonical ||
+        (fk_enabled && !trace.uncertain && !trace.indirect && direct)) && r2_ci_prepared_fk_resolved_tx(target));
     if(applied || (!fk_preserved && !r2_ci_prepared_fk_clean(target))) goto done;
     sqlite3_int64 changes=sqlite3_total_changes64(target);
     int receipt_direct=0,cursor_direct=0;
@@ -234,6 +238,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
         retained.head==head && r2_ci_prepared_cursor_equal(&a,&retained.cursor) &&
         r2_ci_prepared_cursor_equal(&verify,&retained.target_cursor)) {
         retained.phase=2;retained.pending=g;retained.fk_checked=1;
+        retained.checked_span_width=proof->checked_span_width;
     } else r2_ci_prepared_cut_proof_clear(&retained);
     if(sqlite3_exec(target,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(target)) status=R2_CI_PREPARED_DELIVERY_APPLIED;
 done:
@@ -283,18 +288,30 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next_proof(sqlite3 *
         if(advanced==-2) status=R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED;
         goto done;
     }
-    if(r2_ci_prepared_source_cursor_tx(source,m,&verify,&verify_head) || verify_head!=head ||
+    int exact_ack=direct && sqlite3_total_changes64(source)-source_changes==1 &&
+        sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE && sqlite3_txn_state(target,"main")==SQLITE_TXN_READ;
+    int checked_width=owned && exact_ack && proof->checked_span_width;
+    if(r2_ci_prepared_source_cursor_span_tx(source,m,&verify,&verify_head,checked_width) || verify_head!=head ||
         !r2_ci_prepared_cursor_equal(&verify,&b)) goto done;
     /* When only the ACK changed, the target read snapshot and source
        canonical rows still carry the proof above. Recheck both roles in
        full if the ACK caused additional writes. */
-    if(g.last==head && (!direct || sqlite3_total_changes64(source)-source_changes!=1 ||
-        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(target,"main")!=SQLITE_TXN_READ) &&
-        r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
-    if(owned && direct && sqlite3_total_changes64(source)-source_changes==1 &&
-        !r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&retained) &&
-        r2_ci_prepared_cursor_equal(&b,&retained.cursor)) retained.fk_checked=1;
-    else r2_ci_prepared_cut_proof_clear(&retained);
+    if(g.last==head && !exact_ack && r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
+    if(owned && exact_ack &&
+        !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
+        retained.head==head && r2_ci_prepared_cursor_equal(&b,&retained.cursor) &&
+        r2_ci_prepared_cursor_equal(&b,&retained.target_cursor)) {
+        /* The exact ACK changed only the source cursor. Reuse the
+         * authenticated target prefix and final images of the group just
+         * acknowledged. Load the next sealed group independently. */
+        if(b.after<head) {
+            if(r2_ci_prepared_group_next_span_tx(source,m,b.after,checked_width,&retained.pending)==1) {
+                retained.phase=1;
+                retained.checked_span_width=checked_width;
+            } else r2_ci_prepared_cut_proof_clear(&retained);
+        }
+        if(retained.valid) retained.fk_checked=1;
+    } else r2_ci_prepared_cut_proof_clear(&retained);
     if(sqlite3_exec(source,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(source)) status=R2_CI_PREPARED_DELIVERY_ACKED;
 done:
     status=r2_ci_prepared_delivery_finish(source,target,status,&g,out);
