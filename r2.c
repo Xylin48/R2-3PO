@@ -816,7 +816,7 @@ R2_CONVERSATION_IDENTITY "\n"
 "[LIST] directory\n"
 "\n"
 "Write a file:\n"
-"[WRITE] filename on one line, then complete file content, then [END WRITE] on its own line.\n"
+"[WRITE] filename on one line, then complete file content, then [END WRITE] on its own line. The standalone [END WRITE] line is reserved for closing the block.\n"
 "\n"
 "Delete a file:\n"
 "[DELETE] filename\n"
@@ -10671,6 +10671,27 @@ static const char *find_control_marker_line(const char *reply,
          * remain supported.
          */
         if (leading_spaces >= 4 || *content == '\t') {
+            if (*line_end == '\0') break;
+            line = line_end + 1;
+            continue;
+        }
+
+        /* Once a real WRITE envelope has opened, its body is raw data.
+         * Markdown and HTML within the file cannot change reply framing.
+         * The standalone END WRITE line is reserved as its delimiter. */
+        if (block_close && !strcmp(block_close, "[END WRITE]")) {
+            if (control_marker_matches(content, block_close)) {
+                const char *tail = content + strlen(block_close);
+                while (tail < line_end &&
+                       (*tail == ' ' || *tail == '\t' || *tail == '\r'))
+                    ++tail;
+                if (tail == line_end) {
+                    block_close = NULL;
+                    if ((size_t)(content - reply) >= from_position &&
+                        control_marker_matches(content, marker))
+                        return content;
+                }
+            }
             if (*line_end == '\0') break;
             line = line_end + 1;
             continue;
