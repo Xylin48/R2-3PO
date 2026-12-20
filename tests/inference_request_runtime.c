@@ -1408,6 +1408,33 @@ static void check_stale_needs_decision(void)
     assert(!completed_turn_after_response);
     assert(memory_fixture_count("SELECT count(*) FROM r2_log_events "
                                 "WHERE event_type='autonomous_needs_yielded_to_conversation';") == before + 1);
+
+    /* Exact thresholds must not depend on one-decimal display rounding.
+       A future test watermark makes the boundary values deterministic. */
+    sqlite3 *needs = NULL;
+    assert(sqlite3_open(R2_HOME "/r2_reality.db", &needs) == SQLITE_OK);
+    assert(sqlite3_exec(needs,
+        "CREATE TEMP TABLE saved_needs AS SELECT hunger,sleepiness,last_tick FROM r2_reality_self WHERE id=1;"
+        "UPDATE r2_reality_self SET hunger=49.99,sleepiness=84.99,"
+        "last_tick=CAST(strftime('%s','now') AS INTEGER)+3600 WHERE id=1;",
+        NULL, NULL, NULL) == SQLITE_OK);
+    double fullness = -1.0, sleepiness = -1.0;
+    assert(r2_reality_needs_snapshot(&fullness, &sleepiness) == 0);
+    assert(fullness == 49.99 && sleepiness == 84.99);
+    assert(autonomous_needs_action_still_needed("[WORLD] eat|fixture|auto\n"));
+    assert(autonomous_needs_action_still_needed("[WORLD] fridge_eat|fixture\n"));
+    assert(!autonomous_needs_action_still_needed("[WORLD] sleep|8\n"));
+    assert(sqlite3_exec(needs,
+        "UPDATE r2_reality_self SET hunger=50.0,sleepiness=85.0 WHERE id=1;",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(!autonomous_needs_action_still_needed("[WORLD] eat|fixture|auto\n"));
+    assert(autonomous_needs_action_still_needed("[WORLD] sleep|8\n"));
+    assert(sqlite3_exec(needs,
+        "UPDATE r2_reality_self SET hunger=(SELECT hunger FROM saved_needs),"
+        "sleepiness=(SELECT sleepiness FROM saved_needs),"
+        "last_tick=(SELECT last_tick FROM saved_needs) WHERE id=1;"
+        "DROP TABLE saved_needs;", NULL, NULL, NULL) == SQLITE_OK);
+    assert(sqlite3_close(needs) == SQLITE_OK);
     r2_reality_shutdown();
     assert(sqlite3_close(db) == SQLITE_OK);
     db = NULL;
