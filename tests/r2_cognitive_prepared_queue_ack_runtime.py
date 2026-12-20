@@ -28,6 +28,8 @@ def run(binary):
             queue.execute("INSERT INTO ci_queue_meta VALUES(1,?,?)", TOKENS[1:3])
             queue.execute("CREATE TABLE ci_formation_offer(id INTEGER PRIMARY KEY AUTOINCREMENT,generation BLOB NOT NULL,prior_id INTEGER NOT NULL,turn_id INTEGER NOT NULL,state INTEGER NOT NULL DEFAULT 1 CHECK(state BETWEEN 1 AND 4),candidate INTEGER CHECK(candidate>0),CHECK(state=2 OR candidate IS NULL),UNIQUE(generation,prior_id,turn_id))")
             queue.execute("INSERT INTO ci_formation_offer(generation,prior_id,turn_id) VALUES(?,3,9),(?,9,12)", (b"q"*16,b"q"*16))
+            queue.execute("CREATE TABLE ci_job(id INTEGER PRIMARY KEY,generation BLOB,owner INTEGER,native_id INTEGER,revision INTEGER,digest BLOB,observation INTEGER,method INTEGER,state INTEGER,attempt INTEGER,episode INTEGER)")
+            queue.execute("CREATE TABLE ci_job_claim_owner(job INTEGER REFERENCES ci_job(id),attempt INTEGER,owner BLOB)")
             queue.execute("CREATE TABLE ci_test_queue_sideeffect(value INTEGER)")
             queue.commit()
             def check(mode, expected, disposition=(1, None), count=0, head=0, a=0, b=0, busy=None):
@@ -56,6 +58,8 @@ def run(binary):
                 checks += 1
             check("ack", (0, 1))
             check("proof-ack", (0, 2))
+            check("owned-ack", (0, 2))
+            check("owned-orphan", (0, 2))
             check("write-no-receipt", (-1, 1))
             check("missing-offer", (-1, 0))
             check("accept-pending", (-1, 1))
@@ -65,6 +69,7 @@ def run(binary):
             check("ack", (-1, 0), busy=source)
             check("ack", (-1, 0), busy=queue)
             check("publish", (0, 0), count=1)
+            check("owned-commit-deny", (-1, 1), count=1)
             for mode in ("deny-knowledge", "deny-meta", "deny-generation", "deny-commit", "deny-pragma", "commit-deny"):
                 check(mode, (-1, 1), count=1)
             queue.execute("CREATE TRIGGER test_block BEFORE UPDATE ON ci_formation_offer BEGIN SELECT RAISE(ABORT,'denied'); END")
@@ -90,6 +95,8 @@ def run(binary):
             check("commit-deny", (-1, 1), count=1, head=1, a=1, b=1)
             check("proof-deny-source", (-1, 1), count=1, head=1, a=1, b=1)
             assert source.execute("SELECT observation FROM ci_owner_probe WHERE owner=2").fetchone() == (1,)
+            check("owned-ack", (1, 2), (2, 7), count=1, head=1, a=1, b=1)
+            queue.execute("UPDATE ci_formation_offer SET state=1,candidate=NULL WHERE id=1")
             check("proof-ack", (1, 2), (2, 7), count=1, head=1, a=1, b=1)
             check("ack", (1, 1), (2, 7), count=1, head=1, a=1, b=1)
             check("no-receipt-terminal", (-1, 1), (2, 7), count=1, head=1, a=1, b=1)

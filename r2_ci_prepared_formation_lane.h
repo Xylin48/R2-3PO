@@ -88,8 +88,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_terminal_observed(R
     if(!r2_ci_prepared_formation_connections(p) || !r2_ci_prepared_formation_offer_bound(&p->manifest,offer) ||
         (requested!=R2_CI_FORM_OBSOLETE && requested!=R2_CI_FORM_DEFERRED)) return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedFormationTerminal c={.manifest=&p->manifest,.offer=offer,.requested=requested,.witness=witness};
-    R2CIPreparedAckResult rc=r2_ci_prepared_formation_disposition_current_proof(p->episodic,p->knowledge,p->queue,
-        &p->manifest,&p->cut_proof,offer->id,r2_ci_prepared_formation_terminal_callback,&c);
+    R2CIPreparedAckResult rc=r2_ci_prepared_formation_disposition_owned(p,offer->id,r2_ci_prepared_formation_terminal_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) {*committed=c.committed;*out=c.result;}
     return rc;
 }

@@ -2,13 +2,14 @@
 #include <stdlib.h>
 #include "r2_ci_prepared_queue_ack.h"
 
-typedef struct {const R2CIPreparedManifest *m;sqlite3 *source;const char *mode;int called,walks;} Fixture;
+typedef struct {const R2CIPreparedManifest *m;sqlite3 *source;const char *mode;int called,walks,fks;} Fixture;
 static int trace_receipts(unsigned mask,void *context,void *stmt,void *detail)
 {
     (void)detail;Fixture *f=context;
     if(mask==SQLITE_TRACE_STMT) {
         const char *sql=sqlite3_sql(stmt);
         if(sql && !strcmp(sql,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;")) f->walks++;
+        if(sql && strstr(sql,"foreign_key_check")) f->fks++;
     }
     return 0;
 }
@@ -92,6 +93,36 @@ int main(int argc,char **argv)
         if(exec(q,"BEGIN IMMEDIATE;")) return 2;
         status=r2_ci_prepared_formation_ack_current(a,b,q,&m,selected,ack,&ctx);
         if(sqlite3_get_autocommit(q) || exec(q,"ROLLBACK;")) return 2;
+    } else if(!strcmp(mode,"owned-ack")) {
+        R2CIPreparedConnections p={.episodic=a,.knowledge=b,.queue=q,.manifest=m,.opened=1};
+        if(sqlite3_trace_v2(q,SQLITE_TRACE_STMT,trace_receipts,&ctx)!=SQLITE_OK) return 2;
+        status=r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx);
+        if(status<0 || ctx.fks<1) return 2;
+        int prior=ctx.fks,reusable=p.queue_integrity.valid;
+        if(exec(q,"BEGIN IMMEDIATE;")) return 2;
+        int resolved=r2_ci_prepared_fk_resolved_tx(q);
+        if(exec(q,"ROLLBACK;")) return 2;
+        int replay=r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx);
+        if(replay!=status || (reusable && resolved && p.queue_integrity.valid && ctx.fks!=prior)) return 2;
+        if(sqlite3_trace_v2(q,0,NULL,NULL)!=SQLITE_OK) return 2;
+    } else if(!strcmp(mode,"owned-orphan") || !strcmp(mode,"owned-commit-deny")) {
+        R2CIPreparedConnections p={.episodic=a,.knowledge=b,.queue=q,.manifest=m,.opened=1};
+        if(!strcmp(mode,"owned-commit-deny")) {
+            sqlite3_commit_hook(q,reject_commit,NULL);
+            status=r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx);
+            if(status!=R2_CI_PREPARED_ACK_FAILED || p.queue_integrity.valid) return 2;
+        } else {
+            status=r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx);
+            if(status!=R2_CI_PREPARED_ACK_NO_RECEIPT) return 2;
+            sqlite3 *other=NULL;
+            if(sqlite3_open_v2(argv[4],&other,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
+                exec(other,"PRAGMA foreign_keys=OFF;INSERT INTO ci_job_claim_owner(job,attempt,owner) VALUES(999,1,x'01');")) return 2;
+            if(r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx)!=R2_CI_PREPARED_ACK_FAILED ||
+                p.queue_integrity.valid || ctx.called!=1) return 2;
+            if(exec(other,"DELETE FROM ci_job_claim_owner WHERE job=999;") || sqlite3_close(other)!=SQLITE_OK) return 2;
+            status=r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx);
+            if(status!=R2_CI_PREPARED_ACK_NO_RECEIPT) return 2;
+        }
     } else if(!strcmp(mode,"proof-ack") || !strcmp(mode,"proof-deny-source")) {
         R2CIPreparedCutProof proof={0};
         if(sqlite3_trace_v2(b,SQLITE_TRACE_STMT,trace_receipts,&ctx)!=SQLITE_OK) return 2;

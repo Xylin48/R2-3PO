@@ -1,6 +1,7 @@
 #ifndef R2_CI_PREPARED_QUEUE_ACK_H
 #define R2_CI_PREPARED_QUEUE_ACK_H
 #include "r2_ci_prepared_evidence.h"
+#include "r2_ci_prepared_aux_binding.h"
 #include "r2_ci_formation_queue.h"
 
 /* Formation queue transaction ownership. The semantic callback must use
@@ -50,22 +51,26 @@ static inline int r2_ci_prepared_formation_disposition_valid(const R2CIFormation
  * A zero callback result must not leave any writes. An already verified
  * disposition is success even when the queue update is a no-op. Only the
  * semantic callback can authorize a terminal non-receipt disposition. */
-static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current_proof(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
-    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,int64_t offer,R2CIPreparedFormationAck ack,void *context)
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_tx_owner(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedConnections *owner,int64_t offer,R2CIPreparedFormationAck ack,void *context)
 {
+    if(owner && (owner->episodic!=source || owner->knowledge!=knowledge || owner->queue!=queue ||
+        m!=&owner->manifest || proof!=&owner->cut_proof)) return R2_CI_PREPARED_ACK_FAILED;
     if(!m || !ack || offer<=0 || !r2_ci_prepared_delivery_connections(source,knowledge) || !queue || queue==source || queue==knowledge ||
         !sqlite3_get_autocommit(queue) || sqlite3_next_stmt(queue,NULL) ||
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+        if(owner) owner->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
         r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_ACK_FAILED;
     }
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAckGuard kg={0},qg={.queue=1};
     R2CIPreparedReadGuard sg={0};
     R2CIFormationOffer original={0},saved={0};
     int si=0,ki=0,qi=0,committed=0,cleanup=0;
+    R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before) || sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        !r2_ci_prepared_queue_bound_tx(queue,m) ||
+        (owner?r2_ci_prepared_queue_write_begin_tx(owner):!r2_ci_prepared_queue_bound_tx(queue,m)) ||
         r2_ci_formation_offer_read_tx(queue,offer,0,&original)!=1) goto done;
     if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
     si=1;
@@ -92,7 +97,8 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current
         sqlite3_next_stmt(queue,NULL) || sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
         sqlite3_txn_state(knowledge,"main")!=SQLITE_TXN_READ ||
         sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&after) ||
-        !r2_ci_prepared_cursor_equal(&before,&after) || !r2_ci_prepared_queue_bound_tx(queue,m) || !r2_ci_prepared_fk_clean(queue)) goto done;
+        !r2_ci_prepared_cursor_equal(&before,&after) || !r2_ci_prepared_queue_bound_tx(queue,m) ||
+        (owner?r2_ci_prepared_queue_write_end_tx(owner,&next):!r2_ci_prepared_fk_clean(queue))) goto done;
     if(!rc) {
         if(modified==changes) status=R2_CI_PREPARED_ACK_NO_RECEIPT;
         goto done;
@@ -108,9 +114,22 @@ done:
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    if(owner) r2_ci_prepared_queue_write_finish(owner,&next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
     if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(proof);
     return status;
 }
+/* The owned scheduler reuses only its own queue integrity witness.
+ * The borrowed proof entry point continues to check queue FKs independently. */
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_owned(R2CIPreparedConnections *p,
+    int64_t offer,R2CIPreparedFormationAck ack,void *context)
+{
+    if(!p || !p->opened) return R2_CI_PREPARED_ACK_FAILED;
+    return r2_ci_prepared_formation_disposition_tx_owner(p->episodic,p->knowledge,p->queue,
+        &p->manifest,&p->cut_proof,p,offer,ack,context);
+}
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current_proof(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,int64_t offer,R2CIPreparedFormationAck ack,void *context)
+{return r2_ci_prepared_formation_disposition_tx_owner(source,knowledge,queue,m,proof,NULL,offer,ack,context);}
 /* The borrowed entry points retain independent current-cut authentication. */
 static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
     const R2CIPreparedManifest *m,int64_t offer,R2CIPreparedFormationAck ack,void *context)
