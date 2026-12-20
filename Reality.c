@@ -264,9 +264,18 @@ static int money_write_phase(const char *txn, const char *state)
     if (rc == 0 && fsync(fd) != 0) rc = -1;
     if (close(fd) != 0) rc = -1;
     if (rc == 0 && rename(temp, phase) != 0) rc = -1;
-    if (rc == 0 && money_sync_directory(txn) != 0) rc = -1;
-    if (rc != 0) (void)unlink(temp);
-    return rc;
+    if (rc != 0) {
+        (void)unlink(temp);
+        return -1; /* Marker was not published. */
+    }
+#ifdef R2_MONEY_TEST_FAILURE_INJECTION
+    if (!strcmp(state, "committed\n") &&
+        getenv("R2_TEST_MONEY_FAIL_AFTER_COMMIT_RENAME")) {
+        (void)unsetenv("R2_TEST_MONEY_FAIL_AFTER_COMMIT_RENAME");
+        return 1; /* Published, but directory sync has not succeeded. */
+    }
+#endif
+    return money_sync_directory(txn) == 0 ? 0 : 1;
 }
 
 static int money_remove_auth_files(const char *dir)
@@ -429,6 +438,10 @@ static int money_recover_one_transaction(const char *dir, const char *txn)
         return -1;
     }
     if (money_sync_directory(dir) != 0) return -1;
+    /* A marker observed after a failed rename-directory sync must become
+       durable before cleanup discards the only original backup. */
+    if ((!strcmp(state, "committed") || !strcmp(state, "rolled_back")) &&
+        money_sync_directory(txn) != 0) return -1;
     if (strcmp(state, "committed") && strcmp(state, "rolled_back") &&
         money_write_phase(txn, "rolled_back\n") != 0) return -1;
     return money_clean_txn_dir(txn);
@@ -560,8 +573,9 @@ static int money_set_dir_balance(const char *dir, sqlite3_int64 cents, int *chan
         goto rollback;
     }
 
-    if (money_write_phase(txn, "committed\n") != 0) { rc = -1; goto rollback; }
-    if (changed) *changed = 1;
+    int publication = money_write_phase(txn, "committed\n");
+    if (publication >= 0 && changed) *changed = 1;
+    if (publication != 0) { rc = -1; goto rollback; }
     (void)money_recover_one_transaction(dir, txn); /* committed cleanup can be retried at startup */
     return 0;
 
@@ -711,7 +725,7 @@ static int money_journal_recover(int *was_committed)
     sqlite3_stmt *st = NULL;
     sqlite3_int64 old_cash = 0, old_bank = 0, new_cash = 0, new_bank = 0;
     char phase[24] = {0};
-    int legacy_materialization = 0;
+    int legacy_materialization = 0, receipt = 0;
     if (was_committed) *was_committed = 0;
     int rc = sqlite3_prepare_v2(reality_db,
         "SELECT old_cash_cents,old_bank_cents,new_cash_cents,new_bank_cents,phase,operation "
@@ -730,8 +744,13 @@ static int money_journal_recover(int *was_committed)
     legacy_materialization = operation &&
         sqlite3_column_bytes(st, 5) == (int)strlen("legacy_materialization") &&
         strcmp((const char *)operation, "legacy_materialization") == 0;
+    receipt = operation && sqlite3_column_bytes(st, 5) == (int)strlen("receipt") &&
+        strcmp((const char *)operation, "receipt") == 0;
     sqlite3_finalize(st);
 
+    if (receipt && (old_cash < 0 || new_cash <= old_cash || new_cash > 100000000LL ||
+                    old_bank < 0 || old_bank > 100000000LL || new_bank != old_bank))
+        return -1;
     if (legacy_materialization && strcmp(phase, "pending")) return -1;
     if (!strcmp(phase, "pending")) {
         char wallet[1200], piggybank[1200];
@@ -741,12 +760,23 @@ static int money_journal_recover(int *was_committed)
         sqlite3_int64 target_bank = legacy_materialization ? new_bank : old_bank;
         if (target_cash < 0 || target_bank < 0 ||
             target_cash > 100000000LL || target_bank > 100000000LL) return -1;
-        rc = money_set_dir_balance(wallet, target_cash, NULL);
+        if (receipt) {
+            /* The outer receipt owns only the wallet. Resolve the inner
+               directory journal before determining whether a restore is
+               required; a pre-publication rejection may have changed nothing. */
+            sqlite3_int64 actual = -1;
+            rc = money_recover_transactions(wallet);
+            if (rc == 0) rc = money_dir_balance(wallet, &actual);
+            if (rc == 0 && actual != target_cash)
+                rc = money_set_dir_balance(wallet, target_cash, NULL);
+        } else {
+            rc = money_set_dir_balance(wallet, target_cash, NULL);
+        }
 #ifdef R2_MONEY_TEST_FAILURE_INJECTION
         if (rc == 0 && legacy_materialization &&
             getenv("R2_TEST_MONEY_MIGRATION_INTERRUPT_AFTER_WALLET")) return -1;
 #endif
-        if (rc != 0 || money_set_dir_balance(piggybank, target_bank, NULL) != 0 ||
+        if (rc != 0 || (!receipt && money_set_dir_balance(piggybank, target_bank, NULL) != 0) ||
             money_read_locked(NULL, NULL) != 0) {
             fprintf(stderr, "[R2 Money] Pending transfer recovery failed; durable journal retained for retry.\n");
             return -1;
@@ -756,6 +786,11 @@ static int money_journal_recover(int *was_committed)
     }
     if (strcmp(phase, "committed")) return -1;
     if (was_committed) *was_committed = 1;
+    if (receipt) {
+        char wallet[1200];
+        money_dir_path(0, wallet, sizeof(wallet));
+        if (money_recover_transactions(wallet) != 0) return -1;
+    }
     /* Physical files remain authoritative; this refreshes the derived SQLite summary. */
     if (money_read_locked(NULL, NULL) != 0) return -1;
     return money_journal_clear();
@@ -5689,22 +5724,47 @@ int r2_reality_money_receive(double amount)
        recovery could restore the old balance and erase this receipt. */
     if (rc == 0) rc = money_journal_recover(NULL);
     if (rc == 0) rc = money_read_locked(&cash, &bank);
-    sqlite3_int64 old_cash = cash;
-    int wallet_changed = 0;
+    sqlite3_int64 old_cash = cash, old_bank = bank;
+    int journal_started = 0, settled = 0;
     if (rc == 0 && cash <= 100000000LL - cents) {
-        if (money_set_dir_balance(wallet, cash + cents, &wallet_changed) != 0 ||
-            money_read_locked(&cash, &bank) != 0) rc = -1;
-    } else {
+        /* Keep the original balance outside the directory transaction. A
+           renamed-but-unsynced inner marker may win even when its writer
+           reports failure; the pending outer intent still owns rollback. */
+        rc = money_recover_transactions(wallet);
+        if (rc == 0) rc = money_journal_begin(old_cash, old_bank, old_cash + cents,
+                                              old_bank, "receipt");
+        journal_started = rc == 0;
+    } else rc = -1;
+    if (rc == 0 && money_set_dir_balance(wallet, old_cash + cents, NULL) != 0)
         rc = -1;
+#ifdef R2_MONEY_TEST_FAILURE_INJECTION
+    if (rc == 0 && getenv("R2_TEST_MONEY_RECEIPT_INTERRUPT_AFTER_WALLET")) {
+        pthread_mutex_unlock(&reality_lock);
+        pthread_mutex_unlock(&purchase_lock);
+        return -1;
     }
-    if (rc != 0 && wallet_changed) {
-        int wallet_restore = money_set_dir_balance(wallet, old_cash, NULL);
-        int mirror_restore = money_read_locked(&cash, &bank);
-        if (wallet_restore != 0 || mirror_restore != 0)
-            fprintf(stderr, "[R2 Money] CRITICAL: cash receipt failed and wallet rollback was incomplete; inspect Wallet files.\n");
+#endif
+    if (rc == 0 && (money_read_locked(&cash, &bank) != 0 ||
+                    cash != old_cash + cents || bank != old_bank))
+        rc = -1;
+    if (rc == 0 && money_journal_mark_committed() == 0) {
+        settled = 1;
+        (void)money_journal_clear(); /* Committed cleanup is independent. */
+    } else if (journal_started) {
+        int was_committed = 0;
+        int recovered = money_journal_recover(&was_committed);
+        if (was_committed) {
+            /* A durable outer commit won; never invite a duplicate receipt
+               merely because cleanup or a derived summary refresh failed. */
+            rc = 0;
+        } else rc = -1;
+        if (recovered == 0 && money_read_locked(&cash, &bank) == 0)
+            settled = 1;
+        if (recovered != 0)
+            fprintf(stderr, "[R2 Money] Cash receipt settlement remains journaled; further money operations must reconcile it.\n");
     }
     pthread_mutex_unlock(&reality_lock);
-    if (rc == 0 || wallet_changed) money_mirror_write(cash, bank);
+    if (settled) money_mirror_write(cash, bank);
     pthread_mutex_unlock(&purchase_lock);
     return rc == 0 ? 0 : -1;
 }
