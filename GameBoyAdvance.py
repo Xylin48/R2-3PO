@@ -397,6 +397,8 @@ def _initialize_connection(db: sqlite3.Connection) -> None:
     # globally unique delivery IDs, independent of this database's row IDs.
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS console_events_delivery_idx "
                "ON console_events(delivery_id) WHERE delivery_id IS NOT NULL")
+    db.execute("CREATE INDEX IF NOT EXISTS console_events_pending_idx "
+               "ON console_events(id) WHERE context='virtual' AND verified=1 AND life_log_synced=0")
     # Import old combined-database state before creating a default state row.
     # An existing destination state row remains authoritative.
     _migrate_legacy_combined_database(db)
@@ -465,12 +467,17 @@ def event_delivery_token(event_id: int, payload: tuple) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def pending_verified_events(db: sqlite3.Connection) -> list[dict[str, Any]]:
+def pending_verified_events(db: sqlite3.Connection, after: int = 0,
+                            through: int = (1 << 63) - 1,
+                            limit: int = 64) -> list[dict[str, Any]]:
+    if not 0 <= after <= through <= (1 << 63) - 1 or not 1 <= limit <= 64:
+        raise ValueError("Invalid verified-event page bounds.")
     rows = db.execute(
         "SELECT id,timestamp,context,event_type,summary,details,game_title,session_id,"
         "evidence_source,delivery_id,verified,life_log_synced "
-        "FROM console_events WHERE context='virtual' AND verified=1 AND life_log_synced=0 "
-        "ORDER BY id"
+        "FROM console_events INDEXED BY console_events_pending_idx "
+        "WHERE context='virtual' AND verified=1 AND life_log_synced=0 "
+        "AND id>? AND id<=? ORDER BY id LIMIT ?", (after, through, limit)
     ).fetchall()
     return [{
         "event_id": row["id"], "timestamp": row["timestamp"],
@@ -483,6 +490,19 @@ def pending_verified_events(db: sqlite3.Connection) -> list[dict[str, Any]]:
         **({"delivery_id": row["delivery_id"]} if row["delivery_id"] is not None else {}),
         "delivery_token": event_delivery_token(row["id"], tuple(row)[1:]),
     } for row in rows]
+
+
+def pending_verified_event_page(db: sqlite3.Connection, after: int, through: int) -> dict[str, Any]:
+    # Zero through denotes a new finite sweep. Later arrivals remain for
+    # the next sweep instead of extending an already active maintenance pass.
+    if through == 0:
+        if after != 0:
+            raise ValueError("A new event sweep must start at zero.")
+        through = db.execute(
+            "SELECT COALESCE(MAX(id),0) FROM console_events INDEXED BY console_events_pending_idx "
+            "WHERE context='virtual' AND verified=1 AND life_log_synced=0"
+        ).fetchone()[0]
+    return {"through": through, "events": pending_verified_events(db, after, through, 1)}
 
 
 def acknowledge_verified_event(db: sqlite3.Connection, event_id: int,
@@ -1412,7 +1432,11 @@ def main(argv: list[str] | None = None) -> int:
     press = sub.add_parser("press", help="send one GBA controller button press")
     press.add_argument("button")
     press.add_argument("duration_ms", nargs="?", type=int, default=DEFAULT_PRESS_MS)
-    sub.add_parser("events", help="list verified virtual events waiting for Life Log sync")
+    events = sub.add_parser("events", help="list up to 64 pending verified virtual events after an ID")
+    events.add_argument("after", nargs="?", type=int, default=0)
+    page = sub.add_parser("events_page", help="read one pending verified event in a finite sweep")
+    page.add_argument("after", type=int)
+    page.add_argument("through", type=int)
     ack = sub.add_parser("ack_event", help="acknowledge a verified event after Life Log sync")
     ack.add_argument("event_id", type=int)
     ack.add_argument("delivery_token", nargs="?", default="")
@@ -1438,7 +1462,9 @@ def main(argv: list[str] | None = None) -> int:
             elif command == "press":
                 result = press_button(db, args.button, args.duration_ms)
             elif command == "events":
-                result = pending_verified_events(db)
+                result = pending_verified_events(db, args.after)
+            elif command == "events_page":
+                result = pending_verified_event_page(db, args.after, args.through)
             elif command == "ack_event":
                 acknowledged = acknowledge_verified_event(db, args.event_id, args.delivery_token)
                 result = {
@@ -1450,7 +1476,7 @@ def main(argv: list[str] | None = None) -> int:
                 result = power_on(db) if state == "on" else power_off(db)
             else:
                 result = {"ok": False, "message": f"Unsupported command: {command}"}
-    except (TimeoutError, ProcessIdentityError) as exc:
+    except (TimeoutError, ProcessIdentityError, ValueError) as exc:
         result = {"ok": False, "message": str(exc)}
     except (sqlite3.Error, OSError) as exc:
         # Keep the original diagnostic visible to terminal operators while
