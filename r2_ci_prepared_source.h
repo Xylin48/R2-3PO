@@ -19,7 +19,7 @@ typedef struct {
 } R2CIPreparedSourceWriter;
 /* Disposable witness for this one guarded staging transaction.
  * It is not a persisted history certificate or a successful commit. */
-typedef struct {int prefix_untouched,canonical_untouched,canonical_complete;} R2CIPreparedStageWitness;
+typedef struct {int prefix_untouched,canonical_untouched,canonical_complete,rollback_retry;} R2CIPreparedStageWitness;
 typedef int (*R2CIPreparedSourceWrite)(R2CIPreparedSourceWriter *,void *);
 typedef enum {
     R2_CI_PREPARED_SOURCE_CLEANUP_FAILED=-2,
@@ -271,9 +271,14 @@ static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIP
     R2CIPreparedSourceWriter w={.db=db,.first=first,.witness_enabled=witness!=NULL};
     if(sqlite3_set_authorizer(db,r2_ci_prepared_source_authorize,&w)!=SQLITE_OK) return -1;
     rc=write(&w,context);
-    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || rc || w.denied || w.span_write || w.turn_write || w.scan_write || sqlite3_next_stmt(db,NULL) ||
-        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !r2_ci_prepared_open_group_tx(db,first) ||
-        r2_ci_prepared_event_head_tx(db,&last) || last<head) return -1;
+    if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || w.denied || w.span_write || w.turn_write || w.scan_write || sqlite3_next_stmt(db,NULL) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !r2_ci_prepared_open_group_tx(db,first)) return -1;
+    if(rc) {
+        if(witness && metadata_only && rc==R2_CI_PREPARED_WRITE_CALLBACK_RETRY)
+            witness->rollback_retry=1;
+        return -1;
+    }
+    if(r2_ci_prepared_event_head_tx(db,&last) || last<head) return -1;
     R2CIPreparedGroup group={0};
     if(last>head) {
         group.first=first;group.last=last;
@@ -313,9 +318,9 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
     *out=(R2CIPreparedGroup){0};
     if(!m || !write || !r2_ci_prepared_delivery_connections(source,target) ||
         sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_SOURCE_FAILED;
-    R2CIPreparedCursor cut={0},verified={0};R2CIPreparedGroup group={0};int committed=0,reusable=0;
+    R2CIPreparedCursor cut={0},verified={0};R2CIPreparedGroup group={0};int committed=0,reusable=0,rollback_retry=0;
     R2CIPreparedReadGuard target_guard={0};int target_guard_installed=0,guard_cleanup=0;
-    R2CIPreparedStageWitness stage={0};R2CIPreparedCutProof next={0};
+    R2CIPreparedStageWitness stage={0};R2CIPreparedCutProof start={0},next={0};
     R2CIPreparedProjectionTrace preview_trace={0};
     R2CIPreparedSourceResult status=R2_CI_PREPARED_SOURCE_FAILED;
     if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(source,target,m,proof,&cut)) goto done;
@@ -324,6 +329,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
        are still necessary before publishing an owned pending proof. */
     reusable=proof && proof->valid && proof->fk_checked;
     if(reusable && r2_ci_prepared_prior_images_tx(source,target,m,&cut)) reusable=0;
+    if(reusable) start=*proof;
     r2_ci_prepared_cut_proof_clear(proof);
     if(sqlite3_set_authorizer(target,r2_ci_prepared_read_authorize,&target_guard)!=SQLITE_OK) goto done;
     target_guard_installed=1;
@@ -331,8 +337,25 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
     int rc=r2_ci_prepared_stage_group_observed_tx(source,m,write,context,&group,reusable?&stage:NULL);
     if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {guard_cleanup=1;goto done;}
     target_guard_installed=0;
-    if(rc<0 || target_guard.denied || sqlite3_next_stmt(target,NULL) ||
+    if(target_guard.denied || sqlite3_next_stmt(target,NULL) ||
         sqlite3_txn_state(target,"main")!=SQLITE_TXN_WRITE || sqlite3_total_changes64(target)!=target_changes) goto done;
+    if(rc<0) {
+        /* A stale CAS can follow a registry write and an open-group
+         * insertion. These writes are still inside the original source
+         * transaction. Only a clean rollback of both owned snapshots can
+         * restore the original cut. SQLite's change counter includes
+         * rolled-back writes, so retain its sampled value separately. */
+        R2CIPreparedCutVersion spent={0},target_now={0};
+        if(stage.rollback_retry && start.valid &&
+            sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE && !sqlite3_next_stmt(source,NULL) &&
+            !r2_ci_prepared_cut_version_tx(source,&spent) && !r2_ci_prepared_cut_version_tx(target,&target_now) &&
+            spent.external==start.version[0].external && spent.schema==start.version[0].schema &&
+            spent.changes>=start.version[0].changes &&
+            r2_ci_prepared_cut_version_equal(&target_now,&start.version[1])) {
+            next=start;next.version[0].changes=spent.changes;rollback_retry=1;
+        }
+        goto done;
+    }
     /* The earlier authenticated prefix is still exact when the guarded
        source callback and direct metadata writes preserve it and the
        target was read-only during staging. Retain the independent full
@@ -383,7 +406,8 @@ done:
     if(target_guard_installed && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) guard_cleanup=1;
     {int a=r2_ci_prepared_rollback_owned(target),b=r2_ci_prepared_rollback_owned(source);
     if(a || b || guard_cleanup) status=committed?R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
-    if(proof && committed && !a && !b && !guard_cleanup && next.valid && !r2_ci_prepared_cut_release_versions(&next))
+    if(proof && (committed || rollback_retry) && !a && !b && !guard_cleanup &&
+        next.valid && !r2_ci_prepared_cut_release_versions(&next))
         *proof=next;
     else r2_ci_prepared_cut_proof_clear(proof);}
     if(committed) *out=group;

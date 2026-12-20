@@ -116,6 +116,7 @@ def run(binary):
             check("ack", 3, 5, 5, 5, replaced, replaced, 2, 2, (3,), (4, 5))
             check("delete", -1, 5, 5, 5, replaced, replaced, 2, 2, (3,))
             check("noop", 0, 5, 5, 5, replaced, replaced, 2, 2, (3,))
+            check("proof-retry", -1, 5, 5, 5, replaced, replaced, 2, 2, (3,))
             # Exercise the actual same-handle proof through a local-only
             # write, canonical no-op fallback, direct preview, target
             # publication and separate ACK at an established nonzero cut.

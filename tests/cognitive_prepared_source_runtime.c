@@ -39,6 +39,11 @@ static int mutate(R2CIPreparedSourceWriter *w,void *context)
     }
     if(execute(db,"UPDATE ci_owner_probe SET observation=observation+1 WHERE owner=2;")) return -1;
     if(!strcmp(mode,"stale")) return 1;
+    if(!strcmp(mode,"known-retry")) return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;
+    if(!strcmp(mode,"known-retry-denied")) {
+        (void)execute(db,"UPDATE r2_ci_split_role_v1 SET role='knowledge';");
+        return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;
+    }
     if(!strcmp(mode,"deny-event")) { (void)execute(db,"INSERT INTO r2_ci_projection_event_v1(entity,operation,before_row,after_row) VALUES('ci_ref','insert',NULL,'[]');");return 0; }
     if(!strcmp(mode,"deny-span")) { (void)execute(db,"INSERT INTO r2_ci_projection_ref_replace_v1 VALUES(1,1);");return 0; }
     if(!strcmp(mode,"deny-commit")) { (void)execute(db,"COMMIT;");return 0; }
@@ -63,6 +68,19 @@ static int owned_cycle(sqlite3 *a,sqlite3 *b,const R2CIPreparedManifest *m,
     if(sqlite3_trace_v2(a,SQLITE_TRACE_STMT,trace_reads,&x)!=SQLITE_OK ||
         sqlite3_trace_v2(b,SQLITE_TRACE_STMT,trace_reads,&y)!=SQLITE_OK) return -99;
     int status=-99;
+    if(!strcmp(mode,"proof-retry")) {
+        f.mode="known-retry";
+        if(r2_ci_prepared_write_source_proof(a,b,m,&proof,mutate,&f,out)!=R2_CI_PREPARED_SOURCE_FAILED ||
+            (owned && (!proof.valid || !trace_zero(&x,&y)))) goto done;
+        x=(ProofTrace){0};y=(ProofTrace){0};
+        if(r2_ci_prepared_open_state_proof_checked(a,b,m,0,&proof)!=R2_CI_PREPARED_OPEN_CURRENT ||
+            (owned && !trace_zero(&x,&y))) goto done;
+        f.mode="known-retry-denied";
+        if(r2_ci_prepared_write_source_proof(a,b,m,&proof,mutate,&f,out)!=R2_CI_PREPARED_SOURCE_FAILED ||
+            proof.valid) goto done;
+        status=R2_CI_PREPARED_SOURCE_FAILED;
+        goto done;
+    }
     if(!strcmp(mode,"proof-uncaptured") || !strcmp(mode,"proof-meta-fallback")) {
         f.mode=!strcmp(mode,"proof-uncaptured")?"uncaptured":"identity";
         status=r2_ci_prepared_write_source_proof(a,b,m,&proof,mutate,&f,out);

@@ -60,7 +60,7 @@ static inline int r2_ci_prepared_evidence_apply(R2CIPreparedSourceWriter *writer
     R2CIPreparedSourceDelta delta={0};
     r2_ci_prepared_source_witness_before(writer,&key,0,&delta);
     int rc=r2_ci_registry_apply_tx(db,&p->registry,r2_ci_prepared_episodic_bound_tx,p->manifest,NULL,NULL,&v.owner);
-    if(rc) {p->apply_status=rc;return rc;}
+    if(rc) {p->apply_status=rc;return rc==1?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:rc;}
     r2_ci_prepared_source_witness_after(writer,&key,1,&delta);
     v.resolution=v.owner.status;
     if(p->has_revision) {
@@ -71,7 +71,7 @@ static inline int r2_ci_prepared_evidence_apply(R2CIPreparedSourceWriter *writer
         key.cell[2]=(R2CIPreparedCell){.type=SQLITE_INTEGER,.number=p->revision.next.key.id};
         r2_ci_prepared_source_witness_before(writer,&key,0,&delta);
         rc=r2_ci_revision_apply_tx(db,&p->revision,r2_ci_prepared_episodic_bound_tx,p->manifest,NULL,NULL,&v.revision);
-        if(rc) {p->apply_status=rc;return rc;}
+        if(rc) {p->apply_status=rc;return rc==1?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:rc;}
         r2_ci_prepared_source_witness_after(writer,&key,1,&delta);
         v.has_revision=1;v.resolution=v.revision.status;
         if(v.resolution==R2_CI_RESOLVED) {
