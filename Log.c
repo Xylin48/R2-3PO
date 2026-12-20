@@ -532,6 +532,8 @@ static int migrate_legacy_log_schema(void)
     return exec_sql(
         "CREATE INDEX IF NOT EXISTS r2_log_events_time_idx ON r2_log_events(id);"
         "CREATE INDEX IF NOT EXISTS r2_log_events_category_idx ON r2_log_events(category,id);"
+        "CREATE INDEX IF NOT EXISTS r2_log_events_turn_discovery_idx ON r2_log_events(id) WHERE "
+        R2_EVIDENCE_LOG_TURN_FILTER("") ";"
         "CREATE INDEX IF NOT EXISTS r2_log_activity_key_idx ON r2_log_activity_sessions(activity_key,status);"
         "CREATE INDEX IF NOT EXISTS r2_log_inner_states_kind_idx ON r2_log_inner_states(state_kind,id);"
         "CREATE INDEX IF NOT EXISTS r2_log_continuity_status_idx ON r2_log_continuity(status,item_type);");

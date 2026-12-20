@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "Log.h"
+#include "r2_evidence_sqlite.h"
 #include "SensoryJournal.h"
 #include "Addiction.h"
 #include "r2.h"
@@ -178,6 +179,16 @@ int main(void)
      * previous event ID, index it as new evidence, or archive a fabricated turn. */
     sqlite3 *writer = NULL;
     assert(sqlite3_open(R2_DIARY_DATABASE, &writer) == SQLITE_OK);
+    /* A rollback-only probe checks exact membership and that the migrated
+       index is usable with the production discovery predicate. */
+    assert(sqlite3_exec(writer, "BEGIN;UPDATE r2_log_events SET event_type='conversation_turn' WHERE id=7;"
+                               "UPDATE r2_log_events SET event_type='Conversation_Turn' WHERE id=8;",
+                        NULL, NULL, NULL) == SQLITE_OK);
+    assert(scalar(writer, "SELECT id FROM r2_log_events AS e "
+                          "INDEXED BY r2_log_events_turn_discovery_idx "
+                          "WHERE e.id BETWEEN 7 AND 8 AND " R2_EVIDENCE_LOG_TURN_FILTER("e.")
+                          " ORDER BY e.id DESC;") == 7);
+    assert(sqlite3_exec(writer, "ROLLBACK;", NULL, NULL, NULL) == SQLITE_OK);
     assert(sqlite3_exec(writer,
         "CREATE TRIGGER ignore_fixture_events BEFORE INSERT ON r2_log_events "
         "WHEN NEW.event_type='ignored_fixture' OR "

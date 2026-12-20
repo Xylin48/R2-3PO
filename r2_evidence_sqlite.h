@@ -9,6 +9,10 @@
  * SQLite internal working memory and fixed record arrays are separate. */
 #define R2_EVIDENCE_DEFAULT_PAYLOAD_BUDGET (8u * 1024u * 1024u)
 
+/* Keep the exact discovery predicate and the native partial index aligned. */
+#define R2_EVIDENCE_LOG_TURN_FILTER(alias) \
+    "typeof(" alias "event_type)='text' AND " alias "event_type COLLATE BINARY='conversation_turn'"
+
 /* Private implementation shared by the existing owner connections.
  * Caller holds the owner's lock for prepare through finalize. */
 static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
@@ -84,8 +88,8 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
             "LEFT JOIN main.r2_log_conversations c ON c.event_id=e.id " \
             "LEFT JOIN main.r2_log_pending_conversations p ON p.event_id=e.id "
         sql = turns_only ? R2_EVIDENCE_LOG_SELECT
-              "WHERE e.id>?1 AND e.id<=?2 AND typeof(e.event_type)='text' "
-              "AND e.event_type COLLATE BINARY='conversation_turn' ORDER BY e.id LIMIT ?3;"
+              "WHERE e.id>?1 AND e.id<=?2 AND " R2_EVIDENCE_LOG_TURN_FILTER("e.")
+              " ORDER BY e.id LIMIT ?3;"
             : R2_EVIDENCE_LOG_SELECT "WHERE e.id>?1 AND e.id<=?2 ORDER BY e.id LIMIT ?3;";
 #undef R2_EVIDENCE_LOG_SELECT
         fields = R2_EVIDENCE_LOG_FIELDS;
