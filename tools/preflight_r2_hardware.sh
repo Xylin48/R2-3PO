@@ -38,11 +38,17 @@ if [[ "$(id -un)" != "r2" ]]; then
     "${DROP[@]}" env HOME="$R2_HOME_DIR" USER=r2 LOGNAME=r2 \
       R2_PREFLIGHT_AS_RUNTIME=1 R2_ROOT="$R2_ROOT" R2_SOURCE="$R2_SOURCE" \
       R2_EXEC="$R2_EXEC" R2_FX_DIR="$R2_FX_DIR" R2_OLLAMA_URL="$OLLAMA_URL" \
+      R2_ENABLE_COGNITIVE_INTEGRATION="${R2_ENABLE_COGNITIVE_INTEGRATION:-0}" \
+      R2_COGNITIVE_WORKSPACE="${R2_COGNITIVE_WORKSPACE:-}" \
+      R2_COGNITIVE_QUEUE="${R2_COGNITIVE_QUEUE:-}" R2_COGNITIVE_INDEX="${R2_COGNITIVE_INDEX:-}" \
       bash "$SCRIPT_PATH"
   else
     sudo -n "${DROP[@]}" env HOME="$R2_HOME_DIR" USER=r2 LOGNAME=r2 \
       R2_PREFLIGHT_AS_RUNTIME=1 R2_ROOT="$R2_ROOT" R2_SOURCE="$R2_SOURCE" \
       R2_EXEC="$R2_EXEC" R2_FX_DIR="$R2_FX_DIR" R2_OLLAMA_URL="$OLLAMA_URL" \
+      R2_ENABLE_COGNITIVE_INTEGRATION="${R2_ENABLE_COGNITIVE_INTEGRATION:-0}" \
+      R2_COGNITIVE_WORKSPACE="${R2_COGNITIVE_WORKSPACE:-}" \
+      R2_COGNITIVE_QUEUE="${R2_COGNITIVE_QUEUE:-}" R2_COGNITIVE_INDEX="${R2_COGNITIVE_INDEX:-}" \
       bash "$SCRIPT_PATH"
   fi
   exit $?
@@ -144,6 +150,7 @@ fi
 for file in \
   Makefile \
   r2.c r2.h r2_input.h r2_context_budget.h \
+  r2_evidence.h r2_evidence_sqlite.h r2_evidence_identity.h r2_evidence_identity_sqlite.h \
   r2_diary.c r2_diary.h \
   Log.c Log.h \
   Reality.c Reality.h \
@@ -162,9 +169,20 @@ for file in \
   R2Sounds.c R2Sounds.h \
   R2Reply.c R2Reply.h \
   shell.c shell.h \
+  holidays/XmasShell.c holidays/XmasShell.h \
+  holidays/SpookyShell.c holidays/SpookyShell.h \
   Observer.py; do
-  if [[ -r "$R2_SOURCE/$file" ]]; then pass "source readable: $file"; else fail "missing/unreadable: $R2_SOURCE/$file"; fi
+  if [[ -f "$R2_SOURCE/$file" && -r "$R2_SOURCE/$file" ]]; then pass "source readable: $file"; else fail "missing/unreadable: $R2_SOURCE/$file"; fi
 done
+# Match the launcher's opt-in source/path requirements without opening stores.
+if [[ "${R2_ENABLE_COGNITIVE_INTEGRATION:-0}" == 1 ]]; then
+  if [[ "${R2_COGNITIVE_WORKSPACE:-}" != /* || "${R2_COGNITIVE_QUEUE:-}" != /* ||
+        "${R2_COGNITIVE_INDEX:-}" != /* ]]; then
+    fail "Cognitive integration requires three explicit absolute database paths."
+  fi
+  file=r2_ci_scheduler_runtime.h
+  if [[ -f "$R2_SOURCE/$file" && -r "$R2_SOURCE/$file" ]]; then pass "source readable: $file"; else fail "missing/unreadable: $R2_SOURCE/$file"; fi
+fi
 for file in \
   deploy/r2-3po.service \
   tools/r2_service_runner.sh \
