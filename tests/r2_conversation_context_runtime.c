@@ -68,9 +68,41 @@ static int test_completed_retry(void)
 }
 #endif
 
+static int test_incidental_visual_budget(void)
+{
+    static const char user[] = "exact text";
+    char visual[4801];
+    memset(visual, 'v', sizeof(visual) - 1);
+    visual[sizeof(visual) - 1] = 0;
+    struct json_object *sections = json_object_new_array();
+    if (!sections) return 0;
+    int ok = ollama_json_append_message(sections, "system", visual, strlen(visual), NULL, NULL) == 0 &&
+             ollama_json_append_message(sections, "user", user, sizeof(user) - 1, NULL, NULL) == 0;
+    if (ok) {
+        int predict = 512, omitted = 0;
+        size_t budget = r2_text_input_bytes(2048, predict);
+        struct json_object *required = ollama_fit_chat_messages(sections, 1, 0, 0,
+            2048, budget, &predict, &omitted);
+        ok = !required && !omitted && json_object_array_length(sections) == 2;
+        if (required) json_object_put(required);
+        struct json_object *optional = ollama_fit_chat_messages(sections, 1, 0, 1,
+            2048, budget, &predict, &omitted);
+        struct json_object *content = NULL;
+        ok = ok && optional && omitted && predict == 512 &&
+            json_object_array_length(optional) == 1 && json_object_array_length(sections) == 1 &&
+            json_object_object_get_ex(json_object_array_get_idx(optional, 0), "content", &content) &&
+            !strcmp(json_object_get_string(content), user);
+        if (optional) json_object_put(optional);
+    }
+    json_object_put(sections);
+    return ok;
+}
+
 int main(void)
 {
     int ok = 1;
+    ok &= check(test_incidental_visual_budget(),
+        "incidental visual evidence cannot crowd out a complete foreground turn");
 #ifdef R2_COMPLETED_FAILURE_TEST
     ok &= check(test_completed_retry(),
         "Hands completion evidence survives three allocation failures in original order");

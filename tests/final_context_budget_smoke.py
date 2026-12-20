@@ -28,28 +28,34 @@ require("r2_vision_current_frame_base64(&camera)" in core
         and "r2_vision_media_current_frame_base64(&media)" in core
         and "r2_visual_describe_encoded_frame(" in core,
         "camera and media frames are translated into evidence independently from historical records")
-# Qwen generates its descriptions only after the provisional prompt allocation.
-# Inspect the final Llama messages and refit the generation budget rather than
-# letting independent visual evidence silently overflow the chosen context.
-final_start = core.find("size_t final_input_bytes = 0;")
-final_end = core.find("const char *payload = json_object_to_json_string_ext(root", final_start)
-require(final_start > 0 and final_end > final_start,
-        "completed visual evidence is budgeted before serialization")
+# Inspect the finished Llama messages before dispatching any model request.
+measure_start = core.index("static int ollama_chat_input_bytes(")
+fit_start = core.index("static struct json_object *ollama_fit_chat_messages(", measure_start)
+fit_end = core.index("\n}\n", fit_start)
+measure = core[measure_start:fit_start]
+fit = core[fit_start:fit_end]
+pack_start = core.index("struct json_object *chat_messages = ollama_fit_chat_messages(")
+pack_end = core.index("const char *payload = json_object_to_json_string_ext(root", pack_start)
+pack = core[pack_start:pack_end]
 require("int translated_visual_inputs = 0;" in core
-        and "if (json_object_array_length(arr) != before_visual_evidence)" in core
+        and "if (visual_count)" in core
         and "translated_visual_inputs = 1;" in core
-        and "if (translated_visual_inputs) {" in core[final_start:final_end],
-        "only appended live visual evidence or availability notices trigger the extra visual fitting pass")
-final_wire = core[final_start:final_end]
-require("json_object_array_length(chat_messages)" in final_wire
-        and "json_object_get_string_len(content_value)" in final_wire
-        and "size_t template_bytes = translated_visual_inputs ? 64U : 0U;" in final_wire
-        and "final_input_bytes += content_bytes + template_bytes;" in final_wire
-        and "final_input_bytes > actual_input_budget" in final_wire
-        and "r2_fit_complete_input(final_input_bytes, num_ctx, &num_predict)" in final_wire
-        and 'ollama_json_object_add_checked(request_options, "num_predict"' in final_wire
-        and "json_object_put(arr);" in final_wire,
-        "full translated observations preserve the input and fit output or fail visibly")
+        and "if (translated)" in fit,
+        "only appended live visual evidence or availability notices trigger the extra fitting pass")
+require("json_object_array_length(messages)" in measure
+        and "json_object_get_string_len(content)" in measure
+        and "*total += bytes + template_bytes;" in measure
+        and "ollama_chat_input_bytes(messages, translated ? 64U : 0U, &bytes)" in fit
+        and "bytes <= text_budget" in fit
+        and "r2_fit_complete_input(bytes, num_ctx, num_predict)" in fit
+        and 'ollama_json_object_add_checked(request_options, "num_predict"' in pack
+        and "json_object_put(arr);" in pack,
+        "full translated observations are measured against context with the established allowance")
+require("active_foreground_turn && ollama_foreground_turn_mode && !requested" in core
+        and "errno != E2BIG || !optional_count" in fit
+        and "json_object_array_del_idx(sections, optional_start, optional_count)" in fit
+        and "serialized_current_user -= optional_visual_count" in pack,
+        "over-budget incidental observations can be omitted without discarding the foreground text")
 
 require("r2_add_inference_message_bytes(&required, &system_count" in core
         and "size_t separator = system && *system_count ? 2U : 0U;" in core

@@ -4811,6 +4811,64 @@ static int r2_fit_complete_input(size_t required_bytes, int num_ctx, int *num_pr
     return 0;
 }
 
+/* Count the joined text and the existing per-message visual allowance. */
+static int ollama_chat_input_bytes(struct json_object *messages, size_t template_bytes,
+                                   size_t *total)
+{
+    *total = 0;
+    for (size_t i = 0; i < json_object_array_length(messages); ++i) {
+        struct json_object *message = json_object_array_get_idx(messages, i);
+        struct json_object *content = NULL;
+        if (!message || !json_object_object_get_ex(message, "content", &content) ||
+            !json_object_is_type(content, json_type_string))
+            return -1;
+        size_t bytes = (size_t)json_object_get_string_len(content);
+        if (*total > SIZE_MAX - template_bytes ||
+            bytes > SIZE_MAX - *total - template_bytes)
+            return -1;
+        *total += bytes + template_bytes;
+    }
+    return 0;
+}
+
+/* Repack only the outgoing request when incidental visual evidence does not
+ * fit. A source explicitly requested by the user is never omitted here. */
+static struct json_object *ollama_fit_chat_messages(struct json_object *sections,
+    int translated, size_t optional_start, size_t optional_count,
+    int num_ctx, size_t text_budget, int *num_predict, int *optional_omitted)
+{
+    *optional_omitted = 0;
+    struct json_object *messages = ollama_json_chat_messages(sections);
+    if (!messages) return NULL;
+    size_t bytes;
+    if (ollama_chat_input_bytes(messages, translated ? 64U : 0U, &bytes) != 0)
+        goto fail;
+    if (translated) {
+        if (r2_fit_complete_input(bytes, num_ctx, num_predict) == 0) return messages;
+        if (errno != E2BIG || !optional_count) {
+            fprintf(stderr, "[R2 Ollama] Full translated input exceeds context "
+                            "(input_bytes=%zu, context_tokens=%d); no partial payload sent.\\n",
+                    bytes, num_ctx);
+            goto fail;
+        }
+        if (json_object_array_del_idx(sections, optional_start, optional_count) != 0)
+            goto fail;
+        json_object_put(messages);
+        messages = ollama_json_chat_messages(sections);
+        if (!messages) return NULL;
+        if (ollama_chat_input_bytes(messages, 0, &bytes) != 0)
+            goto fail;
+        *optional_omitted = 1;
+    }
+    if (bytes <= text_budget) return messages;
+    fprintf(stderr, "[R2 Ollama] Final content allocation mismatch "
+                    "(serialized_bytes=%zu, allocated_bytes=%zu).\\n", bytes, text_budget);
+    errno = EOVERFLOW;
+fail:
+    json_object_put(messages);
+    return NULL;
+}
+
 /* The content budget excludes heap terminators and JSON syntax. It includes
  * the exact two-byte delimiter inserted between serialized system sections. */
 static int r2_add_inference_message_bytes(size_t *total, size_t *system_count,
@@ -5743,6 +5801,7 @@ static char *ollama_chat_with_limit(
     int has_input_provenance = 0;
     int current_visual_frames = 0, current_visual_observations = 0;
     size_t serialized_current_user = SIZE_MAX;
+    size_t visual_start = 0, optional_visual_count = 0;
     for (size_t pos = 0; pos < ordered_count; ++pos) {
         size_t i = message_order[pos];
         if (r2_is_current_input_source(&msgs[i]))
@@ -5797,8 +5856,14 @@ static char *ollama_chat_with_limit(
                 ((camera_description ? R2_LIVE_CAMERA : 0) |
                  (media_description ? R2_LIVE_DISPLAY : 0));
         }
-        if (json_object_array_length(arr) != before_visual_evidence)
+        size_t visual_count = json_object_array_length(arr) - before_visual_evidence;
+        if (visual_count) {
             translated_visual_inputs = 1;
+            if (active_foreground_turn && ollama_foreground_turn_mode && !requested) {
+                visual_start = before_visual_evidence;
+                optional_visual_count = visual_count;
+            }
+        }
         free(media_description);
         free(camera_description);
         free(owned_media_image);
@@ -5824,65 +5889,30 @@ static char *ollama_chat_with_limit(
     free(message_order);
     free(include);
     free(limits);
-    struct json_object *chat_messages = ollama_json_chat_messages(arr);
+    int original_predict = num_predict;
+    int optional_visual_omitted = 0;
+    struct json_object *chat_messages = ollama_fit_chat_messages(arr,
+        translated_visual_inputs, visual_start, optional_visual_count,
+        num_ctx, actual_input_budget, &num_predict, &optional_visual_omitted);
     if (ollama_json_object_add_checked(root, "messages", chat_messages) != 0) {
         json_object_put(arr);
         json_object_put(root);
         return NULL;
     }
-
-    /* Measure the actual joined text on every request. Visual translation
-     * can add evidence after selection; retain its existing extra template
-     * allowance. For ordinary requests the final allocator already accounts
-     * for the complete content and inter-section delimiters. */
-    size_t final_input_bytes = 0;
-    for (size_t i = 0; i < json_object_array_length(chat_messages); ++i) {
-        struct json_object *message = json_object_array_get_idx(chat_messages, i);
-        struct json_object *content_value = NULL;
-        if (!message || !json_object_object_get_ex(message, "content", &content_value) ||
-            !json_object_is_type(content_value, json_type_string)) {
-            json_object_put(arr);
-            json_object_put(root);
-            return NULL;
-        }
-        size_t content_bytes = (size_t)json_object_get_string_len(content_value);
-        size_t template_bytes = translated_visual_inputs ? 64U : 0U;
-        if (final_input_bytes > SIZE_MAX - template_bytes ||
-            content_bytes > SIZE_MAX - final_input_bytes - template_bytes) {
-            json_object_put(arr);
-            json_object_put(root);
-            return NULL;
-        }
-        final_input_bytes += content_bytes + template_bytes;
+    if (optional_visual_omitted) {
+        serialized_current_user -= optional_visual_count;
+        current_visual_frames = 0;
+        current_visual_observations = 0;
     }
-    if (translated_visual_inputs) {
-        int original_predict = num_predict;
-        if (r2_fit_complete_input(final_input_bytes, num_ctx, &num_predict) != 0) {
-            fprintf(stderr, "[R2 Ollama] Full translated input exceeds context "
-                            "(input_bytes=%zu, context_tokens=%d); no partial payload sent.\n",
-                    final_input_bytes, num_ctx);
+    if (num_predict != original_predict) {
+        struct json_object *request_options = NULL;
+        if (!json_object_object_get_ex(root, "options", &request_options) ||
+            ollama_json_object_add_checked(request_options, "num_predict",
+                                          json_object_new_int(num_predict)) != 0) {
             json_object_put(arr);
             json_object_put(root);
             return NULL;
         }
-        if (num_predict != original_predict) {
-            struct json_object *request_options = NULL;
-            if (!json_object_object_get_ex(root, "options", &request_options) ||
-                ollama_json_object_add_checked(request_options, "num_predict",
-                                               json_object_new_int(num_predict)) != 0) {
-                json_object_put(arr);
-                json_object_put(root);
-                return NULL;
-            }
-        }
-    } else if (final_input_bytes > actual_input_budget) {
-        fprintf(stderr, "[R2 Ollama] Final content allocation mismatch "
-                        "(serialized_bytes=%zu, allocated_bytes=%zu).\n",
-                final_input_bytes, actual_input_budget);
-        json_object_put(arr);
-        json_object_put(root);
-        errno = EOVERFLOW;
-        return NULL;
     }
 
     const char *payload = json_object_to_json_string_ext(root, JSON_C_TO_STRING_PLAIN);
