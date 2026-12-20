@@ -133,6 +133,7 @@ int main(void)
     assert(scalar(legacy, "SELECT COUNT(*) FROM pragma_table_info('r2_log_links') "
                           "WHERE name='from_event_id';") == 0);
     assert(scalar(legacy, "SELECT COUNT(*) FROM r2_log_links WHERE event_id=7 AND related_event_id=8;") == 1);
+    assert(scalar(legacy, "SELECT COUNT(*) FROM sqlite_schema WHERE name='r2_log_conversations_event_idx';") == 0);
     assert(sqlite3_exec(legacy, "DROP TRIGGER reject_legacy_links;", NULL, NULL, NULL) == SQLITE_OK);
     sqlite3_close(legacy);
 
@@ -188,6 +189,26 @@ int main(void)
                           "INDEXED BY r2_log_events_turn_discovery_idx "
                           "WHERE e.id BETWEEN 7 AND 8 AND " R2_EVIDENCE_LOG_TURN_FILTER("e.")
                           " ORDER BY e.id DESC;") == 7);
+    /* Legacy archive index must support exact event lookup without
+       asserting uniqueness that the old schema did not promise. */
+    assert(scalar(writer, "SELECT COUNT(*) FROM pragma_index_list('r2_log_conversations') "
+                          "WHERE name='r2_log_conversations_event_idx' AND \"unique\"=0 AND partial=0;") == 1);
+    assert(scalar(writer, "SELECT COUNT(*) FROM r2_log_conversations "
+                          "INDEXED BY r2_log_conversations_event_idx WHERE event_id=7;") == 0);
+    assert(sqlite3_exec(writer,
+        "INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(7,'first','reply');",
+        NULL, NULL, NULL) == SQLITE_OK);
+    R2EvidencePage page = {0};
+    assert(r2_evidence_read_snapshot_budget_mode_sqlite(writer,R2_EVIDENCE_LIFE_LOG,
+        6,8,1,R2_EVIDENCE_DEFAULT_PAYLOAD_BUDGET,&page,NULL,1) == 0);
+    assert(page.count == 1 && page.records[0].id == 7 && !page.has_more);
+    r2_evidence_release(&page);
+    assert(sqlite3_exec(writer,
+        "INSERT INTO r2_log_conversations(event_id,user_text,assistant_text) VALUES(7,'duplicate','reply');",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_evidence_read_snapshot_budget_mode_sqlite(writer,R2_EVIDENCE_LIFE_LOG,
+        6,8,1,R2_EVIDENCE_DEFAULT_PAYLOAD_BUDGET,&page,NULL,1) == -1);
+    assert(!page.count && !page.records);
     assert(sqlite3_exec(writer, "ROLLBACK;", NULL, NULL, NULL) == SQLITE_OK);
     assert(sqlite3_exec(writer,
         "CREATE TRIGGER ignore_fixture_events BEFORE INSERT ON r2_log_events "

@@ -393,6 +393,34 @@ static int log_ensure_column(const char *table, const char *column,
     return sqlite3_exec(log_db, sql, NULL, NULL, NULL);
 }
 
+/* Fresh archives already have UNIQUE(event_id). Older beta archives
+ * acquire event_id by ALTER TABLE, so they need a nonunique lookup
+ * index. Never enforce uniqueness retroactively or discard old rows. */
+static int log_archive_event_index_exists(void)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT EXISTS(SELECT 1 FROM pragma_index_list('r2_log_conversations','main') l "
+        "JOIN pragma_index_xinfo(l.name,'main') x "
+        "WHERE l.partial=0 AND x.seqno=0 AND x.key=1 "
+        "AND x.name='event_id' COLLATE NOCASE AND x.coll='BINARY');",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int found = rc == SQLITE_ROW ? sqlite3_column_int(st, 0) : -1;
+    if (rc == SQLITE_ROW) rc = sqlite3_step(st);
+    return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE ? found : -1;
+}
+
+static int log_ensure_archive_event_index(void)
+{
+    int indexed = log_archive_event_index_exists();
+    if (indexed < 0) return -1;
+    if (indexed) return 0;
+    if (exec_sql("CREATE INDEX IF NOT EXISTS r2_log_conversations_event_idx "
+                 "ON r2_log_conversations(event_id COLLATE BINARY);") != 0) return -1;
+    return log_archive_event_index_exists() == 1 ? 0 : -1;
+}
+
 static int migrate_legacy_log_schema(void)
 {
     static const char *const columns[][3] = {
@@ -529,6 +557,7 @@ static int migrate_legacy_log_schema(void)
 
     /* Existing tables are upgraded before indexes are created, so a missing
        column from an older beta cannot abort the entire Life Log startup. */
+    if (log_ensure_archive_event_index() != 0) return -1;
     return exec_sql(
         "CREATE INDEX IF NOT EXISTS r2_log_events_time_idx ON r2_log_events(id);"
         "CREATE INDEX IF NOT EXISTS r2_log_events_category_idx ON r2_log_events(category,id);"
