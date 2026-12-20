@@ -156,7 +156,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPrepare
             s->knowledge=cursor;s->extended.visit=ext_cursor;
         } else s->extended_first=!first;
     } else if(lane==5) {
-        R2CIPreparedCueStatus n=r2_ci_prepared_cue_reconcile(p,yield,yield_ctx,&out->comparisons);
+        R2CIPreparedCueStatus n=r2_ci_prepared_cue_reconcile_using(p,read,native,yield,yield_ctx,&out->comparisons);
         out->semantic=n;out->receipt=out->comparisons.report.candidate;
         rc=n==R2_CI_PREPARED_CUE_IDLE?R2_CI_PREPARED_TICK_IDLE:
             n==R2_CI_PREPARED_CUE_PROGRESS?R2_CI_PREPARED_TICK_PROGRESS:

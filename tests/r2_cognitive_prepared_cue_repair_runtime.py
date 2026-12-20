@@ -146,6 +146,14 @@ def run(binary, formation):
             historical(702, 27, b)
             old = cursor()
             assert ref(27) is None
+            # The bound scheduler must retain the unresolved historical
+            # receipt, rotate its visit, and repair it when native data
+            # returns without publishing a fabricated comparison.
+            native.execute("DELETE FROM r2_log_events WHERE id=27")
+            check("step", want(2,2,27,2,0,1,0,1))
+            assert cursor()==old and ref(27) is None
+            check("step", want(0,selected=1))
+            native.execute("INSERT INTO r2_log_events SELECT 27,utc_time,local_time,monotonic_ms,session_id,category,event_type,summary,details,source,related_event_id,memory_saved FROM r2_log_events WHERE id=9")
             check("step", want(1,2,27,1,allocated+1,1,0,1))
             assert cursor()==old and ref(27)==(allocated+1,)
             check("step", want(0,selected=1))
