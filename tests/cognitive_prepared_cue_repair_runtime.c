@@ -35,6 +35,22 @@ int main(int argc,char **argv)
     if(!strcmp(ctx.mode,"source-deny")) sqlite3_commit_hook(p.episodic,deny,NULL);
     if(!strcmp(ctx.mode,"project-deny")) sqlite3_commit_hook(p.knowledge,deny,NULL);
     if(!strcmp(ctx.mode,"recover")) status=r2_ci_prepared_recover_one(p.episodic,p.knowledge,&m,&group);
+    else if(!strcmp(ctx.mode,"observe")) {
+        /* Read the actual original key again after a historical-only
+           identity was retained. Allocation is deliberately disabled. */
+        R2EvidenceKey key={.owner=R2_EVIDENCE_LIFE_LOG,.id=candidate};
+        R2EvidenceScopedPage probe={0};
+        if(reader(&ctx,R2_EVIDENCE_LIFE_LOG,0,0,1,&probe)) return 2;
+        key.generation=probe.generation;r2_evidence_scoped_release(&probe);
+        R2CIPreparedEvidence evidence={0};R2EvidenceScopedPage page={0};
+        status=r2_ci_prepared_evidence_observe_proof(p.episodic,p.knowledge,&p.manifest,&p.cut_proof,
+            &key,reader,&ctx,0,&evidence,&page);
+        repair.event.source=key;repair.resolution=evidence.resolution;repair.ref=evidence.ref;
+        if(status==R2_CI_PREPARED_EVIDENCE_RECORDED &&
+            (evidence.resolution!=R2_CI_RESOLVED || evidence.ref || page.page.count!=1 ||
+             !r2_ci_turn_valid(page.page.records))) return 2;
+        r2_evidence_scoped_release(&page);
+    }
     else if(!strcmp(ctx.mode,"step")) {
         /* Exercise the real bound intent dispatcher, not the earlier
            detached-only cue repair adapter. No other lane is selected. */

@@ -101,8 +101,8 @@ def run(binary, formation):
                 return source.execute("SELECT id FROM ci_ref WHERE owner=2 AND native_id=? AND generation=?", (id, GEN)).fetchone()
             def cursor():
                 return target.execute("SELECT COALESCE((SELECT after_event FROM ci_cue_reconcile_candidate WHERE candidate=1),0)").fetchone()[0]
-            def historical(offer, turn, old):
-                target.execute("INSERT INTO ci_formation_result SELECT queue,?,generation,prior_id,?,prior_observation,prior_revision,prior_digest,turn_observation,turn_revision,turn_digest,NULL,0,0,0,0 FROM ci_formation_result WHERE queue=? AND offer=?", (offer, turn, TOKENS[1], old))
+            def historical(offer, turn, old, queue=TOKENS[1]):
+                target.execute("INSERT INTO ci_formation_result SELECT ?,?,generation,prior_id,?,prior_observation,prior_revision,prior_digest,turn_observation,turn_revision,turn_digest,NULL,0,0,0,0 FROM ci_formation_result WHERE queue=? AND offer=?", (queue, offer, turn, TOKENS[1], old))
             check("normal", want(-1))
             a = admit(9)
             assert call(formation, "cycle", a)[:3] == (2, 8, 1)
@@ -143,24 +143,33 @@ def run(binary, formation):
             assert cursor() > 0
             assert target.execute("SELECT q.offer,r.native_id FROM ci_candidate_cue q JOIN ci_ref r ON r.id=q.source WHERE q.candidate=1 ORDER BY q.offer").fetchall()==[(b,12),(701,15)]
             check("step", want(0,selected=1))
-            historical(702, 27, b)
+            historical(702, 27, b, b"q"*16)
             old = cursor()
             assert ref(27) is None
-            # The bound scheduler must retain the unresolved historical
-            # receipt, rotate its visit, and repair it when native data
-            # returns without publishing a fabricated comparison.
+            # The bound scheduler observes the absence, then retains the
+            # exact historical identity without inventing a present source
+            # revision or supplying a slot. Later events must not starve.
             native.execute("DELETE FROM r2_log_events WHERE id=27")
-            check("step", want(2,2,27,2,0,1,0,1))
-            assert cursor()==old and ref(27) is None
-            check("step", want(0,selected=1))
-            native.execute("INSERT INTO r2_log_events SELECT 27,utc_time,local_time,monotonic_ms,session_id,category,event_type,summary,details,source,related_event_id,memory_saved FROM r2_log_events WHERE id=9")
-            check("step", want(1,2,27,1,allocated+1,1,0,1))
+            historical(703, 24, b)
+            check("step", want(1,2,27,2,allocated+1,1,0,1))
             assert cursor()==old and ref(27)==(allocated+1,)
+            assert target.execute("SELECT status,known,digest FROM ci_source_revision WHERE generation=? AND owner=2 AND native_id=27", (GEN,)).fetchone()==(2,2,None)
+            assert target.execute("SELECT count(*) FROM ci_candidate_cue WHERE offer=702").fetchone()==(0,)
+            check("step", want(0,selected=1))
+            check("step", want(1,2,24,1,allocated+2,1,0,1))
+            assert cursor()==old and ref(24)==(allocated+2,)
             check("step", want(0,selected=1))
             check("step", want(1,selected=1,applied=1,candidate=1))
             assert cursor()>old
             check("normal", want(0))
-            assert target.execute("SELECT q.offer,r.native_id FROM ci_candidate_cue q JOIN ci_ref r ON r.id=q.source WHERE q.candidate=1 ORDER BY q.offer").fetchall()==[(b,12),(701,15),(702,27)]
+            assert target.execute("SELECT q.offer,r.native_id FROM ci_candidate_cue q JOIN ci_ref r ON r.id=q.source WHERE q.candidate=1 ORDER BY q.offer").fetchall()==[(b,12),(701,15),(702,27),(703,24)]
+            assert target.execute("SELECT status,known,digest FROM ci_source_revision WHERE generation=? AND owner=2 AND native_id=27", (GEN,)).fetchone()==(2,2,None)
+            # Returning native content receives a real current observation;
+            # the identity and historical comparison remain unchanged.
+            native.execute("INSERT INTO r2_log_events SELECT 27,utc_time,local_time,monotonic_ms,session_id,category,event_type,summary,details,source,related_event_id,memory_saved FROM r2_log_events WHERE id=9")
+            check("observe", want(0,3,27,1), candidate=27)
+            assert ref(27)==(allocated+1,)
+            assert target.execute("SELECT status,known,length(digest) FROM ci_source_revision WHERE generation=? AND owner=2 AND native_id=27", (GEN,)).fetchone()==(1,1,32)
             assert target.execute("SELECT count(*) FROM ci_candidate_evidence").fetchone()==(0,)
             for db in (*dbs, queue, work):
                 db.close()

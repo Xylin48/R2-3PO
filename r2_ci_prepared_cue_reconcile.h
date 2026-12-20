@@ -78,12 +78,12 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_reconcile_using(R2CIPrepa
     R2CIPreparedCueStatus rc=r2_ci_prepared_cue_reconcile(p,yield,yield_ctx,out);
     if(rc!=R2_CI_PREPARED_CUE_WAIT || !out->selection_committed || !out->report.candidate) return rc;
     out->repair_attempted=1;
-    R2CIPreparedCueRepairStatus fixed=r2_ci_prepared_cue_repair_one(p,out->report.candidate,
+    R2CIPreparedCueRepairStatus fixed=r2_ci_prepared_cue_repair_visit(p,out->report.candidate,
         read,context,yield,yield_ctx,&out->repair);
     if(fixed==R2_CI_PREPARED_CUE_REPAIR_ERROR) return R2_CI_PREPARED_CUE_ERROR;
     if(fixed==R2_CI_PREPARED_CUE_REPAIR_RECOVERY_REQUIRED) return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     /* A later yield does not rewind the already durable visit selection. */
-    if(fixed==R2_CI_PREPARED_CUE_REPAIR_YIELDED || fixed==R2_CI_PREPARED_CUE_REPAIR_RECORDED)
+    if(fixed==R2_CI_PREPARED_CUE_REPAIR_YIELDED || fixed==R2_CI_PREPARED_CUE_REPAIR_RECORDED || fixed==R2_CI_PREPARED_CUE_REPAIR_RETAINED)
         return R2_CI_PREPARED_CUE_PROGRESS;
     return R2_CI_PREPARED_CUE_WAIT;
 }

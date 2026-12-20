@@ -14,11 +14,11 @@ static inline R2CIPreparedCueStatus r2_ci_prepared_cue_step_using(R2CIPreparedCo
     if(!read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CUE_ERROR;
     R2CIPreparedCueStatus rc=r2_ci_prepared_cue_step(p,yield,yield_context,out);
     if(rc!=R2_CI_PREPARED_CUE_RETRY) return rc;
-    R2CIPreparedCueRepairStatus fixed=r2_ci_prepared_cue_repair_one(p,out->selected.candidate,read,context,yield,yield_context,repair);
+    R2CIPreparedCueRepairStatus fixed=r2_ci_prepared_cue_repair_visit(p,out->selected.candidate,read,context,yield,yield_context,repair);
     if(fixed==R2_CI_PREPARED_CUE_REPAIR_ERROR) return R2_CI_PREPARED_CUE_ERROR;
     if(fixed==R2_CI_PREPARED_CUE_REPAIR_RECOVERY_REQUIRED) return R2_CI_PREPARED_CUE_RECOVERY_REQUIRED;
     if(fixed==R2_CI_PREPARED_CUE_REPAIR_YIELDED) return R2_CI_PREPARED_CUE_YIELDED;
-    if(fixed==R2_CI_PREPARED_CUE_REPAIR_RECORDED) return R2_CI_PREPARED_CUE_PROGRESS;
+    if(fixed==R2_CI_PREPARED_CUE_REPAIR_RECORDED || fixed==R2_CI_PREPARED_CUE_REPAIR_RETAINED) return R2_CI_PREPARED_CUE_PROGRESS;
     return R2_CI_PREPARED_CUE_RETRY;
 }
 #endif
