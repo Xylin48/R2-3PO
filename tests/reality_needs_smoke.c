@@ -29,6 +29,121 @@ static void fail(const char *message)
     exit(1);
 }
 
+/* Source-only fixtures: inspect separate owner ledgers without changing their
+   data. ATTACH is used only for a cross-owner read in the isolated test. */
+static int learning_scalar(const char *sql)
+{
+    sqlite3 *db = NULL;
+    sqlite3_stmt *st = NULL;
+    if (sqlite3_open(R2_HOME "/r2_reality.db", &db) != SQLITE_OK ||
+        sqlite3_exec(db, "ATTACH DATABASE '" R2_HOME "/r2_rewards.db' AS rew;"
+                         "ATTACH DATABASE '" R2_HOME "/r2_addictions.db' AS habit;",
+                     NULL, NULL, NULL) != SQLITE_OK ||
+        sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK ||
+        sqlite3_step(st) != SQLITE_ROW)
+        fail("could not inspect food learning receipts");
+    int n = sqlite3_column_int(st, 0);
+    sqlite3_finalize(st);
+    sqlite3_close(db);
+    return n;
+}
+
+static void learning_fixture_sql(const char *path, const char *sql)
+{
+    sqlite3 *db = NULL;
+    if (sqlite3_open(path, &db) != SQLITE_OK ||
+        sqlite3_exec(db, sql, NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not configure food learning failure fixture");
+    sqlite3_close(db);
+}
+
+static void verify_food_learning_independent_recovery(void)
+{
+    static const char *reality = R2_HOME "/r2_reality.db";
+    static const char *rewards = R2_HOME "/r2_rewards.db";
+    static const char *habits = R2_HOME "/r2_addictions.db";
+    const char *a = "learning_fixture_a", *b = "learning_fixture_b";
+    int64_t first = 0, second = 0, other = 0;
+
+    /* Ensure that only the receiver insert fails; the authoritative meal
+       must still commit. Later feedback for that food cannot overtake it. */
+    learning_fixture_sql(habits,
+        "CREATE TRIGGER reject_learning_a BEFORE INSERT ON addiction_events "
+        "WHEN NEW.target='learning_fixture_a' BEGIN SELECT RAISE(IGNORE); END;");
+    if (r2_fridge_add_item(a, "fixture A", 2, 20.0, 1.0, "A", "taste") != 0 ||
+        r2_fridge_add_item(b, "fixture B", 1, 20.0, 1.0, "B", "taste") != 0 ||
+        r2_reality_fridge_eat_with_experience(a, -1.0, &first) != 0 || first <= 0 ||
+        r2_reality_rate_food_experience(a, first, 2, "first explicit rating") != 0 ||
+        r2_reality_fridge_eat_with_experience(a, -1.0, &second) != 0 || second <= first ||
+        r2_reality_fridge_eat_with_experience(b, -1.0, &other) != 0 || other <= 0)
+        fail("receiver failure prevented authoritative meals or feedback");
+    for (int i = 0; i < 4; ++i)
+        if (r2_reality_tick() != 0) fail("learning replay tick failed");
+    if (learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery WHERE "
+        "food_name='learning_fixture_a' AND reward_done=1 AND addiction_done=0") != 3 ||
+        learning_scalar("SELECT COUNT(*) FROM rew.reward_events WHERE target='learning_fixture_a'") != 2 ||
+        learning_scalar("SELECT COUNT(*) FROM habit.addiction_events WHERE target='learning_fixture_a'") != 0 ||
+        learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery WHERE "
+        "food_name='learning_fixture_b' AND reward_done=1 AND addiction_done=1") != 1)
+        fail("a blocked food prevented independent reward/other-food progress");
+
+    /* The opposite failure: Addiction commits despite a blocked Reward
+       owner. Keep a separate source ACK failure for B's next meal. */
+    learning_fixture_sql(habits, "DROP TRIGGER reject_learning_a");
+    learning_fixture_sql(rewards,
+        "CREATE TRIGGER reject_learning_b BEFORE INSERT ON reward_events "
+        "WHEN NEW.target='learning_fixture_b' BEGIN SELECT RAISE(IGNORE); END;");
+    learning_fixture_sql(reality,
+        "CREATE TRIGGER reject_learning_a_ack BEFORE UPDATE OF addiction_done ON r2_food_learning_delivery "
+        "WHEN NEW.food_name='learning_fixture_a' AND NEW.addiction_done=1 "
+        "BEGIN SELECT RAISE(IGNORE); END;");
+    if (r2_fridge_add_item(b, "fixture B", 1, 20.0, 1.0, "B", "taste") != 0 ||
+        r2_reality_fridge_eat(b, -1.0) != 0)
+        fail("reward failure prevented authoritative meal");
+    for (int i = 0; i < 4; ++i)
+        if (r2_reality_tick() != 0) fail("learning replay tick failed");
+    if (learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery WHERE "
+        "food_name='learning_fixture_b' AND reward_done=0 AND addiction_done=1") != 1 ||
+        learning_scalar("SELECT COUNT(*) FROM habit.addiction_events WHERE target='learning_fixture_b'") != 2 ||
+        learning_scalar("SELECT COUNT(*) FROM rew.reward_events WHERE target='learning_fixture_b'") != 1 ||
+        learning_scalar("SELECT COUNT(*) FROM habit.addiction_events WHERE target='learning_fixture_a'") != 1 ||
+        learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery WHERE "
+        "food_name='learning_fixture_a' AND addiction_done=0") != 3)
+        fail("receiver commit/ACK interruption duplicated a choice or allowed overtaking");
+
+    learning_fixture_sql(rewards, "DROP TRIGGER reject_learning_b");
+    learning_fixture_sql(reality, "DROP TRIGGER reject_learning_a_ack");
+    learning_fixture_sql(reality,
+        "CREATE TRIGGER reject_learning_b_ack BEFORE UPDATE OF reward_done ON r2_food_learning_delivery "
+        "WHEN NEW.food_name='learning_fixture_b' AND NEW.reward_done=1 "
+        "BEGIN SELECT RAISE(IGNORE); END;");
+    for (int i = 0; i < 4; ++i)
+        if (r2_reality_tick() != 0) fail("learning replay tick failed");
+    if (learning_scalar("SELECT COUNT(*) FROM rew.reward_events WHERE target='learning_fixture_b'") != 2 ||
+        learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery WHERE "
+        "food_name='learning_fixture_b' AND reward_done=0 AND addiction_done=1") != 1)
+        fail("reward commit/ACK interruption duplicated a reward or lost pending receipt");
+
+    learning_fixture_sql(reality, "DROP TRIGGER reject_learning_b_ack");
+    r2_reality_shutdown();
+    if (r2_reality_init() != 0) fail("food learning restart failed");
+    for (int i = 0; i < 4; ++i)
+        if (r2_reality_tick() != 0) fail("learning replay tick failed");
+    if (learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery WHERE "
+        "food_name IN ('learning_fixture_a','learning_fixture_b') AND reward_done=1 AND addiction_done=1") != 5 ||
+        learning_scalar("SELECT COUNT(*) FROM rew.reward_events WHERE target IN ('learning_fixture_a','learning_fixture_b')") != 4 ||
+        learning_scalar("SELECT COUNT(*) FROM habit.addiction_events WHERE target IN ('learning_fixture_a','learning_fixture_b')") != 5 ||
+        learning_scalar("SELECT enjoyment FROM habit.addiction_targets WHERE target='learning_fixture_a'") != 100 ||
+        learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery d "
+        "JOIN habit.addiction_events e ON e.reality_food_key=d.delivery_key "
+        "WHERE d.food_name='learning_fixture_a' AND d.score=e.reality_food_score "
+        "AND d.occurred_at=e.occurred_at") != 3 ||
+        learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery d "
+        "JOIN habit.addiction_events e ON e.reality_food_key=d.delivery_key "
+        "WHERE d.food_name='learning_fixture_a' AND d.is_rating=0 AND d.score=-1") != 1)
+        fail("restart did not preserve exactly-once learning and original score sequence");
+}
+
 static void verify_complete_legacy_inventory(void)
 {
     sqlite3 *db = NULL;
@@ -1593,9 +1708,25 @@ int main(void)
     if (count_factual_events("[food_consumed] R2 ate inventory_crash_eat_commit,") != 0 ||
         count_factual_events("[fridge_food_consumed] R2 ate inventory_crash_eat_commit directly") != 0)
         fail("post-commit injection did not stop before factual delivery");
+    if (learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery WHERE "
+                        "food_name='inventory_crash_eat_commit' AND reward_done=0 AND addiction_done=0") != 1 ||
+        learning_scalar("SELECT COUNT(*) FROM rew.reward_events WHERE target='inventory_crash_eat_commit'") != 0 ||
+        learning_scalar("SELECT COUNT(*) FROM habit.addiction_events WHERE target='inventory_crash_eat_commit'") != 0)
+        fail("interrupted committed meal lost its source receipt or delivered prematurely");
     r2_reality_shutdown();
     if (r2_reality_init() != 0 || r2_reality_tick() != 0 || r2_reality_tick() != 0)
         fail("Reality restart could not recover committed fridge meal");
+    if (learning_scalar("SELECT COUNT(*) FROM r2_food_learning_delivery d "
+        "JOIN r2_food_experiences e ON e.id=d.experience_id "
+        "JOIN rew.reward_events r ON r.reality_meal_key=d.delivery_key "
+        "JOIN habit.addiction_events a ON a.reality_food_key=d.delivery_key "
+        "WHERE d.food_name='inventory_crash_eat_commit' AND d.is_rating=0 "
+        "AND d.reward_done=1 AND d.addiction_done=1 AND d.occurred_at=e.eaten_at "
+        "AND r.occurred_at=d.occurred_at AND a.occurred_at=d.occurred_at "
+        "AND r.expires_at=e.eaten_at+1800 AND a.reality_food_score=d.score") != 1 ||
+        learning_scalar("SELECT COUNT(*) FROM rew.reward_events WHERE target='inventory_crash_eat_commit'") != 1 ||
+        learning_scalar("SELECT COUNT(*) FROM habit.addiction_events WHERE target='inventory_crash_eat_commit'") != 1)
+        fail("restart did not deliver exact original meal learning once per owner");
     if (count_factual_events("[food_consumed] R2 ate inventory_crash_eat_commit,") != 1 ||
         count_factual_events("[fridge_food_consumed] R2 ate inventory_crash_eat_commit directly") != 1)
         fail("committed meal did not replay each original factual record exactly once");
@@ -2418,7 +2549,7 @@ int main(void)
        combined Reality context. Missing data is labeled explicitly. */
     if (sqlite3_open(path, &db) != SQLITE_OK)
         fail("could not open Reality DB for context resilience test");
-    if (sqlite3_exec(db, "DROP TABLE r2_food_experiences", NULL, NULL, NULL) != SQLITE_OK)
+    if (sqlite3_exec(db, "ALTER TABLE r2_food_experiences RENAME TO r2_food_experiences_fixture_hidden", NULL, NULL, NULL) != SQLITE_OK)
         fail("could not inject optional food-history query failure");
     sqlite3_close(db);
     char *context = r2_reality_context();
@@ -2429,6 +2560,14 @@ int main(void)
         fail("one unavailable optional subsystem must not discard all Reality context");
     }
     free(context);
+
+    /* Keep the original owner and its retained learning receipts intact.
+       The temporary missing-table projection test is not a history deletion. */
+    if (sqlite3_open(path, &db) != SQLITE_OK ||
+        sqlite3_exec(db, "ALTER TABLE r2_food_experiences_fixture_hidden RENAME TO r2_food_experiences",
+                     NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not restore food-history fixture");
+    sqlite3_close(db);
 
     /* Simulate an upgrade from the old increasing-hunger scale. The migration
        must invert it once (20 -> 80 fullness), then remain idempotent. */
@@ -2467,6 +2606,7 @@ int main(void)
     if (hunger < 79.9 || hunger > 80.1)
         fail("hunger semantics migration must not invert state again on later restarts");
     verify_complete_food_metrics();
+    verify_food_learning_independent_recovery();
     verify_distinct_inventory_mirrors();
     verify_location_delivery_replay();
     r2_reality_shutdown();

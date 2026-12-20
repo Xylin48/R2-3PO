@@ -42,6 +42,9 @@ static pthread_mutex_t location_transition_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Serializes independent destination publication and Reality acknowledgements.
  * Mirror reservations and all file writers are protected by reality_lock. */
 static pthread_mutex_t factual_replay_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t food_learning_replay_lock = PTHREAD_MUTEX_INITIALIZER;
+static sqlite3_int64 food_learning_cursor[2];
+static void food_learning_replay(void);
 static int64_t factual_log_cursor = 0;
 
 static int reality_ready = 0;
@@ -3493,6 +3496,7 @@ int r2_reality_fridge_eat_with_experience(const char *food, double fullness,
     if (inventory_transfer_journal_clear() != 0)
         fprintf(stderr, "[R2 Fridge] Committed meal journal retained for startup cleanup ('%s').\n", food);
     factual_delivery_replay();
+    food_learning_replay();
     pthread_mutex_unlock(&purchase_lock);
     if (experience_out) *experience_out = experience_id;
     return 0;
@@ -4055,6 +4059,17 @@ int r2_reality_init(void)
         "CREATE INDEX IF NOT EXISTS r2_reality_item_memory_age_idx ON r2_reality_item_memory(collected_at);"
         "CREATE TABLE IF NOT EXISTS r2_food_experiences (id INTEGER PRIMARY KEY AUTOINCREMENT, food_name TEXT NOT NULL COLLATE NOCASE, ingredients TEXT, fullness REAL NOT NULL, energy_bonus REAL NOT NULL, satisfaction INTEGER, notes TEXT, eaten_at INTEGER NOT NULL, rated_at INTEGER, taste TEXT);"
         "CREATE INDEX IF NOT EXISTS r2_food_experiences_food_idx ON r2_food_experiences(food_name,eaten_at);"
+        "CREATE TABLE IF NOT EXISTS r2_food_learning_delivery ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT,delivery_key TEXT NOT NULL UNIQUE,"
+        "experience_id INTEGER NOT NULL REFERENCES r2_food_experiences(id),"
+        "food_name TEXT NOT NULL COLLATE NOCASE,is_rating INTEGER NOT NULL CHECK(is_rating IN (0,1)),"
+        "score INTEGER NOT NULL CHECK(score BETWEEN -1 AND 100),occurred_at INTEGER NOT NULL CHECK(occurred_at>0),"
+        "details TEXT NOT NULL,reward_done INTEGER NOT NULL CHECK(reward_done IN (0,1)),"
+        "addiction_done INTEGER NOT NULL DEFAULT 0 CHECK(addiction_done IN (0,1)),"
+        "CHECK(is_rating=0 OR (score>=0 AND reward_done=1)),UNIQUE(experience_id,is_rating));"
+        "CREATE INDEX IF NOT EXISTS r2_food_learning_reward_idx ON r2_food_learning_delivery(reward_done,id);"
+        "CREATE INDEX IF NOT EXISTS r2_food_learning_addiction_idx ON r2_food_learning_delivery(addiction_done,id);"
+        "CREATE INDEX IF NOT EXISTS r2_food_learning_target_idx ON r2_food_learning_delivery(food_name,addiction_done,id);"
         "CREATE TABLE IF NOT EXISTS r2_food_ingredient_preferences (ingredient TEXT PRIMARY KEY COLLATE NOCASE, satisfaction_sum REAL NOT NULL DEFAULT 0, rating_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);"
         "CREATE TABLE IF NOT EXISTS r2_food_preferences (food_name TEXT PRIMARY KEY COLLATE NOCASE, satisfaction_sum REAL NOT NULL DEFAULT 0, rating_count INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL);"
         "CREATE TABLE IF NOT EXISTS r2_food_experience_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
@@ -4339,6 +4354,7 @@ int r2_reality_init(void)
     }
     money_mirror_write(carried_cash, bank_cash);
     factual_delivery_replay();
+    food_learning_replay();
     bridge_event("reality_engine_started", "R2's persistent reality engine started.",
         "Self-continuity and world-continuity are stored in dedicated r2_reality.db; Life Log and searchable memory remain in r2_memory.db. Physical hierarchy: room/shelf/box and piggybank under room; portable pockets/wallet and fixed home fridge under R2_Home; factual events in log/log.txt.", 0, 0);
     return 0;
@@ -4355,6 +4371,7 @@ void r2_reality_shutdown(void)
     pthread_mutex_lock(&location_transition_lock);
     pthread_mutex_lock(&purchase_lock);
     pthread_mutex_lock(&factual_replay_lock);
+    pthread_mutex_lock(&food_learning_replay_lock);
     pthread_mutex_lock(&reality_lock);
     if (reality_db) {
         sqlite3_wal_checkpoint_v2(reality_db, NULL, SQLITE_CHECKPOINT_PASSIVE, NULL, NULL);
@@ -4364,7 +4381,9 @@ void r2_reality_shutdown(void)
     r2_fridge_shutdown();
     reality_ready = 0;
     factual_log_cursor = 0;
+    food_learning_cursor[0] = food_learning_cursor[1] = 0;
     pthread_mutex_unlock(&reality_lock);
+    pthread_mutex_unlock(&food_learning_replay_lock);
     pthread_mutex_unlock(&factual_replay_lock);
     pthread_mutex_unlock(&purchase_lock);
     pthread_mutex_unlock(&location_transition_lock);
@@ -4689,7 +4708,10 @@ static int reality_tick_purchase_locked(void)
     if (transaction_started)
         rc = reality_finish_write_locked(rc == SQLITE_OK) == 0 ? SQLITE_OK : SQLITE_ERROR;
     pthread_mutex_unlock(&reality_lock);
-    if (rc == SQLITE_OK) factual_delivery_replay();
+    if (rc == SQLITE_OK) {
+        factual_delivery_replay();
+        food_learning_replay();
+    }
     return rc == SQLITE_OK ? 0 : -1;
 }
 
@@ -5547,27 +5569,242 @@ int r2_reality_remove_item(const char *name)
 /* Convert the learned -2..+2 subjective food rating into the shared
  * 0..100 enjoyment scale used by the habit evaluator. Fullness/satiety is
  * deliberately independent; unrated food starts neutral, not pre-liked. */
-static int food_preference_enjoyment_score(const char *food)
+/* The source owns the learned score and the transaction ordering. -1 in
+ * the output means no ratings, never a failed database read. */
+static int food_preference_enjoyment_score_locked(const char *food, int *score)
 {
-    if (!food || !*food || !reality_db) return -1;
-    int score = -1;
-    pthread_mutex_lock(&reality_lock);
+    *score = -1;
     sqlite3_stmt *st = NULL;
-    if (sqlite3_prepare_v2(reality_db,
-        "SELECT satisfaction_sum * 1.0 / rating_count FROM r2_food_preferences "
-        "WHERE food_name=? COLLATE NOCASE AND rating_count>0",
-        -1, &st, NULL) == SQLITE_OK) {
-        bind_text(st, 1, food);
-        if (sqlite3_step(st) == SQLITE_ROW) {
-            double average = sqlite3_column_double(st, 0);
-            score = (int)lround(50.0 + average * 25.0);
-            if (score < 0) score = 0;
-            if (score > 100) score = 100;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT satisfaction_sum,rating_count FROM r2_food_preferences "
+        "WHERE food_name=? COLLATE NOCASE", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = bind_text(st, 1, food) == 0 ? SQLITE_OK : SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    if (rc == SQLITE_ROW) {
+        int sum_type = sqlite3_column_type(st, 0);
+        double sum = sqlite3_column_double(st, 0);
+        sqlite3_int64 count = sqlite3_column_int64(st, 1);
+        if ((sum_type != SQLITE_INTEGER && sum_type != SQLITE_FLOAT) ||
+            sqlite3_column_type(st, 1) != SQLITE_INTEGER || !isfinite(sum) ||
+            count < 0 || (count == 0 && sum != 0.0))
+            rc = SQLITE_CORRUPT;
+        else {
+            if (count > 0) {
+                double average = sum / (double)count;
+                *score = (int)lround(50.0 + fmax(-2.0, fmin(2.0, average)) * 25.0);
+            }
+            rc = sqlite3_step(st);
+            if (rc == SQLITE_ROW) rc = SQLITE_CONSTRAINT;
         }
     }
-    if (st) sqlite3_finalize(st);
-    pthread_mutex_unlock(&reality_lock);
-    return score;
+    if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
+    return rc == SQLITE_DONE ? 0 : -1;
+}
+
+/* Source receipts remain attached to the exact experience even after both
+ * destinations acknowledge. Old experiences are never backfilled. */
+typedef struct {
+    sqlite3_int64 id, experience_id, occurred_at;
+    char key[33], food[REALITY_MAX_TEXT + 1];
+    int is_rating, score, reward_done, addiction_done;
+    char *details;
+} FoodLearningDelivery;
+
+#define FOOD_LEARNING_MATCH \
+    "delivery_key=?1 COLLATE BINARY AND experience_id=?2 AND food_name=?3 COLLATE BINARY " \
+    "AND is_rating=?4 AND score=?5 AND occurred_at=?6 AND details=?7 COLLATE BINARY " \
+    "AND reward_done=?8 AND addiction_done=?9 AND id=?10 "
+#define FOOD_LEARNING_SOURCE \
+    "EXISTS(SELECT 1 FROM r2_food_experiences e WHERE e.id=d.experience_id " \
+    "AND e.food_name=d.food_name COLLATE NOCASE AND " \
+    "(CASE WHEN d.is_rating=1 THEN e.rated_at ELSE e.eaten_at END)=d.occurred_at)"
+
+static int food_learning_bind(sqlite3_stmt *st, const FoodLearningDelivery *d)
+{
+    int rc = sqlite3_bind_text(st, 1, d->key, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, d->experience_id);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, d->food, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 4, d->is_rating);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 5, d->score);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 6, d->occurred_at);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 7, d->details, -1, SQLITE_TRANSIENT);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 8, d->reward_done);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 9, d->addiction_done);
+    return rc;
+}
+
+static int food_learning_matches_locked(const FoodLearningDelivery *d)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "SELECT 1 FROM r2_food_learning_delivery d WHERE " FOOD_LEARNING_MATCH
+        "AND " FOOD_LEARNING_SOURCE, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = food_learning_bind(st, d);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 10, d->id);
+    int valid = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW &&
+        sqlite3_step(st) == SQLITE_DONE;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    return valid;
+}
+
+/* Must be called inside the same native transaction as the meal or rating. */
+static int food_learning_stage_owned(sqlite3_int64 experience_id, const char *food,
+                                     int is_rating, int score, sqlite3_int64 occurred,
+                                     const char *details)
+{
+    if (!reality_db || sqlite3_get_autocommit(reality_db) || experience_id <= 0 ||
+        !food || !*food || strlen(food) > REALITY_MAX_TEXT || occurred <= 0 ||
+        (is_rating != 0 && is_rating != 1) || score < (is_rating ? 0 : -1) ||
+        score > 100 || !details)
+        return -1;
+    FoodLearningDelivery d = {0};
+    d.experience_id = experience_id;
+    d.occurred_at = occurred;
+    d.is_rating = is_rating;
+    d.score = score;
+    d.reward_done = is_rating; /* A rating is not a second meal reward. */
+    d.details = strdup(details);
+    if (!d.details) return -1;
+    memcpy(d.food, food, strlen(food) + 1);
+    unsigned char bytes[16];
+    static const char hex[] = "0123456789abcdef";
+    sqlite3_randomness(sizeof(bytes), bytes);
+    for (size_t i = 0; i < sizeof(bytes); ++i) {
+        d.key[2*i] = hex[bytes[i] >> 4];
+        d.key[2*i+1] = hex[bytes[i] & 15];
+    }
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db,
+        "INSERT INTO r2_food_learning_delivery(delivery_key,experience_id,food_name,"
+        "is_rating,score,occurred_at,details,reward_done,addiction_done) "
+        "VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = food_learning_bind(st, &d);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (valid) d.id = sqlite3_last_insert_rowid(reality_db);
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    valid = valid && d.id > 0 && food_learning_matches_locked(&d);
+    free(d.details);
+    return valid ? 0 : -1;
+}
+
+static int food_learning_load_locked(int addiction, sqlite3_int64 after,
+                                     FoodLearningDelivery *d)
+{
+    *d = (FoodLearningDelivery){0};
+    if (!reality_ready || !reality_db || !sqlite3_get_autocommit(reality_db)) return -1;
+    const char *sql = addiction
+        ? "SELECT d.id,d.delivery_key,d.experience_id,d.food_name,d.is_rating,d.score,"
+          "d.occurred_at,d.details,d.reward_done,d.addiction_done," FOOD_LEARNING_SOURCE
+          " FROM r2_food_learning_delivery d WHERE d.addiction_done=0 AND d.id>? "
+          "AND NOT EXISTS(SELECT 1 FROM r2_food_learning_delivery p "
+          "WHERE p.food_name=d.food_name COLLATE NOCASE AND p.addiction_done=0 AND p.id<d.id) "
+          "ORDER BY d.id LIMIT 1"
+        : "SELECT d.id,d.delivery_key,d.experience_id,d.food_name,d.is_rating,d.score,"
+          "d.occurred_at,d.details,d.reward_done,d.addiction_done," FOOD_LEARNING_SOURCE
+          " FROM r2_food_learning_delivery d WHERE d.reward_done=0 AND d.id>? "
+          "ORDER BY d.id LIMIT 1";
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(reality_db, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, after);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int result = rc == SQLITE_DONE ? 0 : -1;
+    if (rc == SQLITE_ROW) {
+        d->id = sqlite3_column_int64(st, 0);
+        d->experience_id = sqlite3_column_int64(st, 2);
+        d->is_rating = sqlite3_column_int(st, 4);
+        d->score = sqlite3_column_int(st, 5);
+        d->occurred_at = sqlite3_column_int64(st, 6);
+        d->reward_done = sqlite3_column_int(st, 8);
+        d->addiction_done = sqlite3_column_int(st, 9);
+        int valid = sqlite3_column_type(st, 0) == SQLITE_INTEGER && d->id > after &&
+            sqlite3_column_type(st, 2) == SQLITE_INTEGER && d->experience_id > 0 &&
+            sqlite3_column_type(st, 4) == SQLITE_INTEGER &&
+            (d->is_rating == 0 || d->is_rating == 1) &&
+            sqlite3_column_type(st, 5) == SQLITE_INTEGER &&
+            d->score >= (d->is_rating ? 0 : -1) && d->score <= 100 &&
+            sqlite3_column_type(st, 6) == SQLITE_INTEGER && d->occurred_at > 0 &&
+            sqlite3_column_type(st, 8) == SQLITE_INTEGER &&
+            (d->reward_done == 0 || d->reward_done == 1) &&
+            sqlite3_column_type(st, 9) == SQLITE_INTEGER &&
+            (d->addiction_done == 0 || d->addiction_done == 1) &&
+            (!d->is_rating || d->reward_done == 1) &&
+            (addiction ? !d->addiction_done : !d->reward_done) &&
+            sqlite3_column_int(st, 10) == 1 &&
+            factual_read_fixed(st, 1, d->key, sizeof(d->key)) == 0 &&
+            strlen(d->key) == 32 && strspn(d->key, "0123456789abcdef") == 32 &&
+            factual_read_fixed(st, 3, d->food, sizeof(d->food)) == 0 &&
+            factual_read_text(st, 7, &d->details, 0) == 0 &&
+            sqlite3_step(st) == SQLITE_DONE;
+        if (valid) result = 1;
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) result = -1;
+    return result;
+}
+
+static int food_learning_ack_locked(FoodLearningDelivery *d, int addiction)
+{
+    if (!reality_db || sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK)
+        return -1;
+    sqlite3_stmt *st = NULL;
+    const char *sql = addiction
+        ? "UPDATE r2_food_learning_delivery SET addiction_done=1 WHERE " FOOD_LEARNING_MATCH
+        : "UPDATE r2_food_learning_delivery SET reward_done=1 WHERE " FOOD_LEARNING_MATCH;
+    int rc = sqlite3_prepare_v2(reality_db, sql, -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = food_learning_bind(st, d);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 10, d->id);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int valid = rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK) valid = 0;
+    if (addiction) d->addiction_done = 1;
+    else d->reward_done = 1;
+    return factual_finish_owned(valid && food_learning_matches_locked(d));
+}
+
+#undef FOOD_LEARNING_MATCH
+#undef FOOD_LEARNING_SOURCE
+
+/* Independent destination lanes. Within Addiction a food's own source
+ * commit sequence is strict, including ratings at the same second. A failed
+ * food cannot block another food or the separate reward lane. Never hold
+ * Reality's owner lock while entering either receiver. */
+static void food_learning_replay(void)
+{
+    pthread_mutex_lock(&food_learning_replay_lock);
+    for (int addiction = 0; addiction <= 1; ++addiction) {
+        for (int i = 0; i < FACTUAL_REPLAY_BATCH; ++i) {
+            FoodLearningDelivery d;
+            pthread_mutex_lock(&reality_lock);
+            int found = food_learning_load_locked(addiction, food_learning_cursor[addiction], &d);
+            pthread_mutex_unlock(&reality_lock);
+            if (found != 1) {
+                if (found < 0 && d.id > food_learning_cursor[addiction]) {
+                    food_learning_cursor[addiction] = d.id;
+                    free(d.details);
+                    fprintf(stderr, "[R2 Reality] Food learning source row unreadable; retained.\n");
+                    continue;
+                }
+                free(d.details);
+                food_learning_cursor[addiction] = 0;
+                break;
+            }
+            food_learning_cursor[addiction] = d.id;
+            int delivered = addiction
+                ? r2_addiction_deliver_food_once(d.food, d.key, d.score, d.is_rating,
+                                                d.details, d.occurred_at)
+                : r2_reward_apply_food_once(d.food, d.key, d.occurred_at);
+            if (delivered >= 0) {
+                pthread_mutex_lock(&reality_lock);
+                int ack = food_learning_ack_locked(&d, addiction);
+                pthread_mutex_unlock(&reality_lock);
+                if (ack != 0)
+                    fprintf(stderr, "[R2 Reality] Food learning acknowledgement remains pending.\n");
+            } else
+                fprintf(stderr, "[R2 Reality] Food learning destination remains pending.\n");
+            free(d.details);
+        }
+    }
+    pthread_mutex_unlock(&food_learning_replay_lock);
 }
 
 static int reality_eat_internal(const char *food, double fullness, int consume_tracked_item, double energy_override,
@@ -5668,6 +5905,8 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
         "starvation_72h_logged", "no", "Reset by qualifying food intake"))
         rc = SQLITE_CONSTRAINT;
     int64_t experience_id = 0;
+    sqlite3_int64 eaten_at = (sqlite3_int64)time(NULL);
+    if (rc == SQLITE_DONE && eaten_at <= 0) rc = SQLITE_ERROR;
     if (rc == SQLITE_DONE) {
         st = NULL;
         if (sqlite3_prepare_v2(reality_db,
@@ -5677,7 +5916,7 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
             if (rc == SQLITE_OK) rc = bind_text(st, 2, fridge_ingredients ? fridge_ingredients : metric.ingredients) == 0 ? SQLITE_OK : SQLITE_ERROR;
             if (rc == SQLITE_OK) rc = sqlite3_bind_double(st, 3, fullness);
             if (rc == SQLITE_OK) rc = sqlite3_bind_double(st, 4, energy_bonus);
-            if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, (sqlite3_int64)time(NULL));
+            if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, eaten_at);
             if (rc == SQLITE_OK) rc = bind_text(st, 6, fridge_taste ? fridge_taste : metric.taste) == 0 ? SQLITE_OK : SQLITE_ERROR;
             if (rc == SQLITE_OK) rc = sqlite3_step(st);
         } else rc = SQLITE_ERROR;
@@ -5686,6 +5925,23 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
             else rc = SQLITE_CONSTRAINT;
         }
         if (st) sqlite3_finalize(st);
+    }
+    if (rc == SQLITE_DONE) {
+        int score = -1;
+        char *details = NULL;
+        if (food_preference_enjoyment_score_locked(food, &score) != 0)
+            rc = SQLITE_ERROR;
+        else {
+            int n = score >= 0
+                ? asprintf(&details, "Food=%s; configured fullness=%.1f; learned food enjoyment=%d/100.",
+                           food, fullness, score)
+                : asprintf(&details, "Food=%s; configured fullness=%.1f; no Reality rating available.",
+                           food, fullness);
+            if (n < 0 || food_learning_stage_owned(experience_id, food, 0, score,
+                                                   eaten_at, details) != 0)
+                rc = SQLITE_ERROR;
+        }
+        free(details);
     }
     free(metric.line);
     char summary[REALITY_MAX_TEXT + 128];
@@ -5757,21 +6013,6 @@ static int reality_eat_internal(const char *food, double fullness, int consume_t
                   food, fullness, consumed_tracked_item ? "yes" : "no",
                   fridge_ingredients ? "fridge database" :
                       consumed_tracked_item ? "tracked inventory" : "configured food metric");
-    /* A real eating choice feeds the shared habit evaluator using R2's
-       accumulated subjective ratings for this food; unrated food is neutral. */
-    int learned_enjoyment = food_preference_enjoyment_score(food);
-    char *habit_details = NULL;
-    int details_status = learned_enjoyment >= 0
-        ? asprintf(&habit_details, "Food=%s; configured fullness=%.1f; learned food enjoyment=%d/100.",
-                   food, fullness, learned_enjoyment)
-        : asprintf(&habit_details, "Food=%s; configured fullness=%.1f; no Reality rating available.",
-                   food, fullness);
-    if (details_status >= 0) {
-        (void)r2_addiction_record_food_choice(food, learned_enjoyment, habit_details);
-        free(habit_details);
-    }
-    (void)r2_reward_apply(food, "food_consumed", 2,
-        "Food consumption completed and modeled fullness/satisfaction state was updated.", 0);
     return 0;
 }
 
@@ -5788,6 +6029,7 @@ int r2_reality_eat_with_experience(const char *food, double fullness, int64_t *e
     pthread_mutex_lock(&purchase_lock);
     int rc = inventory_prepare_mutation();
     if (rc == 0) rc = reality_eat_internal(food, fullness, 1, -1.0, NULL, NULL, experience_out);
+    if (rc == 0) food_learning_replay();
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }
@@ -5978,6 +6220,8 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
     int rc = sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL);
     sqlite3_stmt *st = NULL;
     sqlite3_int64 experience_id = 0;
+    sqlite3_int64 rated_at = (sqlite3_int64)time(NULL);
+    if (rc == SQLITE_OK && rated_at <= 0) rc = SQLITE_ERROR;
 
     if (rc == SQLITE_OK)
         rc = sqlite3_prepare_v2(reality_db,
@@ -6024,7 +6268,7 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
     if (rc == SQLITE_OK)
         rc = bind_text(st, 2, notes ? notes : "");
     if (rc == SQLITE_OK)
-        rc = sqlite3_bind_int64(st, 3, (sqlite3_int64)time(NULL));
+        rc = sqlite3_bind_int64(st, 3, rated_at);
     if (rc == SQLITE_OK)
         rc = sqlite3_bind_int64(st, 4, experience_id);
     if (rc == SQLITE_OK) {
@@ -6043,7 +6287,7 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
     if (rc == SQLITE_OK)
         rc = sqlite3_bind_double(st, 2, (double)satisfaction);
     if (rc == SQLITE_OK)
-        rc = sqlite3_bind_int64(st, 3, (sqlite3_int64)time(NULL));
+        rc = sqlite3_bind_int64(st, 3, rated_at);
     if (rc == SQLITE_OK)
         rc = sqlite3_step(st);
     if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1)
@@ -6069,7 +6313,7 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
             if (rc == SQLITE_OK)
                 rc = sqlite3_bind_double(st, 2, (double)satisfaction);
             if (rc == SQLITE_OK)
-                rc = sqlite3_bind_int64(st, 3, (sqlite3_int64)time(NULL));
+                rc = sqlite3_bind_int64(st, 3, rated_at);
             if (rc == SQLITE_OK)
                 rc = sqlite3_step(st);
             if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1)
@@ -6078,6 +6322,13 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
         }
     }
 
+    if (rc == SQLITE_DONE) {
+        int score = -1;
+        if (food_preference_enjoyment_score_locked(food, &score) != 0 || score < 0 ||
+            food_learning_stage_owned(experience_id, food, 1, score, rated_at,
+                                      notes ? notes : "") != 0)
+            rc = SQLITE_ERROR;
+    }
     if (rc == SQLITE_DONE) {
         rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
         if (rc != SQLITE_OK)
@@ -6110,10 +6361,7 @@ int r2_reality_rate_food_experience(const char *food, int64_t requested_id,
     free(details);
     free(rated_ingredients);
     free(rated_taste);
-    int learned_enjoyment = food_preference_enjoyment_score(food);
-    if (learned_enjoyment >= 0)
-        (void)r2_addiction_rate_enjoyment(food, "food", learned_enjoyment,
-                                          "food_feedback", notes);
+    food_learning_replay();
     return 0;
 }
 

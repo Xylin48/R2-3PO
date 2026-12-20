@@ -19,6 +19,10 @@ int r2_reward_apply(const char *target, const char *source, int points,
 /* Idempotent reinforcement: 0 applied, 1 already applied, -1 failed. */
 int r2_reward_apply_once(const char *target, const char *source, int points,
                          const char *reason, int voluntary_choice);
+/* Exact Reality meal receipt: original occurrence, 0 applied, 1 already applied,
+ * -1 not acknowledged. Never infer receipts for historical unkeyed rewards. */
+int r2_reward_apply_food_once(const char *food, const char *meal_key,
+                              int64_t occurred_at);
 int r2_reward_current_modifier(const char *target);
 char *r2_reward_context(void); /* Caller frees. */
 

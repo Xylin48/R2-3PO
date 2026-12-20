@@ -106,6 +106,68 @@ with tempfile.TemporaryDirectory(prefix="r2-db-links-") as tmp:
     assert len(ownership_failures) == 1, ownership_failures
     assert sorted(ownership_failures[0]["orphan_values"]) == [1, 1, 998], ownership_failures
 
+    # A meal receipt cannot satisfy a generic once-key, even with matching
+    # target and source. A pending owner delivery is not an orphan.
+    with sqlite3.connect(rewards) as db:
+        db.execute("ALTER TABLE reward_events ADD COLUMN reality_meal_key TEXT")
+        db.execute("UPDATE reward_events SET reality_meal_key=? WHERE id=1", ("a" * 32,))
+    ownership_failures = [item for item in audit.audit_root(root)["summary"]["relationship_failures"]
+                          if item["source_table"] == "reward_once_keys"]
+    assert sorted(ownership_failures[0]["orphan_values"]) == [1, 1, 1, 998]
+
+    reality = root / "r2_reality.db"
+    habits = root / "r2_addictions.db"
+    with sqlite3.connect(reality) as db:
+        db.executescript("""
+            CREATE TABLE r2_food_experiences(id INTEGER PRIMARY KEY,food_name TEXT,eaten_at INTEGER,rated_at INTEGER);
+            CREATE TABLE r2_food_learning_delivery(id INTEGER PRIMARY KEY,delivery_key TEXT,experience_id INTEGER,
+                food_name TEXT,is_rating INTEGER,score INTEGER,occurred_at INTEGER,details TEXT,reward_done INTEGER,addiction_done INTEGER);
+            INSERT INTO r2_food_experiences VALUES(1,'fixture',100,110),(2,'pending',120,NULL);
+        """)
+        db.executemany("INSERT INTO r2_food_learning_delivery VALUES(?,?,?,?,?,?,?,?,?,?)", [
+            (1, "a"*32, 1, "fixture", 0, -1, 100, "meal", 1, 1),
+            (2, "b"*32, 1, "fixture", 1, 75, 110, "rating", 1, 1),
+            (3, "c"*32, 2, "pending", 0, -1, 120, "pending", 0, 0),
+        ])
+    with sqlite3.connect(rewards) as db:
+        db.executescript("""
+            ALTER TABLE reward_events ADD COLUMN points INTEGER;
+            ALTER TABLE reward_events ADD COLUMN reason TEXT;
+            ALTER TABLE reward_events ADD COLUMN occurred_at INTEGER;
+            ALTER TABLE reward_events ADD COLUMN modifier INTEGER;
+            ALTER TABLE reward_events ADD COLUMN expires_at INTEGER;
+            ALTER TABLE reward_events ADD COLUMN voluntary_choice INTEGER;
+            UPDATE reward_events SET target='fixture',source='food_consumed',points=2,
+                reason='Food consumption completed and modeled fullness/satisfaction state was updated.',
+                occurred_at=100,modifier=4,expires_at=1900,voluntary_choice=0 WHERE id=1;
+        """)
+    with sqlite3.connect(habits) as db:
+        db.execute("CREATE TABLE addiction_events(id INTEGER PRIMARY KEY,reality_food_key TEXT,target TEXT,"
+                   "event_kind TEXT,enjoyment INTEGER,reality_food_score INTEGER,source TEXT,details TEXT,occurred_at INTEGER)")
+        db.executemany("INSERT INTO addiction_events VALUES(?,?,?,?,?,?,?,?,?)", [
+            (1, "a"*32, "fixture", "choice", 50, -1, "eating", "meal", 100),
+            (2, "b"*32, "fixture", "enjoyment", 75, 75, "food_feedback", "rating", 110),
+        ])
+    def food_checks():
+        fresh = audit.audit_root(root)
+        return {item["target_database"]: item for item in
+                audit.audit_relationships(root, fresh["databases"])
+                if item["source_table"] == "r2_food_learning_delivery"}
+    checks = food_checks()
+    assert {name: (item["checked_rows"], item["orphan_count"]) for name,item in checks.items()} == {
+        "r2_reality.db": (3,0), "r2_rewards.db": (1,0), "r2_addictions.db": (2,0),
+    }, checks
+    with sqlite3.connect(habits) as db:
+        db.execute("UPDATE addiction_events SET reality_food_score=50 WHERE id=1")
+    with sqlite3.connect(rewards) as db:
+        db.execute("UPDATE reward_events SET expires_at=1901 WHERE id=1")
+    with sqlite3.connect(reality) as db:
+        db.execute("UPDATE r2_food_experiences SET rated_at=111 WHERE id=1")
+    checks = food_checks()
+    assert checks["r2_reality.db"]["orphan_values"] == ["b"*32]
+    assert checks["r2_rewards.db"]["orphan_values"] == ["a"*32]
+    assert checks["r2_addictions.db"]["orphan_values"] == ["a"*32]
+
     # Legacy copies may lack declared foreign keys on exact reflection links.
     with sqlite3.connect(memory) as db:
         db.executescript("""

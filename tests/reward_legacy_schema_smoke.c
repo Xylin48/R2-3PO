@@ -123,6 +123,49 @@ int main(void)
     }
     free(context);
 
+    /* Exact occurrence receipts survive restart and never refresh an old
+       modifier. Two meals with the same name are separate outcomes. */
+    const char *k1 = "00000000000000000000000000000001";
+    const char *k2 = "00000000000000000000000000000002";
+    int64_t old = (int64_t)time(NULL) - 3600;
+    int total = scalar(reward_db, "SELECT points FROM reward_totals WHERE id=1");
+    /* A trigger can rewrite a successful UPDATE without an SQLite error.
+       The keyed reward must not acknowledge an incorrect cumulative total. */
+    assert(sqlite3_exec(reward_db,
+        "CREATE TRIGGER rewrite_meal_total AFTER UPDATE OF points ON reward_totals "
+        "BEGIN UPDATE reward_totals SET points=NEW.points-1 WHERE id=NEW.id; END;",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_reward_apply_food_once("delayed meal", k1, old) == -1);
+    assert(scalar(reward_db, "SELECT points FROM reward_totals WHERE id=1") == total);
+    assert(scalar(reward_db, "SELECT COUNT(*) FROM reward_events WHERE reality_meal_key IS NOT NULL") == 0);
+    assert(sqlite3_exec(reward_db, "DROP TRIGGER rewrite_meal_total", NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_reward_apply_food_once("delayed meal", k1, old) == 0);
+    assert(r2_reward_current_modifier("delayed meal") == 0);
+    assert(r2_reward_apply_food_once("delayed meal", k2, old) == 0);
+    assert(r2_reward_apply_food_once("delayed meal", k1, old) == 1);
+    assert(r2_reward_apply_food_once("delayed meal", k1, old + 1) == -1);
+    assert(r2_reward_apply_food_once("other meal", k1, old) == -1);
+    assert(scalar(reward_db, "SELECT points FROM reward_totals WHERE id=1") == total + 4);
+    assert(scalar(reward_db, "SELECT COUNT(*) FROM reward_events WHERE target='delayed meal' "
+        "AND expires_at=occurred_at+1800 AND voluntary_choice=0") == 2);
+    assert(scalar(reward_db, "SELECT COUNT(*) FROM reward_events WHERE target='old target' "
+        "AND reality_meal_key IS NULL") == 1);
+    assert(r2_reward_apply("ordered meal", "fixture", -3, "newer correction", 0) == 0);
+    assert(r2_reward_apply_food_once("ordered meal", "00000000000000000000000000000003",
+        (int64_t)time(NULL)-60) == 0);
+    int current = r2_reward_current_modifier("ordered meal");
+    assert(current >= -6 && current <= -5);
+    assert(sqlite3_exec(reward_db,
+        "INSERT INTO reward_once_keys(target,source,created_at) VALUES('delayed meal','food_consumed',0)",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_reward_apply_once("delayed meal", "food_consumed", 1, "ordinary once", 0) == 0);
+    assert(scalar(reward_db, "SELECT COUNT(*) FROM reward_once_keys k JOIN reward_events e "
+        "ON e.id=k.reward_event_id WHERE k.target='delayed meal' AND e.reality_meal_key IS NULL") == 1);
+    r2_reward_shutdown();
+    assert(r2_reward_init() == 0);
+    total = scalar(reward_db, "SELECT points FROM reward_totals WHERE id=1");
+    assert(r2_reward_apply_food_once("delayed meal", k2, old) == 1);
+    assert(scalar(reward_db, "SELECT points FROM reward_totals WHERE id=1") == total);
     r2_reward_shutdown();
     assert(unlink(REWARD_DB_PATH) == 0);
     assert(chdir("/") == 0 && rmdir(root) == 0);

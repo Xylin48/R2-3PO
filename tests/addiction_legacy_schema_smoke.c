@@ -194,6 +194,35 @@ int main(void)
     free(report);
     assert(r2_addiction_record_choice("ageing habit", "activity", 80, "fixture", NULL) == 0);
     assert(scalar_int(db, "SELECT status='inactive' FROM addiction_targets WHERE target='ageing habit'") == 1);
+    /* An exact unknown score is different from a measured neutral score,
+       and replay of an older acknowledged meal must not overwrite a rating. */
+    const char *choice = "00000000000000000000000000000001";
+    const char *rating = "00000000000000000000000000000002";
+    const char *second = "00000000000000000000000000000003";
+    assert(r2_addiction_deliver_food_once("receipt meal", choice, -1, 0, "same details", now-100) == 0);
+    assert(r2_addiction_deliver_food_once("receipt meal", choice, 50, 0, "same details", now-100) == -1);
+    assert(sqlite3_exec(db,
+        "CREATE TRIGGER rewrite_food_target AFTER UPDATE OF status ON addiction_targets "
+        "WHEN NEW.target='receipt meal' BEGIN UPDATE addiction_targets SET enjoyment=10 WHERE target=NEW.target; END;",
+        NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_addiction_deliver_food_once("receipt meal", rating, 90, 1, "rating", now-90) == -1);
+    assert(scalar_int(db, "SELECT enjoyment FROM addiction_targets WHERE target='receipt meal'") == 50);
+    assert(scalar_int(db, "SELECT COUNT(*) FROM addiction_events WHERE target='receipt meal'") == 1);
+    assert(sqlite3_exec(db, "DROP TRIGGER rewrite_food_target", NULL, NULL, NULL) == SQLITE_OK);
+    assert(r2_addiction_deliver_food_once("receipt meal", rating, 90, 1, "rating", now-90) == 0);
+    assert(r2_addiction_deliver_food_once("receipt meal", choice, -1, 0, "same details", now-100) == 0);
+    assert(scalar_int(db, "SELECT enjoyment FROM addiction_targets WHERE target='receipt meal'") == 90);
+    assert(r2_addiction_deliver_food_once("receipt meal", second, 90, 0, "second meal", now-80) == 0);
+    assert(scalar_int(db, "SELECT COUNT(*) FROM addiction_events WHERE target='receipt meal' AND event_kind='choice'") == 2);
+    assert(scalar_int(db, "SELECT COUNT(*) FROM addiction_events WHERE target='receipt meal' "
+        "AND enjoyment=50 AND reality_food_score=-1") == 1);
+    assert(scalar_int(db, "SELECT COUNT(*) FROM addiction_events WHERE target='old target' "
+        "AND reality_food_key IS NOT NULL") == 0);
+    r2_addiction_shutdown();
+    assert(r2_addiction_init() == 0);
+    assert(r2_addiction_deliver_food_once("receipt meal", rating, 90, 1, "rating", now-90) == 0);
+    assert(r2_addiction_deliver_food_once("receipt meal", rating, 89, 1, "rating", now-90) == -1);
+    assert(scalar_int(db, "SELECT COUNT(*) FROM addiction_events WHERE target='receipt meal'") == 3);
     r2_addiction_shutdown();
     sqlite3_close(db);
     puts("Addiction legacy-schema migration smoke passed.");

@@ -935,6 +935,9 @@ def _relationship_check(
             # Reward retries resolve a receipt by ID and its owning key.
             select_columns += ", target, source"
             match_conditions = " AND target=? AND source=?"
+        if source_table == "reward_once_keys" and "reality_meal_key" in target_columns:
+            # Meal receipts have their own namespace, even if target/source match.
+            match_conditions += " AND reality_meal_key IS NULL"
         select_sql = f"SELECT {select_columns} FROM {qs}" + (
             "" if required else f" WHERE {qc} IS NOT NULL"
         )
@@ -972,15 +975,107 @@ def _relationship_check(
     return result
 
 
+def _food_learning_relationship_check(
+    source_db: sqlite3.Connection | None,
+    target_db: sqlite3.Connection | None,
+    target_name: str,
+) -> dict[str, Any]:
+    """Check exact retained source identity or acknowledged native delivery.
+
+    Reality is sampled first; a pending delivery may already exist at its
+    destination, so only committed ACKs require a matching receiver receipt.
+    Older installations without this source table have no such obligations.
+    """
+    source_table = "r2_food_learning_delivery"
+    target_table, target_column = {
+        "r2_reality.db": ("r2_food_experiences", "id"),
+        "r2_rewards.db": ("reward_events", "reality_meal_key"),
+        "r2_addictions.db": ("addiction_events", "reality_food_key"),
+    }[target_name]
+    result: dict[str, Any] = {
+        "name": f"r2_reality.db:{source_table}.delivery_key->{target_name}:{target_table}.{target_column}",
+        "status": "not_checked", "source_database": "r2_reality.db",
+        "source_table": source_table, "source_column": "delivery_key",
+        "target_database": target_name, "target_table": target_table,
+        "target_column": target_column, "checked_rows": 0,
+        "orphan_count": 0, "orphan_values": [],
+    }
+    if source_db is None:
+        result["reason"] = "source database file unavailable"
+        return result
+    try:
+        if not _table_columns(source_db, source_table):
+            result["reason"] = "legacy schema has no food learning deliveries"
+            return result
+        where = {
+            "r2_reality.db": "",
+            "r2_rewards.db": " WHERE is_rating=0 AND reward_done=1",
+            "r2_addictions.db": " WHERE addiction_done=1",
+        }[target_name]
+        query = ("SELECT delivery_key,experience_id,food_name,is_rating,score,"
+                 "occurred_at,details FROM r2_food_learning_delivery" + where + " ORDER BY id")
+        required = {
+            "r2_reality.db": {"id", "food_name", "eaten_at", "rated_at"},
+            "r2_rewards.db": {"reality_meal_key", "target", "source", "points", "reason",
+                              "occurred_at", "modifier", "expires_at", "voluntary_choice"},
+            "r2_addictions.db": {"reality_food_key", "target", "event_kind", "enjoyment",
+                                 "reality_food_score", "source", "details", "occurred_at"},
+        }[target_name]
+        target_ready = target_db is not None and required <= _table_columns(target_db, target_table)
+        for key, experience_id, food, rating, score, occurred, details in source_db.execute(query):
+            result["checked_rows"] += 1
+            valid = (isinstance(key, str) and len(key) == 32
+                     and all(c in "0123456789abcdef" for c in key)
+                     and isinstance(experience_id, int) and experience_id > 0
+                     and isinstance(food, str) and 0 < len(food.encode("utf-8")) <= 4096 and "\x00" not in food
+                     and type(rating) is int and rating in (0, 1)
+                     and type(score) is int and (-1 if rating == 0 else 0) <= score <= 100
+                     and type(occurred) is int and occurred > 0
+                     and (rating == 1 or occurred <= 2**63 - 1 - 1800)
+                     and isinstance(details, str) and "\x00" not in details)
+            matched = False
+            if valid and target_ready and target_db is not None:
+                if target_name == "r2_reality.db":
+                    sql = ("SELECT count(*) FROM r2_food_experiences WHERE id=? "
+                           "AND food_name=? COLLATE NOCASE AND "
+                           + ("rated_at" if rating else "eaten_at") + "=?")
+                    args = (experience_id, food, occurred)
+                elif target_name == "r2_rewards.db":
+                    sql = ("SELECT count(*) FROM reward_events WHERE reality_meal_key=? COLLATE BINARY "
+                           "AND target=? COLLATE BINARY AND source='food_consumed' COLLATE BINARY "
+                           "AND points=2 AND reason=? COLLATE BINARY AND occurred_at=? "
+                           "AND modifier=4 AND expires_at=? AND voluntary_choice=0")
+                    args = (key, food, "Food consumption completed and modeled fullness/satisfaction state was updated.",
+                            occurred, occurred + 1800)
+                else:
+                    sql = ("SELECT count(*) FROM addiction_events WHERE reality_food_key=? COLLATE BINARY "
+                           "AND target=? COLLATE BINARY AND event_kind=? COLLATE BINARY AND enjoyment=? "
+                           "AND reality_food_score=? AND source=? COLLATE BINARY "
+                           "AND details=? COLLATE BINARY AND occurred_at=?")
+                    args = (key, food, "enjoyment" if rating else "choice", 50 if score == -1 else score,
+                            score, "food_feedback" if rating else "eating", details, occurred)
+                matched = target_db.execute(sql, args).fetchone()[0] == 1
+            if not matched:
+                result["orphan_count"] += 1
+                if len(result["orphan_values"]) < 50:
+                    result["orphan_values"].append({"type": "blob", "hex": key.hex()}
+                                                   if isinstance(key, bytes) else key)
+        result["status"] = "checked"
+    except (sqlite3.Error, UnicodeError) as exc:
+        result["status"] = "error"
+        result["reason"] = f"{type(exc).__name__}: {exc}"
+    return result
+
+
 def audit_relationships(
     root: Path, reports: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Read-only relationship traversal with one read snapshot per database."""
     connections: dict[str, sqlite3.Connection | None] = {}
     reopen_errors: dict[str, str] = {}
-    # Rewards references Life Log. Sample the referencing database first so
-    # a concurrent append cannot expose a newer reward against older events.
-    for name in ("r2_rewards.db", "r2_memory.db"):
+    # The Reality ACK references native Reward/Addiction receipts, and
+    # Reward references Life Log. Select source snapshots before destinations.
+    for name in ("r2_reality.db", "r2_rewards.db", "r2_addictions.db", "r2_memory.db"):
         path = root / name
         if reports[name]["error"] is not None or not reports[name]["exists"]:
             connections[name] = None
@@ -1036,6 +1131,18 @@ def audit_relationships(
                 connections[dst_name], dst_name, dst_table, dst_col,
             )
             failed = [name for name in dict.fromkeys((src_name, dst_name))
+                      if name in reopen_errors]
+            if failed:
+                result["status"] = "error"
+                result["reason"] = "; ".join(
+                    f"{name}: relationship audit reopen failed: {reopen_errors[name]}"
+                    for name in failed)
+            output.append(result)
+        for target_name in ("r2_reality.db", "r2_rewards.db", "r2_addictions.db"):
+            result = _food_learning_relationship_check(
+                connections["r2_reality.db"], connections[target_name], target_name,
+            )
+            failed = [name for name in dict.fromkeys(("r2_reality.db", target_name))
                       if name in reopen_errors]
             if failed:
                 result["status"] = "error"

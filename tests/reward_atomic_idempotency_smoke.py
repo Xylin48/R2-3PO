@@ -41,7 +41,7 @@ require("int r2_reward_reconnect_history(" in source
 once_start = source.index("int r2_reward_apply_once(")
 once_end = source.index("\nint r2_reward_current_modifier(", once_start)
 once_body = source[once_start:once_end]
-require("voluntary_choice, 1);" in once_body and "r2_reward_apply(" not in once_body,
+require("voluntary_choice, 1, NULL, 0);" in once_body and "r2_reward_apply(" not in once_body,
         "idempotent rewards must not commit a key before a separate reward transaction")
 
 print("Atomic reward idempotency smoke test passed.")

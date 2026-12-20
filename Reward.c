@@ -22,7 +22,8 @@
 #include <time.h>
 
 #define REWARD_DB_PATH R2_HOME "/r2_rewards.db"
-#define REWARD_TARGET_MAX 256
+#define REWARD_ORDINARY_TARGET_MAX 256
+#define REWARD_TARGET_MAX 4096
 #define REWARD_REASON_MAX 1024
 #define REWARD_DETAILS_CAPACITY (REWARD_TARGET_MAX + 128 + REWARD_REASON_MAX + 384)
 #define REWARD_DECAY_SECONDS (30 * 60)
@@ -124,13 +125,14 @@ static int ensure_db_locked(void)
        voluntary choices without an actual historical indication. */
     const char *required_columns[] = {
         "log_event_id", "memory_indexed",
-        "voluntary_choice", "addiction_choice_indexed"
+        "voluntary_choice", "addiction_choice_indexed", "reality_meal_key"
     };
     const char *alter_statements[] = {
         "ALTER TABLE reward_events ADD COLUMN log_event_id INTEGER",
         "ALTER TABLE reward_events ADD COLUMN memory_indexed INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE reward_events ADD COLUMN voluntary_choice INTEGER NOT NULL DEFAULT 0",
-        "ALTER TABLE reward_events ADD COLUMN addiction_choice_indexed INTEGER NOT NULL DEFAULT 0"
+        "ALTER TABLE reward_events ADD COLUMN addiction_choice_indexed INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE reward_events ADD COLUMN reality_meal_key TEXT"
     };
     for (size_t i = 0; i < sizeof(required_columns) / sizeof(required_columns[0]); ++i) {
         if (reward_ensure_column("reward_events", required_columns[i],
@@ -140,6 +142,13 @@ static int ensure_db_locked(void)
             goto schema_failed;
         }
     }
+    /* Only newly staged Reality meals carry an exact occurrence key. Legacy
+       rows remain unassigned; a matching food name or time is not a receipt. */
+    if (sqlite3_exec(reward_db,
+        "CREATE UNIQUE INDEX IF NOT EXISTS reward_events_reality_meal_key "
+        "ON reward_events(reality_meal_key) WHERE reality_meal_key IS NOT NULL;",
+        NULL, NULL, NULL) != SQLITE_OK)
+        goto schema_failed;
     sqlite3_stmt *totals = NULL;
     int rc = sqlite3_prepare_v2(reward_db,
         "SELECT 1 FROM reward_totals WHERE id=1 AND updated_at IS NOT NULL AND updated_at<>0",
@@ -191,6 +200,7 @@ typedef struct {
     sqlite3_int64 expires_at;
     int voluntary_choice;
     int addiction_choice_indexed;
+    char meal_key[33];
 } PendingReward;
 
 static int copy_reward_text(sqlite3_stmt *st, int column, char *out, size_t capacity)
@@ -219,6 +229,13 @@ static void format_reward_event(const PendingReward *event,
         "reward_total_is_not_a_measure_of_worth.",
         (long long)event->id, event->target, event->source, event->points,
         event->reason, event->modifier, (unsigned long long)duration);
+    if (event->meal_key[0]) {
+        size_t used = strlen(details);
+        if (used < details_size)
+            snprintf(details + used, details_size - used,
+                " reality_meal_key=%s; original_occurrence_epoch=%lld;",
+                event->meal_key, (long long)event->occurred_at);
+    }
 }
 
 static int64_t find_existing_log_event(sqlite3_int64 reward_id)
@@ -346,7 +363,7 @@ static int reward_deliver_addiction_choice(const PendingReward *event)
     if (!event || event->id <= 0) return -1;
     if (!event->voluntary_choice || event->addiction_choice_indexed) return 0;
 
-    char summary[512], details[REWARD_DETAILS_CAPACITY];
+    char summary[REWARD_TARGET_MAX + 128], details[REWARD_DETAILS_CAPACITY];
     format_reward_event(event, summary, sizeof(summary), details, sizeof(details));
     const int enjoyment = event->points >= 0 ?
         50 + event->points * 5 : 50 + event->points * 4;
@@ -379,20 +396,26 @@ static int reward_deliver_addiction_choice(const PendingReward *event)
  * completed reward: older versions could leave that state after a crash. */
 static int reward_apply_internal(const char *target, const char *source, int points,
                                  const char *reason, int voluntary_choice,
-                                 int apply_once)
+                                 int apply_once, const char *meal_key,
+                                 sqlite3_int64 meal_time)
 {
-    if (!valid_text(target, REWARD_TARGET_MAX) ||
+    if (!valid_text(target, meal_key ? REWARD_TARGET_MAX : REWARD_ORDINARY_TARGET_MAX) ||
         !valid_text(source, 128) || !valid_text(reason, REWARD_REASON_MAX) ||
         points == 0 || points < -7 || points > 5)
         return -1;
 
     sqlite3_int64 now = (sqlite3_int64)time(NULL);
+    if (meal_key && (apply_once || voluntary_choice || strlen(meal_key) != 32 ||
+        strspn(meal_key, "0123456789abcdef") != 32 || meal_time <= 0 ||
+        meal_time > INT64_MAX - REWARD_DECAY_SECONDS || now <= 0))
+        return -1;
+    sqlite3_int64 occurred = meal_key ? meal_time : now;
     int modifier = points * 2;
     if (modifier > 10) modifier = 10;
     if (modifier < -14) modifier = -14;
-    sqlite3_int64 expires = now + REWARD_DECAY_SECONDS;
+    sqlite3_int64 expires = occurred + REWARD_DECAY_SECONDS;
     int rc;
-    sqlite3_int64 reward_id = 0;
+    sqlite3_int64 reward_id = 0, original_total = 0;
     sqlite3_stmt *st = NULL;
     int duplicate = 0;
     int once_key_exists = 0, once_key_needs_link = 0;
@@ -427,6 +450,33 @@ static int reward_apply_internal(const char *target, const char *source, int poi
     }
 
     rc = sqlite3_exec(reward_db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    if (rc == SQLITE_OK && meal_key) {
+        /* A retained key is success only for the exact original payload.
+           The existing ordinary once-key namespace remains unchanged. */
+        rc = sqlite3_prepare_v2(reward_db,
+            "SELECT target=?2 COLLATE BINARY AND source=?3 COLLATE BINARY "
+            "AND points=?4 AND reason=?5 COLLATE BINARY AND occurred_at=?6 "
+            "AND modifier=?7 AND expires_at=?8 AND voluntary_choice=0 "
+            "FROM reward_events WHERE reality_meal_key=?1 COLLATE BINARY",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 1, meal_key, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, target, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, source, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 4, points);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 5, reason, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 6, occurred);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 7, modifier);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 8, expires);
+        if (rc == SQLITE_OK) {
+            int step = sqlite3_step(st);
+            if (step == SQLITE_ROW) {
+                duplicate = sqlite3_column_int(st, 0) == 1;
+                if (!duplicate || sqlite3_step(st) != SQLITE_DONE) rc = SQLITE_CONSTRAINT;
+            } else if (step != SQLITE_DONE) rc = step;
+        }
+        if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
+        st = NULL;
+    }
     if (rc == SQLITE_OK && apply_once) {
         /* One-time rewards belong to keys, never merely to targets/sources. */
         rc = sqlite3_prepare_v2(reward_db,
@@ -455,7 +505,7 @@ static int reward_apply_internal(const char *target, const char *source, int poi
         rc = sqlite3_prepare_v2(reward_db,
             "SELECT COUNT(*),COALESCE(MAX(CASE WHEN occurred_at=? THEN id END),MAX(id),0),"
             "SUM(CASE WHEN occurred_at=? THEN 1 ELSE 0 END) "
-            "FROM reward_events WHERE target=? AND source=?",
+            "FROM reward_events WHERE target=? AND source=? AND reality_meal_key IS NULL",
             -1, &st, NULL);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, once_key_created);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, once_key_created);
@@ -491,7 +541,7 @@ static int reward_apply_internal(const char *target, const char *source, int poi
         rc = sqlite3_prepare_v2(reward_db,
             "SELECT id,target,source,points,reason,occurred_at,modifier,expires_at,"
             "voluntary_choice,addiction_choice_indexed "
-            "FROM reward_events WHERE id=? AND target=? AND source=?",
+            "FROM reward_events WHERE id=? AND target=? AND source=? AND reality_meal_key IS NULL",
             -1, &st, NULL);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, once_event_id);
         if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, target, -1, SQLITE_TRANSIENT);
@@ -568,19 +618,41 @@ static int reward_apply_internal(const char *target, const char *source, int poi
         st = NULL;
     }
 
+    /* A meal receipt must prove the event and its exact point increment in
+       the same transaction. Do not infer a total from incomplete legacy rows. */
+    if (rc == SQLITE_OK && meal_key && !duplicate) {
+        rc = sqlite3_prepare_v2(reward_db,
+            "SELECT points FROM reward_totals WHERE id=1", -1, &st, NULL);
+        if (rc == SQLITE_OK) {
+            int step = sqlite3_step(st);
+            if (step != SQLITE_ROW || sqlite3_column_type(st, 0) != SQLITE_INTEGER)
+                rc = SQLITE_CONSTRAINT;
+            else {
+                original_total = sqlite3_column_int64(st, 0);
+                if ((points > 0 && original_total > INT64_MAX - points) ||
+                    (points < 0 && original_total < INT64_MIN - points) ||
+                    sqlite3_step(st) != SQLITE_DONE)
+                    rc = SQLITE_CONSTRAINT;
+            }
+        }
+        if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
+        st = NULL;
+    }
     if (rc == SQLITE_OK && !duplicate) {
         rc = sqlite3_prepare_v2(reward_db,
-            "INSERT INTO reward_events(target,source,points,reason,occurred_at,modifier,expires_at,voluntary_choice)"
-            " VALUES(?,?,?,?,?,?,?,?)", -1, &st, NULL);
+            "INSERT INTO reward_events(target,source,points,reason,occurred_at,modifier,expires_at,voluntary_choice,reality_meal_key)"
+            " VALUES(?,?,?,?,?,?,?,?,?)", -1, &st, NULL);
         if (rc == SQLITE_OK) {
             rc = sqlite3_bind_text(st, 1, target, -1, SQLITE_TRANSIENT);
             if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, source, -1, SQLITE_TRANSIENT);
             if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, points);
             if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 4, reason, -1, SQLITE_TRANSIENT);
-            if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, now);
+            if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, occurred);
             if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 6, modifier);
             if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 7, expires);
             if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 8, voluntary_choice ? 1 : 0);
+            if (rc == SQLITE_OK) rc = meal_key ? sqlite3_bind_text(st, 9, meal_key, -1, SQLITE_TRANSIENT)
+                                               : sqlite3_bind_null(st, 9);
             if (rc == SQLITE_OK) rc = sqlite3_step(st);
             if (rc == SQLITE_DONE) {
                 if (sqlite3_changes(reward_db) != 1)
@@ -630,6 +702,38 @@ static int reward_apply_internal(const char *target, const char *source, int poi
         st = NULL;
     }
 
+    if (rc == SQLITE_OK && meal_key && !duplicate) {
+        rc = sqlite3_prepare_v2(reward_db,
+            "SELECT 1 FROM reward_totals WHERE id=1 AND typeof(points)='integer' "
+            "AND points=?1 AND updated_at=?2", -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, original_total + points);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, now);
+        if (rc == SQLITE_OK && (sqlite3_step(st) != SQLITE_ROW || sqlite3_step(st) != SQLITE_DONE))
+            rc = SQLITE_CONSTRAINT;
+        if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
+        st = NULL;
+    }
+    if (rc == SQLITE_OK && meal_key && !duplicate) {
+        rc = sqlite3_prepare_v2(reward_db,
+            "SELECT 1 FROM reward_events WHERE id=?1 AND reality_meal_key=?2 COLLATE BINARY "
+            "AND target=?3 COLLATE BINARY AND source=?4 COLLATE BINARY "
+            "AND points=?5 AND reason=?6 COLLATE BINARY AND occurred_at=?7 "
+            "AND modifier=?8 AND expires_at=?9 AND voluntary_choice=0", -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, reward_id);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 2, meal_key, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 3, target, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 4, source, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 5, points);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text(st, 6, reason, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 7, occurred);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 8, modifier);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 9, expires);
+        if (rc == SQLITE_OK && (sqlite3_step(st) != SQLITE_ROW || sqlite3_step(st) != SQLITE_DONE))
+            rc = SQLITE_CONSTRAINT;
+        if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
+        st = NULL;
+    }
+
     if (rc == SQLITE_OK) {
         int commit_rc = sqlite3_exec(reward_db, "COMMIT;", NULL, NULL, NULL);
         if (commit_rc != SQLITE_OK) {
@@ -643,6 +747,7 @@ static int reward_apply_internal(const char *target, const char *source, int poi
 
     if (rc != SQLITE_OK) return -1;
     if (duplicate) {
+        if (meal_key) return 1;
         if (!apply_once) return -1;
         /* The durable old intent, not the caller's current preference,
            determines whether an interrupted cross-organ write needs replay. */
@@ -659,12 +764,13 @@ static int reward_apply_internal(const char *target, const char *source, int poi
     snprintf(event.source, sizeof(event.source), "%s", source);
     event.points = points;
     snprintf(event.reason, sizeof(event.reason), "%s", reason);
-    event.occurred_at = now;
+    event.occurred_at = occurred;
     event.modifier = modifier;
     event.expires_at = expires;
     event.voluntary_choice = voluntary_choice ? 1 : 0;
     event.addiction_choice_indexed = 0;
-    char summary[512], details[REWARD_DETAILS_CAPACITY];
+    if (meal_key) memcpy(event.meal_key, meal_key, sizeof(event.meal_key));
+    char summary[REWARD_TARGET_MAX + 128], details[REWARD_DETAILS_CAPACITY];
     format_reward_event(&event, summary, sizeof(summary), details, sizeof(details));
 
     if (r2_log_is_initialized()) {
@@ -693,14 +799,25 @@ int r2_reward_apply(const char *target, const char *source, int points,
                     const char *reason, int voluntary_choice)
 {
     return reward_apply_internal(target, source, points, reason,
-                                 voluntary_choice, 0);
+                                 voluntary_choice, 0, NULL, 0);
 }
 
 int r2_reward_apply_once(const char *target, const char *source, int points,
                          const char *reason, int voluntary_choice)
 {
     return reward_apply_internal(target, source, points, reason,
-                                 voluntary_choice, 1);
+                                 voluntary_choice, 1, NULL, 0);
+}
+
+/* Reality owns the qualifying meal and stable key. Delivery never generates
+   a voluntary activity choice (Reality delivers its food choice separately). */
+int r2_reward_apply_food_once(const char *food, const char *meal_key,
+                              int64_t occurred_at)
+{
+    if (!meal_key) return -1;
+    return reward_apply_internal(food, "food_consumed", 2,
+        "Food consumption completed and modeled fullness/satisfaction state was updated.",
+        0, 0, meal_key, occurred_at);
 }
 
 int r2_reward_reconnect_history(int limit)
@@ -727,7 +844,7 @@ int r2_reward_reconnect_history(int limit)
         }
         rc = sqlite3_prepare_v2(reward_db,
             "SELECT id,COALESCE(log_event_id,0),memory_indexed,target,source,points,reason,occurred_at,modifier,expires_at,"
-            "voluntary_choice,addiction_choice_indexed "
+            "voluntary_choice,addiction_choice_indexed,reality_meal_key "
             "FROM reward_events WHERE (log_event_id IS NULL OR log_event_id=0 OR memory_indexed=0 "
             "OR (voluntary_choice=1 AND addiction_choice_indexed=0)) "
             "AND id>? ORDER BY id LIMIT ?", -1, &st, NULL);
@@ -754,6 +871,21 @@ int r2_reward_reconnect_history(int limit)
                 item->expires_at = sqlite3_column_int64(st, 9);
                 item->voluntary_choice = sqlite3_column_int(st, 10);
                 item->addiction_choice_indexed = sqlite3_column_int(st, 11);
+                item->meal_key[0] = '\0';
+                int keyed = sqlite3_column_type(st, 12) != SQLITE_NULL;
+                if ((keyed && (sqlite3_column_type(st, 12) != SQLITE_TEXT ||
+                               copy_reward_text(st, 12, item->meal_key, sizeof(item->meal_key)) != 0 ||
+                               strlen(item->meal_key) != 32 ||
+                               strspn(item->meal_key, "0123456789abcdef") != 32 ||
+                               strcmp(item->source, "food_consumed") != 0 ||
+                               item->voluntary_choice || item->points != 2 || item->modifier != 4 ||
+                               strcmp(item->reason, "Food consumption completed and modeled fullness/satisfaction state was updated.") != 0 ||
+                               item->occurred_at <= 0 || item->occurred_at > INT64_MAX - REWARD_DECAY_SECONDS ||
+                               item->expires_at != item->occurred_at + REWARD_DECAY_SECONDS)) ||
+                    (!keyed && strlen(item->target) > REWARD_ORDINARY_TARGET_MAX)) {
+                    item->target[0] = '\0';
+                    replay_failed = 1;
+                }
             }
         }
         if (st) sqlite3_finalize(st);
@@ -782,7 +914,7 @@ int r2_reward_reconnect_history(int limit)
                 replay_failed = 1;
                 continue;
             }
-            char summary[512], details[REWARD_DETAILS_CAPACITY];
+            char summary[REWARD_TARGET_MAX + 128], details[REWARD_DETAILS_CAPACITY];
             format_reward_event(item, summary, sizeof(summary), details, sizeof(details));
             if (log_event_id <= 0)
                 log_event_id = r2_log_event_with_memory(R2_LOG_WORLD,
@@ -825,7 +957,7 @@ int r2_reward_current_modifier(const char *target)
     if (ensure_db_locked() == 0 &&
         sqlite3_prepare_v2(reward_db,
             "SELECT modifier,occurred_at,expires_at FROM reward_events "
-            "WHERE target=? COLLATE NOCASE AND expires_at>? ORDER BY id DESC LIMIT 1",
+            "WHERE target=? COLLATE NOCASE AND expires_at>? ORDER BY occurred_at DESC,id DESC LIMIT 1",
             -1, &st, NULL) == SQLITE_OK) {
         int rc = sqlite3_bind_text(st, 1, target, -1, SQLITE_TRANSIENT);
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, now);
@@ -879,7 +1011,7 @@ char *r2_reward_context(void)
 
     rc = sqlite3_prepare_v2(reward_db,
         "SELECT target,points,reason,occurred_at,expires_at FROM reward_events "
-        "ORDER BY id DESC LIMIT 8", -1, &st, NULL);
+        "ORDER BY occurred_at DESC,id DESC LIMIT 8", -1, &st, NULL);
     if (rc != SQLITE_OK) failed = 1;
     while (!failed && (rc = sqlite3_step(st)) == SQLITE_ROW) {
         const char *target = (const char *)sqlite3_column_text(st, 0);
