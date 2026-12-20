@@ -252,8 +252,10 @@ int r2_write_diary(void);
 /* Shared executable selection for model and shell Game Boy commands. */
 const char *r2_gameboy_console_path(void);
 
-/* Sync adapter-verified events from the console command the caller selected. */
+/* One explicit bounded delivery attempt (0 empty, 1 delivered, -1 failure).
+ * Ordinary device commands instead request the idle scheduler's finite sweep. */
 int r2_sync_gameboy_verified_events(const char *path);
+int r2_request_gameboy_verified_sync(const char *path);
 int r2_gameboy_sync_activity(const char *path, const char *started_session);
 /* Shell power-on needs its exact structured session receipt for choice attribution. */
 int r2_gameboy_shell_power_on(const char *path);
