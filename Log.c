@@ -1975,7 +1975,7 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
         if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
         if (rc != SQLITE_ROW) {
             if (rc != SQLITE_DONE)
-                fprintf(stderr, "[R2 Life Log] Could not read pending evidence lane %d: %s\\n",
+                fprintf(stderr, "[R2 Life Log] Could not read pending evidence lane %d: %s\n",
                         lane, sqlite3_errmsg(log_db));
             pthread_mutex_unlock(&log_lock);
             return log_replay_finish(cursor, rc != SQLITE_DONE);
@@ -1987,11 +1987,11 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
         if (conversation) {
             if (archive && log_publish_conversation_archive_locked(id) != 0) {
                 cursor->failed = 1;
-                fprintf(stderr, "[R2 Life Log] Conversation archive remains pending for event #%" PRId64 ".\\n", id);
+                fprintf(stderr, "[R2 Life Log] Conversation archive remains pending for event #%" PRId64 ".\n", id);
             }
             if (links && log_publish_turn_links_locked(id) != 0) {
                 cursor->failed = 1;
-                fprintf(stderr, "[R2 Life Log] Conversation evidence remains pending for event #%" PRId64 ".\\n", id);
+                fprintf(stderr, "[R2 Life Log] Conversation evidence remains pending for event #%" PRId64 ".\n", id);
             }
         }
         pthread_mutex_unlock(&log_lock);
