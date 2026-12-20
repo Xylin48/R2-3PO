@@ -488,7 +488,8 @@ static void seed_legacy_shared_reality_tables(void)
         "CREATE TABLE r2_reality_objects(name TEXT PRIMARY KEY,description TEXT,quantity INTEGER,location TEXT);"
         "INSERT INTO r2_reality_objects(name,description,quantity,location) VALUES"
         "('legacy_stack','Old stack',2,'legacy_container'),"
-        "('legacy_unlisted_stack','Saved at an unlisted location',1,'legacy_unlisted_location');"
+        "('legacy_unlisted_stack','Saved at an unlisted location',1,'legacy_unlisted_location'),"
+        "('tv','Preserved legacy television',2,'legacy_container');"
         "CREATE TABLE r2_reality_self_facts(key TEXT PRIMARY KEY,value TEXT);"
         "INSERT INTO r2_reality_self_facts(key,value) "
         "VALUES('legacy_fact','preserve me'),('invalid_legacy_fact',NULL);"
@@ -582,6 +583,9 @@ static void verify_legacy_shared_reality_migration(void)
          "legacy self-fact was not migrated"},
         {"SELECT COUNT(*) FROM r2_reality_objects WHERE name='legacy_stack' AND quantity=2 AND container='legacy_container'", 1,
          "legacy object stack/container was not migrated"},
+        {"SELECT COUNT(*) FROM r2_reality_objects WHERE name COLLATE BINARY='tv' "
+         "AND description='Preserved legacy television' AND quantity=2 AND container='legacy_container'", 1,
+         "default TV seed shadowed the imported legacy object"},
         {"SELECT COUNT(*) FROM r2_reality_containers WHERE name='legacy_container' AND kind='container'", 1,
          "legacy container was not migrated with a safe default kind"},
         {"SELECT COUNT(*) FROM r2_reality_objects AS o JOIN r2_reality_containers AS c ON c.name=o.container "
@@ -1000,7 +1004,8 @@ int main(void)
     if (sqlite3_open(R2_HOME "/r2_reality.db", &migration_db) != SQLITE_OK ||
         sqlite3_prepare_v2(migration_db,
             "SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM r2_reality_meta WHERE key='legacy_reality_migrated') "
-            "AND NOT EXISTS(SELECT 1 FROM r2_reality_containers WHERE name='legacy_container')",
+            "AND NOT EXISTS(SELECT 1 FROM r2_reality_containers WHERE name='legacy_container') "
+            "AND NOT EXISTS(SELECT 1 FROM r2_reality_objects WHERE name='TV' COLLATE NOCASE)",
             -1, &migration_st, NULL) != SQLITE_OK ||
         sqlite3_step(migration_st) != SQLITE_ROW)
         fail("failed legacy migration recorded a receipt or left a partial import");
@@ -1194,6 +1199,16 @@ int main(void)
         fail("could not remove atomic-move regression trigger");
     sqlite3_close(atomic_db);
 
+    /* Install the exact metric before the failing transfer, so it reaches
+       the intended deletion boundary rather than rejecting missing food data. */
+    char metrics_path[1024];
+    snprintf(metrics_path, sizeof(metrics_path), "%s/room/food_metrics.xml", R2_ROOT);
+    FILE *metrics = fopen(metrics_path, "a");
+    if (!metrics) fail("could not open rollback food metric fixture");
+    if (fputs("\n  <food name=\"fridge_move_failure\" fullness=\"45\" energy=\"4\" ingredients=\"new ingredient\" taste=\"new taste\" />\n", metrics) < 0 ||
+        fclose(metrics) != 0)
+        fail("could not write rollback food metric fixture");
+
     if (r2_reality_add_item("fridge_move_failure", "World copy", "pockets", 1) != 0)
         fail("could not create world item for fridge rollback regression");
     if (r2_fridge_add_item("fridge_move_failure", "Original fridge copy", 2,
@@ -1235,11 +1250,14 @@ int main(void)
     free(fridge_after_rollback);
     /* Remove the deliberate rollback fixture so later autonomous-feeding
        assertions exercise only their own explicitly seeded food stock. */
-    if (r2_reality_remove_item("fridge_move_failure") != 0)
-        fail("could not remove world-side fridge rollback fixture");
+    /* Removing only the injected trigger must make the identical move
+       succeed; this distinguishes a real rollback from an early rejection. */
+    if (r2_reality_move_item("fridge_move_failure", "fridge") != 0)
+        fail("identical fridge move still failed after removing deletion trigger");
     if (r2_fridge_take("fridge_move_failure") != 0 ||
+        r2_fridge_take("fridge_move_failure") != 0 ||
         r2_fridge_take("fridge_move_failure") != 0)
-        fail("could not remove fridge-side rollback fixture");
+        fail("could not retrieve all three committed fridge units");
     if (r2_reality_remove_item("fridge_move_failure") != 0)
         fail("could not remove pocket copy of fridge rollback fixture");
     if (r2_reality_sleep(NAN) == 0)
@@ -1247,15 +1265,12 @@ int main(void)
 
     /* Exercise malformed and zero-fullness XML metrics against the real
        parser. The test root is disposable; append-only fixtures are isolated. */
-    char metrics_path[1024];
-    snprintf(metrics_path, sizeof(metrics_path), "%s/room/food_metrics.xml", R2_ROOT);
-    FILE *metrics = fopen(metrics_path, "a");
+    metrics = fopen(metrics_path, "a");
     if (!metrics) fail("could not open temporary food metrics fixture");
     fputs("\n  <food name=\"burger\" fullness=\"100\" energy=\"10\" ingredients=\"bread,beef,cheese\" taste=\"savory,warm,salty\" />"
           "\n  <food name=\"zero_fullness\" fullness=\"0\" energy=\"0\" />"
           "\n  <food name=\"nan_fullness\" fullness=\"nan\" energy=\"10\" />"
           "\n  <food name=\"nan_energy\" fullness=\"20\" energy=\"nan\" />"
-          "\n  <food name=\"fridge_move_failure\" fullness=\"45\" energy=\"4\" ingredients=\"new ingredient\" taste=\"new taste\" />"
           "\n  <food name=\"inventory_crash_move\" fullness=\"45\" energy=\"4\" ingredients=\"transfer ingredient\" taste=\"transfer taste\" />"
           "\n  <food name=\"inventory_crash_eat\" fullness=\"45\" energy=\"4\" ingredients=\"meal ingredient\" taste=\"meal taste\" />"
           "\n  <food name=\"inventory_crash_eat_commit\" fullness=\"45\" energy=\"4\" ingredients=\"meal ingredient\" taste=\"meal taste\" />\n",
