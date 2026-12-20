@@ -88,8 +88,8 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_terminal_observed(R
     if(!r2_ci_prepared_formation_connections(p) || !r2_ci_prepared_formation_offer_bound(&p->manifest,offer) ||
         (requested!=R2_CI_FORM_OBSOLETE && requested!=R2_CI_FORM_DEFERRED)) return R2_CI_PREPARED_ACK_FAILED;
     R2CIPreparedFormationTerminal c={.manifest=&p->manifest,.offer=offer,.requested=requested,.witness=witness};
-    R2CIPreparedAckResult rc=r2_ci_prepared_formation_disposition_current(p->episodic,p->knowledge,p->queue,
-        &p->manifest,offer->id,r2_ci_prepared_formation_terminal_callback,&c);
+    R2CIPreparedAckResult rc=r2_ci_prepared_formation_disposition_current_proof(p->episodic,p->knowledge,p->queue,
+        &p->manifest,&p->cut_proof,offer->id,r2_ci_prepared_formation_terminal_callback,&c);
     if(rc==R2_CI_PREPARED_ACK_COMMITTED) {*committed=c.committed;*out=c.result;}
     return rc;
 }
@@ -116,7 +116,7 @@ static inline R2CIPreparedFormationLaneStatus r2_ci_prepared_formation_next_prob
         R2_CI_PREPARED_LANE_ERROR:R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) {
         if(yield && yield(yield_context)) return R2_CI_PREPARED_LANE_YIELDED;
-        report->delivery=r2_ci_prepared_recover_one(p->episodic,p->knowledge,&p->manifest,&report->group);
+        report->delivery=r2_ci_prepared_recover_one_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&report->group);
         if(report->delivery==R2_CI_PREPARED_DELIVERY_COMMITTED_RELEASE_FAILED || report->delivery==R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED) return R2_CI_PREPARED_LANE_RECOVERY_REQUIRED;
         return report->delivery<0?R2_CI_PREPARED_LANE_ERROR:R2_CI_PREPARED_LANE_PROGRESS;
     }

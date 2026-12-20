@@ -50,24 +50,30 @@ static inline int r2_ci_prepared_formation_disposition_valid(const R2CIFormation
  * A zero callback result must not leave any writes. An already verified
  * disposition is success even when the queue update is a no-op. Only the
  * semantic callback can authorize a terminal non-receipt disposition. */
-static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
-    const R2CIPreparedManifest *m,int64_t offer,R2CIPreparedFormationAck ack,void *context)
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current_proof(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,int64_t offer,R2CIPreparedFormationAck ack,void *context)
 {
     if(!m || !ack || offer<=0 || !r2_ci_prepared_delivery_connections(source,knowledge) || !queue || queue==source || queue==knowledge ||
         !sqlite3_get_autocommit(queue) || sqlite3_next_stmt(queue,NULL) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_ACK_FAILED;
+        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_ACK_FAILED;
+    }
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAckGuard kg={0},qg={.queue=1};
+    R2CIPreparedReadGuard sg={0};
     R2CIFormationOffer original={0},saved={0};
-    int ki=0,qi=0,committed=0,cleanup=0;
+    int si=0,ki=0,qi=0,committed=0,cleanup=0;
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_tx(source,knowledge,m,&before) || sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before) || sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         !r2_ci_prepared_queue_bound_tx(queue,m) ||
         r2_ci_formation_offer_read_tx(queue,offer,0,&original)!=1) goto done;
+    if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
+    si=1;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_ack_authorize,&kg)!=SQLITE_OK) goto done;
     ki=1;
     if(sqlite3_set_authorizer(queue,r2_ci_prepared_ack_authorize,&qg)!=SQLITE_OK) goto done;
     qi=1;
+    sqlite3_int64 source_changes=sqlite3_total_changes64(source),knowledge_changes=sqlite3_total_changes64(knowledge);
     sqlite3_int64 changes=sqlite3_total_changes64(queue);
     int rc=ack(queue,knowledge,context);
     sqlite3_int64 direct=sqlite3_changes64(queue);
@@ -75,14 +81,17 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current
     qi=0;
     if(sqlite3_set_authorizer(knowledge,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     ki=0;
+    if(sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
+    si=0;
     sqlite3_int64 modified=sqlite3_total_changes64(queue);
-    if(rc<0 || rc>1 || kg.denied || qg.denied || modified<changes ||
+    if(rc<0 || rc>1 || sg.denied || kg.denied || qg.denied || modified<changes ||
+        sqlite3_total_changes64(source)!=source_changes || sqlite3_total_changes64(knowledge)!=knowledge_changes ||
         r2_ci_formation_offer_read_tx(queue,offer,0,&saved)!=1 ||
         !r2_ci_prepared_formation_disposition_valid(&original,&saved,modified-changes,direct,rc) ||
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(knowledge,NULL) ||
         sqlite3_next_stmt(queue,NULL) || sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
         sqlite3_txn_state(knowledge,"main")!=SQLITE_TXN_READ ||
-        sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_tx(source,knowledge,m,&after) ||
+        sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&after) ||
         !r2_ci_prepared_cursor_equal(&before,&after) || !r2_ci_prepared_queue_bound_tx(queue,m) || !r2_ci_prepared_fk_clean(queue)) goto done;
     if(!rc) {
         if(modified==changes) status=R2_CI_PREPARED_ACK_NO_RECEIPT;
@@ -94,12 +103,18 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current
 done:
     if(qi && sqlite3_set_authorizer(queue,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(ki && sqlite3_set_authorizer(knowledge,NULL,NULL)!=SQLITE_OK) cleanup=1;
+    if(si && sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(r2_ci_prepared_rollback_owned(queue)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(proof);
     return status;
 }
+/* The borrowed entry points retain independent current-cut authentication. */
+static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_current(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
+    const R2CIPreparedManifest *m,int64_t offer,R2CIPreparedFormationAck ack,void *context)
+{return r2_ci_prepared_formation_disposition_current_proof(source,knowledge,queue,m,NULL,offer,ack,context);}
 /* The existing receipt-only entry point retains its contract. */
 static inline R2CIPreparedAckResult r2_ci_prepared_formation_ack_current(sqlite3 *source,sqlite3 *knowledge,sqlite3 *queue,
     const R2CIPreparedManifest *m,int64_t offer,R2CIPreparedFormationAck ack,void *context)

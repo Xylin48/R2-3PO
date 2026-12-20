@@ -2,7 +2,16 @@
 #include <stdlib.h>
 #include "r2_ci_prepared_queue_ack.h"
 
-typedef struct {const R2CIPreparedManifest *m;const char *mode;int called;} Fixture;
+typedef struct {const R2CIPreparedManifest *m;sqlite3 *source;const char *mode;int called,walks;} Fixture;
+static int trace_receipts(unsigned mask,void *context,void *stmt,void *detail)
+{
+    (void)detail;Fixture *f=context;
+    if(mask==SQLITE_TRACE_STMT) {
+        const char *sql=sqlite3_sql(stmt);
+        if(sql && !strcmp(sql,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;")) f->walks++;
+    }
+    return 0;
+}
 static int exec(sqlite3 *db,const char *sql)
 {return sqlite3_exec(db,sql,NULL,NULL,NULL)==SQLITE_OK?0:-1;}
 static int reject_commit(void *context) {(void)context;return 1;}
@@ -36,6 +45,7 @@ static int ack(sqlite3 *queue,sqlite3 *knowledge,void *context)
     if(!strcmp(f->mode,"write-no-receipt")) {
         (void)exec(queue,"UPDATE ci_formation_offer SET state=2,candidate=7 WHERE id=1;");return 0;
     }
+    if(!strcmp(f->mode,"proof-deny-source")) (void)exec(f->source,"UPDATE ci_owner_probe SET observation=observation+1;");
     if(!strcmp(f->mode,"deny-knowledge")) (void)exec(knowledge,"DELETE FROM ci_test_formation_receipt;");
     if(!strcmp(f->mode,"deny-meta")) (void)exec(queue,"UPDATE ci_queue_meta SET target=token;");
     if(!strcmp(f->mode,"deny-generation")) (void)exec(queue,"UPDATE ci_formation_offer SET generation=zeroblob(16);");
@@ -71,7 +81,7 @@ int main(int argc,char **argv)
         sqlite3_open_v2(argv[4],&q,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK) return 2;
     const char *settings="PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;";
     if(exec(a,settings) || exec(b,settings) || exec(q,settings)) return 2;
-    const char *mode=argv[5];Fixture ctx={.m=&m,.mode=mode};int status=0;
+    const char *mode=argv[5];Fixture ctx={.m=&m,.source=a,.mode=mode};int status=0;
     int64_t selected=!strcmp(mode,"missing-offer")?999:1;
     R2CIPreparedGroup group={0};
     if(!strcmp(mode,"commit-deny")) sqlite3_commit_hook(q,reject_commit,NULL);
@@ -82,6 +92,20 @@ int main(int argc,char **argv)
         if(exec(q,"BEGIN IMMEDIATE;")) return 2;
         status=r2_ci_prepared_formation_ack_current(a,b,q,&m,selected,ack,&ctx);
         if(sqlite3_get_autocommit(q) || exec(q,"ROLLBACK;")) return 2;
+    } else if(!strcmp(mode,"proof-ack") || !strcmp(mode,"proof-deny-source")) {
+        R2CIPreparedCutProof proof={0};
+        if(sqlite3_trace_v2(b,SQLITE_TRACE_STMT,trace_receipts,&ctx)!=SQLITE_OK) return 2;
+        status=r2_ci_prepared_formation_disposition_current_proof(a,b,q,&m,&proof,selected,ack,&ctx);
+        if(!strcmp(mode,"proof-ack")) {
+            /* A valid reusable proof must avoid the second receipt-prefix
+             * walk in the same pinned snapshots. An unsupported pager
+             * version may still use the original complete fallback. */
+            if(status<0 || (proof.valid && ctx.walks!=1)) return 2;
+            int prior=ctx.walks;
+            int replay=r2_ci_prepared_formation_disposition_current_proof(a,b,q,&m,&proof,selected,ack,&ctx);
+            if(replay!=status || (proof.valid && ctx.walks-prior>1)) return 2;
+        } else if(status!=R2_CI_PREPARED_ACK_FAILED || proof.valid) return 2;
+        if(sqlite3_trace_v2(b,0,NULL,NULL)!=SQLITE_OK) return 2;
     } else status=r2_ci_prepared_formation_ack_current(a,b,q,&m,selected,ack,&ctx);
     if(!sqlite3_get_autocommit(a) || !sqlite3_get_autocommit(b) || !sqlite3_get_autocommit(q) ||
         sqlite3_next_stmt(a,NULL) || sqlite3_next_stmt(b,NULL) || sqlite3_next_stmt(q,NULL)) return 2;

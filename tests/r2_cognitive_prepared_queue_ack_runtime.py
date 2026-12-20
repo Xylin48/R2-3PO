@@ -55,6 +55,7 @@ def run(binary):
                     db.rollback()
                 checks += 1
             check("ack", (0, 1))
+            check("proof-ack", (0, 2))
             check("write-no-receipt", (-1, 1))
             check("missing-offer", (-1, 0))
             check("accept-pending", (-1, 1))
@@ -87,7 +88,9 @@ def run(binary):
             check("ack", (-1, 0), count=1, head=1, b=1)
             check("recover", (3, 0), count=1, head=1, a=1, b=1)
             check("commit-deny", (-1, 1), count=1, head=1, a=1, b=1)
-            check("ack", (1, 1), (2, 7), count=1, head=1, a=1, b=1)
+            check("proof-deny-source", (-1, 1), count=1, head=1, a=1, b=1)
+            assert source.execute("SELECT observation FROM ci_owner_probe WHERE owner=2").fetchone() == (1,)
+            check("proof-ack", (1, 2), (2, 7), count=1, head=1, a=1, b=1)
             check("ack", (1, 1), (2, 7), count=1, head=1, a=1, b=1)
             check("no-receipt-terminal", (-1, 1), (2, 7), count=1, head=1, a=1, b=1)
             check("replace-terminal", (-1, 1), (2, 7), count=1, head=1, a=1, b=1)

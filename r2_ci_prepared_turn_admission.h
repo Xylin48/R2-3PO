@@ -44,13 +44,17 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
         !r2_ci_revision_matches(input,&latest) || sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_queue_binding_tx(q,&p->manifest) || sqlite3_set_authorizer(q,r2_ci_prepared_admit_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
+    sqlite3_int64 source_changes=sqlite3_total_changes64(s),knowledge_changes=sqlite3_total_changes64(k);
     int rc=r2_ci_job_enqueue_using_tx(q,r2_ci_queue_legacy_identity,NULL,&queue,&target,input,&job);
     if(sqlite3_set_authorizer(q,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     installed=0;
-    if(rc || guard.denied || !job || sqlite3_next_stmt(q,NULL) || r2_ci_prepared_queue_binding_tx(q,&p->manifest) ||
+    if(rc || guard.denied || !job || sqlite3_next_stmt(q,NULL) || sqlite3_next_stmt(s,NULL) || sqlite3_next_stmt(k,NULL) ||
+        sqlite3_txn_state(s,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(k,"main")!=SQLITE_TXN_READ ||
+        sqlite3_txn_state(q,"main")!=SQLITE_TXN_WRITE || sqlite3_total_changes64(s)!=source_changes ||
+        sqlite3_total_changes64(k)!=knowledge_changes || r2_ci_prepared_queue_binding_tx(q,&p->manifest) ||
         r2_ci_job_read_using_tx(q,job,r2_ci_queue_legacy_identity,NULL,&verified)!=1 || verified.input.observation>input->observation ||
         !r2_ci_revision_matches(input,&verified.input) ||
-        r2_ci_prepared_current_tx(s,k,&p->manifest,&again) || !r2_ci_prepared_cursor_equal(&cut,&again) ||
+        r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&again) || !r2_ci_prepared_cursor_equal(&cut,&again) ||
         sqlite3_exec(q,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(q)) goto done;
     committed=1;status=R2_CI_PREPARED_ACK_COMMITTED;
 done:
@@ -59,6 +63,7 @@ done:
     if(r2_ci_prepared_rollback_owned(k)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(s)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    if(cleanup || !committed) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=job;
     return status;
 }
