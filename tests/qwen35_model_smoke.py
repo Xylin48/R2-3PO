@@ -327,8 +327,9 @@ require(
 
 
 require(
-    "r2_sync_gameboy_verified_events(device)" in shell
-    and "r2_sync_gameboy_verified_events(console_path)" in core
+    "r2_request_gameboy_verified_sync(device)" in shell
+    and "r2_request_gameboy_verified_sync(console_path)" in core
+    and "gameboy_sync_page(r2_gameboy_console_path(), &gameboy_replay," in core
     and "r2_log_save_gameboy_once(source, event_id, summary, details," in core,
     "shell and model sync verified in-game events through the same durable path",
 )
