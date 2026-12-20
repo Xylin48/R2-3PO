@@ -2367,8 +2367,8 @@ static int shell_gameboy(const char *arg)
     } else if (!command_ok) {
         printf("[Game Boy Advance] Command failed. Check installation, inserted ROM, and mGBA path.\n");
     } else {
-        if (r2_sync_gameboy_verified_events(device) < 0)
-            printf("[Game Boy Advance] Verified event synchronization is incomplete.\n");
+        if (r2_request_gameboy_verified_sync(device) < 0)
+            printf("[Game Boy Advance] Verified event synchronization could not be scheduled.\n");
     }
     /* A failed action may still have reconciled an exited emulator. Use the
      * same live status and duration-bearing history path as model commands. */
