@@ -10,7 +10,7 @@ The loopback model is scripted; this is not real-model accuracy evidence.
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, redirect_stdout
+from contextlib import closing, contextmanager, redirect_stdout
 import json
 import os
 from pathlib import Path
@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import r2_offline_conversation_integration as fixture
 from r2_cognitive_compatibility import (
-    archive, native_snapshot, native_owner_history, store_snapshot, durable_history, preserve_history,
+    archive, native_snapshot, native_owner_history, store_snapshot, durable_history, preserve_history, ro,
 )
 from r2_cognitive_native_installation_receipt import append_receipt, native_installation_receipt
 from r2_cognitive_native_conversation_receipt import (
@@ -32,12 +32,12 @@ from r2_cognitive_installed_native_seed import template_receipt
 from r2_cognitive_layout_fixture import LAYOUTS, install_layout, layout_flags, projection_receipt
 from r2_cognitive_pending_compatibility import compile_fixture
 from r2_cognitive_mixed_extended import (
-    PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run,
+    PENDING, APPLIED, OBSOLETE, seed, extended_status, mixed_run, semantic_path,
     PRESSURE_QUERY, PRESSURE_PLAN, FEEDBACK_QUERY, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY,
     verify_malformed_recall_context, verify_fault_conversations, expected_seed_rows,
 )
 from r2_cognitive_model_observation import ModelObservation, read_model_transcript, canonical_bytes
-from r2_cognitive_host_review import review_pass_timing
+from r2_cognitive_host_review import verify_review
 from r2_cognitive_semantic_backlog import valid_report as valid_semantic_backlog
 from r2_cognitive_reasoning_observation import valid_reasoning_observation, has_completed_review_offer
 from r2_cognitive_workload_receipts import comparison_evidence, corpus_receipt, foreground_request
@@ -297,7 +297,8 @@ def verify_foreground_transport(records, controls, rows, foreground_ids, before_
 
 def verify_trial_transcript(base, trial, *, full_review=False, defer_review=False, malformed=False):
     records, receipt = read_model_transcript(base, trial["model_observation"], fixture.CONVERSATION_OPENING)
-    rows, _ = native_snapshot(base / "workspace")
+    workspace = base / "workspace"
+    rows, generation = native_snapshot(workspace)
     before_restart_ids = {record["event_id"] for record in trial["stopped_native_conversations"][0]["records"]}
     verify_foreground_transport(records, trial["foreground_requests"], rows,
                                 trial["native_cohorts"]["foreground"], before_restart_ids)
@@ -309,9 +310,26 @@ def verify_trial_transcript(base, trial, *, full_review=False, defer_review=Fals
     if full_review:
         if not review or not review.get("roots") or review["candidate"] <= 0:
             raise ValueError("complete native review timing identity missing")
-        measured = review_pass_timing(records, review["candidate"], review["roots"][0][0]-1, defer=defer_review)
-        if canonical_bytes(measured) != canonical_bytes(review.get("pass_timing")):
-            raise ValueError("retained review pass timing differs")
+        # The common seed fixes the thread, candidate and first root.
+        # Rebuild the receipt from the stopped workspace and actual offers.
+        common_base = base.parent.parent / f"common-{SCENARIOS['full-review'][0]}"
+        common = json.loads((common_base / "common.json").read_text(encoding="utf-8"))
+        common_workspace = common_base / "workspace"
+        seed_base = common["bootstrap"]["native_base"]
+        with closing(ro(semantic_path(common_workspace, "workspace"))) as db:
+            ((thread,),) = db.execute("SELECT id FROM ci_thread").fetchall()
+        with closing(ro(semantic_path(common_workspace, "knowledge"))) as db:
+            ((candidate,),) = db.execute(
+                "SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL"
+            ).fetchall()
+        with closing(ro(semantic_path(workspace, "workspace", trial["physical_layout"]))) as db:
+            db.execute("BEGIN")
+            retained = verify_review(db, records, thread, candidate, seed_base, generation,
+                                     defer=defer_review)
+        # The historical restart cut was checked at stop and reopen.
+        reported = {key: value for key, value in review.items() if key != "restart_cut"}
+        if canonical_bytes(retained) != canonical_bytes(reported):
+            raise ValueError("retained semantic review receipts or observed offers differ")
     elif review is not None:
         raise ValueError("unexpected full review timing")
 
