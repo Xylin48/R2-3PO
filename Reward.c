@@ -350,8 +350,8 @@ static int reward_deliver_addiction_choice(const PendingReward *event)
     format_reward_event(event, summary, sizeof(summary), details, sizeof(details));
     const int enjoyment = event->points >= 0 ?
         50 + event->points * 5 : 50 + event->points * 4;
-    if (r2_addiction_record_choice(event->target, "activity", enjoyment,
-                                   "reinforcement", details) != 0)
+    if (r2_addiction_record_choice_at(event->target, "activity", enjoyment,
+                                      "reinforcement", details, event->occurred_at) != 0)
         return -1;
 
     pthread_mutex_lock(&reward_lock);
