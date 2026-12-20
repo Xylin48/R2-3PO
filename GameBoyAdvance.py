@@ -962,6 +962,8 @@ def move_cartridge(db: sqlite3.Connection, filename: str, location: str) -> dict
     slot = db.execute("SELECT rom_path FROM cartridge.cartridge_slot WHERE id=1").fetchone()
     if slot and slot["rom_path"] and Path(slot["rom_path"]).name.casefold() == filename.casefold():
         return {"ok": False, "message": "That cartridge is inserted. Eject it before moving it.", **status_data(db)}
+    if not inventory_file_available(filename) or Path(filename).suffix.lower() not in ROM_EXTENSIONS:
+        return {"ok": False, "message": "That loose cartridge is unavailable; its historical inventory record remains preserved.", **status_data(db)}
     updated_at = utc_now()
     with db:
         db.execute("UPDATE cartridge_inventory SET location=?,updated_at=? WHERE filename=? COLLATE NOCASE", (destination, updated_at, filename))
@@ -1091,7 +1093,7 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
             require_console_state(db, row, power_state="on", emulator_pid=None,
                                   emulator_start_ticks=None, emulator_boot_id=None,
                                   game_started_at=None, session_id=None)
-        return {"ok": True, "message": "Console powered on. The cartridge slot is empty; no emulator was launched.",
+        return {"ok": True, "power_changed": True, "message": "Console powered on. The cartridge slot is empty; no emulator was launched.",
                 **status_data(db)}
     proc = None
     try:
@@ -1153,14 +1155,14 @@ def power_on(db: sqlite3.Connection) -> dict[str, Any]:
     state = status_data(db)
     if not state["game_running"] or state["session_id"] != session_id:
         return {"ok": False, "message": "mGBA stopped before startup could be confirmed.", **state}
-    return {"ok": True, "message": f"Console powered on; started {title}.", **state}
+    return {"ok": True, "power_changed": True, "message": f"Console powered on; started {title}.", **state}
 
 
 def power_off(db: sqlite3.Connection) -> dict[str, Any]:
     row = reconcile(db)
     check_command_cancelled()
     if row["power_state"] == "off":
-        return {"ok": True, "message": "The console is already powered off.", **status_data(db)}
+        return {"ok": True, "power_changed": False, "message": "The console is already powered off.", **status_data(db)}
     pid = row["emulator_pid"]
     title = row["cartridge_title"] or "unknown game"
     session_id = row["session_id"]
@@ -1196,7 +1198,7 @@ def power_off(db: sqlite3.Connection) -> dict[str, Any]:
         require_console_state(db, row, power_state="off", emulator_pid=None,
                               emulator_start_ticks=None, emulator_boot_id=None,
                                   game_started_at=None, session_id=None)
-    return {"ok": True, "message": "Console powered off. No in-game save command or save state was issued.",
+    return {"ok": True, "power_changed": True, "message": "Console powered off. No in-game save command or save state was issued.",
             **status_data(db)}
 
 
