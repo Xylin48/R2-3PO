@@ -120,7 +120,19 @@ def main() -> int:
         assert result["power_state"] == "on"
         assert result["cartridge_inserted"] is False
         assert result["emulator_pid"] is None
-        run(root, emulator, "power", "off")
+        assert result["power_changed"] is True
+        stopped = run(root, emulator, "power", "off")
+        assert stopped["power_state"] == "off" and stopped["power_changed"] is True
+        with sqlite3.connect(root / "State" / "console_state.db") as state_db:
+            off_count = state_db.execute(
+                "SELECT COUNT(*) FROM console_events WHERE event_type='console_powered_off'"
+            ).fetchone()[0]
+            repeated = run(root, emulator, "power", "off")
+            assert repeated["ok"] is True and repeated["power_changed"] is False
+            assert repeated["power_state"] == "off"
+            assert state_db.execute(
+                "SELECT COUNT(*) FROM console_events WHERE event_type='console_powered_off'"
+            ).fetchone()[0] == off_count
         # An event failure must not leave the empty console powered on.
         reject_event_and_run(root, emulator, "console_powered_on_empty",
                              "power", "on")
@@ -184,6 +196,27 @@ def main() -> int:
             assert state_db.execute(
                 "SELECT location,updated_at FROM cartridge_inventory WHERE filename='External.gba'"
             ).fetchone() == ("pockets", "2001-01-01T00:00:00Z")
+        # A disappeared cartridge keeps its historical row, but cannot move.
+        with sqlite3.connect(root / "State" / "console_state.db") as state_db:
+            before = state_db.execute(
+                "SELECT location,updated_at FROM cartridge_inventory WHERE filename='Second.gba'"
+            ).fetchone()
+            moves = state_db.execute(
+                "SELECT COUNT(*) FROM console_events WHERE event_type='cartridge_moved'"
+            ).fetchone()[0]
+            (cartridges / "Second.gba").unlink()
+            missing = next(item for item in run(root, emulator, "list")
+                           if item["filename"] == "Second.gba")
+            assert missing["file_available"] is False
+            rejected = run(root, emulator, "move", "Second.gba", "shelf", expect_ok=False)
+            assert "unavailable" in rejected["message"]
+            assert state_db.execute(
+                "SELECT location,updated_at FROM cartridge_inventory WHERE filename='Second.gba'"
+            ).fetchone() == before
+            assert state_db.execute(
+                "SELECT COUNT(*) FROM console_events WHERE event_type='cartridge_moved'"
+            ).fetchone()[0] == moves
+            (cartridges / "Second.gba").write_bytes(rom)
         # Reading an unchanged inventory must not overwrite the last-change
         # timestamp. Previously every status/list call silently rewrote it.
         with sqlite3.connect(root / "State" / "console_state.db") as state_db:
@@ -286,6 +319,7 @@ def main() -> int:
         result = run(root, emulator, "power", "on")
         assert result["power_state"] == "on"
         assert result["game_running"] is True
+        assert result["power_changed"] is True
         assert result["emulator_pid"] is not None
         with sqlite3.connect(root / "State" / "console_state.db") as state_db:
             assert state_db.execute("SELECT COUNT(*) FROM console_pending_launch").fetchone()[0] == 0
