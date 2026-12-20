@@ -11241,8 +11241,8 @@ int r2_gameboy_shell_power_on(const char *path)
                gameboy_json_string(response, "database", "unknown"));
     }
     if (success) {
-        if (r2_sync_gameboy_verified_events(path) < 0)
-            printf("[Game Boy Advance] Verified event synchronization is incomplete.\n");
+        if (r2_request_gameboy_verified_sync(path) < 0)
+            printf("[Game Boy Advance] Verified event synchronization could not be scheduled.\n");
     } else {
         printf("[Game Boy Advance] Command failed. Check installation, inserted ROM, and mGBA path.\n");
     }
@@ -11336,6 +11336,7 @@ static int gameboy_sync_verified_event(const char *path, json_object *item)
             reward_points > 0) < 0)
         return -1;
 
+    if (r2_is_shutting_down()) return -1;
     char event_id_text[32];
     char *ack_output = NULL;
     snprintf(event_id_text, sizeof(event_id_text), "%lld", (long long)event_id);
@@ -11347,31 +11348,105 @@ static int gameboy_sync_verified_event(const char *path, json_object *item)
     return acknowledged ? 0 : -1;
 }
 
-/* Both callers use the same Life Log, Reward, and console acknowledgement order.
- * Serializing delivery prevents the shell and model from racing the same row. */
+/* Foreground commands only request delivery. The original native outbox,
+ * exact Life Log/Reward identities and per-event ACK remain authoritative. */
+static atomic_int gameboy_sync_requested = ATOMIC_VAR_INIT(0);
+
+int r2_request_gameboy_verified_sync(const char *path)
+{
+    if (!path || !*path || strcmp(path, r2_gameboy_console_path()) ||
+        r2_is_shutting_down()) return -1;
+    atomic_store(&gameboy_sync_requested, 1);
+    return 0;
+}
+
+typedef struct {
+    int64_t after, through;
+    int failed;
+} R2GameboyReplayCursor;
+
+/* One native row per call, including a finite captured high-water. Return
+ * 1 examined, 0 exhausted, 2 yielded, -1 invalid/unavailable page.
+ * Failed rows remain pending and the next finite sweep retries them. */
+static int gameboy_sync_page(const char *path, R2GameboyReplayCursor *cursor,
+                             int (*yield)(void))
+{
+    if (!path || !*path || !cursor || r2_is_shutting_down()) return -1;
+    if (cursor->through > 0 && cursor->after == cursor->through) return 0;
+    if (yield && yield()) return 2;
+    static pthread_mutex_t sync_lock = PTHREAD_MUTEX_INITIALIZER;
+    int locked = yield ? pthread_mutex_trylock(&sync_lock) : pthread_mutex_lock(&sync_lock);
+    if (locked != 0) return yield && locked == EBUSY ? 2 : -1;
+    char after[32], through[32], *output = NULL;
+    snprintf(after, sizeof(after), "%" PRId64, cursor->after);
+    snprintf(through, sizeof(through), "%" PRId64, cursor->through);
+    int rc = run_gameboy_console(path, "events_page", after, through, &output);
+    json_object *page = rc == 0 ? gameboy_parse_response(output) : NULL;
+    free(output);
+    json_object *bound = NULL, *events = NULL;
+    int result = -1;
+    if (!json_object_is_type(page, json_type_object) ||
+        !json_object_object_get_ex(page, "through", &bound) ||
+        !json_object_is_type(bound, json_type_int) ||
+        !json_object_object_get_ex(page, "events", &events) ||
+        !json_object_is_type(events, json_type_array) ||
+        json_object_array_length(events) > 1) goto done;
+    int64_t end = json_object_get_int64(bound);
+    if (end < cursor->after || (cursor->through && end != cursor->through))
+        goto done;
+    cursor->through = end;
+    if (json_object_array_length(events) == 0) {
+        result = 0;
+        goto done;
+    }
+    json_object *item = json_object_array_get_idx(events, 0), *id = NULL;
+    if (!json_object_is_type(item, json_type_object) ||
+        !json_object_object_get_ex(item, "event_id", &id) ||
+        !json_object_is_type(id, json_type_int)) goto done;
+    int64_t identity = json_object_get_int64(id);
+    if (identity <= cursor->after || identity > cursor->through) goto done;
+    if (r2_is_shutting_down() || (yield && yield())) {
+        result = 2;
+        goto done;
+    }
+    if (gameboy_sync_verified_event(path, item) != 0)
+        cursor->failed = 1;
+    cursor->after = identity;
+    result = 1;
+done:
+    if (page) json_object_put(page);
+    pthread_mutex_unlock(&sync_lock);
+    return result;
+}
+
 int r2_sync_gameboy_verified_events(const char *path)
 {
-    if (!path || !*path) return -1;
-    static pthread_mutex_t sync_lock = PTHREAD_MUTEX_INITIALIZER;
-    pthread_mutex_lock(&sync_lock);
-    char *output = NULL;
-    int rc = run_gameboy_console(path, "events", NULL, NULL, &output);
-    json_object *events = rc == 0 ? gameboy_parse_response(output) : NULL;
-    free(output);
-    int synced = 0;
-    int incomplete = !json_object_is_type(events, json_type_array);
-    if (!incomplete) {
-        size_t count = json_object_array_length(events);
-        for (size_t i = 0; i < count; ++i) {
-            if (gameboy_sync_verified_event(path, json_object_array_get_idx(events, i)) == 0)
-                ++synced;
-            else
-                incomplete = 1;
-        }
+    R2GameboyReplayCursor cursor = {0};
+    int rc = gameboy_sync_page(path, &cursor, NULL);
+    return rc < 0 || cursor.failed ? -1 : rc;
+}
+
+/* Resume an existing device outbox after restart without implicitly
+ * creating a new device or powering it on. Launchers pass the same root. */
+static int gameboy_existing_delivery_store(void)
+{
+    const char *path = r2_gameboy_console_path();
+    if (access(path, X_OK) != 0) return 0;
+    const char *root = getenv("R2_GAMEBOY_ROOT");
+    if (!root || !*root) root = getenv("R2_GAMEBOY_DIR");
+    char resolved[PATH_MAX];
+    if (!root || !*root) {
+        if (!realpath(path, resolved)) return 0;
+        char *slash = strrchr(resolved, '/');
+        if (!slash) return 0;
+        *slash = '\0';
+        root = resolved;
     }
-    if (events) json_object_put(events);
-    pthread_mutex_unlock(&sync_lock);
-    return incomplete ? -1 : synced;
+    char state[PATH_MAX];
+    int n = snprintf(state, sizeof(state), "%s/State/console_state.db", root);
+    struct stat st;
+    return n > 0 && (size_t)n < sizeof(state) && stat(state, &st) == 0 &&
+        S_ISREG(st.st_mode);
 }
 
 static int r2_parse_control_positive_id(const char *text, long long *id_out)
@@ -12579,12 +12654,10 @@ static char *process_tools_with_capture_status(
             }
 
             if (command_ok) {
-                int synced_events = r2_sync_gameboy_verified_events(console_path);
-                if (synced_events > 0)
-                    APPEND("GAME BOY: synchronized %d verified in-game event(s) with the Life Log.\n",
-                           synced_events);
-                else if (synced_events < 0)
-                    APPEND("GAME BOY: verified event synchronization is incomplete.\n");
+                if (r2_request_gameboy_verified_sync(console_path) == 0)
+                    APPEND("GAME BOY: verified event synchronization scheduled.\n");
+                else
+                    APPEND("GAME BOY: verified event synchronization could not be scheduled.\n");
             }
 
             /* Even a rejected operation can have reconciled a previously
@@ -18405,6 +18478,10 @@ static void *post_turn_scheduler(void *opaque)
     uint64_t last_scan = r2_log_elapsed_ms();
     unsigned diary_repair_pending = 0;
     R2PersistentReplay evidence_replay = {0};
+    R2GameboyReplayCursor gameboy_replay = {0};
+    int gameboy_replay_active = 0;
+    if (gameboy_existing_delivery_store())
+        atomic_store(&gameboy_sync_requested, 1);
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     uint64_t last_native_tick = last_scan;
 #endif
@@ -18429,6 +18506,8 @@ static void *post_turn_scheduler(void *opaque)
             last_scan = now;
             evidence_replay.pending |= R2_LOG_REPLAY_CONVERSATIONS | R2_LOG_REPLAY_REFLECTIONS;
             diary_repair_pending = R2_DIARY_REPAIR_HISTORY | R2_DIARY_REPAIR_MIRRORS;
+            if (gameboy_existing_delivery_store())
+                atomic_store(&gameboy_sync_requested, 1);
         }
         int native_due = 1;
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
@@ -18439,6 +18518,21 @@ static void *post_turn_scheduler(void *opaque)
 #endif
         if ((periodic || native_due) && evidence_replay.pending)
             replay_persistent_evidence(&evidence_replay);
+        if ((periodic || native_due) && !r2_diary_repair_yield()) {
+            if (!gameboy_replay_active && atomic_exchange(&gameboy_sync_requested, 0)) {
+                gameboy_replay = (R2GameboyReplayCursor){0};
+                gameboy_replay_active = 1;
+            }
+            if (gameboy_replay_active) {
+                int rc = gameboy_sync_page(r2_gameboy_console_path(), &gameboy_replay,
+                                          r2_diary_repair_yield);
+                if (rc <= 0) {
+                    gameboy_replay_active = 0;
+                    if (rc < 0 || gameboy_replay.failed)
+                        fprintf(stderr, "[Game Boy Advance] Verified event delivery remains pending.\n");
+                }
+            }
+        }
         if (periodic || (native_due && atomic_load(&post_turn_replay_requested)))
             resume_post_turn_learning();
         if ((periodic || native_due) && !(diary_repair_pending & R2_DIARY_REPAIR_MIRRORS) &&
