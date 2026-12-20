@@ -3782,7 +3782,8 @@ void r2_reality_shutdown(void)
        closing either Reality or fridge handles. Lock order matches mutators. */
     /* A named movement may be between its Reality and Life Log commits.
        Keep its original connection alive until delivery/acknowledgement
-       finishes. Neither purchase nor location acquires the other's lock. */
+       finishes. Location changes and purchases share purchase_lock in
+       this same location -> purchase -> Reality order. */
     pthread_mutex_lock(&location_transition_lock);
     pthread_mutex_lock(&purchase_lock);
     pthread_mutex_lock(&reality_lock);
@@ -3925,6 +3926,7 @@ int r2_reality_transition_location(const char *location, int home)
         pthread_mutex_unlock(&location_transition_lock);
         return -1;
     }
+    pthread_mutex_lock(&purchase_lock);
     pthread_mutex_lock(&reality_lock);
     int rc = reality_ready && reality_db
         ? sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL)
@@ -3961,6 +3963,7 @@ int r2_reality_transition_location(const char *location, int home)
     if (rc == SQLITE_OK)
         __atomic_store_n(&reality_home_state, home, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&reality_lock);
+    pthread_mutex_unlock(&purchase_lock);
     if (rc != SQLITE_OK) {
         pthread_mutex_unlock(&location_transition_lock);
         return -1;
@@ -3982,6 +3985,7 @@ int r2_reality_set_location(int home)
     /* Legacy direct callers cannot bypass an outstanding named movement
        delivery or race the two-store transition coordinator. */
     pthread_mutex_lock(&location_transition_lock);
+    pthread_mutex_lock(&purchase_lock);
     pthread_mutex_lock(&reality_lock);
     int result = -1;
     if (reality_begin_write_locked()) {
@@ -4014,6 +4018,7 @@ int r2_reality_set_location(int home)
         if (result == 0) __atomic_store_n(&reality_home_state, home, __ATOMIC_RELEASE);
     }
     pthread_mutex_unlock(&reality_lock);
+    pthread_mutex_unlock(&purchase_lock);
     pthread_mutex_unlock(&location_transition_lock);
     return result;
 }
@@ -5582,8 +5587,10 @@ char *r2_reality_money_context(void)
     pthread_mutex_unlock(&purchase_lock);
     char out[768];
     snprintf(out,sizeof(out),
-        "MONEY ACCOUNT (derived from physical files): carried cash=$%.2f; piggybank=$%.2f; total=$%.2f. Each money/money(N) file is $1; change.txt stores cents. Deleting a bill removes that dollar permanently; no restart refill occurs.",
-        cash/100.0,bank/100.0,(cash+bank)/100.0);
+        "MONEY ACCOUNT (derived from physical files): carried cash=$%.2f; piggybank=$%.2f; total=$%.2f. %s Each money/money(N) file is $1; change.txt stores cents. Deleting a bill removes that dollar permanently; no restart refill occurs.",
+        cash/100.0,bank/100.0,(cash+bank)/100.0,
+        reality_is_home() ? "Wallet and piggybank are accessible at home." :
+                            "Away from home: only carried cash is spendable; piggybank is inaccessible.");
     return strdup(out);
 }
 static int money_transfer(double amount, int deposit)
@@ -5598,6 +5605,11 @@ static int money_transfer(double amount, int deposit)
     money_dir_path(1, piggybank, sizeof(piggybank));
     pthread_mutex_lock(&purchase_lock);
     pthread_mutex_lock(&reality_lock);
+    if (!reality_is_home()) {
+        pthread_mutex_unlock(&reality_lock);
+        pthread_mutex_unlock(&purchase_lock);
+        return -1; /* The piggybank does not travel with R2. */
+    }
 
     sqlite3_int64 cash = 0, bank = 0;
     sqlite3_int64 old_cash = 0, old_bank = 0;
@@ -5845,8 +5857,13 @@ static int purchase_journal_recover(void)
     char wallet[1200], piggybank[1200];
     money_dir_path(0,wallet,sizeof(wallet));
     money_dir_path(1,piggybank,sizeof(piggybank));
+    /* An unchanged bank balance is not part of this purchase's charge.
+       Recover any legacy interrupted directory transaction, but do not
+       replace untouched piggybank money as part of a wallet-only purchase. */
     if (money_set_dir_balance(wallet,keep_charge ? new_cash : old_cash,NULL) != 0 ||
-        money_set_dir_balance(piggybank,keep_charge ? new_bank : old_bank,NULL) != 0 ||
+        (old_bank != new_bank ?
+            money_set_dir_balance(piggybank,keep_charge ? new_bank : old_bank,NULL) :
+            money_recover_transactions(piggybank)) != 0 ||
         money_read_locked(NULL,NULL) != 0) {
         fprintf(stderr,"[R2 Money] Purchase recovery could not reconcile physical balances; journal retained.\\n");
         return -1;
@@ -5881,7 +5898,8 @@ int r2_reality_buy_item(const char *name, const char *description,
     money_dir_path(1,piggybank,sizeof(piggybank));
     pthread_mutex_lock(&purchase_lock);
     pthread_mutex_lock(&reality_lock);
-    if (inventory_transfer_recover_locked()!=0 ||
+    if (!container_accessible(destination) ||
+        inventory_transfer_recover_locked()!=0 ||
         purchase_journal_recover()!=0 || money_journal_recover(NULL)!=0) {
         pthread_mutex_unlock(&reality_lock);
         pthread_mutex_unlock(&purchase_lock);
@@ -5897,7 +5915,9 @@ int r2_reality_buy_item(const char *name, const char *description,
     sqlite3_int64 cash=0, bank=0;
     int rc=money_read_locked(&cash,&bank);
     sqlite3_int64 old_cash=cash, old_bank=bank;
-    if (rc==0 && cash+bank<cents) rc=-1;
+    /* The bank balance may be known to the host accounting system, but
+       only carried cash is spendable while R2 is away from home. */
+    if (rc==0 && (reality_is_home() ? cash+bank : cash)<cents) rc=-1;
     sqlite3_int64 new_cash=cash, new_bank=bank;
     if (rc==0) {
         sqlite3_int64 spend_cash=cash<cents?cash:cents;
@@ -5909,7 +5929,7 @@ int r2_reality_buy_item(const char *name, const char *description,
         rc=purchase_journal_begin(old_cash,old_bank,new_cash,new_bank,name,
             description ? description : "Purchased item",destination,pre_quantity,pre_container);
     if (rc==0 && (money_set_dir_balance(wallet,new_cash,NULL)!=0 ||
-                  money_set_dir_balance(piggybank,new_bank,NULL)!=0 ||
+                  (new_bank != old_bank && money_set_dir_balance(piggybank,new_bank,NULL)!=0) ||
                   money_read_locked(&cash,&bank)!=0)) rc=-1;
     if (rc!=0) {
         /* If an intent was persisted, recovery owns rollback; never erase it
@@ -5960,8 +5980,9 @@ int r2_reality_buy_item(const char *name, const char *description,
     char summary[REALITY_MAX_TEXT + 128];
     snprintf(summary, sizeof(summary), "R2 purchased %s for $%.2f.", name, cents / 100.0);
     bridge_eventf("purchase", summary, 1, 1,
-                  "Item=%s; price=$%.2f; destination=%s; wallet cash paid first, then piggybank.",
-                  name, cents / 100.0, destination);
+                  "Item=%s; price=$%.2f; destination=%s; wallet paid=$%.2f; piggybank paid=$%.2f.",
+                  name, cents / 100.0, destination,
+                  (old_cash-new_cash)/100.0, (old_bank-new_bank)/100.0);
     return 0;
 }
 
