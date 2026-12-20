@@ -62,11 +62,11 @@ static inline int r2_ci_prepared_extended_read(R2CIPreparedConnections *p,const 
         sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut) &&
         sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&binding))
+        !r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,quota,&p->work_integrity,&binding))
         n=r2_ci_prepared_extended_read_tx(p->work,&p->manifest,id,&v,&s,&found);
     int a=r2_ci_prepared_rollback_owned(p->work),b=r2_ci_prepared_rollback_owned(p->knowledge),
         c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || c) return -2;
+    if(a || b || c) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};return -2;}
     if(n<0) return -1;
     if(n==1) {*out=v;*stage=s;*state=found;}
     return n;
@@ -120,7 +120,7 @@ static inline int r2_ci_prepared_extended_copy_callback(sqlite3 *knowledge,void 
     c->work_owned=1;
     R2CIExtendedPending actual={0};R2CIExtendedStage source={0},dest={0};
     R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;R2CIPreparedAuxBinding binding={0};
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding) ||
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding) ||
         r2_ci_prepared_extended_read_tx(p->work,&p->manifest,c->pending->receipt,&actual,&source,&state)!=1 ||
         state!=R2_CI_KINTENT_PENDING || !r2_ci_prepared_extended_same(c->pending,&actual)) return -1;
     int n=r2_ci_extended_result_replay_named_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&source);
@@ -168,8 +168,10 @@ static inline R2CIPreparedExtendedStageStatus r2_ci_prepared_extended_stage_step
     R2CIPreparedWriteResult rc=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_extended_copy_callback,&c);
     int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
-    if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
+    if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
+        p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
         return R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
+    }
     if(rc!=R2_CI_PREPARED_WRITE_COMMITTED) return R2_CI_PREPARED_EXT_STAGE_ERROR;
     if(c.status!=R2_CI_PREPARED_EXT_STAGE_APPLIED) return c.status;
     ack=r2_ci_prepared_extended_replay(p,quota,&pending);

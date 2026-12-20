@@ -158,10 +158,37 @@ static inline int r2_ci_prepared_replace_members(sqlite3 *db,int64_t first,int64
     }
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE && ok && done?0:-1;
 }
-/* Compute the same immutable group hash before sealing or on readback.
- * The caller owns the source snapshot and has validated its lineage. */
-static inline int r2_ci_prepared_group_hash_tx(sqlite3 *db,const R2CIPreparedManifest *m,
-    int64_t first,int64_t last,unsigned char out[32])
+typedef enum {
+    R2_CI_PREPARED_SPAN_OVERLAP,
+    R2_CI_PREPARED_SPAN_TAIL,
+    R2_CI_PREPARED_SPAN_CHECKED_WIDTH
+} R2CIPreparedSpanLookup;
+
+/* New groups and their immediate predecessor are next to the event tail.
+ * Selecting by last leaves all possible crossings in the result and
+ * avoids revisiting the earlier prefix. An older or unknown shape may
+ * still use the original full-overlap predicate. */
+static inline int r2_ci_prepared_tail_span_index_tx(sqlite3 *db,int64_t last)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,
+        "WITH tail AS (SELECT max(sequence) AS last FROM main.r2_ci_projection_event_v1) "
+        "SELECT 1 FROM main.sqlite_schema,tail WHERE type='index' "
+        "AND tbl_name='r2_ci_projection_ref_replace_v1' "
+        "AND name='sqlite_autoindex_r2_ci_projection_ref_replace_v1_1' AND sql IS NULL "
+        "AND (?1=tail.last OR EXISTS(SELECT 1 FROM main.r2_ci_projection_group_v1 "
+        "WHERE first=?2 AND last=tail.last));",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,last);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,last==INT64_MAX?0:last+1);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok;
+}
+
+/* Retain the original hash byte order. Only the caller doing a complete
+ * same-snapshot span audit may restrict the first key using the width. */
+static inline int r2_ci_prepared_group_hash_span_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    int64_t first,int64_t last,R2CIPreparedSpanLookup lookup,unsigned char out[32])
 {
     if(!db || !m || !out || sqlite3_get_autocommit(db) || first<=0 || last<first) return -1;
     R2CIPreparedGroup group={.first=first,.last=last};sqlite3_stmt *st=NULL;int rc=SQLITE_OK,ok=1;
@@ -180,20 +207,29 @@ static inline int r2_ci_prepared_group_hash_tx(sqlite3 *db,const R2CIPreparedMan
         if(next==group.last) done=1;else next++;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE && done;
-    const char *where=" WHERE first<=? AND last>=?";char sql[180];
-    snprintf(sql,sizeof(sql),"SELECT count(*) FROM main.r2_ci_projection_ref_replace_v1%s;",where);
+    const char *spans=lookup==R2_CI_PREPARED_SPAN_TAIL?
+        "main.r2_ci_projection_ref_replace_v1 INDEXED BY sqlite_autoindex_r2_ci_projection_ref_replace_v1_1":
+        lookup==R2_CI_PREPARED_SPAN_CHECKED_WIDTH?"main.r2_ci_projection_ref_replace_v1 NOT INDEXED":
+        "main.r2_ci_projection_ref_replace_v1";
+    const char *where=lookup==R2_CI_PREPARED_SPAN_CHECKED_WIDTH?
+        "first BETWEEN ?3 AND ?1 AND last>=?2":"last>=?2 AND first<=?1";
+    int64_t earliest=first<=2?1:first-2;
+    char sql[256];
+    snprintf(sql,sizeof(sql),"SELECT count(*) FROM %s WHERE %s;",spans,where);
     st=NULL;rc=ok?sqlite3_prepare_v2(db,sql,-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,group.last);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,group.first);
+    if(rc==SQLITE_OK && lookup==R2_CI_PREPARED_SPAN_CHECKED_WIDTH) rc=sqlite3_bind_int64(st,3,earliest);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int64_t count=rc==SQLITE_ROW?sqlite3_column_int64(st,0):-1;
     ok=rc==SQLITE_ROW && count>=0 && r2_ci_prepared_int(st,0,count) && sqlite3_step(st)==SQLITE_DONE &&
         r2_ci_prepared_hash_u64(ctx,(uint64_t)count);
     ok=sqlite3_finalize(st)==SQLITE_OK && ok;
-    snprintf(sql,sizeof(sql),"SELECT first,last FROM main.r2_ci_projection_ref_replace_v1%s ORDER BY first;",where);
+    snprintf(sql,sizeof(sql),"SELECT first,last FROM %s WHERE %s ORDER BY first;",spans,where);
     st=NULL;rc=ok?sqlite3_prepare_v2(db,sql,-1,&st,NULL):SQLITE_ERROR;
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,group.last);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,group.first);
+    if(rc==SQLITE_OK && lookup==R2_CI_PREPARED_SPAN_CHECKED_WIDTH) rc=sqlite3_bind_int64(st,3,earliest);
     int64_t seen=0,previous=group.first-1;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
         int64_t a=sqlite3_column_int64(st,0),b=sqlite3_column_int64(st,1);
@@ -209,6 +245,16 @@ static inline int r2_ci_prepared_group_hash_tx(sqlite3 *db,const R2CIPreparedMan
     if(!ok) return -1;
     memcpy(out,digest,32);return 0;
 }
+/* Compute the same immutable group hash before sealing or on readback.
+ * The caller owns the source snapshot and has validated its lineage. */
+static inline int r2_ci_prepared_group_hash_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    int64_t first,int64_t last,unsigned char out[32])
+{
+    if(!db || !m || !out || sqlite3_get_autocommit(db) || first<=0 || last<first) return -1;
+    R2CIPreparedSpanLookup lookup=r2_ci_prepared_tail_span_index_tx(db,last)?
+        R2_CI_PREPARED_SPAN_TAIL:R2_CI_PREPARED_SPAN_OVERLAP;
+    return r2_ci_prepared_group_hash_span_tx(db,m,first,last,lookup,out);
+}
 /* Full source-history audit for initial prepared opening and detached
  * acceptance, not a recurrent per-unit read. The caller owns a source
  * snapshot with verified role identity. Check every sealed group (including
@@ -218,7 +264,19 @@ static inline int r2_ci_prepared_history_tx(sqlite3 *db,const R2CIPreparedManife
 {
     int64_t actual=0;
     if(!m || head<0 || r2_ci_prepared_group_head_tx(db,&actual) || actual!=head) return -1;
+    /* Check every retained span once before the group walk. For a
+     * well-typed span of width at most three, only starts within two
+     * of a group can cross its left boundary. The group loop still
+     * rejects crossings, overlap and incorrect member events. */
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
+        "SELECT count(*) FROM main.r2_ci_projection_ref_replace_v1 "
+        "WHERE typeof(first)<>'integer' OR typeof(last)<>'integer' OR first<=0 "
+        "OR last<first OR last-first>2 OR last>?;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,head);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int spans_ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,0) && sqlite3_step(st)==SQLITE_DONE;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !spans_ok) return -1;
+    st=NULL;rc=sqlite3_prepare_v2(db,
         "SELECT first,last,digest FROM main.r2_ci_projection_group_v1 ORDER BY first;",-1,&st,NULL);
     int64_t tail=0;int ok=rc==SQLITE_OK;
     if(ok) while((rc=sqlite3_step(st))==SQLITE_ROW) {
@@ -226,18 +284,11 @@ static inline int r2_ci_prepared_history_tx(sqlite3 *db,const R2CIPreparedManife
         unsigned char seal[32];
         if(tail==INT64_MAX || first!=tail+1 || last<first || last>head ||
             !r2_ci_prepared_int(st,0,first) || !r2_ci_prepared_int(st,1,last) ||
-            r2_ci_prepared_group_hash_tx(db,m,first,last,seal) || !r2_ci_prepared_blob(st,2,seal,32)) {ok=0;break;}
+            r2_ci_prepared_group_hash_span_tx(db,m,first,last,R2_CI_PREPARED_SPAN_CHECKED_WIDTH,seal) ||
+            !r2_ci_prepared_blob(st,2,seal,32)) {ok=0;break;}
         tail=last;
     }
     if(sqlite3_finalize(st)!=SQLITE_OK || !ok || rc!=SQLITE_DONE || tail!=head) return -1;
-    /* The group hashes reject overlapping/cross-boundary spans. Refuse
-     * orphan spans outside those groups, including at the zero cut. */
-    st=NULL;rc=sqlite3_prepare_v2(db,"SELECT count(*) FROM main.r2_ci_projection_ref_replace_v1 "
-        "WHERE typeof(first)<>'integer' OR typeof(last)<>'integer' OR first<=0 OR last<first OR last>?;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,head);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,0) && sqlite3_step(st)==SQLITE_DONE;
-    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
     /* A gap/extra sequence not selected by any contiguous group must not
      * survive merely because max(sequence) matches the durable high-water. */
     st=NULL;rc=sqlite3_prepare_v2(db,"SELECT count(*) FROM main.r2_ci_projection_event_v1;",-1,&st,NULL);

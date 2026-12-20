@@ -43,6 +43,41 @@ static int ack(sqlite3 *work,sqlite3 *knowledge,void *context)
     if(!r2_ci_prepared_scalar(work,pending,1) || exec(work,update) || sqlite3_changes(work)!=1 || !r2_ci_prepared_scalar(work,query,1)) return -1;
     return 1;
 }
+typedef struct {int targets,fks;} AckTrace;
+
+static int ack_trace(unsigned mask,void *context,void *statement,void *unused)
+{
+    (void)unused;
+    AckTrace *trace=context;
+    const char *sql=mask==SQLITE_TRACE_STMT?sqlite3_sql(statement):NULL;
+    if(sql && !strcmp(sql,"SELECT 1 FROM main.ci_thread WHERE target IS NOT ?1 LIMIT 1;")) trace->targets++;
+    if(sql && !strcmp(sql,"PRAGMA main.foreign_key_check;")) trace->fks++;
+    return 0;
+}
+
+static int repeat_ack(Fixture *f,const size_t quota[5],R2CIPreparedAckResult expected)
+{
+    R2CIPreparedConnections *p=f->p;
+    AckTrace trace={0};
+    if(sqlite3_trace_v2(p->work,SQLITE_TRACE_STMT,ack_trace,&trace)!=SQLITE_OK) return -1;
+    int fk_status=0;
+#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
+    int pending=0,high=0;
+    fk_status=sqlite3_db_status(p->work,SQLITE_DBSTATUS_DEFERRED_FKS,&pending,&high,0)==SQLITE_OK && !pending;
+#endif
+    int ok=1;
+    for(int i=0;i<2 && ok;i++) {
+        int reusable=p->work_integrity.valid;
+        trace=(AckTrace){0};
+        ok=r2_ci_prepared_reasoning_ack_current(p,quota,(R2CIPreparedReasonAckKind)f->kind,1,ack,f)==expected &&
+            r2_ci_prepared_aux_connections(p) &&
+            (reusable?(!trace.targets && (!fk_status || !trace.fks)):(trace.targets && trace.fks));
+    }
+    if(sqlite3_trace_v2(p->work,0,NULL,NULL)!=SQLITE_OK || !ok) return -1;
+    printf("%d:%d\n",expected,f->called);
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     if(argc!=9) return 2;
@@ -52,6 +87,12 @@ int main(int argc,char **argv)
     R2CIPreparedConnections p={0};R2CIPreparedAuxBinding binding={0};
     if(r2_ci_prepared_connections_open_semantic_native(&p,paths,native,argv[1],quota,&binding)) return 2;
     Fixture f={.p=&p,.mode=argv[7],.kind=atoi(argv[8])};
+    if(!strcmp(f.mode,"repeat-none") || !strcmp(f.mode,"repeat-committed")) {
+        R2CIPreparedAckResult expected=!strcmp(f.mode,"repeat-none")?R2_CI_PREPARED_ACK_NO_RECEIPT:R2_CI_PREPARED_ACK_COMMITTED;
+        int status=repeat_ack(&f,quota,expected);
+        if(r2_ci_prepared_connections_close(&p) || close(native) || status) return 2;
+        return 0;
+    }
     if(!strcmp(f.mode,"deny")) sqlite3_commit_hook(p.work,deny,NULL);
     sqlite3 *busy=NULL;
     if(!strcmp(f.mode,"busy-source") || !strcmp(f.mode,"busy-work")) {
@@ -62,7 +103,7 @@ int main(int argc,char **argv)
     int64_t receipt=!strcmp(f.mode,"missing-receipt")?999:1;
     int rc=r2_ci_prepared_reasoning_ack_current(&p,quota,(R2CIPreparedReasonAckKind)f.kind,receipt,ack,&f);
     if(busy && (exec(busy,"ROLLBACK;") || sqlite3_close(busy)!=SQLITE_OK)) return 2;
-    if(!r2_ci_prepared_aux_connections(&p)) return 2;
+    if((!strcmp(f.mode,"deny") && p.work_integrity.valid) || !r2_ci_prepared_aux_connections(&p)) return 2;
     printf("%d:%d\n",rc,f.called);
     if(r2_ci_prepared_connections_close(&p) || close(native)) return 2;
     return 0;

@@ -88,13 +88,14 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_begin(R2CIPrepa
     if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_CONCEPT_ERROR;
     status=R2_CI_PREPARED_CONCEPT_ERROR;
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
+    R2CIPreparedAuxIntegrityProof proof_next={0};
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
     R2CIConceptSelection selected={0};R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,index,&p->manifest,&p->cut_proof,&before) ||
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&initial)) goto done;
+        r2_ci_prepared_workspace_write_begin_tx(p,quota,&initial)) goto done;
     if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
     si=1;
     if(sqlite3_set_authorizer(index,r2_ci_prepared_selection_authorize,&kg)!=SQLITE_OK) goto done;
@@ -116,7 +117,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_begin(R2CIPrepa
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(index,"main")!=SQLITE_TXN_READ ||
         sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
         r2_ci_prepared_current_proof_tx(source,index,&p->manifest,&p->cut_proof,&after) || !r2_ci_prepared_cursor_equal(&before,&after) ||
-        r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&checked) ||
+        r2_ci_prepared_workspace_write_end_tx(p,quota,1,&checked,&proof_next) ||
         !r2_ci_delivery_equal(&initial.delivery,&checked.delivery)) goto done;
     if(modified && (sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(work))) goto done;
     status=n;
@@ -127,6 +128,7 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(index)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    r2_ci_prepared_workspace_write_finish(p,&proof_next,status>=0,cleanup);
     if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
     if(status==R2_CI_PREPARED_CONCEPT_PROGRESS) *out=selected;

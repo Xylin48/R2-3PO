@@ -53,6 +53,7 @@ def run(binary, aux, formation):
             check("normal", 0, (-1,0))
             for kind,table,col in ((1,"ci_concept_reasoning","status"),(2,"ci_concept_knowledge_intent","state")):
                 check("normal",kind,(0,1))
+                check("repeat-none",kind,(0,2))
                 check("write-no-result",kind,(-1,1))
                 check("missing-receipt",kind,(-1,0))
                 check("accept-pending",kind,(-1,1))
@@ -77,7 +78,7 @@ def run(binary, aux, formation):
                 work.execute(f"UPDATE {table} SET observation=4 WHERE observation=3 AND {col}=1")
                 check("normal",kind,(-1,1))
                 work.execute(f"UPDATE {table} SET observation=3 WHERE observation=4")
-                check("normal",kind,(1,1),changed=True)
+                check("repeat-committed",kind,(1,2),changed=True)
                 check("normal",kind,(1,1))
                 check("no-result-applied",kind,(-1,1))
             # No disposition can acknowledge an unconfirmed knowledge cut.

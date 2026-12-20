@@ -101,8 +101,8 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_candidate_create(R2CIPr
     if(!quota || candidate<=0 || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CANDIDATE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
     R2CIPreparedCandidateCreate c={.candidate=candidate,.status=R2_CI_PREPARED_CANDIDATE_RETRY};
-    R2CIPreparedReasonWorkStatus n=r2_ci_prepared_reasoning_work_current(p,quota,r2_ci_prepared_candidate_create_tx,&c,
-        r2_ci_prepared_candidate_authorize);
+    R2CIPreparedReasonWorkStatus n=r2_ci_prepared_reasoning_work_bound(p,quota,r2_ci_prepared_candidate_create_tx,&c,
+        r2_ci_prepared_candidate_authorize,1,&c.thread);
     if(n==R2_CI_PREPARED_REASON_WORK_COMMITTED && c.status==R2_CI_PREPARED_CANDIDATE_CREATED) {
         *out=c.thread;return c.status;
     }

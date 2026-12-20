@@ -30,7 +30,7 @@ static inline int r2_ci_prepared_knowledge_publish_callback(sqlite3 *knowledge,v
     R2CIPreparedAuxBinding binding={0};c->semantic=-1;
     if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->work_owned=1;
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding) ||
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding) ||
         r2_ci_prepared_knowledge_operation_read_tx(p->work,&p->manifest,c->operation->receipt,&actual,&state)!=1 ||
         state!=R2_CI_KINTENT_PENDING || !r2_ci_knowledge_operation_same(c->operation,&actual)) return -1;
     /* A concurrent exact publication wins before any eligibility test. */
@@ -141,6 +141,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
             r2_ci_prepared_knowledge_publish_callback,&c);
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
         if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
+            p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
             r2_ci_prepared_knowledge_sweep_reset(sweep);return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
         }
         if(rc==R2_CI_PREPARED_WRITE_COMMITTED) published=1;

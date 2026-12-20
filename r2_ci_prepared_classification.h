@@ -55,10 +55,10 @@ static inline int r2_ci_prepared_classification_read(R2CIPreparedConnections *p,
         sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut) &&
         sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&binding))
+        !r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,quota,&p->work_integrity,&binding))
         n=r2_ci_prepared_classification_read_tx(p->work,&p->manifest,id,&r);
     int a=r2_ci_prepared_rollback_owned(p->work),b=r2_ci_prepared_rollback_owned(p->knowledge),c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || c) return -2;
+    if(a || b || c) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};return -2;}
     if(n<0) return -1;
     if(n) *out=r;
     return n;
@@ -124,7 +124,7 @@ static inline int r2_ci_prepared_classification_publish_callback(sqlite3 *knowle
     R2CIReasoningReceipt actual={0};R2CIPreparedAuxBinding binding={0};c->semantic=-1;
     if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->work_owned=1;
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding) ||
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding) ||
         r2_ci_prepared_classification_read_tx(p->work,&p->manifest,c->receipt->id,&actual)!=1 ||
         actual.state!=R2_CI_REASON_PENDING || !r2_ci_reasoning_receipt_same(c->receipt,&actual)) return -1;
     R2CIPreparedBasisStatus basis=r2_ci_prepared_reason_basis_tx(knowledge,&p->manifest,c->receipt->decision.considered,
@@ -171,8 +171,10 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
         R2CIPreparedClassificationPublish c={.p=p,.quota=quota,.receipt=&r,.basis=&basis,.semantic=-1};
         R2CIPreparedWriteResult written=r2_ci_prepared_write_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_classification_publish_callback,&c);
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
-        if(cleanup || written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED)
+        if(cleanup || written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
+            p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
             return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
+        }
         if(written==R2_CI_PREPARED_WRITE_COMMITTED) published=1;
         else if(c.semantic==R2_CI_REASON_PENDING) return R2_CI_PREPARED_CLASS_WAIT;
         else if(c.semantic==R2_CI_REASON_OBSOLETE) review_obsolete=1;

@@ -39,10 +39,13 @@ def run(binary):
         manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
         checks = 0
 
-        def check(after, code=0, output="idle"):
+        def check(after, code=0, output="idle", mode=None):
             nonlocal checks
             db.commit()
-            p = subprocess.run([binary, str(manifest), str(path), str(after)], capture_output=True, text=True, timeout=10)
+            command = [binary, str(manifest), str(path), str(after)]
+            if mode:
+                command.append(mode)
+            p = subprocess.run(command, capture_output=True, text=True, timeout=10)
             assert p.returncode == code, (after, p.returncode, p.stdout, p.stderr)
             if code == 0:
                 assert p.stdout.strip() == output, p.stdout
@@ -106,6 +109,33 @@ def run(binary):
         check(0, 1)
         good = replace(rows, spans)
         check(0, output=good)
+        # Each earlier span ends before the last two groups. Their count
+        # must not determine how much work either hot overlap query does.
+        db.execute(f"DELETE FROM {E}")
+        db.execute(f"DELETE FROM {G}")
+        db.execute(f"DELETE FROM {R}")
+        db.execute("DELETE FROM sqlite_sequence WHERE name=?", (E,))
+        for seq in range(1, 513):
+            original = image(("integer",seq),token,("integer",2),("integer",seq))
+            event = (seq,"ci_ref","insert",None,original)
+            span = (seq,seq)
+            seal = digest((event,),(span,))
+            db.execute(f"INSERT INTO {E} VALUES(?,?,?,?,?)", event)
+            db.execute(f"INSERT INTO {R} VALUES(?,?)", span)
+            db.execute(f"INSERT INTO {G} VALUES(?,?,?)", (seq,seq,seal))
+            if seq in (511,512):
+                check_output = f"{seq}:{seq}:{seal.hex()}"
+                if seq == 511:
+                    prior_output = check_output
+        check(511, output=check_output, mode="tail")
+        check(510, output=prior_output, mode="tail")
+        check(512, output="history", mode="history")
+        # Use this intentionally permissive fixture schema to simulate a
+        # damaged earlier span extending across the next group's boundary.
+        db.execute(f"DELETE FROM {R} WHERE first=512")
+        db.execute(f"UPDATE {R} SET last=512 WHERE first=1")
+        check(511, 1)
+        check(512, 1, mode="history")
         db.close()
         print(f"prepared group digest: {checks}/{checks} passed")
 

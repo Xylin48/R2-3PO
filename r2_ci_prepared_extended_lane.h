@@ -34,7 +34,7 @@ static inline int r2_ci_prepared_extended_advance_callback(sqlite3 *knowledge,vo
     c->work_owned=1;
     R2CIPreparedAuxBinding binding={0};R2CIExtendedPending actual={0};R2CIExtendedStage source={0};
     R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding) ||
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding) ||
         r2_ci_prepared_extended_read_tx(p->work,&p->manifest,c->pending->receipt,&actual,&source,&state)!=1 ||
         state!=R2_CI_KINTENT_PENDING || !r2_ci_prepared_extended_same(c->pending,&actual)) return -1;
     int n=r2_ci_extended_result_replay_named_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&source);
@@ -135,7 +135,7 @@ static inline int r2_ci_prepared_extended_publish_callback(sqlite3 *knowledge,vo
     c->work_owned=1;
     R2CIPreparedAuxBinding binding={0};R2CIExtendedPending actual={0};R2CIExtendedStage source={0},dest={0};
     R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding) ||
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding) ||
         r2_ci_prepared_extended_read_tx(p->work,&p->manifest,c->pending->receipt,&actual,&source,&state)!=1 ||
         state!=R2_CI_KINTENT_PENDING || !r2_ci_prepared_extended_same(c->pending,&actual)) return -1;
     int n=r2_ci_extended_result_replay_named_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&source);
@@ -197,6 +197,7 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step
         publish?r2_ci_prepared_extended_publish_callback:r2_ci_prepared_extended_advance_callback,&a);
     int cleanup=a.work_owned && r2_ci_prepared_rollback_owned(p->work);
     if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
+        p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
         *fresh=(R2CIExtendedFreshness){0};return R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
     }
     if(rc==R2_CI_PREPARED_WRITE_COMMITTED) {

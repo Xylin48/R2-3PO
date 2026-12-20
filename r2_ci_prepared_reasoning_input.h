@@ -36,7 +36,7 @@ static inline int r2_ci_prepared_reasoning_preflight_read(sqlite3 *index,void *c
     R2CICoordinator binding=r2_ci_prepared_extended_binding(&p->manifest);
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
     R2CIConceptContinuation v={0};int n=-1;
-    if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&aux)) {
+    if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&aux)) {
         n=r2_ci_concept_continuation_work_tx(&binding,p->work,c->thread,&v);
         if(n==1 && (v.thread.version!=c->version || v.thread.state>=R2_CI_THREAD_COMPLETED)) n=0;
         if(n==1) {
@@ -49,7 +49,7 @@ static inline int r2_ci_prepared_reasoning_preflight_read(sqlite3 *index,void *c
             if(n==1) r2_ci_concept_continuation_observed(&v,n);
         }
     }
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     if(n==1) c->continuation=v;
     return n;
 }
@@ -164,9 +164,9 @@ static inline int r2_ci_prepared_reasoning_plan_read(sqlite3 *index,void *contex
     R2CIPreparedReasoningPlan *c=context;R2CIPreparedConnections *p=c->p;
     if(index!=p->knowledge || sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIPreparedAuxBinding binding={0};int n=-1;
-    if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding))
+    if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding))
         n=r2_ci_prepared_reasoning_plan_tx(c);
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return n;
 }
 static inline R2CIPreparedReasonInputStatus r2_ci_prepared_reasoning_plan(R2CIPreparedReasoningPlan *c)
@@ -198,8 +198,8 @@ static inline int r2_ci_prepared_reasoning_gap(const void *context,size_t positi
 {
     const R2CIPreparedReasoningCollect *c=context;
     R2CIPreparedReasoningGap gap={.s=c->s,.position=position,.reason=reason};
-    R2CIPreparedReasonWorkStatus rc=r2_ci_prepared_reasoning_work_current(c->p,c->quota,
-        r2_ci_prepared_reasoning_gap_tx,&gap,r2_ci_prepared_reasoning_gap_authorize);
+    R2CIPreparedReasonWorkStatus rc=r2_ci_prepared_reasoning_work_bound(c->p,c->quota,
+        r2_ci_prepared_reasoning_gap_tx,&gap,r2_ci_prepared_reasoning_gap_authorize,1,NULL);
     if(rc==R2_CI_PREPARED_REASON_WORK_COMMITTED) return 0;
     *c->status=rc==R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED?R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED:
         rc==R2_CI_PREPARED_REASON_WORK_WAIT?R2_CI_PREPARED_REASON_INPUT_RETRY:R2_CI_PREPARED_REASON_INPUT_ERROR;

@@ -140,7 +140,9 @@ static inline int r2_ci_prepared_reason_ack_state_valid(int before,int after,sql
  * or model I/O. Return 1 verified disposition, 0 no result/no mutation,
  * -1 error. Only a single disposition row may be changed. An already
  * applied exact receipt may require no update. A zero callback result
- * never commits. The independent workspace delivery cursor is immutable. */
+ * never commits. The authorizer excludes ci_thread DML, and the ordinary
+ * thread schema cannot change its target by FK action. The independent
+ * workspace delivery cursor is immutable. */
 static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPreparedConnections *p,
     const size_t quota[5],R2CIPreparedReasonAckKind kind,int64_t receipt,R2CIPreparedReasonAck ack,void *context)
 {
@@ -149,12 +151,13 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
     sqlite3 *source=p->episodic,*knowledge=p->knowledge,*work=p->work;const R2CIPreparedManifest *m=&p->manifest;
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding binding={0},verified={0};
     R2CIPreparedReasonAckAudit audit_before={0},audit_after={0};
+    R2CIPreparedAuxIntegrityProof proof_next={0};
     R2CIPreparedAckGuard kg={0};R2CIPreparedReasonAckGuard wg={.kind=kind};
     R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,committed=0,cleanup=0,state_before=0,state_after=0;
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_aux_source_tx(source,m) || sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,knowledge,m,&p->cut_proof,&before) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&binding) ||
+        r2_ci_prepared_workspace_write_begin_tx(p,quota,&binding) ||
         r2_ci_prepared_reason_ack_state_tx(work,kind,receipt,&state_before) ||
         (state_before!=1 && state_before!=2) ||
         r2_ci_prepared_reason_ack_audit_tx(work,kind,receipt,&audit_before)) goto done;
@@ -182,7 +185,8 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(knowledge,NULL) || sqlite3_next_stmt(work,NULL) ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(knowledge,"main")!=SQLITE_TXN_READ ||
         sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE || r2_ci_prepared_current_proof_tx(source,knowledge,m,&p->cut_proof,&after) ||
-        !r2_ci_prepared_cursor_equal(&before,&after) || r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&verified) ||
+        !r2_ci_prepared_cursor_equal(&before,&after) ||
+        r2_ci_prepared_workspace_write_end_tx(p,quota,1,&verified,&proof_next) ||
         !r2_ci_delivery_equal(&binding.delivery,&verified.delivery)) goto done;
     if(!rc) {if(modified==changes) status=R2_CI_PREPARED_ACK_NO_RECEIPT;goto done;}
     if(sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(work)) {
@@ -195,6 +199,7 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    r2_ci_prepared_workspace_write_finish(p,&proof_next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
     if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
     return status;

@@ -59,11 +59,11 @@ static inline int r2_ci_prepared_knowledge_operation_read(R2CIPreparedConnection
         sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut) &&
         sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,quota,&binding))
+        !r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,quota,&p->work_integrity,&binding))
         n=r2_ci_prepared_knowledge_operation_read_tx(p->work,&p->manifest,id,&o,&found);
     int a=r2_ci_prepared_rollback_owned(p->work),b=r2_ci_prepared_rollback_owned(p->knowledge),
         c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || c) return -2;
+    if(a || b || c) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};return -2;}
     if(n<0) return -1;
     if(n==1) {*out=o;*state=found;}
     return n;

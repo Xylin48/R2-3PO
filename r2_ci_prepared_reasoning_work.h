@@ -11,9 +11,13 @@ typedef enum {
     R2_CI_PREPARED_REASON_WORK_FAILED=-1,R2_CI_PREPARED_REASON_WORK_WAIT=0,
     R2_CI_PREPARED_REASON_WORK_COMMITTED,R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED
 } R2CIPreparedReasonWorkStatus;
-static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_current(R2CIPreparedConnections *p,
+/* Only the original audited owners may request reuse. A writer that can
+ * change ci_thread supplies its exact persisted and reread checkpoint;
+ * the gap and historical scan guards do not authorize ci_thread DML. */
+static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_bound(R2CIPreparedConnections *p,
     const size_t quota[5],R2CIPreparedReasoningWork write,void *context,
-    int (*authorize)(void *,int,const char *,const char *,const char *,const char *))
+    int (*authorize)(void *,int,const char *,const char *,const char *,const char *),
+    int guarded,const R2CIThread *saved_thread)
 {
     if(!quota || !write || !authorize || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_WORK_FAILED;
     R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
@@ -25,12 +29,14 @@ static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_current
     R2CIPreparedReasonWorkStatus status=R2_CI_PREPARED_REASON_WORK_FAILED;
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
-    R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0;
+    R2CIPreparedAuxIntegrityProof proof_next={0};
+    R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0,retained=0;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,index,&p->manifest,&p->cut_proof,&before) ||
         sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&initial)) goto done;
+        (guarded?r2_ci_prepared_workspace_write_begin_tx(p,quota,&initial):
+            r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&initial))) goto done;
     if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
     si=1;
     if(sqlite3_set_authorizer(index,r2_ci_prepared_selection_authorize,&kg)!=SQLITE_OK) goto done;
@@ -45,17 +51,24 @@ static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_current
     ki=0;
     if(sqlite3_set_authorizer(source,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     si=0;
+    sqlite3_int64 changes=sqlite3_total_changes64(work);
+    int target_preserved=changes==prior || (n==1 && (!saved_thread ||
+        (saved_thread->id>0 && !memcmp(saved_thread->target.bytes,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16))));
     if(n<0 || n>1 || sg.denied || kg.denied || wg.denied ||
-        (n==1 && sqlite3_total_changes64(work)<=prior) ||
+        changes<prior || (n==1 && changes==prior) ||
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(index,NULL) || sqlite3_next_stmt(work,NULL) ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(index,"main")!=SQLITE_TXN_READ ||
         sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE ||
         r2_ci_prepared_current_proof_tx(source,index,&p->manifest,&p->cut_proof,&after) || !r2_ci_prepared_cursor_equal(&before,&after) ||
-        r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&checked) ||
-        !r2_ci_delivery_equal(&initial.delivery,&checked.delivery) || !r2_ci_prepared_fk_clean(work)) goto done;
-    if(!n) {status=R2_CI_PREPARED_REASON_WORK_WAIT;goto done;}
+        (guarded?r2_ci_prepared_workspace_write_end_tx(p,quota,target_preserved,&checked,&proof_next):
+            r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&checked)) ||
+        !r2_ci_delivery_equal(&initial.delivery,&checked.delivery)) goto done;
+    if(!n) {
+        retained=changes==prior;
+        status=R2_CI_PREPARED_REASON_WORK_WAIT;goto done;
+    }
     if(sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(work)) goto done;
-    status=R2_CI_PREPARED_REASON_WORK_COMMITTED;
+    retained=1;status=R2_CI_PREPARED_REASON_WORK_COMMITTED;
 done:
     if(wi && sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(ki && sqlite3_set_authorizer(index,NULL,NULL)!=SQLITE_OK) cleanup=1;
@@ -63,9 +76,14 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(index)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
+    r2_ci_prepared_workspace_write_finish(p,&proof_next,retained,cleanup);
     if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     return cleanup?R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED:status;
 }
+static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_current(R2CIPreparedConnections *p,
+    const size_t quota[5],R2CIPreparedReasoningWork write,void *context,
+    int (*authorize)(void *,int,const char *,const char *,const char *,const char *))
+{return r2_ci_prepared_reasoning_work_bound(p,quota,write,context,authorize,0,NULL);}
 static inline int r2_ci_prepared_reasoning_gap_authorize(void *context,int action,const char *first,
     const char *second,const char *schema,const char *program)
 {

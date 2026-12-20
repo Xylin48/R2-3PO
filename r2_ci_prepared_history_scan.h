@@ -57,9 +57,9 @@ static inline int r2_ci_prepared_history_plan_read(sqlite3 *index,void *context)
     R2CIPreparedHistoryScan *c=context;R2CIPreparedConnections *p=c->p;
     if(index!=p->knowledge || sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIPreparedAuxBinding binding={0};int n=-1;
-    if(!r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&binding))
+    if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding))
         n=r2_ci_prepared_history_plan_tx(c);
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return n;
 }
 static inline int r2_ci_prepared_history_authorize(void *context,int action,const char *first,
@@ -149,8 +149,8 @@ static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_history_scan(R2CIPrep
         }
     }
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_MAINT_YIELDED;
-    R2CIPreparedReasonWorkStatus rc=r2_ci_prepared_reasoning_work_current(p,quota,
-        r2_ci_prepared_history_commit_tx,&c,r2_ci_prepared_history_authorize);
+    R2CIPreparedReasonWorkStatus rc=r2_ci_prepared_reasoning_work_bound(p,quota,
+        r2_ci_prepared_history_commit_tx,&c,r2_ci_prepared_history_authorize,1,NULL);
     if(rc==R2_CI_PREPARED_REASON_WORK_COMMITTED) {
         *out=c.next;return c.next.complete?R2_CI_PREPARED_MAINT_COMPLETE:R2_CI_PREPARED_MAINT_PROGRESS;
     }

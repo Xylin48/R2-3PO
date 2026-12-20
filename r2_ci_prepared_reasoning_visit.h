@@ -38,11 +38,11 @@ static inline R2CIPreparedReasonVisitStatus r2_ci_prepared_reason_visit_excludin
     int n=-1;
     if(!r2_ci_prepared_aux_source_tx(source,&p->manifest) &&
         sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_current_proof_tx(source,knowledge,&p->manifest,&p->cut_proof,&cut) &&
-        sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_workspace_binding_tx(work,source,&p->manifest,quota,&binding))
+        sqlite3_exec(work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_workspace_binding_proof_tx(work,source,&p->manifest,quota,&p->work_integrity,&binding))
         n=r2_ci_reasoning_visit_query_excluding(work,kind,kind==R2_CI_REASON_VISIT_EXTENDED?&workspace:NULL,
             excluded,&next.after,&next.through,&id);
     int a=r2_ci_prepared_rollback_owned(work),b=r2_ci_prepared_rollback_owned(knowledge),c=r2_ci_prepared_rollback_owned(source);
-    if(a || b || c) return R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED;
+    if(a || b || c) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};return R2_CI_PREPARED_REASON_VISIT_RECOVERY_REQUIRED;}
     if(n<0) return R2_CI_PREPARED_REASON_VISIT_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_VISIT_YIELDED;
     *cursor=next;*selected=id;return n?R2_CI_PREPARED_REASON_VISIT_SELECTED:R2_CI_PREPARED_REASON_VISIT_IDLE;

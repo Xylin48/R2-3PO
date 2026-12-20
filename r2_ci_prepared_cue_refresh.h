@@ -21,7 +21,7 @@ static inline int r2_ci_prepared_cue_refresh_read(sqlite3 *index,void *context)
     R2CIPreparedCueRefresh *c=context;R2CIPreparedConnections *p=c->p;
     if(index!=p->knowledge || sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIPreparedAuxBinding aux={0};int n=-1;
-    if(r2_ci_prepared_workspace_binding_tx(p->work,p->episodic,&p->manifest,c->quota,&aux)) goto done;
+    if(r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&aux)) goto done;
     const R2CIWorkspace *w=&aux.workspace;
     if(!c->check) {
         if(!c->scan.through && (r2_ci_scalar(p->work,"SELECT next_id-1 FROM main.ci_workspace_meta WHERE id=1;",&c->scan.through) ||
@@ -51,7 +51,7 @@ static inline int r2_ci_prepared_cue_refresh_read(sqlite3 *index,void *context)
     if(c->witness.has_revision) c->cue.latest=c->witness.revision;
     n=0;
 done:
-    if(r2_ci_prepared_rollback_owned(p->work)) {c->cleanup=1;return -1;}
+    if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return n;
 }
 

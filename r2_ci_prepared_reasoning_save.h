@@ -245,8 +245,8 @@ static inline R2CIPreparedReasonSaveStatus r2_ci_prepared_reasoning_accept(R2CIP
     }
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_SAVE_YIELDED;
     R2CIPreparedReasoningSave c={.s=s,.input=in,.decision=&d};
-    R2CIPreparedReasonWorkStatus n=r2_ci_prepared_reasoning_work_current(p,quota,
-        r2_ci_prepared_reasoning_save_tx,&c,r2_ci_prepared_reasoning_save_authorize);
+    R2CIPreparedReasonWorkStatus n=r2_ci_prepared_reasoning_work_bound(p,quota,
+        r2_ci_prepared_reasoning_save_tx,&c,r2_ci_prepared_reasoning_save_authorize,1,&c.saved);
     if(n==R2_CI_PREPARED_REASON_WORK_COMMITTED) {*out=c.saved;return R2_CI_PREPARED_REASON_SAVE_COMMITTED;}
     return n==R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED?R2_CI_PREPARED_REASON_SAVE_RECOVERY_REQUIRED:
         n==R2_CI_PREPARED_REASON_WORK_WAIT?R2_CI_PREPARED_REASON_SAVE_RETRY:R2_CI_PREPARED_REASON_SAVE_ERROR;
