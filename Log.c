@@ -630,6 +630,13 @@ static int ensure_tables(void)
         " target_id INTEGER NOT NULL CHECK(target_id>0),"
         " PRIMARY KEY(event_id,kind,target_id)"
         ");"
+        "CREATE TABLE IF NOT EXISTS r2_log_pending_turn_sources ("
+        " event_id INTEGER NOT NULL REFERENCES r2_log_events(id),"
+        " ordinal INTEGER NOT NULL CHECK(ordinal>=0),"
+        " kind INTEGER NOT NULL CHECK(kind BETWEEN 0 AND 8),"
+        " source TEXT NOT NULL CHECK(length(source)>0),"
+        " PRIMARY KEY(event_id,ordinal)"
+        ");"
         "CREATE TABLE IF NOT EXISTS r2_log_pending_hands ("
         " event_id INTEGER PRIMARY KEY REFERENCES r2_log_events(id),"
         " archive_path TEXT"
@@ -2054,6 +2061,247 @@ static int log_staged_turn_links_match_locked(int64_t event_id,
     return rc == SQLITE_DONE && seen == expected;
 }
 
+/* An availability snapshot is owned by the accepted turn. Render its
+ * original semantics from the typed staged identity, never from live input. */
+typedef struct {
+    int64_t ordinal, published_id;
+    R2LogTurnSourceKind kind;
+    char *source;
+} LogTurnSourceDelivery;
+
+static int log_valid_turn_source(const R2LogTurnSource *source)
+{
+    return source && source->kind >= R2_LOG_TURN_VISUAL_FILE &&
+           source->kind <= R2_LOG_TURN_DESKTOP_ADDITIONAL && valid_text(source->source);
+}
+
+static int log_stage_turn_sources_locked(int64_t event_id,
+    const R2LogTurnSource *sources, size_t count)
+{
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "INSERT INTO r2_log_pending_turn_sources(event_id,ordinal,kind,source) VALUES(?1,?2,?3,?4)",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    for (size_t i = 0; rc == SQLITE_OK && i < count; ++i) {
+        rc = sqlite3_bind_int64(st, 2, (int64_t)i);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, sources[i].kind);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_text64(st, 4, sources[i].source,
+            strlen(sources[i].source), SQLITE_STATIC, SQLITE_UTF8);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        if (rc == SQLITE_DONE) rc = sqlite3_changes(log_db) == 1
+            ? sqlite3_reset(st) : SQLITE_CONSTRAINT;
+    }
+    if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
+    if (rc != SQLITE_OK) return 0;
+    st = NULL;
+    rc = sqlite3_prepare_v2(log_db,
+        "SELECT ordinal,kind,source FROM r2_log_pending_turn_sources WHERE event_id=? ORDER BY ordinal",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, event_id);
+    size_t i = 0;
+    if (rc == SQLITE_OK) {
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+            if (i == count || sqlite3_column_type(st, 0) != SQLITE_INTEGER ||
+                sqlite3_column_int64(st, 0) != (int64_t)i ||
+                sqlite3_column_type(st, 1) != SQLITE_INTEGER ||
+                sqlite3_column_int(st, 1) != (int)sources[i].kind ||
+                sqlite3_column_type(st, 2) != SQLITE_TEXT) break;
+            const unsigned char *stored = sqlite3_column_text(st, 2);
+            size_t bytes = strlen(sources[i].source);
+            if (!stored || (size_t)sqlite3_column_bytes(st, 2) != bytes ||
+                memcmp(stored, sources[i].source, bytes)) break;
+            ++i;
+        }
+    }
+    return sqlite3_finalize(st) == SQLITE_OK && rc == SQLITE_DONE && i == count;
+}
+
+static int log_render_turn_source(int64_t turn, const LogTurnSourceDelivery *d,
+    const char **type, const char **summary, char **details, const char **relationship)
+{
+    if (d->kind >= R2_LOG_TURN_VISUAL_FILE && d->kind <= R2_LOG_TURN_VISUAL_WINDOW) {
+        *type = "conversation_during_visual_media";
+        *summary = "A visual media source was open at conversation turn finalization.";
+        *relationship = "conversation_occurred_during_media";
+        const char *origin = d->kind == R2_LOG_TURN_VISUAL_VLC ? "VLC window" :
+            d->kind == R2_LOG_TURN_VISUAL_WINDOW ? "active video window" : "file";
+        return asprintf(details, "conversation_event_id=%" PRId64 "\nvisual_source=%s\n"
+            "visual_origin=%s\nsampled_at=turn_finalization\n"
+            "A visual media source was open at turn finalization; "
+            "attention and interpretation are not established.", turn, d->source, origin);
+    }
+    if (d->kind == R2_LOG_TURN_DISPLAY) {
+        *type = "conversation_with_media_display_available";
+        *summary = "A separate video display was available at conversation turn finalization.";
+        *relationship = "media_display_was_available";
+        return asprintf(details, "conversation_event_id=%" PRId64 "\nmedia_display=%s\n"
+            "sampled_at=turn_finalization\n"
+            "display_available=1; attended=not_established; interpreted=not_established",
+            turn, d->source);
+    }
+    const char *origin, *route, *availability;
+    *type = "conversation_during_audio_input";
+    *relationship = "conversation_occurred_during_audio";
+    if (d->kind >= R2_LOG_TURN_EARS_FILE && d->kind <= R2_LOG_TURN_EARS_UNKNOWN) {
+        origin = d->kind == R2_LOG_TURN_EARS_FILE ? "file" :
+            d->kind == R2_LOG_TURN_EARS_LIVE ? "live_recording" : "unknown";
+        route = "primary_ears";
+        *summary = "An Ears source was open at conversation turn finalization.";
+        availability = "Ears source was open";
+    } else if (d->kind == R2_LOG_TURN_DESKTOP_PRIMARY) {
+        origin = "desktop_playback"; route = "primary_desktop";
+        *summary = "A desktop audio source was open at conversation turn finalization.";
+        availability = "Desktop source was open";
+    } else if (d->kind == R2_LOG_TURN_DESKTOP_ADDITIONAL) {
+        origin = "desktop_playback"; route = "additional_desktop";
+        *summary = "An independent desktop capture worker was active at conversation turn finalization.";
+        availability = "Desktop capture worker was active";
+    } else return -1;
+    return asprintf(details, "conversation_event_id=%" PRId64 "\naudio_origin=%s\naudio_route=%s\n"
+        "sampled_at=turn_finalization\n%s; transcription and interpretation are not established.",
+        turn, origin, route, availability);
+}
+
+/* Every child, exact link and ACK commit in one Life Log transaction. The
+ * original turn's clock/session witnesses the sample, not the retry clock. */
+static int log_publish_one_turn_source_locked(int64_t turn, LogTurnSourceDelivery *d)
+{
+    const char *type = NULL, *summary = NULL, *relationship = NULL;
+    char *details = NULL;
+    if (log_render_turn_source(turn, d, &type, &summary, &details, &relationship) < 0)
+        return -1;
+    if (exec_sql("BEGIN IMMEDIATE;") != 0) { free(details); return -1; }
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "INSERT INTO r2_log_events(utc_time,local_time,monotonic_ms,session_id,"
+        "category,event_type,summary,details,source) "
+        "SELECT t.utc_time,t.local_time,t.monotonic_ms,t.session_id,'conversation',?1,?2,?3,?4 "
+        "FROM r2_log_events t JOIN r2_log_pending_turn_sources p ON p.event_id=t.id "
+        "WHERE t.id=?5 AND t.category='conversation' AND t.event_type='conversation_turn' "
+        "AND p.ordinal=?6 AND p.kind=?7 AND p.source COLLATE BINARY=?4",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 1, type);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 2, summary);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 3, details);
+    if (rc == SQLITE_OK) rc = bind_optional_text(st, 4, d->source);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 5, turn);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 6, d->ordinal);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 7, d->kind);
+    if (rc == SQLITE_OK) rc = sqlite3_step(st);
+    int64_t id = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1
+        ? sqlite3_last_insert_rowid(log_db) : -1;
+    if (sqlite3_finalize(st) != SQLITE_OK) id = -1;
+    int saved = id > 0 && log_link_locked(turn, id, relationship, d->source) == 0;
+    if (saved) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(log_db,
+            "DELETE FROM r2_log_pending_turn_sources WHERE event_id=?1 AND ordinal=?2 "
+            "AND kind=?3 AND source COLLATE BINARY=?4", -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, turn);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, d->ordinal);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, d->kind);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 4, d->source);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
+        if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    }
+    if (saved) {
+        st = NULL;
+        rc = sqlite3_prepare_v2(log_db,
+            "SELECT 1 FROM r2_log_events e JOIN r2_log_events t ON t.id=?1 "
+            "JOIN r2_log_links l ON l.from_event_id=t.id AND l.to_event_id=e.id "
+            "WHERE e.id=?2 AND t.category='conversation' AND t.event_type='conversation_turn' "
+            "AND e.category='conversation' AND e.event_type COLLATE BINARY=?3 "
+            "AND e.summary COLLATE BINARY=?4 AND e.details COLLATE BINARY=?5 "
+            "AND e.source COLLATE BINARY=?6 AND e.utc_time IS t.utc_time COLLATE BINARY "
+            "AND e.local_time IS t.local_time COLLATE BINARY AND e.monotonic_ms IS t.monotonic_ms "
+            "AND e.session_id IS t.session_id AND l.relationship COLLATE BINARY=?7 "
+            "AND l.notes COLLATE BINARY=?6 AND NOT EXISTS(SELECT 1 "
+            "FROM r2_log_pending_turn_sources p WHERE p.event_id=?1 AND p.ordinal=?8)",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, turn);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, id);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 3, type);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 4, summary);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 5, details);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 6, d->source);
+        if (rc == SQLITE_OK) rc = bind_optional_text(st, 7, relationship);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 8, d->ordinal);
+        saved = rc == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW && sqlite3_step(st) == SQLITE_DONE;
+        if (sqlite3_finalize(st) != SQLITE_OK) saved = 0;
+    }
+    free(details);
+    if (log_finish_write(saved) != 0) return -1;
+    d->published_id = id;
+    return 0;
+}
+
+/* Each exact source is independent. A failed display edge must not block
+ * the other sampled sources in the same turn. */
+static int log_publish_turn_sources_locked(int64_t turn,
+    LogTurnSourceDelivery **deliveries, size_t *count)
+{
+    *deliveries = NULL;
+    *count = 0;
+    size_t capacity = 0;
+    sqlite3_stmt *st = NULL;
+    int rc = sqlite3_prepare_v2(log_db,
+        "SELECT ordinal,kind,source FROM r2_log_pending_turn_sources WHERE event_id=? ORDER BY ordinal",
+        -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, turn);
+    if (rc == SQLITE_OK) {
+        while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+            if (sqlite3_column_type(st, 0) != SQLITE_INTEGER ||
+                sqlite3_column_type(st, 1) != SQLITE_INTEGER ||
+                sqlite3_column_type(st, 2) != SQLITE_TEXT) break;
+            int64_t ordinal = sqlite3_column_int64(st, 0);
+            int64_t kind = sqlite3_column_int64(st, 1);
+            const char *source = (const char *)sqlite3_column_text(st, 2);
+            if (ordinal < 0 || kind < R2_LOG_TURN_VISUAL_FILE ||
+                kind > R2_LOG_TURN_DESKTOP_ADDITIONAL || !valid_text(source) ||
+                strlen(source) != (size_t)sqlite3_column_bytes(st, 2)) break;
+            if (*count == capacity) {
+                if (capacity > SIZE_MAX / 2) break;
+                size_t next = capacity ? capacity * 2 : 8;
+                LogTurnSourceDelivery *grown = reallocarray(*deliveries, next, sizeof(**deliveries));
+                if (!grown) break;
+                *deliveries = grown;
+                capacity = next;
+            }
+            char *copy = strdup(source);
+            if (!copy) break;
+            (*deliveries)[(*count)++] = (LogTurnSourceDelivery){
+                .ordinal = ordinal, .kind = (R2LogTurnSourceKind)kind, .source = copy};
+        }
+    }
+    int result = rc == SQLITE_DONE ? 0 : -1;
+    if (sqlite3_finalize(st) != SQLITE_OK) result = -1;
+    if (result != 0) return result;
+    for (size_t i = 0; i < *count; ++i)
+        if (log_publish_one_turn_source_locked(turn, &(*deliveries)[i]) != 0) result = -1;
+    return result;
+}
+
+/* The journal is a derived index; call it outside the Life Log lock,
+ * including during bounded periodic replay. Startup rebuild covers the
+ * stop after commit and before this optional indexing call. */
+static void log_index_turn_sources(LogTurnSourceDelivery *deliveries, size_t count)
+{
+    for (size_t i = 0; i < count; ++i) {
+        LogTurnSourceDelivery *d = &deliveries[i];
+        if (d->published_id > 0) {
+            const char *type = d->kind <= R2_LOG_TURN_VISUAL_WINDOW
+                ? "conversation_during_visual_media"
+                : d->kind == R2_LOG_TURN_DISPLAY ? "conversation_with_media_display_available"
+                : "conversation_during_audio_input";
+            r2_sj_index_event(d->published_id, "conversation", type, d->source);
+        }
+        free(d->source);
+    }
+    free(deliveries);
+}
+
 static int log_replay_finish(R2LogReplayCursor *cursor, int error)
 {
     int result = error || cursor->failed ? -1 : 0;
@@ -2081,7 +2329,8 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
             sqlite3_stmt *bound = NULL;
             int rc = sqlite3_prepare_v2(log_db, conversation ?
                 "SELECT MAX(COALESCE((SELECT MAX(event_id) FROM r2_log_pending_conversations),0),"
-                "COALESCE((SELECT MAX(event_id) FROM r2_log_pending_turn_links),0));" :
+                "COALESCE((SELECT MAX(event_id) FROM r2_log_pending_turn_links),0),"
+                "COALESCE((SELECT MAX(event_id) FROM r2_log_pending_turn_sources),0));" :
                 "SELECT COALESCE(MAX(diary_entry_id),0) FROM r2_diary_pending_reflections;",
                 -1, &bound, NULL);
             if (rc == SQLITE_OK) rc = sqlite3_step(bound);
@@ -2103,9 +2352,11 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
         int rc = sqlite3_prepare_v2(log_db, conversation ?
             "WITH next_event(id) AS (SELECT MIN(id) FROM ("
             "SELECT MIN(event_id) AS id FROM r2_log_pending_conversations WHERE event_id>?1 AND event_id<=?2 "
-            "UNION ALL SELECT MIN(event_id) FROM r2_log_pending_turn_links WHERE event_id>?1 AND event_id<=?2)) "
+            "UNION ALL SELECT MIN(event_id) FROM r2_log_pending_turn_links WHERE event_id>?1 AND event_id<=?2 "
+            "UNION ALL SELECT MIN(event_id) FROM r2_log_pending_turn_sources WHERE event_id>?1 AND event_id<=?2)) "
             "SELECT id,EXISTS(SELECT 1 FROM r2_log_pending_conversations WHERE event_id=next_event.id),"
-            "EXISTS(SELECT 1 FROM r2_log_pending_turn_links WHERE event_id=next_event.id) "
+            "EXISTS(SELECT 1 FROM r2_log_pending_turn_links WHERE event_id=next_event.id),"
+            "EXISTS(SELECT 1 FROM r2_log_pending_turn_sources WHERE event_id=next_event.id) "
             "FROM next_event WHERE id IS NOT NULL;" :
             "SELECT diary_entry_id FROM r2_diary_pending_reflections "
             "WHERE diary_entry_id>?1 AND diary_entry_id<=?2 ORDER BY diary_entry_id LIMIT 1;",
@@ -2114,7 +2365,7 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
         if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, cursor->through);
         if (rc == SQLITE_OK) rc = sqlite3_step(st);
         int64_t id = 0;
-        int archive = 0, links = 0;
+        int archive = 0, links = 0, sources = 0;
         if (rc == SQLITE_ROW) {
             if (sqlite3_column_type(st, 0) != SQLITE_INTEGER)
                 rc = SQLITE_CORRUPT;
@@ -2123,6 +2374,7 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
                 if (conversation) {
                     archive = sqlite3_column_int(st, 1);
                     links = sqlite3_column_int(st, 2);
+                    sources = sqlite3_column_int(st, 3);
                 }
                 if (id <= cursor->after || id > cursor->through)
                     rc = SQLITE_CORRUPT;
@@ -2140,6 +2392,8 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
             pthread_mutex_unlock(&log_lock);
             return 1;
         }
+        LogTurnSourceDelivery *published_sources = NULL;
+        size_t published_count = 0;
         if (conversation) {
             if (archive && log_publish_conversation_archive_locked(id) != 0) {
                 cursor->failed = 1;
@@ -2149,8 +2403,13 @@ int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
                 cursor->failed = 1;
                 fprintf(stderr, "[R2 Life Log] Conversation evidence remains pending for event #%" PRId64 ".\n", id);
             }
+            if (sources && log_publish_turn_sources_locked(id, &published_sources, &published_count) != 0) {
+                cursor->failed = 1;
+                fprintf(stderr, "[R2 Life Log] Sampled sources remain pending for event #%" PRId64 ".\n", id);
+            }
         }
         pthread_mutex_unlock(&log_lock);
+        log_index_turn_sources(published_sources, published_count);
         if (!conversation && r2_log_complete_reflection(id) < 0)
             cursor->failed = 1;
         /* Failed writes retain their outbox rows. Advance this sweep so
@@ -2228,27 +2487,25 @@ static int log_stage_learning_locked(int64_t event_id, const char *user,
         event_id, expected, 3);
 }
 
-typedef enum {
-    LOG_TURN_ARCHIVE_ONLY,
-    LOG_TURN_ARCHIVE_NOTICE,
-    LOG_TURN_LEARN_FROM_EVIDENCE,
-    LOG_TURN_LEARN_FROM_REPLY
-} LogTurnLearning;
-
 static int64_t log_conversation_turn_with_evidence(const char *user_text, const char *assistant_text,
                                                     const int64_t *speech_ids, size_t speech_count,
                                                     const int64_t *review_ids, size_t review_count,
-                                                    const char *tool_result, LogTurnLearning learning)
+                                                    const char *tool_result, R2LogTurnDisposition learning,
+                                                    const R2LogTurnSource *sources, size_t source_count)
 {
     if (!valid_text(user_text) || !valid_text(assistant_text) ||
-        (speech_count && !speech_ids) || (review_count && !review_ids))
+        (speech_count && !speech_ids) || (review_count && !review_ids) ||
+        (source_count && !sources) || source_count > INT64_MAX ||
+        learning < R2_LOG_TURN_ARCHIVE_ONLY || learning > R2_LOG_TURN_LEARN_FROM_REPLY)
         return -1;
+    for (size_t i = 0; i < source_count; ++i)
+        if (!log_valid_turn_source(&sources[i])) return -1;
 
     size_t user_len = strlen(user_text);
     size_t assistant_len = strlen(assistant_text);
     const char user_prefix[] = R2_LOG_CONVERSATION_USER_PREFIX;
     const char *reply_prefix =
-        (learning == LOG_TURN_ARCHIVE_NOTICE || learning == LOG_TURN_LEARN_FROM_EVIDENCE)
+        (learning == R2_LOG_TURN_ARCHIVE_NOTICE || learning == R2_LOG_TURN_LEARN_FROM_EVIDENCE)
         ? R2_LOG_CONVERSATION_NOTICE_PREFIX : "\nR2 REPLIED:\n";
     size_t reply_prefix_len = strlen(reply_prefix);
     size_t tool_len = tool_result ? strlen(tool_result) : 0;
@@ -2309,11 +2566,11 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
     if (rc == SQLITE_OK) rc = sqlite3_step(statement);
     int saved = rc == SQLITE_DONE && sqlite3_changes(log_db) == 1;
     if (sqlite3_finalize(statement) != SQLITE_OK) saved = 0;
-    if (saved && (learning == LOG_TURN_LEARN_FROM_EVIDENCE ||
-                  learning == LOG_TURN_LEARN_FROM_REPLY)) {
-        const char *learning_reply = learning == LOG_TURN_LEARN_FROM_REPLY ? assistant_text : "";
+    if (saved && (learning == R2_LOG_TURN_LEARN_FROM_EVIDENCE ||
+                  learning == R2_LOG_TURN_LEARN_FROM_REPLY)) {
+        const char *learning_reply = learning == R2_LOG_TURN_LEARN_FROM_REPLY ? assistant_text : "";
         saved = log_stage_learning_locked(event_id, user_text, learning_reply, tool_result);
-        if (saved && learning == LOG_TURN_LEARN_FROM_REPLY)
+        if (saved && learning == R2_LOG_TURN_LEARN_FROM_REPLY)
             saved = log_stage_self_report_locked(event_id, assistant_text);
     }
     size_t staged_links = 0;
@@ -2332,29 +2589,45 @@ static int64_t log_conversation_turn_with_evidence(const char *user_text, const 
     if (saved) saved = log_staged_fields_match_locked(
         "SELECT user_text,assistant_text FROM r2_log_pending_conversations WHERE event_id=?",
         event_id, archive_expected, 2);
-    if (saved && (learning == LOG_TURN_LEARN_FROM_EVIDENCE || learning == LOG_TURN_LEARN_FROM_REPLY)) {
+    if (saved && (learning == R2_LOG_TURN_LEARN_FROM_EVIDENCE || learning == R2_LOG_TURN_LEARN_FROM_REPLY)) {
         const char *learning_expected[] = {user_text,
-            learning == LOG_TURN_LEARN_FROM_REPLY ? assistant_text : "", tool_result};
+            learning == R2_LOG_TURN_LEARN_FROM_REPLY ? assistant_text : "", tool_result};
         saved = log_staged_fields_match_locked(
             "SELECT user_text,assistant_text,tool_result FROM r2_log_pending_learning WHERE event_id=?",
             event_id, learning_expected, 3);
-        if (saved && learning == LOG_TURN_LEARN_FROM_REPLY) {
+        if (saved && learning == R2_LOG_TURN_LEARN_FROM_REPLY) {
             const char *report_expected[] = {assistant_text, NULL};
             saved = log_staged_fields_match_locked(
                 "SELECT assistant_text,extraction FROM r2_log_pending_self_reports WHERE event_id=?",
                 event_id, report_expected, 2);
         }
     }
+    if (saved) saved = log_stage_turn_sources_locked(event_id, sources, source_count);
     int result = log_finish_write(saved);
+    LogTurnSourceDelivery *published_sources = NULL;
+    size_t published_count = 0;
     if (result == 0 && log_publish_conversation_archive_locked(event_id) != 0)
         fprintf(stderr, "[R2 Life Log] Conversation archive remains pending for event #%" PRId64 ".\n", event_id);
     if (result == 0 && (speech_count || review_count) &&
         log_publish_turn_links_locked(event_id) != 0)
         fprintf(stderr, "[R2 Life Log] Conversation evidence remains pending for event #%" PRId64 ".\n", event_id);
+    if (result == 0 && source_count &&
+        log_publish_turn_sources_locked(event_id, &published_sources, &published_count) != 0)
+        fprintf(stderr, "[R2 Life Log] Sampled sources remain pending for event #%" PRId64 ".\n", event_id);
     pthread_mutex_unlock(&log_lock);
     if (result != 0) return -1;
     r2_sj_index_event(event_id, "conversation", "conversation_turn", "r2_talk");
+    log_index_turn_sources(published_sources, published_count);
     return event_id;
+}
+
+int64_t r2_log_conversation_turn_sampled(const char *user_text, const char *assistant_text,
+    const int64_t *speech_ids, size_t speech_count, const int64_t *review_ids,
+    size_t review_count, const char *tool_result, const R2LogTurnSource *sources,
+    size_t source_count, R2LogTurnDisposition disposition)
+{
+    return log_conversation_turn_with_evidence(user_text, assistant_text, speech_ids, speech_count,
+        review_ids, review_count, tool_result, disposition, sources, source_count);
 }
 
 int64_t r2_log_conversation_turn_with_evidence(const char *user_text, const char *assistant_text,
@@ -2363,7 +2636,7 @@ int64_t r2_log_conversation_turn_with_evidence(const char *user_text, const char
                                                const char *tool_result)
 {
     return log_conversation_turn_with_evidence(user_text, assistant_text, speech_ids, speech_count,
-                                               review_ids, review_count, tool_result, LOG_TURN_ARCHIVE_ONLY);
+                                               review_ids, review_count, tool_result, R2_LOG_TURN_ARCHIVE_ONLY, NULL, 0);
 }
 
 int64_t r2_log_conversation_turn_for_learning(const char *user_text, const char *assistant_text,
@@ -2372,7 +2645,7 @@ int64_t r2_log_conversation_turn_for_learning(const char *user_text, const char 
                                               const char *tool_result)
 {
     return log_conversation_turn_with_evidence(user_text, assistant_text, speech_ids, speech_count,
-                                               review_ids, review_count, tool_result, LOG_TURN_LEARN_FROM_REPLY);
+                                               review_ids, review_count, tool_result, R2_LOG_TURN_LEARN_FROM_REPLY, NULL, 0);
 }
 
 int64_t r2_log_conversation_turn_with_notice(const char *user_text, const char *notice,
@@ -2381,7 +2654,7 @@ int64_t r2_log_conversation_turn_with_notice(const char *user_text, const char *
                                              const char *tool_result)
 {
     return log_conversation_turn_with_evidence(user_text, notice, speech_ids, speech_count,
-                                               review_ids, review_count, tool_result, LOG_TURN_ARCHIVE_NOTICE);
+                                               review_ids, review_count, tool_result, R2_LOG_TURN_ARCHIVE_NOTICE, NULL, 0);
 }
 
 int64_t r2_log_conversation_turn_with_fallback(const char *user_text, const char *assistant_text,
@@ -2390,7 +2663,7 @@ int64_t r2_log_conversation_turn_with_fallback(const char *user_text, const char
                                                const char *tool_result)
 {
     return log_conversation_turn_with_evidence(user_text, assistant_text, speech_ids, speech_count,
-                                               review_ids, review_count, tool_result, LOG_TURN_LEARN_FROM_EVIDENCE);
+                                               review_ids, review_count, tool_result, R2_LOG_TURN_LEARN_FROM_EVIDENCE, NULL, 0);
 }
 
 int64_t r2_log_conversation_turn_with_links(const char *user_text, const char *assistant_text,

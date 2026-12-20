@@ -19099,77 +19099,45 @@ static void r2_release_turn_sources(R2TurnSources *sources)
     *sources = (R2TurnSources){0};
 }
 
-static void r2_publish_turn_audio_source(int64_t turn_event_id, const char *source,
-                                         const char *origin, const char *route,
-                                         const char *summary, const char *availability)
+/* Submit the original captured identities inside the accepted turn transaction.
+ * Availability is not evidence of attention, interpretation or transcription. */
+static int64_t r2_log_sampled_turn(const char *user, const char *reply,
+    const int64_t *speech_ids, size_t speech_count,
+    const int64_t *review_ids, size_t review_count, const char *tool_result,
+    const R2TurnSources *sources, R2LogTurnDisposition disposition)
 {
-    if (!source || !*source) return;
-    char details[512];
-    snprintf(details, sizeof(details),
-             "conversation_event_id=%lld\naudio_origin=%s\naudio_route=%s\n"
-             "sampled_at=turn_finalization\n%s; transcription and interpretation are not established.",
-             (long long)turn_event_id, origin, route, availability);
-    if (r2_log_conversation_source(turn_event_id, "conversation_during_audio_input",
-            summary, details, source, "conversation_occurred_during_audio") <= 0)
-        fprintf(stderr, "[R2 Life Log] Could not commit a conversation audio-source association.\n");
-}
-
-/* Retain the existing event/relationship kinds for historical consumers.
- * The details describe only what the sampled state actually establishes. */
-static void r2_publish_turn_sources(int64_t turn_event_id, const R2TurnSources *sources)
-{
-    if (turn_event_id <= 0) return;
-    if (sources->visual_source &&
+    size_t capacity = 4;
+    for (const R2TurnExtraSource *entry = sources->extra_desktop; entry; entry = entry->next) {
+        if (capacity == SIZE_MAX) return -1;
+        ++capacity;
+    }
+    R2LogTurnSource *snapshots = calloc(capacity, sizeof(*snapshots));
+    if (!snapshots) return -1;
+    size_t count = 0;
+    if (sources->visual_source && *sources->visual_source &&
         (sources->visual_origin == R2_VISION_FILE || sources->visual_origin == R2_VISION_VLC ||
-         sources->visual_origin == R2_VISION_WINDOW)) {
-        char *details = NULL;
-        if (asprintf(&details,
-                     "conversation_event_id=%lld\nvisual_source=%s\n"
-                     "visual_origin=%s\nsampled_at=turn_finalization\n"
-                     "A visual media source was open at turn finalization; "
-                     "attention and interpretation are not established.",
-                     (long long)turn_event_id, sources->visual_source,
-                     sources->visual_origin == R2_VISION_VLC ? "VLC window" :
-                     sources->visual_origin == R2_VISION_WINDOW ? "active video window" : "file") >= 0) {
-            if (r2_log_conversation_source(turn_event_id, "conversation_during_visual_media",
-                    "A visual media source was open at conversation turn finalization.",
-                    details, sources->visual_source, "conversation_occurred_during_media") <= 0)
-                fprintf(stderr, "[R2 Life Log] Could not commit the conversation visual-source association.\n");
-            free(details);
-        }
-    }
-
-    if (sources->display_source) {
-        char *details = NULL;
-        if (asprintf(&details,
-                     "conversation_event_id=%lld\nmedia_display=%s\n"
-                     "sampled_at=turn_finalization\n"
-                     "display_available=1; attended=not_established; interpreted=not_established",
-                     (long long)turn_event_id, sources->display_source) >= 0) {
-            if (r2_log_conversation_source(turn_event_id, "conversation_with_media_display_available",
-                    "A separate video display was available at conversation turn finalization.",
-                    details, sources->display_source, "media_display_was_available") <= 0)
-                fprintf(stderr, "[R2 Life Log] Could not commit the conversation display-source association.\n");
-            free(details);
-        }
-    }
-
-    /* R2_HEARING_WORLD identifies any live recording input; it does not
-     * independently establish that the selected input is a microphone. */
-    r2_publish_turn_audio_source(turn_event_id, sources->hearing_event.source_name,
-        sources->hearing_event.origin == R2_HEARING_FILE ? "file" :
-        sources->hearing_event.origin == R2_HEARING_WORLD ? "live_recording" : "unknown",
-        "primary_ears", "An Ears source was open at conversation turn finalization.",
-        "Ears source was open");
-    r2_publish_turn_audio_source(turn_event_id, sources->desktop_event.source_name,
-        "desktop_playback", "primary_desktop",
-        "A desktop audio source was open at conversation turn finalization.",
-        "Desktop source was open");
+         sources->visual_origin == R2_VISION_WINDOW))
+        snapshots[count++] = (R2LogTurnSource){
+            sources->visual_origin == R2_VISION_VLC ? R2_LOG_TURN_VISUAL_VLC :
+            sources->visual_origin == R2_VISION_WINDOW ? R2_LOG_TURN_VISUAL_WINDOW :
+            R2_LOG_TURN_VISUAL_FILE, sources->visual_source};
+    if (sources->display_source && *sources->display_source)
+        snapshots[count++] = (R2LogTurnSource){R2_LOG_TURN_DISPLAY, sources->display_source};
+    if (sources->hearing_event.source_name && *sources->hearing_event.source_name)
+        snapshots[count++] = (R2LogTurnSource){
+            sources->hearing_event.origin == R2_HEARING_FILE ? R2_LOG_TURN_EARS_FILE :
+            sources->hearing_event.origin == R2_HEARING_WORLD ? R2_LOG_TURN_EARS_LIVE :
+            R2_LOG_TURN_EARS_UNKNOWN, sources->hearing_event.source_name};
+    if (sources->desktop_event.source_name && *sources->desktop_event.source_name)
+        snapshots[count++] = (R2LogTurnSource){R2_LOG_TURN_DESKTOP_PRIMARY,
+                                              sources->desktop_event.source_name};
     for (const R2TurnExtraSource *entry = sources->extra_desktop; entry; entry = entry->next)
-        r2_publish_turn_audio_source(turn_event_id, entry->monitor,
-            "desktop_playback", "additional_desktop",
-            "An independent desktop capture worker was active at conversation turn finalization.",
-            "Desktop capture worker was active");
+        if (entry->monitor && *entry->monitor)
+            snapshots[count++] = (R2LogTurnSource){R2_LOG_TURN_DESKTOP_ADDITIONAL, entry->monitor};
+    int64_t id = r2_log_conversation_turn_sampled(user, reply, speech_ids, speech_count,
+        review_ids, review_count, tool_result, snapshots, count, disposition);
+    free(snapshots);
+    return id;
 }
 
 static char *r2_talk_impl(const char *message, int64_t *turn_event_id_out)
@@ -19407,12 +19375,13 @@ finalize_reply:
     const R2AudioTurnEvidence *speech = r2_audio_turn_evidence;
     const R2TurnContextReviews *reviews = r2_turn_context_reviews;
     uint64_t save_started_ms = r2_log_elapsed_ms();
-    int64_t turn_event_id = (shutting_down && !generated_reply ? r2_log_conversation_turn_with_notice :
-                             shutting_down ? r2_log_conversation_turn_with_evidence :
-                             generated_reply ? r2_log_conversation_turn_for_learning :
-                                               r2_log_conversation_turn_with_fallback)(message, reply_text,
+    R2LogTurnDisposition disposition = shutting_down && !generated_reply ? R2_LOG_TURN_ARCHIVE_NOTICE :
+        shutting_down ? R2_LOG_TURN_ARCHIVE_ONLY :
+        generated_reply ? R2_LOG_TURN_LEARN_FROM_REPLY : R2_LOG_TURN_LEARN_FROM_EVIDENCE;
+    int64_t turn_event_id = r2_log_sampled_turn(message, reply_text,
         speech ? speech->events : NULL, speech ? speech->count : 0,
-        reviews ? reviews->archives : NULL, reviews ? reviews->count : 0, tool_evidence);
+        reviews ? reviews->archives : NULL, reviews ? reviews->count : 0, tool_evidence,
+        &turn_sources, disposition);
     uint64_t save_ended_ms = r2_log_elapsed_ms();
     fprintf(stderr, "[R2 Turn Timing] life_log_event=%" PRId64 " archive_ms=%" PRIu64 " generated_reply=%d\n",
             turn_event_id, save_ended_ms >= save_started_ms ? save_ended_ms - save_started_ms : 0,
@@ -19439,7 +19408,6 @@ finalize_reply:
                      "Could not persist a conversation turn in the Life Log.",
                      NULL, "r2_talk");
 
-    r2_publish_turn_sources(turn_event_id, &turn_sources);
     r2_release_turn_sources(&turn_sources);
 
     /* Deliver the generated answer immediately; model-assisted bookkeeping

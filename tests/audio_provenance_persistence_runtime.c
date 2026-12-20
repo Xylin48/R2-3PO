@@ -470,14 +470,19 @@ int main(void)
     verify_model_images(NULL, 1);
     assert(r2_vision_media_set_attention(1) == 0);
     verify_model_images("MEDIA_B", 1);
-    int64_t associated_turn = r2_log_conversation_turn("Fixture source changed after completion.",
-                                                      "The source snapshot belongs to that turn.");
-    assert(associated_turn > 0);
-    /* Publish the independent monitor after its list entry has disappeared.
-       Use only its captured identity, not another live source lookup. */
-    R2TurnSources extra_only = {.extra_desktop = extra_snapshot.extra_desktop};
-    r2_publish_turn_sources(associated_turn, &extra_only);
+    /* Reject a display edge without losing the accepted turn or other sources. */
+    sql(connection, "CREATE TRIGGER reject_display_association BEFORE INSERT ON r2_log_links "
+                    "WHEN NEW.relationship='media_display_was_available' "
+                    "BEGIN SELECT RAISE(IGNORE); END;");
+    turn_sources.extra_desktop = extra_snapshot.extra_desktop;
+    extra_snapshot.extra_desktop = NULL;
     r2_release_turn_sources(&extra_snapshot);
+    int64_t associated_turn = r2_log_sampled_turn("Fixture source changed after completion.",
+        "The source snapshot belongs to that turn.", NULL, 0, NULL, 0, NULL,
+        &turn_sources, R2_LOG_TURN_ARCHIVE_ONLY);
+    assert(associated_turn > 0);
+    r2_release_turn_sources(&turn_sources);
+    assert(!turn_sources.visual_source && !turn_sources.display_source);
     sqlite3_stmt *extra_edge = NULL;
     assert(sqlite3_prepare_v2(connection,
         "SELECT e.source,e.details,l.notes FROM r2_log_links l "
@@ -492,24 +497,35 @@ int main(void)
     assert(!strcmp((const char *)sqlite3_column_text(extra_edge, 2), extra_name));
     assert(sqlite3_step(extra_edge) == SQLITE_DONE);
     sqlite3_finalize(extra_edge);
-    /* An ignored edge is a failed transaction, not an orphan source event.
-       Keep the other exact sources independent and then retry the rejected
-       association directly against the same durable turn. */
-    sql(connection, "CREATE TRIGGER reject_display_association BEFORE INSERT ON r2_log_links "
-                    "WHEN NEW.relationship='media_display_was_available' "
-                    "BEGIN SELECT RAISE(IGNORE); END;");
-    r2_publish_turn_sources(associated_turn, &turn_sources);
+    /* The failed edge must leave the exact original identity pending even
+       after the captured sources have been released. */
     sqlite3_stmt *rejected = NULL;
     assert(sqlite3_prepare_v2(connection,
         "SELECT count(*) FROM r2_log_events WHERE event_type='conversation_with_media_display_available'",
         -1, &rejected, NULL) == SQLITE_OK);
     assert(sqlite3_step(rejected) == SQLITE_ROW && sqlite3_column_int(rejected, 0) == 0);
     sqlite3_finalize(rejected);
+    assert(sqlite3_prepare_v2(connection,
+        "SELECT source FROM r2_log_pending_turn_sources WHERE event_id=?",
+        -1, &rejected, NULL) == SQLITE_OK);
+    assert(sqlite3_bind_int64(rejected, 1, associated_turn) == SQLITE_OK);
+    assert(sqlite3_step(rejected) == SQLITE_ROW);
+    assert(!strcmp((const char *)sqlite3_column_text(rejected, 0), "fixture-media-a"));
+    assert(sqlite3_step(rejected) == SQLITE_DONE);
+    sqlite3_finalize(rejected);
     sql(connection, "DROP TRIGGER reject_display_association;");
-    R2TurnSources display_only = {.display_source = turn_sources.display_source};
-    r2_publish_turn_sources(associated_turn, &display_only); /* borrowed fixture identity */
-    r2_release_turn_sources(&turn_sources);
-    assert(!turn_sources.visual_source && !turn_sources.display_source);
+    /* Failed queue ACK must roll back the child and edge together. */
+    sql(connection, "CREATE TRIGGER reject_display_ack BEFORE DELETE ON r2_log_pending_turn_sources "
+                    "WHEN OLD.kind=3 BEGIN SELECT RAISE(IGNORE); END;");
+    assert(r2_log_replay_conversation_archives() == -1);
+    assert(sqlite3_prepare_v2(connection,
+        "SELECT COUNT(*) FROM r2_log_events WHERE event_type='conversation_with_media_display_available'",
+        -1, &rejected, NULL) == SQLITE_OK);
+    assert(sqlite3_step(rejected) == SQLITE_ROW && sqlite3_column_int(rejected, 0) == 0);
+    sqlite3_finalize(rejected);
+    sql(connection, "DROP TRIGGER reject_display_ack;");
+    assert(r2_log_replay_conversation_archives() == 0);
+    assert(r2_log_replay_conversation_archives() == 0);
     sqlite3_stmt *associated = NULL;
     assert(sqlite3_prepare_v2(connection,
         "SELECT e.source,e.details,l.relationship FROM r2_log_links l "
@@ -672,8 +688,16 @@ int main(void)
     int64_t archive = r2_log_archive_context_review("request", "original", "notes");
     assert(archive > 0);
     const int64_t duplicate_speech[] = {speech_ids[0], speech_ids[0]};
-    int64_t fallback = r2_log_conversation_turn_with_links(expected, reply,
-        duplicate_speech, 2, &archive, 1);
+    sql(connection, "CREATE TRIGGER reject_restart_display BEFORE INSERT ON r2_log_links "
+                    "WHEN NEW.relationship='media_display_was_available' BEGIN SELECT RAISE(IGNORE); END;");
+    const R2LogTurnSource restart_sources[] = {{R2_LOG_TURN_DISPLAY, "fixture-restart-display"}};
+    sql(connection, "CREATE TRIGGER rewrite_sample BEFORE INSERT ON r2_log_pending_turn_sources "
+                    "BEGIN SELECT RAISE(IGNORE); END;");
+    assert(r2_log_conversation_turn_sampled("Rejected sampled turn", "Not accepted",
+        NULL, 0, NULL, 0, NULL, restart_sources, 1, R2_LOG_TURN_ARCHIVE_ONLY) == -1);
+    sql(connection, "DROP TRIGGER rewrite_sample;");
+    int64_t fallback = r2_log_conversation_turn_sampled(expected, reply,
+        duplicate_speech, 2, &archive, 1, NULL, restart_sources, 1, R2_LOG_TURN_ARCHIVE_ONLY);
     assert(fallback > 0);
     sqlite3_stmt *st = NULL;
     assert(sqlite3_prepare_v2(connection, "SELECT instr(details,'REPLY-END!') FROM r2_log_events WHERE id=?", -1, &st, NULL) == SQLITE_OK);
@@ -688,7 +712,13 @@ int main(void)
     assert(sqlite3_bind_int64(st, 1, fallback) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW);
     assert(sqlite3_column_int(st, 0) == 2);
     sqlite3_finalize(st);
-    sql(connection, "DROP TRIGGER reject_archive; DROP TRIGGER reject_speech_link;");
+    assert(sqlite3_prepare_v2(connection,
+        "SELECT source FROM r2_log_pending_turn_sources WHERE event_id=?", -1, &st, NULL) == SQLITE_OK);
+    assert(sqlite3_bind_int64(st, 1, fallback) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW);
+    assert(!strcmp((const char *)sqlite3_column_text(st, 0), "fixture-restart-display"));
+    assert(sqlite3_step(st) == SQLITE_DONE);
+    sqlite3_finalize(st);
+    sql(connection, "DROP TRIGGER reject_archive; DROP TRIGGER reject_speech_link; DROP TRIGGER reject_restart_display;");
     assert(sqlite3_close(connection) == SQLITE_OK);
     connection = NULL;
     r2_sj_shutdown(); r2_log_shutdown(); r2_diary_shutdown();
@@ -696,6 +726,23 @@ int main(void)
     assert(sqlite3_open(R2_DIARY_DATABASE, &connection) == SQLITE_OK);
     verify_turn(connection, turn, expected, reply);
     verify_turn(connection, fallback, expected, reply);
+    assert(r2_log_replay_conversation_archives() == 0);
+    assert(sqlite3_prepare_v2(connection,
+        "SELECT e.source,e.details,e.utc_time IS p.utc_time,e.local_time IS p.local_time,"
+        "e.monotonic_ms IS p.monotonic_ms,e.session_id IS p.session_id "
+        "FROM r2_log_links l JOIN r2_log_events p ON p.id=l.from_event_id "
+        "JOIN r2_log_events e ON e.id=l.to_event_id "
+        "WHERE p.id=? AND l.relationship='media_display_was_available'", -1, &st, NULL) == SQLITE_OK);
+    assert(sqlite3_bind_int64(st, 1, fallback) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW);
+    assert(!strcmp((const char *)sqlite3_column_text(st, 0), "fixture-restart-display"));
+    assert(strstr((const char *)sqlite3_column_text(st, 1), "media_display=fixture-restart-display"));
+    for (int i = 2; i <= 5; ++i) assert(sqlite3_column_int(st, i) == 1);
+    assert(sqlite3_step(st) == SQLITE_DONE);
+    sqlite3_finalize(st);
+    assert(sqlite3_prepare_v2(connection, "SELECT COUNT(*) FROM r2_log_pending_turn_sources",
+        -1, &st, NULL) == SQLITE_OK);
+    assert(sqlite3_step(st) == SQLITE_ROW && sqlite3_column_int(st, 0) == 0);
+    sqlite3_finalize(st);
     assert(sqlite3_prepare_v2(connection,
         "SELECT c.conversation_event_id,(SELECT COUNT(*) FROM r2_log_links "
         "WHERE from_event_id=?1 AND to_event_id=?2 AND relationship='speech_was_transcribed_for_turn'),"

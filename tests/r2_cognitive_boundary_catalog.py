@@ -12,8 +12,8 @@ import re
 
 # Exact reviewed candidate source blobs, including the bounded host scheduling changes.
 SOURCE_BLOBS = {
-    "r2.c": "825722de235348914cbeff5ca57300cf7bbf31bf",
-    "Log.c": "4779ba957d398faf9f53ab4da0b9fcd77c9bb26b",
+    "r2.c": "03179f6418049375eda4c25c09629e5a2ef6f74b",
+    "Log.c": "377cb83f82b7cb2b18295945ac8f17a15f96542a",
     "r2_evidence_sqlite.h": "52677f63a26fc27ea0ab3cc0b85e1ffc74ae6b53",
     "r2_ci_runtime.h": "3a3b505d6380ef33aaa49e048dd51a2d65014b95",
     "r2_ci_scheduler_runtime.h": "4d9aca0498f036c04e5ec05dcb9cddabf34a15fa",
@@ -42,12 +42,13 @@ BOUNDARIES = (
     ("native_turn_acceptance_and_archive",
      (("Log.c", "log_conversation_turn_with_evidence"),
       ("Log.c", "log_publish_conversation_archive_locked"),
+      ("Log.c", "log_publish_one_turn_source_locked"),
       ("Log.c", "r2_log_replay_conversation_archives"),
       ("Log.c", "r2_log_conversation_before"),
       ("r2_evidence_sqlite.h", "r2_evidence_read_snapshot_budget_mode_sqlite")),
-     (NATIVE, ("r2_memory.db", "r2_log_pending_turn_links r2_log_pending_learning r2_log_pending_self_reports")),
-     "Atomically accept the event and exact pending conversation with applicable learning, self-report and link intents; "
-     "publish archive in a separate transaction; replay pending archive and links, in bounded scheduler pages or through the full startup drain; "
+     (NATIVE, ("r2_memory.db", "r2_log_pending_turn_links r2_log_pending_turn_sources r2_log_pending_learning r2_log_pending_self_reports")),
+     "Atomically accept the event and exact pending conversation with applicable learning, self-report, selected evidence links and sampled source intents; "
+     "publish archive in a separate transaction; replay pending archive, links and sampled sources (each event, edge and acknowledgement commits atomically), in bounded scheduler pages or through the full startup drain; "
      "native continuity and evidence reads retain pending identity."),
     ("structured_self_report_revision",
      (("Log.c", "log_begin_structured"), ("Log.c", "log_save_structured_revision_locked"),

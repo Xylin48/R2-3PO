@@ -303,6 +303,26 @@ int64_t r2_log_conversation_before(int64_t before, char **user, char **assistant
 int64_t r2_log_conversation_turn_with_links(const char *user_text, const char *assistant_text,
                                             const int64_t *speech_ids, size_t speech_count,
                                             const int64_t *review_ids, size_t review_count);
+/* Sampled availability is not selected speech, attention, or interpretation.
+ * The accepted turn owns the complete original list before publication. */
+typedef enum {
+    R2_LOG_TURN_VISUAL_FILE = 0, R2_LOG_TURN_VISUAL_VLC, R2_LOG_TURN_VISUAL_WINDOW,
+    R2_LOG_TURN_DISPLAY, R2_LOG_TURN_EARS_FILE, R2_LOG_TURN_EARS_LIVE,
+    R2_LOG_TURN_EARS_UNKNOWN, R2_LOG_TURN_DESKTOP_PRIMARY, R2_LOG_TURN_DESKTOP_ADDITIONAL
+} R2LogTurnSourceKind;
+typedef struct {
+    R2LogTurnSourceKind kind;
+    const char *source; /* borrowed until the turn call returns */
+} R2LogTurnSource;
+typedef enum {
+    R2_LOG_TURN_ARCHIVE_ONLY, R2_LOG_TURN_ARCHIVE_NOTICE,
+    R2_LOG_TURN_LEARN_FROM_EVIDENCE, R2_LOG_TURN_LEARN_FROM_REPLY
+} R2LogTurnDisposition;
+int64_t r2_log_conversation_turn_sampled(const char *user_text, const char *assistant_text,
+    const int64_t *speech_ids, size_t speech_count,
+    const int64_t *review_ids, size_t review_count, const char *tool_result,
+    const R2LogTurnSource *sources, size_t source_count, R2LogTurnDisposition disposition);
+
 /* Retain exact completed tool evidence in the same committed conversation event. */
 int64_t r2_log_conversation_turn_with_evidence(const char *user_text, const char *assistant_text,
                                                const int64_t *speech_ids, size_t speech_count,
