@@ -482,6 +482,24 @@ int main(void) {
     assert(access(pocket_item,F_OK)==0); /* Item mirrors share the authoritative Pockets tree. */
     assert(r2_reality_add_item("room-only toy","Toy left at home","room",1)!=0);
     assert(r2_fridge_take("soda")!=0);
+    char fixed_change[1400];
+    snprintf(fixed_change,sizeof(fixed_change),"%s/change.txt",bank);
+    struct stat bank_before, bank_after;
+    assert(stat(fixed_change,&bank_before)==0 && change_cents(bank)==50);
+    assert(r2_reality_money_withdraw(0.25)!=0);
+    assert(r2_reality_buy_item("unaffordable away","Bank is not carried",0.25,"pockets")!=0);
+    assert(r2_reality_money_receive(1.00)==0);
+    assert(r2_reality_money_deposit(0.25)!=0);
+    assert(r2_reality_buy_item("unaffordable with bank","Carried cash insufficient",1.25,"pockets")!=0);
+    ctx=money_context();
+    assert(strstr(ctx,"only carried cash is spendable") && strstr(ctx,"carried cash=$1.00"));
+    free(ctx);
+    assert(r2_reality_buy_item("away purchase","Paid solely from pockets",0.75,"pockets")==0);
+    assert(change_cents(wallet)==25);
+    assert(r2_reality_buy_item("away second purchase","Paid solely from pockets",0.25,"pockets")==0);
+    assert(stat(fixed_change,&bank_after)==0 &&
+           bank_before.st_dev==bank_after.st_dev && bank_before.st_ino==bank_after.st_ino &&
+           change_cents(bank)==50);
     assert(r2_reality_set_location(1)==0);
     assert(bill_count(wallet)==0 && change_cents(wallet)==0);
     assert(bill_count(bank)==0 && change_cents(bank)==50);
