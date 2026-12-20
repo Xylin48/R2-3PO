@@ -19,7 +19,7 @@ import stat
 import tempfile
 
 from r2_cognitive_topology_inventory import ROLES, identifier, name_key, schema_catalog
-from r2_cognitive_table_image import objects, sequence_rows, table_columns
+from r2_cognitive_table_image import objects, sequence_rows, table_columns, trigger_order
 from r2_cognitive_topology_report import audit
 
 ROLE_IDS = {"workspace": 1379021655, "queue": 1379021656, "index": 1379021641}
@@ -385,6 +385,20 @@ def verify_staged_binding(path, report, source_seal, source_catalogs, lineage, s
                 exactly_one(db, f"SELECT id,manifest,catalog FROM main.{SEAL_TABLE}") !=
                 (1, source_seal, catalog)):
             raise ValueError("reopened prototype catalog or source seal differs")
+        # The physical digest sorts by name, so validate same-owner trigger
+        # order independently against the original roles, not the builder.
+        expected_triggers = []
+        for role in ROLES:
+            prefix = PREFIX.get(role, "")
+            for kind, name, owner, ddl in objects(sources[role]):
+                if kind == "trigger":
+                    expected_triggers.append((
+                        kind, prefix + name if name in ROLE_LOCAL_TRIGGERS else name,
+                        prefix + owner if owner in ROLE_LOCAL_TABLES else owner, ddl,
+                    ))
+        if trigger_order(objects(db)) != trigger_order(expected_triggers):
+            raise ValueError("reopened prototype trigger order differs")
+
         expected_counts, expected_sequences = {}, []
         for role in ROLES:
             def renamed(name):

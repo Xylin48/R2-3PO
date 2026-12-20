@@ -20,6 +20,14 @@ def objects(db):
         "WHERE name NOT GLOB 'sqlite_*' ORDER BY rowid").fetchall()
 
 
+def trigger_order(catalog):
+    """Group creation-ordered trigger names by their owning table or view."""
+    grouped = {}
+    for kind, name, owner, _ in catalog:
+        if kind == "trigger":
+            grouped.setdefault(owner, []).append(name)
+    return grouped
+
 
 def table_columns(db, name):
     rows = db.execute("SELECT type,wr FROM pragma_table_list WHERE schema='main' AND name=?", (name,)).fetchall()

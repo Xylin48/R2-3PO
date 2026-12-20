@@ -13,6 +13,7 @@ from r2_cognitive_single_file import (
     audit, check_integrity, compare_table_rows, copy_table, objects, private_assembly,
     sequence_rows, validate_local_dependencies,
 )
+from r2_cognitive_table_image import trigger_order
 from r2_cognitive_topology_inventory import index_partition, schema_catalog, schema_catalog_tx
 from r2_cognitive_projection_group_experiment import install_groups
 from r2_cognitive_projection_group_delivery_experiment import (
@@ -162,10 +163,6 @@ def verify_assembled_role(source, path, tables, application_id, seal, catalog):
             # SQLite executes triggers with an order that depends on their
             # creation order. Compare that order independently of the seal
             # calculated by the builder, for every original trigger owner.
-            def trigger_order(items):
-                return sorted((owner, tuple(name for kind, name, table, _ in items
-                                            if kind == "trigger" and table == owner))
-                              for owner in {owner for kind, _, owner, _ in items if kind == "trigger"})
             if trigger_order(actual) != trigger_order(catalog):
                 raise ValueError("reopened split trigger order differs")
             for table in sorted(tables):

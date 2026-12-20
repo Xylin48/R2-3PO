@@ -258,6 +258,28 @@ class SingleFilePublicationTests(unittest.TestCase):
                 self.assertFalse(self.output.exists())
                 self.unchanged()
 
+    def test_closed_candidate_rejects_reordered_role_local_trigger(self):
+        original = single.build
+
+        def build(sources, dest, seal):
+            report = original(sources, dest, seal)
+            siblings = [(name, ddl) for kind, name, owner, ddl in single.objects(dest)
+                        if kind == "trigger" and owner == "r2w_ci_extended_frame_v1"]
+            self.assertGreater(len(siblings), 1)
+            name, ddl = siblings[0]
+            dest.execute(f"DROP TRIGGER main.{single.identifier(name)}")
+            dest.execute(ddl)
+            dest.commit()
+            self.assertEqual(single.physical_catalog_digest(dest).hex(),
+                             report["physical_catalog_sha256"])
+            return report
+
+        with patch.object(single, "build", build):
+            with self.assertRaisesRegex(ValueError, "reopened prototype trigger order differs"):
+                single.from_snapshot(self.snapshot, self.output)
+        self.assertFalse(self.output.exists())
+        self.unchanged()
+
     def test_assembly_report_is_not_the_external_source_authority(self):
         original = single.build
         for field, value in (("source_manifest_sha256", "00" * 32),
