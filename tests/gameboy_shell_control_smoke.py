@@ -52,6 +52,14 @@ assert "system(" not in handler and "popen(" not in handler, "arguments must nev
 assert "r2_sync_gameboy_verified_events(device)" in handler
 assert "r2_gameboy_sync_activity(device, NULL)" in handler
 assert "r2_gameboy_sync_activity(console_path, started_session)" in core
+# State confirmation is not proof of a new physical transition.
+assert 'gameboy_json_bool(response, "power_changed", 0)' in activity
+assert 'gameboy_json_bool(console_json, "power_changed", 0)' in core
+assert "if (power_changed && is_power_on && game_running)" in core
+assert "else if (power_changed && is_power_off)" in core
+assert "const char *started_session = power_changed && is_power_on && game_running" in core
+assert '(!strcmp(command, "power") && power_changed)' in core
+assert '"power_changed": False, "message": "The console is already powered off."' in gameboy
 assert '"gameboy:%s"' in log and '"gameboy:%s:virtual"' in log
 assert "log_activity_start_with_choice(virtual_key" in log
 assert "physical_and_virtual_views_of_same_session" in log
