@@ -5271,7 +5271,7 @@ static int autonomous_food_candidates(FILE *out)
     sqlite3_finalize(st);
     pthread_mutex_unlock(&reality_lock);
     if (rc != SQLITE_OK) return -1;
-    if (available || !reality_is_home()) return available;
+    if ((!out && available) || !reality_is_home()) return available;
 
     pthread_mutex_lock(&fridge_lock);
     st = NULL;

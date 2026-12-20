@@ -1748,6 +1748,11 @@ int main(void)
         fail("could not add zero-fullness tracked item to pockets");
     if (r2_reality_add_item("burger", "Explicit regression-test food", "pockets", 2) != 0)
         fail("could not add explicit tracked food to pockets");
+    char *meal_choices = r2_reality_autonomous_food_context();
+    if (!meal_choices || !strstr(meal_choices, "Tracked food: burger (") ||
+        !strstr(meal_choices, "Fridge food: apple (") || strstr(meal_choices, "aaa_empty"))
+        fail("home meal context must include both eligible food sources");
+    free(meal_choices);
     if (r2_reality_add_item("unlisted_food", "No configured food metric", "pockets", 1) != 0)
         fail("could not add an ordinary unlisted object to pockets");
     if (r2_reality_add_item("unlisted_food", "No configured food metric", "fridge", 1) == 0)
