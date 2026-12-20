@@ -153,7 +153,10 @@ def acceptance_errors(result, expected_configuration=None, *, artifact_root=None
             trial_root = Path(artifact_root) / str(repetition) / name
             if matrix:
                 try:
-                    verify_retained_original_action(trial_root, trial.get("original_action_sha256", action_sha256))
+                    trial_action_sha256 = trial.get("original_action_sha256")
+                    if not sha256(trial_action_sha256) or trial_action_sha256 != action_sha256:
+                        raise ValueError("trial original action receipt differs from the common receipt")
+                    verify_retained_original_action(trial_root, trial_action_sha256)
                 except (OSError, ValueError) as error:
                     errors.append("retained trial action verification failed: " + str(error))
             try:
