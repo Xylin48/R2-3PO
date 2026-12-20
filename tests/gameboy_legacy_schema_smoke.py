@@ -315,6 +315,136 @@ def main() -> int:
                 assert db.execute("SELECT COUNT(*) FROM cartridge_inventory").fetchone()[0] == 1
                 assert db.execute("SELECT COUNT(*) FROM console_migrations").fetchone()[0] == 1
 
+    # Each loose file is one cartridge, including Linux filenames which
+    # differ only in case. Upgrade an existing NOCASE key without discarding
+    # its original row, metadata, explicit index, or local trigger.
+    with tempfile.TemporaryDirectory(prefix="r2-gameboy-filename-identity-") as temp:
+        device = Path(temp) / "device"
+        (device / "State").mkdir(parents=True)
+        (device / "Cartridges").mkdir()
+        os.environ["R2_GAMEBOY_ROOT"] = str(device)
+        os.environ["R2_GAMEBOY_DB"] = str(device / "gameboy.db")
+        with closing(sqlite3.connect(device / "State" / "console_state.db")) as old:
+            old.executescript("""
+                CREATE TABLE cartridge_inventory (
+                    filename TEXT PRIMARY KEY COLLATE NOCASE,
+                    title TEXT NOT NULL,
+                    location TEXT NOT NULL DEFAULT 'pockets'
+                        CHECK(location IN ('pockets','shelf','box','room','slot')),
+                    discovered_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
+                INSERT INTO cartridge_inventory(rowid,filename,title,location,discovered_at,updated_at)
+                    VALUES(37,'Twin.gba','Original title','shelf','old discovery','old update');
+                CREATE INDEX fixture_location ON cartridge_inventory(location);
+                CREATE TRIGGER fixture_location_guard BEFORE UPDATE OF location ON cartridge_inventory
+                    WHEN NEW.location='room' BEGIN SELECT RAISE(ABORT,'fixture'); END;
+            """)
+        spec = importlib.util.spec_from_file_location("r2_gameboy_filename_identity", CONSOLE)
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with closing(module.connect()) as db:
+            assert tuple(db.execute(
+                "SELECT rowid,filename,title,location,discovered_at,updated_at FROM cartridge_inventory"
+            ).fetchone()) == (37, "Twin.gba", "Original title", "shelf", "old discovery", "old update")
+            assert db.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('fixture_location','fixture_location_guard')"
+            ).fetchone()[0] == 2
+            assert module._inventory_key_collation(db) == "BINARY"
+        for filename, title in (("Twin.gba", b"UPPER TITLE "), ("twin.gba", b"lower title ")):
+            rom = bytearray(0x200)
+            rom[0xA0:0xAC] = title
+            (device / "Cartridges" / filename).write_bytes(rom)
+        with closing(module.connect()) as db:
+            listed = {item["filename"]: item for item in module.list_cartridges(db)}
+            assert set(listed) == {"Twin.gba", "twin.gba"}
+            assert (listed["Twin.gba"]["title"], listed["Twin.gba"]["location"]) == ("UPPER TITLE", "shelf")
+            assert (listed["twin.gba"]["title"], listed["twin.gba"]["location"]) == ("lower title", "pockets")
+            assert db.execute(
+                "SELECT discovered_at FROM cartridge_inventory WHERE filename='Twin.gba'"
+            ).fetchone()[0] == "old discovery"
+            result = module.move_cartridge(db, "TWIN.gba", "box")
+            assert not result["ok"] and "Ambiguous" in result["message"]
+            assert module.insert_cartridge(db, "twin.gba")["ok"]
+            # The other exact filename remains a separate loose cartridge,
+            # even while the first is inserted in the single physical slot.
+            assert module.move_cartridge(db, "Twin.gba", "box")["ok"]
+            assert not module.move_cartridge(db, "twin.gba", "shelf")["ok"]
+        with closing(module.connect()) as db:
+            assert tuple(db.execute(
+                "SELECT filename,location FROM cartridge_inventory WHERE filename='twin.gba'"
+            ).fetchone()) == ("twin.gba", "slot")
+            assert module.eject_cartridge(db)["ok"]
+            assert [tuple(row) for row in db.execute(
+                "SELECT filename,location FROM cartridge_inventory ORDER BY filename"
+            )] == [("Twin.gba", "box"), ("twin.gba", "pockets")]
+            assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            rom = bytearray(0x200)
+            rom[0xA0:0xAC] = b"SINGLE TITLE"
+            (device / "Cartridges" / "Single.gba").write_bytes(rom)
+            assert module.move_cartridge(db, "SINGLE.gba", "shelf")["ok"]
+            assert db.execute(
+                "SELECT location FROM cartridge_inventory WHERE filename='Single.gba'"
+            ).fetchone()[0] == "shelf"
+
+    # Older insertion permitted a case-insensitive inventory match but
+    # retained the exact inserted path in the slot. Exercise both old
+    # split state and combined-state migration of that supported history.
+    for combined in (False, True):
+        with tempfile.TemporaryDirectory(prefix="r2-gameboy-legacy-slot-alias-") as temp:
+            device = Path(temp) / "device"
+            (device / "State").mkdir(parents=True)
+            (device / "Cartridges").mkdir()
+            os.environ["R2_GAMEBOY_ROOT"] = str(device)
+            os.environ["R2_GAMEBOY_DB"] = str(device / "gameboy.db")
+            with closing(sqlite3.connect(device / "gameboy.db")) as slot:
+                slot.execute(
+                    "CREATE TABLE cartridge_slot(id INTEGER PRIMARY KEY CHECK(id=1),"
+                    "rom_path TEXT,rom_title TEXT,inserted_at TEXT)"
+                )
+                slot.execute(
+                    "INSERT INTO cartridge_slot VALUES(1,?,'Inserted exact title','original insertion')",
+                    (str(device / "Cartridges" / "twin.gba"),),
+                )
+                slot.commit()
+            inventory_path = (device / "gameboy.db" if combined else
+                              device / "State" / "console_state.db")
+            with closing(sqlite3.connect(inventory_path)) as old:
+                old.executescript("""
+                    CREATE TABLE cartridge_inventory(
+                        filename TEXT PRIMARY KEY COLLATE NOCASE,
+                        title TEXT NOT NULL, location TEXT NOT NULL,
+                        discovered_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                    );
+                    INSERT INTO cartridge_inventory VALUES(
+                        'Twin.gba','Old loose record','slot','original discovery','old alias update'
+                    );
+                """)
+            spec = importlib.util.spec_from_file_location("r2_gameboy_slot_alias", CONSOLE)
+            assert spec and spec.loader
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            for _ in range(2):
+                with closing(module.connect()) as db:
+                    assert [tuple(row) for row in db.execute(
+                        "SELECT filename,title,location,updated_at FROM main.cartridge_inventory ORDER BY filename"
+                    )] == [
+                        ("Twin.gba", "Old loose record", "pockets", "old alias update"),
+                        ("twin.gba", "Inserted exact title", "slot", "original insertion"),
+                    ]
+                    assert db.execute(
+                        "SELECT discovered_at FROM main.cartridge_inventory WHERE filename='Twin.gba'"
+                    ).fetchone()[0] == "original discovery"
+                    assert tuple(db.execute(
+                        "SELECT rom_path,rom_title,inserted_at FROM cartridge.cartridge_slot WHERE id=1"
+                    ).fetchone()) == (str(device / "Cartridges" / "twin.gba"),
+                                      "Inserted exact title", "original insertion")
+                    assert db.execute("SELECT COUNT(*) FROM console_events").fetchone()[0] == 0
+                    if combined:
+                        assert tuple(db.execute(
+                            "SELECT filename,location FROM cartridge.cartridge_inventory"
+                        ).fetchone()) == ("Twin.gba", "slot")
+
     print("Legacy Game Boy cartridge/state schemas preserve existing data and accept new writes.")
     return 0
 

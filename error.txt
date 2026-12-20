@@ -1309,7 +1309,6 @@ Fully reread: shell.c 1–3107. Additional 1 file, 3107 physical lines. Cumulati
 
 ALL-FILE AUDIT — CONTINUATION BLOCK 27 (source revision 8e03a7b0f5c0c4c040c8487984cdd169affe4d73)
 Read complete interactive launcher and Game Boy device implementation: isolated lifecycle reservation, configured device paths, preflight and compilation, clock continuity, dedicated runtime identity, diagnostic/observer cleanup, split SQLite migration and multi-file transaction mode, cartridge discovery/location, emulator launch receipt and boot/process identity, controller release, immutable verified-event delivery and acknowledgement. Cross-read targeted portions of tests/gameboy_console_smoke.py and tests/gameboy_legacy_schema_smoke.py (not counted as complete).
-C014 (compatibility concern): GameBoyAdvance.py:336,909–940,943–980,1203–1241. The NOCASE inventory primary key can collapse two distinct loose Linux filenames differing only in ASCII letter case; discovery updates the shared title while insertion demands exact stored filename. Whether the device intends to prohibit case-colliding physical cartridges is not explicitly established. Retain historical identity and determine intended policy rather than changing schema blindly. No live action or repair performed.
 Fully reread: R2_Launch_Code.sh 1–999; GameBoyAdvance.py 1–1464. Additional 2 files, 2463 physical lines. Cumulative 335/651 (51.46%); 69740 lines.
 
 ALL-FILE AUDIT — CONTINUATION BLOCK 28 (source revision 8e03a7b0f5c0c4c040c8487984cdd169affe4d73)

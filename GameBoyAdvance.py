@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import select
 import signal
 import shutil
@@ -122,6 +123,161 @@ def _copy_legacy_row(db: sqlite3.Connection, table: str, columns: list[str],
         raise sqlite3.IntegrityError(f"Legacy {table} row was not copied exactly.")
 
 
+def _reconcile_legacy_slot_alias(db: sqlite3.Connection, filename: str) -> None:
+    """Correct an old NOCASE slot assignment using the authoritative slot."""
+    slot = db.execute(
+        "SELECT rom_path,rom_title,inserted_at FROM cartridge.cartridge_slot WHERE id=1"
+    ).fetchone()
+    if slot is None or not slot["rom_path"]:
+        return
+    actual = Path(slot["rom_path"]).name
+    alias = db.execute(
+        "SELECT * FROM main.cartridge_inventory "
+        "WHERE filename=? COLLATE BINARY AND filename=? COLLATE NOCASE "
+        "AND filename<>? COLLATE BINARY AND location='slot'",
+        (filename, actual, actual),
+    ).fetchone()
+    if alias is None:
+        return
+    # Before exact insertion checks were introduced, a NOCASE match
+    # permitted another spelling to occupy the slot and changed the
+    # matched row from pockets to slot. Only the slot's exact path was
+    # inserted. Restore the matched loose row's preceding location,
+    # without claiming that a new physical movement occurred.
+    db.execute(
+        "UPDATE main.cartridge_inventory SET location='pockets' "
+        "WHERE filename=? COLLATE BINARY AND location='slot'", (filename,)
+    )
+    restored = db.execute(
+        "SELECT * FROM main.cartridge_inventory WHERE filename=? COLLATE BINARY",
+        (filename,),
+    ).fetchone()
+    expected = dict(alias)
+    expected["location"] = "pockets"
+    if restored is None or dict(restored) != expected:
+        raise sqlite3.IntegrityError("Legacy cartridge slot alias was not reconciled exactly.")
+    # The original slot record is authoritative for the inserted file.
+    # Do not copy the loose row's title or invent its discovery time.
+    now = utc_now()
+    title = slot["rom_title"] or Path(actual).stem
+    updated = slot["inserted_at"] or alias["updated_at"] or now
+    previous = db.execute(
+        "SELECT * FROM main.cartridge_inventory WHERE filename=? COLLATE BINARY",
+        (actual,),
+    ).fetchone()
+    if previous is not None and (previous["title"], previous["location"]) == (title, "slot"):
+        updated = previous["updated_at"]
+    db.execute(
+        "INSERT INTO main.cartridge_inventory(filename,title,location,discovered_at,updated_at) "
+        "VALUES(?,?,'slot',?,?) ON CONFLICT(filename) DO UPDATE SET "
+        "title=excluded.title,location='slot',updated_at=excluded.updated_at "
+        "WHERE cartridge_inventory.title IS NOT excluded.title OR cartridge_inventory.location != 'slot'",
+        (actual, title, now, updated),
+    )
+    result = db.execute(
+        "SELECT * FROM main.cartridge_inventory WHERE filename=? COLLATE BINARY",
+        (actual,),
+    ).fetchone()
+    expected = dict(previous) if previous is not None else {
+        "filename": actual, "discovered_at": now,
+    }
+    expected.update(title=title, location="slot", updated_at=updated)
+    if result is None or any(result[key] != value for key, value in expected.items()):
+        raise sqlite3.IntegrityError("Legacy exact cartridge slot identity was not recorded.")
+
+
+def _inventory_key_collation(db: sqlite3.Connection, schema: str = "main", *, strict: bool = True) -> str | None:
+    primary = [row for row in db.execute(f"PRAGMA {schema}.index_list('cartridge_inventory')")
+               if row["origin"] == "pk"]
+    if len(primary) != 1:
+        if not strict:
+            return None
+        raise sqlite3.IntegrityError("Unsupported cartridge inventory primary key.")
+    name = _quoted_columns([primary[0]["name"]])
+    keys = [(row["name"], row["coll"].upper()) for row in
+            db.execute(f"PRAGMA {schema}.index_xinfo({name})") if row["key"]]
+    if len(keys) != 1 or keys[0][0] != "filename" or keys[0][1] not in {"BINARY", "NOCASE"}:
+        if not strict:
+            return None
+        raise sqlite3.IntegrityError("Unsupported cartridge filename identity.")
+    return keys[0][1]
+
+
+def _migrate_inventory_filename_identity(db: sqlite3.Connection) -> None:
+    """Preserve existing rows while making distinct loose filenames distinct keys."""
+    if _inventory_key_collation(db) == "BINARY":
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if _inventory_key_collation(db) == "BINARY":
+            db.commit()
+            return
+        # The old owner declared an inline NOCASE primary key. Rebuild that
+        # declaration only; retain its other columns, defaults and constraints.
+        # Do not silently reinterpret an unfamiliar inventory schema.
+        original = db.execute(
+            "SELECT sql FROM main.sqlite_master WHERE type='table' AND name='cartridge_inventory'"
+        ).fetchone()[0]
+        ddl, changed = re.subn(
+            r"(?i)\bfilename\s+TEXT\s+PRIMARY\s+KEY\s+COLLATE\s+NOCASE\b",
+            "filename TEXT PRIMARY KEY COLLATE BINARY", original,
+        )
+        ddl, renamed = re.subn(
+            r'(?i)^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"cartridge_inventory"|cartridge_inventory)\s*(?=\()',
+            "CREATE TABLE main.cartridge_inventory_exact_v1 ", ddl,
+        )
+        if changed != 1 or renamed != 1:
+            raise sqlite3.IntegrityError("Unsupported legacy cartridge inventory declaration.")
+        # Preserve explicit indexes and triggers rather than deleting local
+        # integrity rules along with the old table. Autoindexes are recreated
+        # from its original table declaration.
+        dependent_sql = [row["sql"] for row in db.execute(
+            "SELECT sql FROM main.sqlite_master WHERE tbl_name='cartridge_inventory' "
+            "AND type IN ('index','trigger') AND sql IS NOT NULL ORDER BY type,name"
+        )]
+        columns = _table_columns(db, "main", "cartridge_inventory")
+        quoted = _quoted_columns(columns)
+        db.execute(ddl)
+        db.execute(
+            f"INSERT INTO main.cartridge_inventory_exact_v1(rowid,{quoted}) "
+            f"SELECT rowid,{quoted} FROM main.cartridge_inventory"
+        )
+        # rowid is preserved as well as every persisted field. Use binary
+        # comparison here so a case difference cannot hide a changed identity.
+        projection = "rowid," + ",".join(
+            f'{_quoted_columns([name])} COLLATE BINARY' for name in columns
+        )
+        for left, right in (
+            ("cartridge_inventory", "cartridge_inventory_exact_v1"),
+            ("cartridge_inventory_exact_v1", "cartridge_inventory"),
+        ):
+            if db.execute(
+                f"SELECT {projection} FROM main.{left} EXCEPT "
+                f"SELECT {projection} FROM main.{right} LIMIT 1"
+            ).fetchone() is not None:
+                raise sqlite3.IntegrityError("Cartridge identity migration changed inventory data.")
+        db.execute("DROP TABLE main.cartridge_inventory")
+        db.execute("ALTER TABLE main.cartridge_inventory_exact_v1 RENAME TO cartridge_inventory")
+        for statement in dependent_sql:
+            db.execute(statement)
+        if _inventory_key_collation(db) != "BINARY":
+            raise sqlite3.IntegrityError("Cartridge filename migration did not establish exact identity.")
+        slot = db.execute("SELECT rom_path FROM cartridge.cartridge_slot WHERE id=1").fetchone()
+        if slot is not None and slot["rom_path"]:
+            actual = Path(slot["rom_path"]).name
+            alias = db.execute(
+                "SELECT filename FROM main.cartridge_inventory WHERE filename=? COLLATE NOCASE "
+                "AND filename<>? COLLATE BINARY AND location='slot'",
+                (actual, actual),
+            ).fetchone()
+            if alias is not None:
+                _reconcile_legacy_slot_alias(db, alias["filename"])
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
 def _migrate_legacy_combined_database(db: sqlite3.Connection) -> None:
     """Import old state tables from gameboy.db without deleting source data.
 
@@ -163,6 +319,8 @@ def _migrate_legacy_combined_database(db: sqlite3.Connection) -> None:
             common = [name for name in target_columns if name in source_columns]
             if key not in common:
                 raise sqlite3.IntegrityError(f"Legacy {table} lacks its {key} identity.")
+            legacy_nocase_inventory = (table == "cartridge_inventory" and
+                                       _inventory_key_collation(db, "cartridge", strict=False) == "NOCASE")
             quoted = _quoted_columns(common)
             for row in db.execute(f'SELECT {quoted} FROM cartridge."{table}"'):
                 identity = row[key]
@@ -190,6 +348,8 @@ def _migrate_legacy_combined_database(db: sqlite3.Connection) -> None:
                             columns.append(name)
                             values.append(default)
                 _copy_legacy_row(db, table, columns, values, key, identity)
+                if legacy_nocase_inventory and "location" in source_columns and row["location"] == "slot":
+                    _reconcile_legacy_slot_alias(db, identity)
 
         if "console_events" in legacy_tables:
             source_columns = _table_columns(db, "cartridge", "console_events")
@@ -333,7 +493,7 @@ def _initialize_connection(db: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS console_events_time_idx
             ON console_events(id);
         CREATE TABLE IF NOT EXISTS cartridge_inventory (
-            filename TEXT PRIMARY KEY COLLATE NOCASE,
+            filename TEXT PRIMARY KEY COLLATE BINARY,
             title TEXT NOT NULL,
             location TEXT NOT NULL DEFAULT 'pockets'
                 CHECK (location IN ('pockets','shelf','box','room','slot')),
@@ -381,6 +541,7 @@ def _initialize_connection(db: sqlite3.Connection) -> None:
     ):
         if name not in inventory_columns:
             db.execute(f"ALTER TABLE cartridge_inventory ADD COLUMN {name} {declaration}")
+    _migrate_inventory_filename_identity(db)
 
     # Event provenance fields were added after the initial console event log.
     columns = {row[1] for row in db.execute("PRAGMA table_info(console_events)")}
@@ -668,7 +829,7 @@ def require_inventory_location(db: sqlite3.Connection, filename: str,
                                location: str, updated_at: str) -> None:
     actual = db.execute(
         "SELECT filename,location,updated_at FROM cartridge_inventory "
-        "WHERE filename=? COLLATE NOCASE", (filename,),
+        "WHERE filename=? COLLATE BINARY", (filename,),
     ).fetchone()
     if actual is None or tuple(actual) != (filename, location, updated_at):
         raise sqlite3.IntegrityError("Cartridge location transition was not recorded exactly.")
@@ -930,7 +1091,7 @@ def sync_cartridge_inventory(db: sqlite3.Connection) -> None:
     """Discover loose cartridge files without moving previously stored games."""
     ensure_dirs()
     now = utc_now()
-    for path in sorted(CARTRIDGES.iterdir(), key=lambda p: p.name.casefold()):
+    for path in sorted(CARTRIDGES.iterdir(), key=lambda p: (p.name.casefold(), p.name)):
         # Do not follow linked files during inventory discovery. Otherwise a
         # linked external ROM can appear in R2's physical possessions even
         # though the insertion path cannot legitimately load it.
@@ -971,7 +1132,20 @@ def move_cartridge(db: sqlite3.Connection, filename: str, location: str) -> dict
     if not filename or Path(filename).name != filename or filename in {".", ".."}:
         return {"ok": False, "message": "Use a cartridge filename, not a path.", **status_data(db)}
     sync_cartridge_inventory(db)
-    current = db.execute("SELECT filename,location,title FROM cartridge_inventory WHERE filename=? COLLATE NOCASE", (filename,)).fetchone()
+    current = db.execute(
+        "SELECT filename,location,title FROM cartridge_inventory WHERE filename=? COLLATE BINARY",
+        (filename,),
+    ).fetchone()
+    if current is None:
+        # Keep the previous case-insensitive command convenience only when
+        # it identifies one cartridge. Exact spelling always wins.
+        matches = db.execute(
+            "SELECT filename,location,title FROM cartridge_inventory WHERE filename=? COLLATE NOCASE LIMIT 2",
+            (filename,),
+        ).fetchall()
+        if len(matches) > 1:
+            return {"ok": False, "message": "Ambiguous cartridge name. Use the exact filename.", **status_data(db)}
+        current = matches[0] if matches else None
     if current is None:
         return {"ok": False, "message": f"No known cartridge named '{filename}'.", **status_data(db)}
     filename = current["filename"]
@@ -980,13 +1154,13 @@ def move_cartridge(db: sqlite3.Connection, filename: str, location: str) -> dict
     if (CARTRIDGES / filename).is_symlink():
         return {"ok": False, "message": "A linked ROM is not a physical loose cartridge; its historical inventory record remains preserved.", **status_data(db)}
     slot = db.execute("SELECT rom_path FROM cartridge.cartridge_slot WHERE id=1").fetchone()
-    if slot and slot["rom_path"] and Path(slot["rom_path"]).name.casefold() == filename.casefold():
+    if slot and slot["rom_path"] and Path(slot["rom_path"]).name == filename:
         return {"ok": False, "message": "That cartridge is inserted. Eject it before moving it.", **status_data(db)}
     if not inventory_file_available(filename) or Path(filename).suffix.lower() not in ROM_EXTENSIONS:
         return {"ok": False, "message": "That loose cartridge is unavailable; its historical inventory record remains preserved.", **status_data(db)}
     updated_at = utc_now()
     with db:
-        db.execute("UPDATE cartridge_inventory SET location=?,updated_at=? WHERE filename=? COLLATE NOCASE", (destination, updated_at, filename))
+        db.execute("UPDATE cartridge_inventory SET location=?,updated_at=? WHERE filename=? COLLATE BINARY", (destination, updated_at, filename))
         record_event(db, "physical", "cartridge_moved", f"R2 put the {current['title']} cartridge in {destination}.", f"Filename={filename}; destination={destination}.", current["title"], commit=False)
         require_inventory_location(db, filename, destination, updated_at)
         require_console_state(db, row)
@@ -1235,7 +1409,7 @@ def insert_cartridge(db: sqlite3.Connection, name: str) -> dict[str, Any]:
     except (ValueError, OSError) as exc:
         return {"ok": False, "message": str(exc), **status_data(db)}
     sync_cartridge_inventory(db)
-    inventory = db.execute("SELECT filename,location FROM cartridge_inventory WHERE filename=? COLLATE NOCASE", (path.name,)).fetchone()
+    inventory = db.execute("SELECT filename,location FROM cartridge_inventory WHERE filename=? COLLATE BINARY", (path.name,)).fetchone()
     if inventory is None or inventory["filename"] != path.name:
         return {"ok": False, "message": "Cartridge is not registered under its exact filename in R2's inventory.", **status_data(db)}
     if inventory["location"] != "pockets":
@@ -1247,7 +1421,7 @@ def insert_cartridge(db: sqlite3.Connection, name: str) -> dict[str, Any]:
             "UPDATE cartridge.cartridge_slot SET rom_path=?, rom_title=?, inserted_at=? WHERE id=1",
             (str(path), title, inserted_at),
         )
-        db.execute("UPDATE cartridge_inventory SET location='slot',updated_at=? WHERE filename=? COLLATE NOCASE", (inserted_at, path.name))
+        db.execute("UPDATE cartridge_inventory SET location='slot',updated_at=? WHERE filename=? COLLATE BINARY", (inserted_at, path.name))
         record_event(db, "physical", "cartridge_inserted",
                      f"R2 inserted the {title} cartridge.",
                      f"ROM filename: {path.name}", title, commit=False)
@@ -1272,7 +1446,7 @@ def eject_cartridge(db: sqlite3.Connection) -> dict[str, Any]:
     updated_at = utc_now()
     with db:
         db.execute("UPDATE cartridge.cartridge_slot SET rom_path=NULL, rom_title=NULL, inserted_at=NULL WHERE id=1")
-        db.execute("UPDATE cartridge_inventory SET location='pockets',updated_at=? WHERE filename=? COLLATE NOCASE", (updated_at, filename))
+        db.execute("UPDATE cartridge_inventory SET location='pockets',updated_at=? WHERE filename=? COLLATE BINARY", (updated_at, filename))
         record_event(db, "physical", "cartridge_ejected", f"R2 removed the {title} cartridge and is carrying it in his pockets.", f"Filename={filename}; destination=pockets.", title, commit=False)
         require_inventory_location(db, filename, "pockets", updated_at)
         require_console_state(db, row, cartridge_path=None, cartridge_title=None,
@@ -1283,7 +1457,7 @@ def eject_cartridge(db: sqlite3.Connection) -> dict[str, Any]:
 
 def list_cartridges(db: sqlite3.Connection) -> list[dict[str, Any]]:
     sync_cartridge_inventory(db)
-    rows = db.execute("SELECT filename,title,location FROM cartridge_inventory ORDER BY filename COLLATE NOCASE").fetchall()
+    rows = db.execute("SELECT filename,title,location FROM cartridge_inventory ORDER BY filename COLLATE NOCASE,filename COLLATE BINARY").fetchall()
     return [{"filename": row["filename"], "title": row["title"], "location": row["location"], "file_available": inventory_file_available(row["filename"])} for row in rows]
 
 
