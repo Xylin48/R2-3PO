@@ -274,7 +274,7 @@ static void *run_concurrent_reality_tick(void *arg)
     return NULL;
 }
 
-static int count_threshold_events(void)
+static int count_factual_events(const char *marker)
 {
     FILE *fp = fopen(R2_ROOT "/log/log.txt", "r");
     if (!fp) fail("could not open factual threshold log");
@@ -282,10 +282,15 @@ static int count_threshold_events(void)
     size_t capacity = 0;
     int count = 0;
     while (getline(&line, &capacity, fp) >= 0)
-        if (strstr(line, "] [prolonged_starvation] ")) ++count;
+        if (strstr(line, marker)) ++count;
     free(line);
     if (ferror(fp) || fclose(fp) != 0) fail("could not read factual threshold log");
     return count;
+}
+
+static int count_threshold_events(void)
+{
+    return count_factual_events("] [prolonged_starvation] ");
 }
 
 static sqlite3_int64 read_last_tick(const char *path)
@@ -1301,6 +1306,27 @@ int main(void)
         fail("an ignored transfer journal insert must preserve the original stock");
     free(unchanged_stock);
 
+    sqlite3_int64 original_item_id = 0;
+    sqlite3_stmt *original_item = NULL;
+    if (sqlite3_open(R2_HOME "/r2_reality.db", &stage_db) != SQLITE_OK ||
+        sqlite3_exec(stage_db,
+            "UPDATE r2_reality_objects SET updated_at='2001-02-03 04:05:06' "
+            "WHERE name='inventory_crash_move';"
+            "CREATE TRIGGER ignore_transfer_commit BEFORE UPDATE OF phase ON r2_inventory_transfer_journal "
+            "BEGIN SELECT RAISE(IGNORE); END;", NULL, NULL, NULL) != SQLITE_OK ||
+        sqlite3_prepare_v2(stage_db,
+            "SELECT id FROM r2_reality_objects WHERE name='inventory_crash_move'",
+            -1, &original_item, NULL) != SQLITE_OK || sqlite3_step(original_item) != SQLITE_ROW)
+        fail("could not capture original identity and reject transfer commit");
+    original_item_id = sqlite3_column_int64(original_item, 0);
+    sqlite3_finalize(original_item);
+    if (r2_reality_move_item("INVENTORY_CRASH_MOVE", "fridge") == 0 ||
+        count_factual_events("[object_removed] R2 removed 'INVENTORY_CRASH_MOVE'") != 0)
+        fail("a failed move commit emitted a tracked removal");
+    if (sqlite3_exec(stage_db, "DROP TRIGGER ignore_transfer_commit;", NULL, NULL, NULL) != SQLITE_OK ||
+        sqlite3_close(stage_db) != SQLITE_OK)
+        fail("could not remove transfer commit trigger");
+
     if (setenv("R2_TEST_INVENTORY_CRASH_AFTER_FRIDGE_ADD", "1", 1) != 0)
         fail("could not enable move-to-fridge crash injection");
     if (r2_reality_move_item("inventory_crash_move", "fridge") == 0)
@@ -1317,12 +1343,15 @@ int main(void)
     if (sqlite3_open(R2_HOME "/r2_reality.db", &transfer_db) != SQLITE_OK)
         fail("could not query recovered Reality item transfer");
     if (sqlite3_prepare_v2(transfer_db,
-        "SELECT container,quantity FROM r2_reality_objects WHERE name='inventory_crash_move'",
+        "SELECT container,quantity,id,name,updated_at FROM r2_reality_objects WHERE name='inventory_crash_move'",
         -1, &transfer_st, NULL) != SQLITE_OK ||
         sqlite3_step(transfer_st) != SQLITE_ROW ||
         strcmp((const char *)sqlite3_column_text(transfer_st, 0), "pockets") != 0 ||
-        sqlite3_column_int(transfer_st, 1) != 2)
-        fail("restart did not restore the original pocket stack after interrupted fridge move");
+        sqlite3_column_int(transfer_st, 1) != 2 ||
+        sqlite3_column_int64(transfer_st, 2) != original_item_id ||
+        strcmp((const char *)sqlite3_column_text(transfer_st, 3), "inventory_crash_move") != 0 ||
+        strcmp((const char *)sqlite3_column_text(transfer_st, 4), "2001-02-03 04:05:06") != 0)
+        fail("restart did not preserve the original identity and metadata of the pocket stack");
     sqlite3_finalize(transfer_st);
     transfer_st = NULL;
     if (sqlite3_prepare_v2(transfer_db,
@@ -1364,6 +1393,17 @@ int main(void)
     if (r2_fridge_add_item("inventory_crash_take", transfer_description, 2,
                            12.0, 1.0, "take ingredients", "take taste") != 0)
         fail("could not seed interrupted fridge-take fixture");
+    if (sqlite3_open(R2_HOME "/r2_reality.db", &stage_db) != SQLITE_OK ||
+        sqlite3_exec(stage_db,
+            "CREATE TRIGGER ignore_transfer_commit BEFORE UPDATE OF phase ON r2_inventory_transfer_journal "
+            "BEGIN SELECT RAISE(IGNORE); END;", NULL, NULL, NULL) != SQLITE_OK)
+        fail("could not install take-commit trigger");
+    if (r2_fridge_take("inventory_crash_take") == 0 ||
+        count_factual_events("[object_added] R2 recorded item 'inventory_crash_take'") != 0)
+        fail("a failed take commit emitted a tracked addition");
+    if (sqlite3_exec(stage_db, "DROP TRIGGER ignore_transfer_commit;", NULL, NULL, NULL) != SQLITE_OK ||
+        sqlite3_close(stage_db) != SQLITE_OK)
+        fail("could not remove take-commit trigger");
     if (setenv("R2_TEST_INVENTORY_CRASH_AFTER_FRIDGE_TAKE", "1", 1) != 0)
         fail("could not enable fridge-take crash injection");
     if (r2_fridge_take("inventory_crash_take") == 0)

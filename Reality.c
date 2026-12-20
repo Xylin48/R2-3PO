@@ -49,8 +49,8 @@ static int inventory_prepare_mutation(void);
 static int reality_tick_purchase_locked(void);
 static int location_delivery_replay(void);
 static int reality_add_item_internal(const char *name, const char *description,
-                                     const char *container, int quantity);
-static int reality_remove_item_internal(const char *name);
+                                     const char *container, int quantity, int from_fridge);
+static int reality_remove_item_internal(const char *name, int to_fridge);
 
 /* The hunger field is a 0..100 fullness meter: it drains to zero over three
  * modeled hours without food and rises when R2 eats. The separate 72-hour
@@ -2299,6 +2299,7 @@ typedef struct {
     char *starvation_fact_value;
     char *starvation_fact_evidence;
     sqlite3_int64 food_experience_max_id;
+    int atomic_reality;
     char phase[24];
 } InventoryTransferSnapshot;
 
@@ -2475,8 +2476,9 @@ static int inventory_transfer_journal_begin_locked(const char *operation,
         "fridge_quantity,fridge_fullness,fridge_energy,fridge_ingredients,fridge_taste,"
         "self_snapshot_valid,self_hunger,self_satisfaction,self_seconds_since_meal,"
         "self_sleepiness,self_energy,self_last_tick,self_updated_at,starvation_fact_exists,"
-        "starvation_fact_value,starvation_fact_evidence,food_experience_max_id,phase) "
-        "VALUES(1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')", -1, &st, NULL);
+        "starvation_fact_value,starvation_fact_evidence,food_experience_max_id,phase,atomic_reality) "
+        "VALUES(1,?1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',"
+        "?1 IN ('move_to_fridge','take_from_fridge'))", -1, &st, NULL);
     if (rc == SQLITE_OK) {
         int i = 1;
         rc = sqlite3_bind_text(st, i++, operation, -1, SQLITE_TRANSIENT);
@@ -2519,27 +2521,29 @@ static int inventory_transfer_journal_begin_locked(const char *operation,
     return 0;
 }
 
-static int inventory_transfer_journal_mark_committed(void)
+/* The caller owns the Reality transaction that changes the stack. */
+static int inventory_transfer_commit_owned(const char *operation, const char *name)
 {
-    pthread_mutex_lock(&reality_lock);
-    if (!reality_db) {
-        pthread_mutex_unlock(&reality_lock);
-        return -1;
-    }
-    int rc = sqlite3_exec(reality_db, "BEGIN IMMEDIATE", NULL, NULL, NULL);
     sqlite3_stmt *st = NULL;
-    if (rc == SQLITE_OK)
-        rc = sqlite3_prepare_v2(reality_db,
-            "UPDATE r2_inventory_transfer_journal SET phase='committed' "
-            "WHERE id=1 AND phase='pending'", -1, &st, NULL);
+    int rc = sqlite3_prepare_v2(reality_db,
+        "UPDATE r2_inventory_transfer_journal SET phase='committed' "
+        "WHERE id=1 AND phase='pending' AND atomic_reality=1 "
+        "AND operation=? AND item_name=? COLLATE NOCASE", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = bind_text(st, 1, operation) == 0 ? SQLITE_OK : SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = bind_text(st, 2, name) == 0 ? SQLITE_OK : SQLITE_ERROR;
     if (rc == SQLITE_OK) rc = sqlite3_step(st);
-    if (st) sqlite3_finalize(st);
-    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) == 1)
-        rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
-    else rc = SQLITE_ERROR;
-    if (rc != SQLITE_OK) (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
-    pthread_mutex_unlock(&reality_lock);
-    return rc == SQLITE_OK ? 0 : -1;
+    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1) rc = SQLITE_CONSTRAINT;
+    if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_DONE) rc = SQLITE_ERROR;
+    if (rc != SQLITE_DONE) return rc;
+    st = NULL;
+    rc = sqlite3_prepare_v2(reality_db,
+        "SELECT 1 FROM r2_inventory_transfer_journal WHERE id=1 AND phase='committed' "
+        "AND atomic_reality=1 AND operation=? AND item_name=? COLLATE NOCASE", -1, &st, NULL);
+    if (rc == SQLITE_OK) rc = bind_text(st, 1, operation) == 0 ? SQLITE_OK : SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = bind_text(st, 2, name) == 0 ? SQLITE_OK : SQLITE_ERROR;
+    if (rc == SQLITE_OK) rc = sqlite3_step(st) == SQLITE_ROW ? sqlite3_step(st) : SQLITE_CONSTRAINT;
+    if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_DONE) rc = SQLITE_ERROR;
+    return rc;
 }
 
 static int inventory_transfer_journal_clear_locked(void)
@@ -2738,7 +2742,7 @@ static int inventory_transfer_restore_reality_locked(const InventoryTransferSnap
 
 static int inventory_transfer_recover_locked(void)
 {
-    if (!reality_db) return -1;
+    if (!reality_db || !sqlite3_get_autocommit(reality_db)) return -1;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(reality_db,
         "SELECT operation,item_name,reality_exists,reality_description,reality_quantity,"
@@ -2746,7 +2750,7 @@ static int inventory_transfer_recover_locked(void)
         "fridge_quantity,fridge_fullness,fridge_energy,fridge_ingredients,fridge_taste,"
         "self_snapshot_valid,self_hunger,self_satisfaction,self_seconds_since_meal,self_sleepiness,"
         "self_energy,self_last_tick,self_updated_at,starvation_fact_exists,starvation_fact_value,"
-        "starvation_fact_evidence,food_experience_max_id,phase "
+        "starvation_fact_evidence,food_experience_max_id,phase,atomic_reality "
         "FROM r2_inventory_transfer_journal WHERE id=1", -1, &st, NULL);
     if (rc != SQLITE_OK) return -1;
     rc = sqlite3_step(st);
@@ -2792,15 +2796,22 @@ static int inventory_transfer_recover_locked(void)
     snapshot.food_experience_max_id = sqlite3_column_int64(st, 26);
     if (rc == SQLITE_OK)
         rc = inventory_read_key(st, 27, snapshot.phase, sizeof(snapshot.phase));
-    sqlite3_finalize(st);
+    sqlite3_int64 atomic_reality = sqlite3_column_int64(st, 28);
+    if (rc == SQLITE_OK && (sqlite3_column_type(st, 28) != SQLITE_INTEGER ||
+        (atomic_reality != 0 && atomic_reality != 1) ||
+        (atomic_reality && strcmp(snapshot.operation, "move_to_fridge") &&
+                           strcmp(snapshot.operation, "take_from_fridge"))))
+        rc = SQLITE_MISMATCH;
+    snapshot.atomic_reality = atomic_reality == 1;
+    if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_OK) rc = SQLITE_ERROR;
 
-    if (!strcmp(snapshot.phase, "committed")) {
+    if (rc == SQLITE_OK && !strcmp(snapshot.phase, "committed")) {
         inventory_transfer_snapshot_free(&snapshot);
         return inventory_transfer_journal_clear_locked();
     }
     if (rc != SQLITE_OK || strcmp(snapshot.phase, "pending") != 0 ||
         inventory_transfer_restore_fridge_locked(&snapshot) != 0 ||
-        inventory_transfer_restore_reality_locked(&snapshot) != 0) {
+        (!snapshot.atomic_reality && inventory_transfer_restore_reality_locked(&snapshot) != 0)) {
         inventory_transfer_snapshot_free(&snapshot);
         return -1;
     }
@@ -2891,17 +2902,11 @@ int r2_fridge_take(const char *food)
     }
 #endif
 
-    rc = reality_add_item_internal(food, snapshot.fridge_description, "pockets", 1);
+    rc = reality_add_item_internal(food, snapshot.fridge_description, "pockets", 1, 1);
     inventory_transfer_snapshot_free(&snapshot);
     if (rc != 0) {
         if (inventory_transfer_recover() != 0)
             fprintf(stderr, "[R2 Fridge] CRITICAL: failed-take rollback for '%s' is pending recovery.\n", food);
-        pthread_mutex_unlock(&purchase_lock);
-        return -1;
-    }
-    if (inventory_transfer_journal_mark_committed() != 0) {
-        if (inventory_transfer_recover() != 0)
-            fprintf(stderr, "[R2 Fridge] CRITICAL: transfer commit recovery for '%s' is pending.\n", food);
         pthread_mutex_unlock(&purchase_lock);
         return -1;
     }
@@ -3616,7 +3621,8 @@ int r2_reality_init(void)
         {"starvation_fact_exists", "INTEGER NOT NULL DEFAULT 0"},
         {"starvation_fact_value", "TEXT NOT NULL DEFAULT ''"},
         {"starvation_fact_evidence", "TEXT NOT NULL DEFAULT ''"},
-        {"food_experience_max_id", "INTEGER NOT NULL DEFAULT 0"}
+        {"food_experience_max_id", "INTEGER NOT NULL DEFAULT 0"},
+        {"atomic_reality", "INTEGER NOT NULL DEFAULT 0"}
     };
     for (size_t i = 0; i < sizeof(transfer_journal_columns) / sizeof(transfer_journal_columns[0]); ++i) {
         if (reality_ensure_existing_column("r2_inventory_transfer_journal",
@@ -4625,7 +4631,8 @@ static int container_is_inventory(const char *container)
     return !strcasecmp(container, "pockets") || !strcasecmp(container, "wallet");
 }
 
-static int reality_add_item_internal(const char *name,const char *description,const char *container,int quantity)
+static int reality_add_item_internal(const char *name, const char *description,
+                                     const char *container, int quantity, int from_fridge)
 {
     if(!name || !*name || strlen(name)>REALITY_MAX_TEXT ||
        (container && strlen(container)>REALITY_MAX_TEXT) || quantity < 1)
@@ -4762,15 +4769,11 @@ static int reality_add_item_internal(const char *name,const char *description,co
         if (st) sqlite3_finalize(st);
     }
 
-    if (rc == SQLITE_DONE) {
-        rc = sqlite3_exec(reality_db, "COMMIT", NULL, NULL, NULL);
-        if (rc != SQLITE_OK)
-            (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
-    } else {
-        (void)sqlite3_exec(reality_db, "ROLLBACK", NULL, NULL, NULL);
-    }
+    if (rc == SQLITE_DONE && from_fridge)
+        rc = inventory_transfer_commit_owned("take_from_fridge", name);
+    int result = reality_finish_write_locked(rc == SQLITE_DONE);
     pthread_mutex_unlock(&reality_lock);
-    if (rc != SQLITE_OK) return -1;
+    if (result != 0) return -1;
     if (*old_container) mirror_remove(name, old_container);
     if (mirror_write(name, description, total_quantity, container) != 0)
         fprintf(stderr, "[R2 Reality] Database saved, but room mirror file could not be updated for '%s'.\n", name);
@@ -4790,7 +4793,7 @@ int r2_reality_add_item(const char *name, const char *description,
         return -1;
     pthread_mutex_lock(&purchase_lock);
     int rc = inventory_prepare_mutation();
-    if (rc == 0) rc = reality_add_item_internal(name, description, container, quantity);
+    if (rc == 0) rc = reality_add_item_internal(name, description, container, quantity, 0);
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }
@@ -4844,16 +4847,10 @@ static int reality_move_item_to_fridge(const char *name)
     }
 #endif
 
-    if (reality_remove_item_internal(name) != 0) {
+    if (reality_remove_item_internal(name, 1) != 0) {
         inventory_transfer_snapshot_free(&snapshot);
         if (inventory_transfer_recover() != 0)
             fprintf(stderr, "[R2 Reality] CRITICAL: failed move rollback for '%s' is pending recovery.\n", name);
-        return -1;
-    }
-    if (inventory_transfer_journal_mark_committed() != 0) {
-        inventory_transfer_snapshot_free(&snapshot);
-        if (inventory_transfer_recover() != 0)
-            fprintf(stderr, "[R2 Reality] CRITICAL: move commit recovery for '%s' is pending.\n", name);
         return -1;
     }
     if (inventory_transfer_journal_clear() != 0)
@@ -4971,11 +4968,15 @@ int r2_reality_move_item(const char *name, const char *container)
     return rc;
 }
 
-static int reality_remove_item_internal(const char *name)
+static int reality_remove_item_internal(const char *name, int to_fridge)
 {
     if(!name||!*name||!r2_reality_is_initialized())return -1;
     char *old_container = NULL;
     pthread_mutex_lock(&reality_lock);
+    if (!reality_begin_write_locked()) {
+        pthread_mutex_unlock(&reality_lock);
+        return -1;
+    }
     sqlite3_stmt *prior = NULL;
     int prior_rc = sqlite3_prepare_v2(reality_db, "SELECT container FROM r2_reality_objects WHERE name=? COLLATE NOCASE", -1, &prior, NULL);
     if (prior_rc == SQLITE_OK) prior_rc = bind_text(prior, 1, name) == 0 ? sqlite3_step(prior) : SQLITE_ERROR;
@@ -4986,6 +4987,7 @@ static int reality_remove_item_internal(const char *name)
     if (prior) sqlite3_finalize(prior);
     if (prior_rc != SQLITE_ROW || !old_container || !*old_container ||
         !container_accessible(old_container)) {
+        (void)reality_finish_write_locked(0);
         pthread_mutex_unlock(&reality_lock);
         free(old_container);
         return -1;
@@ -4993,10 +4995,13 @@ static int reality_remove_item_internal(const char *name)
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(reality_db,"DELETE FROM r2_reality_objects WHERE name=? COLLATE NOCASE",-1,&st,NULL);
     if(rc==SQLITE_OK)rc=bind_text(st,1,name)==0?sqlite3_step(st):SQLITE_ERROR;
-    if(rc==SQLITE_DONE&&sqlite3_changes(reality_db)==0)rc=SQLITE_NOTFOUND;
-    if(st)sqlite3_finalize(st);
+    if (rc == SQLITE_DONE && sqlite3_changes(reality_db) != 1) rc = SQLITE_NOTFOUND;
+    if (sqlite3_finalize(st) != SQLITE_OK && rc == SQLITE_DONE) rc = SQLITE_ERROR;
+    if (rc == SQLITE_DONE && to_fridge)
+        rc = inventory_transfer_commit_owned("move_to_fridge", name);
+    int result = reality_finish_write_locked(rc == SQLITE_DONE);
     pthread_mutex_unlock(&reality_lock);
-    if (rc == SQLITE_DONE) {
+    if (result == 0) {
         mirror_remove(name, old_container);
         char summary[REALITY_MAX_TEXT + 128];
         int length = snprintf(summary, sizeof(summary),
@@ -5007,7 +5012,7 @@ static int reality_remove_item_internal(const char *name)
                       1, 1, "Object=%s; previous container=%s", name, old_container);
     }
     free(old_container);
-    return rc == SQLITE_DONE ? 0 : -1;
+    return result;
 }
 
 
@@ -5015,7 +5020,7 @@ int r2_reality_remove_item(const char *name)
 {
     pthread_mutex_lock(&purchase_lock);
     int rc = inventory_prepare_mutation();
-    if (rc == 0) rc = reality_remove_item_internal(name);
+    if (rc == 0) rc = reality_remove_item_internal(name, 0);
     pthread_mutex_unlock(&purchase_lock);
     return rc;
 }
@@ -6061,7 +6066,7 @@ int r2_reality_buy_item(const char *name, const char *description,
 #endif
     pthread_mutex_unlock(&reality_lock);
 
-    if (reality_add_item_internal(name,description ? description : "Purchased item",destination,1)!=0) {
+    if (reality_add_item_internal(name,description ? description : "Purchased item",destination,1,0)!=0) {
         pthread_mutex_lock(&reality_lock);
         int recovery_rc=purchase_journal_recover();
         pthread_mutex_unlock(&reality_lock);
