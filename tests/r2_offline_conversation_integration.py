@@ -68,7 +68,7 @@ BLUE_MEMORY = "The user said the blue fixture token is opal."
 LONG_READ = LONG_USER.replace("Which token was blue?", "Please read the combined fixture.")
 LONG_READ_REVIEW = "The user asks to read the combined fixture."
 LARGE_FILE = "Start of exact file." + ("\nExact record é 🐈." * 850) + "\nEnd of exact file.\n"
-EXACT_FILE = "\n  <think>literal markup</think>\n[R2_SOUND:beep:curious]\nFinal: literal file line  \n\n"
+EXACT_FILE = "\n  <think>literal markup</think>\n[R2_SOUND:beep:curious]\n```unfinished Markdown\n[DELETE] hidden-sentinel.txt\nFinal: literal file line  \n\n"
 
 
 STOPPED_REQUEST = "R2_OFFLINE_INTERRUPT_ACTIVE_81842"
