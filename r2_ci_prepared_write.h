@@ -87,6 +87,20 @@ static inline int r2_ci_prepared_fk_clean(sqlite3 *db)
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
 }
+/* This only preserves a previously authenticated FK-clean starting
+ * snapshot through guarded DML. It is not a standalone integrity scan.
+ * The owner must forbid changes to enforcement/configuration. */
+static inline int r2_ci_prepared_fk_resolved_tx(sqlite3 *db)
+{
+#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
+    int pending=0,high=0;
+    return db && sqlite3_txn_state(db,"main")==SQLITE_TXN_WRITE &&
+        r2_ci_prepared_scalar(db,"PRAGMA foreign_keys;",1) &&
+        sqlite3_db_status(db,SQLITE_DBSTATUS_DEFERRED_FKS,&pending,&high,0)==SQLITE_OK && !pending;
+#else
+    (void)db;return 0;
+#endif
+}
 static inline int r2_ci_prepared_rollback_owned(sqlite3 *db)
 {
     if(sqlite3_get_autocommit(db)) return 0;

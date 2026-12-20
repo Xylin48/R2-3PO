@@ -133,11 +133,7 @@ static inline int r2_ci_prepared_queue_write_end_tx(R2CIPreparedConnections *p,R
         !r2_ci_prepared_cut_version_tx(q,&changed) &&
         changed.external==start->version.external && changed.schema==start->version.schema &&
         changed.changes>=start->version.changes;
-    int preserved=0;
-#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
-    int pending=0,high=0;
-    preserved=sampled && sqlite3_db_status(q,SQLITE_DBSTATUS_DEFERRED_FKS,&pending,&high,0)==SQLITE_OK && !pending;
-#endif
+    int preserved=sampled && r2_ci_prepared_fk_resolved_tx(q);
     if(!preserved && !r2_ci_prepared_fk_clean(q)) return -1;
     if(sampled) *next=(R2CIPreparedAuxIntegrityProof){.db=q,.manifest=p->manifest,.version=changed,.valid=1,.queue=1};
     return 0;

@@ -9,6 +9,19 @@ typedef struct {
     const char *mode;
     int reads,lock_error,commits;
 } Fixture;
+typedef struct {int rows,prefix,fk;} ProofTrace;
+static int proof_trace(unsigned mask,void *context,void *statement,void *unused)
+{
+    (void)unused;
+    if(mask!=SQLITE_TRACE_STMT) return 0;
+    const char *sql=sqlite3_sql((sqlite3_stmt*)statement);
+    if(!sql) return 0;
+    ProofTrace *t=context;
+    for(size_t i=0;i<3;i++) if(!strcmp(sql,r2_ci_prepared_rows[i])) t->rows++;
+    if(!strcmp(sql,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;")) t->prefix++;
+    if(!strcmp(sql,"PRAGMA main.foreign_key_check;")) t->fk++;
+    return 0;
+}
 static int reject_commit(void *context) {(void)context;return 1;}
 static int reject_second_commit(void *context) {Fixture *f=context;return ++f->commits==2;}
 static int execute(sqlite3 *db,const char *sql)
@@ -88,7 +101,25 @@ int main(int argc,char **argv)
     if(!strcmp(mode,"ack-deny")) sqlite3_commit_hook(a,reject_second_commit,&ctx);
     if(!strcmp(mode,"recover")) status=r2_ci_prepared_recover_one(a,b,&m,&group);
     else if(!strncmp(mode,"knowledge",9)) status=r2_ci_prepared_write_current(a,b,&m,knowledge_bound,&ctx);
-    else status=r2_ci_prepared_evidence_observe(a,b,&m,&key,fixture_reader,&ctx,atoi(argv[6]),&v,&payload);
+    else if(!strcmp(mode,"proof") || !strcmp(mode,"proof-fallback")) {
+        R2CIPreparedCutProof proof={0};ProofTrace source={0},target={0};
+        if(r2_ci_prepared_open_state_proof_checked(a,b,&m,1,&proof)!=R2_CI_PREPARED_OPEN_CURRENT ||
+            !r2_ci_prepared_canonical_schema_exact_tx(a) || !r2_ci_prepared_canonical_schema_exact_tx(b)) return 2;
+        int owned=proof.valid && proof.fk_checked;
+        if(sqlite3_trace_v2(a,SQLITE_TRACE_STMT,proof_trace,&source)!=SQLITE_OK ||
+            sqlite3_trace_v2(b,SQLITE_TRACE_STMT,proof_trace,&target)!=SQLITE_OK) return 2;
+        status=r2_ci_prepared_evidence_observe_proof(a,b,&m,&proof,&key,fixture_reader,&ctx,atoi(argv[6]),&v,&payload);
+        if(sqlite3_trace_v2(a,0,NULL,NULL)!=SQLITE_OK || sqlite3_trace_v2(b,0,NULL,NULL)!=SQLITE_OK) return 2;
+        if(!strcmp(mode,"proof-fallback")) {
+            if(status!=R2_CI_PREPARED_EVIDENCE_ERROR || !source.rows || !target.rows) return 2;
+        } else {
+            if(status!=R2_CI_PREPARED_EVIDENCE_RECORDED ||
+                (owned && (!proof.valid || proof.phase || source.rows || target.rows || source.prefix || target.prefix))) return 2;
+#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
+            if(owned && (source.fk || target.fk)) return 2;
+#endif
+        }
+    } else status=r2_ci_prepared_evidence_observe(a,b,&m,&key,fixture_reader,&ctx,atoi(argv[6]),&v,&payload);
     if(ctx.lock_error || !sqlite3_get_autocommit(a) || !sqlite3_get_autocommit(b) || sqlite3_next_stmt(a,NULL) || sqlite3_next_stmt(b,NULL)) return 2;
     if(status && (v.owner.observation || v.has_revision || v.ref || payload.page.count || payload.page.records)) return 2;
     if(!status && v.owner.observation && ((v.resolution==R2_CI_RESOLVED)!=(payload.page.count==1))) return 2;

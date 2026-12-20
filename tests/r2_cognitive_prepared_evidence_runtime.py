@@ -88,9 +88,9 @@ def run(binary):
                 return status, reads, resolution, has, obs, revobs, rev, ref, payload, first, last
 
             check("source-deny", result(-1, 2), 0, 0, 0)
-            check("normal", result(0, 2, 1, 1, 1, 1, 1, 1, 1), 3, 3, 3)
+            check("proof", result(0, 2, 1, 1, 1, 1, 1, 1, 1), 3, 3, 3)
             before = source.execute("SELECT digest FROM ci_source_revision WHERE owner=2").fetchone()[0]
-            check("normal", result(0, 2, 1, 1, 2, 2, 1, 1, 1), 5, 5, 5)
+            check("proof", result(0, 2, 1, 1, 2, 2, 1, 1, 1), 5, 5, 5)
             check("changed", result(0, 2, 1, 1, 3, 3, 2, 1, 1), 7, 7, 7)
             changed = source.execute("SELECT digest FROM ci_source_revision WHERE owner=2").fetchone()[0]
             assert before != changed
@@ -128,6 +128,40 @@ def run(binary):
             check("knowledge-deny-mirror", result(-1), 37, 37, 37)
             check("knowledge", result(0), 37, 37, 37)
             assert target.execute("SELECT * FROM ci_test_outcome").fetchall() == [(1,)]
+
+            # Keep the external witness in sync only with deliberate
+            # disposable fixture catalog changes; retained row digests
+            # and source/target cursor identities are not rewritten.
+            def reseal():
+                for db in dbs:
+                    db.commit()
+                record = json.loads(manifest.read_text(encoding="ascii"))
+                record["catalogs"] = {name: catalog(db).hex() for name, db in zip(("episodic", "knowledge"), dbs)}
+                manifest.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="ascii")
+
+            # An ordinary semantic side effect is allowed during typed
+            # projection but must not cause full canonical scans again.
+            target.execute("CREATE TRIGGER ci_test_local_effect AFTER UPDATE ON ci_owner_probe WHEN new.owner=2 BEGIN INSERT INTO ci_test_outcome VALUES(42); END")
+            reseal()
+            check("proof", result(0, 2, 1, 1, 18, 13, 4, 1, 1), 39, 39, 39)
+            assert target.execute("SELECT * FROM ci_test_outcome ORDER BY id").fetchall() == [(1,), (42,)]
+            target.execute("DROP TRIGGER ci_test_local_effect")
+
+            # An additional canonical target mutation must disqualify
+            # the witness and fail the original complete comparison.
+            target.execute("CREATE TRIGGER ci_test_extra_canonical AFTER UPDATE ON ci_owner_probe WHEN new.owner=2 BEGIN UPDATE ci_owner_probe SET observation=observation+1 WHERE owner=1; END")
+            reseal()
+            check("proof-fallback", result(-1, 2), 39, 39, 39)
+            assert target.execute("SELECT observation FROM ci_owner_probe WHERE owner=1").fetchone() == (2,)
+            target.execute("DROP TRIGGER ci_test_extra_canonical")
+
+            # A missing capture cannot be inferred from a valid trigger
+            # name set or a contiguous tail. Independent old/new images
+            # disagree; the source mutation must be rolled back.
+            source.execute("DROP TRIGGER r2_ci_projection_ci_owner_probe_update_v1")
+            reseal()
+            check("proof-fallback", result(-1, 2), 39, 39, 39)
+            assert source.execute("SELECT observation FROM ci_owner_probe WHERE owner=2").fetchone() == (18,)
             for db in dbs:
                 db.close()
     print(f"prepared evidence adapter: {checks}/{checks} passed")

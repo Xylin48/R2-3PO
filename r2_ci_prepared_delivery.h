@@ -117,7 +117,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_delivery_finish(sqlite3 
  * handles. It is not a new authorization policy. A protected metadata
  * write or any unrecognized operation makes the append optimization
  * unavailable; the original full receipt check remains the fallback. */
-typedef struct {int uncertain,indirect;} R2CIPreparedProjectionTrace;
+typedef struct {int uncertain,indirect,canonical_indirect;} R2CIPreparedProjectionTrace;
 static inline int r2_ci_prepared_projection_trace(void *context,int action,const char *first,
     const char *second,const char *schema,const char *program)
 {
@@ -133,6 +133,7 @@ static inline int r2_ci_prepared_projection_trace(void *context,int action,const
            replay uncertain. Counts alone cannot see implicit REPLACE
            conflict deletes. Local semantic side effects remain legal. */
         if(program || !canonical) t->indirect=1;
+        if(canonical && program) t->canonical_indirect=1;
         return SQLITE_OK;
     }
     t->uncertain=1;return SQLITE_OK;
@@ -185,7 +186,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
             (g.last!=head || r2_ci_prepared_same_rows_tx(source,target,m))) status=R2_CI_PREPARED_DELIVERY_REPLAY;
         goto done;
     }
-    if(!b.after) {
+    if(!b.after && !owned) {
         unsigned char base[32];
         if(r2_ci_prepared_rows_hash_tx(target,m,base) || memcmp(base,m->base,32)) goto done;
     }
@@ -196,7 +197,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
     if(tracing && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {
         status=R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED;goto done;
     }
-    /* The pending proof authenticated the full source/preview equality
+    /* The pending proof authenticated source/preview equality
        and both FK sets before rolling back that preview. A hit pins the
        same unchanged target, schema, source group and receipt prefix.
        Independently require both replays to be exclusively the exact
@@ -205,7 +206,10 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
        then the previously verified preview state. */
     int exact_preview=owned && proof->direct_preview && tracing &&
         !trace.uncertain && !trace.indirect && direct;
-    if(applied || (!exact_preview && !r2_ci_prepared_fk_clean(target))) goto done;
+    int exact_canonical=owned && proof->canonical_preview && tracing &&
+        !trace.uncertain && !trace.canonical_indirect;
+    int fk_preserved=exact_preview || (exact_canonical && r2_ci_prepared_fk_resolved_tx(target));
+    if(applied || (!fk_preserved && !r2_ci_prepared_fk_clean(target))) goto done;
     sqlite3_int64 changes=sqlite3_total_changes64(target);
     int receipt_direct=0,cursor_direct=0;
     int metadata=r2_ci_prepared_delivery_meta_tx(target,0,&a,&g,&receipt_direct);
@@ -224,8 +228,8 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
         r2_ci_prepared_target_cursor_tx(source,target,m,&verify)) ||
         !r2_ci_prepared_cursor_group(&verify,&g) ||
         r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
-        (exact_preview && !append_only && !r2_ci_prepared_fk_clean(target)) ||
-        (g.last==head && !(exact_preview && append_only) && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
+        (!append_only && !r2_ci_prepared_fk_clean(target)) ||
+        (g.last==head && !((exact_preview || exact_canonical) && append_only) && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
     if(owned && !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
         retained.head==head && r2_ci_prepared_cursor_equal(&a,&retained.cursor) &&
         r2_ci_prepared_cursor_equal(&verify,&retained.target_cursor)) {

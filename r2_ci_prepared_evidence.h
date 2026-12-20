@@ -54,16 +54,40 @@ static inline int r2_ci_prepared_evidence_apply(R2CIPreparedSourceWriter *writer
 {
     R2CIPreparedEvidencePlan *p=context;sqlite3 *db=writer->db;
     R2CIPreparedEvidence v={0};p->apply_status=-1;
+    r2_ci_prepared_source_witness_begin(writer);
+    R2CIPreparedRow key={.entity=1};
+    key.cell[0]=(R2CIPreparedCell){.type=SQLITE_INTEGER,.number=p->registry.next.owner};
+    R2CIPreparedSourceDelta delta={0};
+    r2_ci_prepared_source_witness_before(writer,&key,0,&delta);
     int rc=r2_ci_registry_apply_tx(db,&p->registry,r2_ci_prepared_episodic_bound_tx,p->manifest,NULL,NULL,&v.owner);
     if(rc) {p->apply_status=rc;return rc;}
+    r2_ci_prepared_source_witness_after(writer,&key,1,&delta);
     v.resolution=v.owner.status;
     if(p->has_revision) {
+        key=(R2CIPreparedRow){.entity=2};
+        key.cell[0]=(R2CIPreparedCell){.type=SQLITE_BLOB,.n=16};
+        memcpy(key.cell[0].bytes,p->revision.next.key.generation.bytes,16);
+        key.cell[1]=(R2CIPreparedCell){.type=SQLITE_INTEGER,.number=p->revision.next.key.owner};
+        key.cell[2]=(R2CIPreparedCell){.type=SQLITE_INTEGER,.number=p->revision.next.key.id};
+        r2_ci_prepared_source_witness_before(writer,&key,0,&delta);
         rc=r2_ci_revision_apply_tx(db,&p->revision,r2_ci_prepared_episodic_bound_tx,p->manifest,NULL,NULL,&v.revision);
         if(rc) {p->apply_status=rc;return rc;}
+        r2_ci_prepared_source_witness_after(writer,&key,1,&delta);
         v.has_revision=1;v.resolution=v.revision.status;
         if(v.resolution==R2_CI_RESOLVED) {
             if(r2_ci_registry_dependency_tx(db,&v.revision)!=R2_CI_RESOLVED) return -1;
-            if(p->allocate_ref && r2_ci_ref(db,&v.revision.key,&v.ref)) return -1;
+            if(p->allocate_ref) {
+                int64_t prior=0;int found=-1;
+                if(writer->bounded) found=r2_ci_ref_read_tx(db,&v.revision.key,&prior);
+                if(found<0) writer->bounded=0;
+                key=(R2CIPreparedRow){.entity=0};
+                key.cell[0]=(R2CIPreparedCell){.type=SQLITE_INTEGER,.number=prior};
+                r2_ci_prepared_source_witness_before(writer,&key,found==0,&delta);
+                if(r2_ci_ref(db,&v.revision.key,&v.ref)) return -1;
+                if(found==1 && prior!=v.ref) writer->bounded=0;
+                key.cell[0].number=v.ref;
+                r2_ci_prepared_source_witness_after(writer,&key,found==0,&delta);
+            }
         }
     } else if(v.resolution==R2_CI_RESOLVED) v.resolution=R2_CI_GENERATION_CHANGED;
     p->result=v;p->apply_status=0;return 0;

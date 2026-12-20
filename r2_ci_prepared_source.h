@@ -7,13 +7,19 @@
  * callback can use the original source _tx functions on writer->db, but
  * cannot own transactions, change connection state, or fabricate capture
  * events. All reference REPLACE statements must use the typed helper. */
+/* Fixed-size evidence witness, not a second journal. Only the actual
+ * typed owner/revision/reference operations may declare a scope. */
+typedef struct {R2CIPreparedRow before,after;int has_before;} R2CIPreparedSourceDelta;
 typedef struct {
     sqlite3 *db;int64_t first;
     int span_write,turn_write,scan_write,denied,canonical_write;
+    int witness_enabled,bounded,scope,unscoped;
+    size_t delta_count;
+    R2CIPreparedSourceDelta delta[3];
 } R2CIPreparedSourceWriter;
 /* Disposable witness for this one guarded staging transaction.
  * It is not a persisted history certificate or a successful commit. */
-typedef struct {int prefix_untouched,canonical_untouched;} R2CIPreparedStageWitness;
+typedef struct {int prefix_untouched,canonical_untouched,canonical_complete;} R2CIPreparedStageWitness;
 typedef int (*R2CIPreparedSourceWrite)(R2CIPreparedSourceWriter *,void *);
 typedef enum {
     R2_CI_PREPARED_SOURCE_CLEANUP_FAILED=-2,
@@ -30,6 +36,21 @@ static inline int r2_ci_prepared_capture_program(const char *program)
         char name[96];int n=snprintf(name,sizeof(name),"r2_ci_projection_%s_%s_v1",r2_ci_prepared_tables[i],actions[j]);
         if(n>0 && (size_t)n<sizeof(name) && !strcmp(program,name)) return 1;
     }
+    return 0;
+}
+/* A scoped UPSERT may write only the original non-key fields. An
+ * indirect, delete, different table, or out-of-scope canonical write
+ * remains subject to the original authorization but disqualifies the
+ * bounded proof. The actual typed APIs each execute one statement. */
+static inline int r2_ci_prepared_source_scope_action(int entity,int action,const char *column)
+{
+    if(action==SQLITE_INSERT) return 1;
+    if(action!=SQLITE_UPDATE || !column || !entity) return 0;
+    static const char *const owner[]={"observation","status","generation"};
+    static const char *const revision[]={"observation","revision","status","known","digest"};
+    const char *const *names=entity==1?owner:revision;
+    size_t n=entity==1?sizeof(owner)/sizeof(*owner):sizeof(revision)/sizeof(*revision);
+    for(size_t i=0;i<n;i++) if(!sqlite3_stricmp(column,names[i])) return 1;
     return 0;
 }
 static inline int r2_ci_prepared_source_authorize(void *context,int action,const char *first,
@@ -62,7 +83,9 @@ static inline int r2_ci_prepared_source_authorize(void *context,int action,const
             w->denied=1;return SQLITE_DENY;
         }
         for(size_t i=0;i<3;i++) if(!sqlite3_stricmp(first,r2_ci_prepared_tables[i])) {
-            w->canonical_write=1;return SQLITE_OK;
+            w->canonical_write=1;
+            if(program || w->scope!=(int)i+1 || !r2_ci_prepared_source_scope_action((int)i,action,second)) w->unscoped=1;
+            return SQLITE_OK;
         }
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_event_v1") && r2_ci_prepared_capture_program(program)) return SQLITE_OK;
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_ref_replace_v1") && w->span_write && !program) return SQLITE_OK;
@@ -78,6 +101,100 @@ static inline int r2_ci_prepared_source_authorize(void *context,int action,const
             sqlite3_stricmp(first,"ci_change_meta")) return SQLITE_OK;
     }
     w->denied=1;return SQLITE_DENY;
+}
+/* The exact table definitions are those emitted by r2_ci_init,
+ * r2_ci_registry_init and r2_ci_revision_init. This is recognition
+ * only, not a new schema or migration. The normal full proof still
+ * supports other sealed layouts. The known definitions have no
+ * canonical FK actions or implicit ON CONFLICT REPLACE policy. */
+static inline int r2_ci_prepared_canonical_schema_exact_tx(sqlite3 *db)
+{
+    static const char *const sql[]={
+        "CREATE TABLE ci_ref(id INTEGER PRIMARY KEY AUTOINCREMENT,generation BLOB NOT NULL CHECK(typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16)),"
+        "owner INTEGER NOT NULL CHECK(owner BETWEEN 1 AND 6),native_id INTEGER NOT NULL CHECK(native_id>0),UNIQUE(generation,owner,native_id))",
+        "CREATE TABLE ci_owner_probe(owner INTEGER PRIMARY KEY CHECK(owner BETWEEN 1 AND 7),"
+        "observation INTEGER NOT NULL CHECK(observation>0),status INTEGER NOT NULL CHECK(status IN(1,3,5,6)),"
+        "generation BLOB CHECK(generation IS NULL OR (typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16))),"
+        "CHECK(status<>1 OR generation IS NOT NULL))",
+        "CREATE TABLE ci_source_revision(generation BLOB NOT NULL CHECK(typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16)),"
+        "owner INTEGER NOT NULL CHECK(owner BETWEEN 1 AND 7),native_id INTEGER NOT NULL CHECK(native_id>0),"
+        "observation INTEGER NOT NULL CHECK(observation>0),revision INTEGER NOT NULL CHECK(revision>=0 AND revision<=observation),"
+        "status INTEGER NOT NULL CHECK(status BETWEEN 1 AND 6),known INTEGER NOT NULL CHECK(known IN(0,1,2)),"
+        "format INTEGER NOT NULL CHECK(format=1),digest BLOB,"
+        "CHECK((known=0 AND revision=0) OR (known<>0 AND revision>0)),"
+        "CHECK((known=1 AND typeof(digest)='blob' AND length(digest)=32) OR (known<>1 AND digest IS NULL)),"
+        "CHECK((status<>1 OR known=1) AND (status<>2 OR known=2)),PRIMARY KEY(generation,owner,native_id))"
+    };
+    for(size_t i=0;i<3;i++) {
+        sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?;",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,r2_ci_prepared_tables[i],-1,SQLITE_STATIC);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int ok=rc==SQLITE_ROW && r2_ci_prepared_text(st,0,sql[i]) && sqlite3_step(st)==SQLITE_DONE;
+        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return 0;
+    }
+    return 1;
+}
+static inline void r2_ci_prepared_source_witness_begin(R2CIPreparedSourceWriter *w)
+{
+    if(w->witness_enabled && !w->canonical_write && !w->scope && !w->delta_count &&
+        r2_ci_prepared_canonical_schema_exact_tx(w->db)) w->bounded=1;
+}
+/* known_absent is only for the reference allocator after its original
+ * natural-key absence check. Its exact AUTOINCREMENT table and ordinary
+ * INSERT cannot silently replace an existing ID or natural key. */
+static inline void r2_ci_prepared_source_witness_before(R2CIPreparedSourceWriter *w,
+    const R2CIPreparedRow *key,int known_absent,R2CIPreparedSourceDelta *d)
+{
+    *d=(R2CIPreparedSourceDelta){0};
+    if(!w->bounded) return;
+    if(w->scope || key->entity<0 || key->entity>2 || (known_absent && key->entity!=0)) {w->bounded=0;return;}
+    int found=known_absent?0:r2_ci_prepared_read_row(w->db,key,&d->before);
+    if(found<0) {w->bounded=0;return;}
+    d->has_before=found;w->scope=key->entity+1;
+}
+static inline void r2_ci_prepared_source_witness_after(R2CIPreparedSourceWriter *w,
+    const R2CIPreparedRow *key,int changed,R2CIPreparedSourceDelta *d)
+{
+    int scope=w->scope;w->scope=0;
+    if(!w->bounded) return;
+    if(scope!=key->entity+1 || r2_ci_prepared_read_row(w->db,key,&d->after)!=1 ||
+        (d->has_before && !r2_ci_prepared_rows_equal(&d->before,&d->after,1))) {w->bounded=0;return;}
+    if(!changed) {
+        if(!d->has_before || !r2_ci_prepared_rows_equal(&d->before,&d->after,0)) w->bounded=0;
+        return;
+    }
+    if(w->delta_count>=sizeof(w->delta)/sizeof(*w->delta)) {w->bounded=0;return;}
+    w->delta[w->delta_count++]=*d;
+}
+/* Do not infer capture completeness from trigger names or a tail count.
+ * Compare every appended event with independently read old/new images
+ * in the exact typed operation order. Any mismatch falls back. */
+static inline int r2_ci_prepared_source_witness_matches(R2CIPreparedSourceWriter *w,const R2CIPreparedGroup *g)
+{
+    if(!w->bounded || w->unscoped || w->scope || !w->delta_count || g->first<=0 ||
+        g->last<g->first || g->last-g->first+1!=(int64_t)w->delta_count) return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(w->db,"SELECT sequence,entity,operation,before_row,after_row FROM main.r2_ci_projection_event_v1 WHERE sequence BETWEEN ? AND ? ORDER BY sequence;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,g->first);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,g->last);
+    int ok=rc==SQLITE_OK;
+    for(size_t i=0;ok && i<w->delta_count;i++) {
+        const R2CIPreparedSourceDelta *d=&w->delta[i];
+        R2CIPreparedRow old={0},row={0};int has_old=0,has_new=0;
+        ok=sqlite3_step(st)==SQLITE_ROW && r2_ci_prepared_int(st,0,g->first+(int64_t)i) &&
+            r2_ci_prepared_text(st,2,d->has_before?"update":"insert") &&
+            !r2_ci_prepared_image_event(st,&old,&row,&has_old,&has_new) &&
+            has_old==d->has_before && has_new &&
+            (!has_old || r2_ci_prepared_rows_equal(&old,&d->before,0)) &&
+            r2_ci_prepared_rows_equal(&row,&d->after,0);
+    }
+    if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return 0;
+    st=NULL;rc=sqlite3_prepare_v2(w->db,"SELECT 1 FROM main.r2_ci_projection_ref_replace_v1 WHERE first BETWEEN ? AND ? LIMIT 1;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,g->first);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,g->last);
+    ok=rc==SQLITE_OK && sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok;
 }
 static inline int r2_ci_prepared_open_group_tx(sqlite3 *db,int64_t first)
 {
@@ -151,7 +268,7 @@ static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIP
     int64_t first=head+1;int metadata_only=1,rc=0;
     if(r2_ci_prepared_stage_meta_tx(db,0,first,NULL,&metadata_only) ||
         !r2_ci_prepared_open_group_tx(db,first)) return -1;
-    R2CIPreparedSourceWriter w={.db=db,.first=first};
+    R2CIPreparedSourceWriter w={.db=db,.first=first,.witness_enabled=witness!=NULL};
     if(sqlite3_set_authorizer(db,r2_ci_prepared_source_authorize,&w)!=SQLITE_OK) return -1;
     rc=write(&w,context);
     if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || rc || w.denied || w.span_write || w.turn_write || w.scan_write || sqlite3_next_stmt(db,NULL) ||
@@ -179,6 +296,7 @@ static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIP
     if(witness) {
         witness->prefix_untouched=metadata_only;
         witness->canonical_untouched=metadata_only && !w.canonical_write && last==head;
+        witness->canonical_complete=metadata_only && last>head && r2_ci_prepared_source_witness_matches(&w,&group);
     }
     *out=group;return last==head?0:1;
 }
@@ -210,7 +328,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
     if(sqlite3_set_authorizer(target,r2_ci_prepared_read_authorize,&target_guard)!=SQLITE_OK) goto done;
     target_guard_installed=1;
     sqlite3_int64 target_changes=sqlite3_total_changes64(target);
-    int rc=r2_ci_prepared_stage_group_observed_tx(source,m,write,context,&group,&stage);
+    int rc=r2_ci_prepared_stage_group_observed_tx(source,m,write,context,&group,reusable?&stage:NULL);
     if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {guard_cleanup=1;goto done;}
     target_guard_installed=0;
     if(rc<0 || target_guard.denied || sqlite3_next_stmt(target,NULL) ||
@@ -226,8 +344,8 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
     /* Local-only writes cannot alter the already verified canonical
        rows or target FKs. Source FK enforcement remains on, and its
        real COMMIT must still satisfy any deferred local constraints.
-       An actual or even merely authorized canonical write retains the
-       original complete source/rollback-preview validation. */
+       Canonical writes require either the exact typed mutation witness
+       and verified preview or the original complete comparison. */
     int direct=0,preview_tracing=rc && reusable;
     if(preview_tracing) {
         if(sqlite3_set_authorizer(target,r2_ci_prepared_projection_trace,&preview_trace)!=SQLITE_OK) goto done;
@@ -238,13 +356,25 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
         if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {guard_cleanup=1;goto done;}
         target_guard_installed=0;
     }
-    if(preview || (!local_only && (!r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) ||
-        !r2_ci_prepared_same_rows_tx(source,target,m)))) goto done;
+    int bounded=stage.canonical_complete && preview_tracing &&
+        !preview_trace.uncertain && !preview_trace.canonical_indirect &&
+        r2_ci_prepared_canonical_schema_exact_tx(target);
+    /* Both starting roles were authenticated. All actual source
+       canonical changes are independently matched to the appended
+       events; typed target replay checked every before/final image.
+       Local semantic trigger effects may be legal but cannot alter
+       any other canonical row in the bounded case. The rollback-only
+       preview must still satisfy all foreign keys before source commit. */
+    if(preview || (!local_only &&
+        ((!(bounded && r2_ci_prepared_fk_resolved_tx(source)) && !r2_ci_prepared_fk_clean(source)) ||
+         (!(bounded && r2_ci_prepared_fk_resolved_tx(target)) && !r2_ci_prepared_fk_clean(target)) ||
+         (!bounded && !r2_ci_prepared_same_rows_tx(source,target,m))))) goto done;
     if(reusable && !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&next) &&
         r2_ci_prepared_cursor_equal(&cut,&next.cursor) && r2_ci_prepared_cursor_equal(&cut,&next.target_cursor) &&
         (rc?group.first==cut.after+1 && group.last==next.head:next.head==cut.after)) {
         next.fk_checked=1;next.phase=rc?1:0;next.pending=group;
         next.direct_preview=preview_tracing && direct && !preview_trace.uncertain && !preview_trace.indirect;
+        next.canonical_preview=bounded;
     } else r2_ci_prepared_cut_proof_clear(&next);
     if(sqlite3_exec(source,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(source)) {
         committed=1;status=rc?R2_CI_PREPARED_SOURCE_COMMITTED:R2_CI_PREPARED_SOURCE_NO_GROUP;

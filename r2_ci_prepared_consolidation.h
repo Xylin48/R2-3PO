@@ -39,8 +39,24 @@ static inline int r2_ci_prepared_turn_publish(R2CIPreparedSourceWriter *w,void *
     int64_t episode=0;int rc=r2_ci_receipt_tx(db,c->input,&episode);
     if(rc<0) return -1;
     if(!rc) {
+        /* The original ingestion call has no sensory page here and can
+           allocate only the exact native turn's anchor reference.
+           Independently observe its old/new row; ordinary episode/member
+           writes and their readbacks remain inside the same transaction. */
+        r2_ci_prepared_source_witness_begin(w);
+        R2EvidenceKey anchor={c->payload->generation,c->payload->page.records->owner,c->payload->page.records->id};
+        int64_t prior=0,ref=0;int found=-1;
+        if(w->bounded && r2_evidence_key_equal(&anchor,&c->input->key)) found=r2_ci_ref_read_tx(db,&anchor,&prior);
+        if(found<0) w->bounded=0;
+        R2CIPreparedRow key={.entity=0};
+        key.cell[0]=(R2CIPreparedCell){.type=SQLITE_INTEGER,.number=prior};
+        R2CIPreparedSourceDelta delta={0};
+        r2_ci_prepared_source_witness_before(w,&key,found==0,&delta);
         w->turn_write=1;
         int ok=!r2_ci_ingest_turn_using_tx(db,c->payload,NULL,r2_ci_prepared_episodic_bound_tx,c->manifest,&episode) && episode>0;
+        if(w->bounded && (!ok || r2_ci_ref_read_tx(db,&anchor,&ref)!=1 || (found==1 && prior!=ref))) w->bounded=0;
+        key.cell[0].number=ref;
+        r2_ci_prepared_source_witness_after(w,&key,found==0,&delta);
         sqlite3_stmt *st=NULL;
         rc=ok?sqlite3_prepare_v2(db,"INSERT INTO main.ci_turn_receipt VALUES(?1,?2,?3,?4,?5,1,?6);",-1,&st,NULL):SQLITE_ERROR;
         if(rc==SQLITE_OK) rc=r2_ci_job_bind(st,c->input);
