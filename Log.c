@@ -1898,50 +1898,127 @@ static int log_staged_turn_links_match_locked(int64_t event_id,
     return rc == SQLITE_DONE && seen == expected;
 }
 
-int r2_log_replay_conversation_archives(void)
+static int log_replay_finish(R2LogReplayCursor *cursor, int error)
 {
-    int64_t after = 0;
-    int failed = 0;
-    for (;;) {
-        pthread_mutex_lock(&log_lock);
+    int result = error || cursor->failed ? -1 : 0;
+    *cursor = (R2LogReplayCursor){0};
+    return result;
+}
+
+int r2_log_replay_step(int lane, R2LogReplayCursor *cursor, unsigned limit,
+                       int (*yield)(void))
+{
+    if (!cursor || !limit || limit > 100 ||
+        (lane != R2_LOG_REPLAY_CONVERSATIONS && lane != R2_LOG_REPLAY_REFLECTIONS))
+        return -1;
+    int conversation = lane == R2_LOG_REPLAY_CONVERSATIONS;
+    for (unsigned unit = 0; unit < limit; ++unit) {
+        if (yield && yield()) return 1;
+        int lock = yield ? pthread_mutex_trylock(&log_lock) : pthread_mutex_lock(&log_lock);
+        if (lock != 0)
+            return yield && lock == EBUSY ? 1 : log_replay_finish(cursor, 1);
         if (!log_initialized || !log_db) {
             pthread_mutex_unlock(&log_lock);
-            return -1;
+            return log_replay_finish(cursor, 1);
         }
-        sqlite3_stmt *statement = NULL;
-        int rc = sqlite3_prepare_v2(log_db,
+        if (!cursor->active) {
+            sqlite3_stmt *bound = NULL;
+            int rc = sqlite3_prepare_v2(log_db, conversation ?
+                "SELECT MAX(COALESCE((SELECT MAX(event_id) FROM r2_log_pending_conversations),0),"
+                "COALESCE((SELECT MAX(event_id) FROM r2_log_pending_turn_links),0));" :
+                "SELECT COALESCE(MAX(diary_entry_id),0) FROM r2_diary_pending_reflections;",
+                -1, &bound, NULL);
+            if (rc == SQLITE_OK) rc = sqlite3_step(bound);
+            int valid = rc == SQLITE_ROW && sqlite3_column_type(bound, 0) == SQLITE_INTEGER;
+            int64_t through = valid ? sqlite3_column_int64(bound, 0) : -1;
+            if (valid) valid = through >= 0 && sqlite3_step(bound) == SQLITE_DONE;
+            if (sqlite3_finalize(bound) != SQLITE_OK) valid = 0;
+            if (!valid) {
+                pthread_mutex_unlock(&log_lock);
+                return log_replay_finish(cursor, 1);
+            }
+            *cursor = (R2LogReplayCursor){.through = through, .active = 1};
+        }
+        if (cursor->after >= cursor->through) {
+            pthread_mutex_unlock(&log_lock);
+            return log_replay_finish(cursor, 0);
+        }
+        sqlite3_stmt *st = NULL;
+        int rc = sqlite3_prepare_v2(log_db, conversation ?
             "WITH next_event(id) AS (SELECT MIN(id) FROM ("
-            "SELECT MIN(event_id) AS id FROM r2_log_pending_conversations WHERE event_id>?1 "
-            "UNION ALL SELECT MIN(event_id) FROM r2_log_pending_turn_links WHERE event_id>?1)) "
+            "SELECT MIN(event_id) AS id FROM r2_log_pending_conversations WHERE event_id>?1 AND event_id<=?2 "
+            "UNION ALL SELECT MIN(event_id) FROM r2_log_pending_turn_links WHERE event_id>?1 AND event_id<=?2)) "
             "SELECT id,EXISTS(SELECT 1 FROM r2_log_pending_conversations WHERE event_id=next_event.id),"
             "EXISTS(SELECT 1 FROM r2_log_pending_turn_links WHERE event_id=next_event.id) "
-            "FROM next_event WHERE id IS NOT NULL;", -1, &statement, NULL);
-        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(statement, 1, after);
-        if (rc == SQLITE_OK) rc = sqlite3_step(statement);
+            "FROM next_event WHERE id IS NOT NULL;" :
+            "SELECT diary_entry_id FROM r2_diary_pending_reflections "
+            "WHERE diary_entry_id>?1 AND diary_entry_id<=?2 ORDER BY diary_entry_id LIMIT 1;",
+            -1, &st, NULL);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, cursor->after);
+        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, cursor->through);
+        if (rc == SQLITE_OK) rc = sqlite3_step(st);
+        int64_t id = 0;
         int archive = 0, links = 0;
         if (rc == SQLITE_ROW) {
-            after = sqlite3_column_int64(statement, 0);
-            archive = sqlite3_column_int(statement, 1);
-            links = sqlite3_column_int(statement, 2);
+            if (sqlite3_column_type(st, 0) != SQLITE_INTEGER)
+                rc = SQLITE_CORRUPT;
+            else {
+                id = sqlite3_column_int64(st, 0);
+                if (conversation) {
+                    archive = sqlite3_column_int(st, 1);
+                    links = sqlite3_column_int(st, 2);
+                }
+                if (id <= cursor->after || id > cursor->through)
+                    rc = SQLITE_CORRUPT;
+            }
         }
-        sqlite3_finalize(statement);
+        if (sqlite3_finalize(st) != SQLITE_OK) rc = SQLITE_ERROR;
         if (rc != SQLITE_ROW) {
             if (rc != SQLITE_DONE)
-                fprintf(stderr, "[R2 Life Log] Could not read pending conversation archives: %s\n",
-                        sqlite3_errmsg(log_db));
+                fprintf(stderr, "[R2 Life Log] Could not read pending evidence lane %d: %s\\n",
+                        lane, sqlite3_errmsg(log_db));
             pthread_mutex_unlock(&log_lock);
-            return rc == SQLITE_DONE && !failed ? 0 : -1;
+            return log_replay_finish(cursor, rc != SQLITE_DONE);
         }
-        if (archive && log_publish_conversation_archive_locked(after) != 0) {
-            failed = 1;
-            fprintf(stderr, "[R2 Life Log] Conversation archive remains pending for event #%" PRId64 ".\n", after);
+        if (yield && yield()) {
+            pthread_mutex_unlock(&log_lock);
+            return 1;
         }
-        if (links && log_publish_turn_links_locked(after) != 0) {
-            failed = 1;
-            fprintf(stderr, "[R2 Life Log] Conversation evidence remains pending for event #%" PRId64 ".\n", after);
+        if (conversation) {
+            if (archive && log_publish_conversation_archive_locked(id) != 0) {
+                cursor->failed = 1;
+                fprintf(stderr, "[R2 Life Log] Conversation archive remains pending for event #%" PRId64 ".\\n", id);
+            }
+            if (links && log_publish_turn_links_locked(id) != 0) {
+                cursor->failed = 1;
+                fprintf(stderr, "[R2 Life Log] Conversation evidence remains pending for event #%" PRId64 ".\\n", id);
+            }
         }
         pthread_mutex_unlock(&log_lock);
+        if (!conversation && r2_log_complete_reflection(id) < 0)
+            cursor->failed = 1;
+        /* Failed writes retain their outbox rows. Advance this sweep so
+           one blocked older identity cannot starve later pending evidence. */
+        cursor->after = id;
+        if (cursor->after == cursor->through)
+            return log_replay_finish(cursor, 0);
     }
+    return 1;
+}
+
+static int log_replay_full(int lane)
+{
+    R2LogReplayCursor cursor = {0};
+    int rc;
+    do {
+        rc = r2_log_replay_step(lane, &cursor, 100, NULL);
+    } while (rc > 0);
+    return rc;
+}
+
+int r2_log_replay_conversation_archives(void)
+{
+    return log_replay_full(R2_LOG_REPLAY_CONVERSATIONS);
 }
 
 /*
@@ -4080,26 +4157,7 @@ int64_t r2_log_complete_reflection(int64_t diary_id)
 
 int r2_log_replay_reflections(void)
 {
-    int64_t after = 0;
-    int failed = 0;
-    for (;;) {
-        pthread_mutex_lock(&log_lock);
-        sqlite3_stmt *st = NULL;
-        int rc = log_initialized && log_db
-            ? sqlite3_prepare_v2(log_db,
-                "SELECT diary_entry_id FROM r2_diary_pending_reflections "
-                "WHERE diary_entry_id>? ORDER BY diary_entry_id LIMIT 1;",
-                -1, &st, NULL)
-            : SQLITE_ERROR;
-        if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, after);
-        if (rc == SQLITE_OK) rc = sqlite3_step(st);
-        if (rc == SQLITE_ROW) after = sqlite3_column_int64(st, 0);
-        sqlite3_finalize(st);
-        pthread_mutex_unlock(&log_lock);
-        if (rc == SQLITE_DONE) return failed ? -1 : 0;
-        if (rc != SQLITE_ROW) return -1;
-        if (r2_log_complete_reflection(after) < 0) failed = 1;
-    }
+    return log_replay_full(R2_LOG_REPLAY_REFLECTIONS);
 }
 
 static int64_t log_hypothetical_record(const char *scenario, const char *assumptions,
