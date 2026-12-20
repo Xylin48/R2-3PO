@@ -105,6 +105,31 @@ def run(binary, aux, formation):
             check(expect(0), (9,0,0,0))
             for db in dbs:
                 db.close()
+        for mode in ("proof", "compete", "target-drift"):
+            with tempfile.TemporaryDirectory(prefix="r2-prepared-work-proof-") as tmp:
+                dirs, paths, dbs, manifest, _, _, _ = prepare_aux(aux, formation, Path(tmp), journal)
+                work, queue, source, target = dbs
+                work.execute("INSERT INTO ci_thread_dep VALUES(1,0,?,2,3,1,1,?)",
+                             (TOKENS[0], b"x"*32))
+                work.execute("INSERT INTO ci_thread VALUES(2,1,?,0,3,'unrelated')", (TOKENS[2],))
+                source.execute("DELETE FROM ci_change WHERE id<>1")
+                for db in dbs:
+                    db.commit()
+                before = [list(db.iterdump()) for db in (queue, source, target)]
+                result = subprocess.run([binary, str(manifest), str(dirs[0]), *map(str, paths), mode],
+                                        capture_output=True, text=True, timeout=15)
+                assert result.returncode == 0 and result.stdout.strip() == "workspace proof checked", (
+                    journal, mode, result.returncode, result.stdout, result.stderr
+                )
+                assert work.execute("SELECT done,active,through_id,after_id FROM ci_delivery").fetchone() == (1,0,0,0)
+                note = "competing checkpoint" if mode == "compete" else "fixture"
+                assert work.execute("SELECT version,target,state,note FROM ci_thread ORDER BY id").fetchall() == [
+                    (2, TOKENS[2], 2, note), (1, TOKENS[2], 3, "unrelated")
+                ]
+                assert before == [list(db.iterdump()) for db in (queue, source, target)]
+                for db in dbs:
+                    db.close()
+                checks += 1
     print(f"prepared workspace delivery: {checks}/{checks} passed")
 
 

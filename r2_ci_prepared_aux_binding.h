@@ -61,8 +61,8 @@ static inline int r2_ci_prepared_aux_integrity_mode_tx(sqlite3 *db,const R2CIPre
 static inline int r2_ci_prepared_aux_integrity_tx(sqlite3 *db,const R2CIPreparedManifest *m,int queue,
     R2CIPreparedAuxIntegrityProof *proof)
 {return r2_ci_prepared_aux_integrity_mode_tx(db,m,queue,proof,0);}
-static inline int r2_ci_prepared_workspace_binding_proof_tx(sqlite3 *work,sqlite3 *source,
-    const R2CIPreparedManifest *m,const size_t quota[5],R2CIPreparedAuxIntegrityProof *proof,R2CIPreparedAuxBinding *out)
+static inline int r2_ci_prepared_workspace_identity_tx(sqlite3 *work,sqlite3 *source,
+    const R2CIPreparedManifest *m,const size_t quota[5],R2CIPreparedAuxBinding *out)
 {
     if(!out) return -1;
     *out=(R2CIPreparedAuxBinding){0};R2CIPreparedAuxBinding v={0};
@@ -74,16 +74,85 @@ static inline int r2_ci_prepared_workspace_binding_proof_tx(sqlite3 *work,sqlite
         memcmp(v.delivery.target.bytes,m->token[R2_CI_PREPARED_TARGET_TOKEN],16) ||
         memcmp(v.delivery.journal.bytes,m->token[R2_CI_PREPARED_JOURNAL_TOKEN],16) ||
         r2_ci_prepared_aux_shape(work,"SELECT t.id,t.version,t.target,t.stage,t.state,t.note,d.ordinal,d.generation,d.owner,d.native_id,d.observation,d.revision,d.digest FROM main.ci_thread t JOIN main.ci_thread_dep d ON d.thread=t.id LIMIT 0;") ||
-        r2_ci_prepared_delivery_boundary_tx(source,&v.delivery) ||
+        r2_ci_prepared_delivery_boundary_tx(source,&v.delivery)) return -1;
+    *out=v;return 0;
+}
+static inline int r2_ci_prepared_workspace_binding_proof_tx(sqlite3 *work,sqlite3 *source,
+    const R2CIPreparedManifest *m,const size_t quota[5],R2CIPreparedAuxIntegrityProof *proof,R2CIPreparedAuxBinding *out)
+{
+    if(r2_ci_prepared_workspace_identity_tx(work,source,m,quota,out) ||
         r2_ci_prepared_aux_integrity_tx(work,m,0,proof)) {
         if(proof) *proof=(R2CIPreparedAuxIntegrityProof){0};
+        if(out) *out=(R2CIPreparedAuxBinding){0};
         return -1;
     }
-    *out=v;return 0;
+    return 0;
 }
 static inline int r2_ci_prepared_workspace_binding_tx(sqlite3 *work,sqlite3 *source,
     const R2CIPreparedManifest *m,const size_t quota[5],R2CIPreparedAuxBinding *out)
 {return r2_ci_prepared_workspace_binding_proof_tx(work,source,m,quota,NULL,out);}
+/* The target invariant is not a foreign key. The original ordinary
+ * thread table has no outgoing foreign keys or generated target;
+ * unfamiliar DDL retains the full scan even for guarded writes. */
+static inline int r2_ci_prepared_workspace_target_schema_tx(sqlite3 *work)
+{
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(work,"SELECT sql FROM main.sqlite_schema WHERE type='table' AND name='ci_thread';",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && r2_ci_prepared_text(st,0,
+        "CREATE TABLE ci_thread(id INTEGER PRIMARY KEY AUTOINCREMENT,version INTEGER NOT NULL CHECK(version>0),target BLOB NOT NULL CHECK(typeof(target)='blob' AND length(target)=16),stage INTEGER NOT NULL CHECK(stage>=0),state INTEGER NOT NULL CHECK(state BETWEEN 1 AND 5),note TEXT NOT NULL CHECK(length(CAST(note AS BLOB))<=1024))") &&
+        sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok;
+}
+static inline int r2_ci_prepared_workspace_write_begin_tx(R2CIPreparedConnections *p,const size_t quota[5],R2CIPreparedAuxBinding *out)
+{
+    if(!p || sqlite3_txn_state(p->work,"main")!=SQLITE_TXN_WRITE ||
+        r2_ci_prepared_workspace_identity_tx(p->work,p->episodic,&p->manifest,quota,out) ||
+        r2_ci_prepared_aux_integrity_mode_tx(p->work,&p->manifest,0,&p->work_integrity,1)) {
+        if(p) p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        if(out) *out=(R2CIPreparedAuxBinding){0};
+        return -1;
+    }
+    return 0;
+}
+/* Only an audited, callback-specific authorizer and exact DML readback
+ * may supply target_preserved: no new/changed target, or each affected
+ * thread's independently reread manifest target. It does not authorize
+ * arbitrary callbacks or substitute FK status for the target invariant. */
+static inline int r2_ci_prepared_workspace_write_end_tx(R2CIPreparedConnections *p,const size_t quota[5],
+    int target_preserved,R2CIPreparedAuxBinding *out,R2CIPreparedAuxIntegrityProof *next)
+{
+    if(!p || !next) return -1;
+    *next=(R2CIPreparedAuxIntegrityProof){0};sqlite3 *work=p->work;
+    if(sqlite3_txn_state(work,"main")!=SQLITE_TXN_WRITE || sqlite3_next_stmt(work,NULL) ||
+        r2_ci_prepared_workspace_identity_tx(work,p->episodic,&p->manifest,quota,out)) return -1;
+    R2CIPreparedAuxIntegrityProof *start=&p->work_integrity;
+    R2CIPreparedCutVersion changed={0};
+    int sampled=start->valid && start->db==work && start->queue==0 &&
+        !memcmp(&start->manifest,&p->manifest,sizeof(p->manifest)) &&
+        !r2_ci_prepared_cut_version_tx(work,&changed) &&
+        changed.external==start->version.external && changed.schema==start->version.schema &&
+        changed.changes>=start->version.changes;
+    int targets=sampled && target_preserved && r2_ci_prepared_workspace_target_schema_tx(work);
+    if(!targets && r2_ci_prepared_aux_thread_target(work,&p->manifest)) return -1;
+    if(!(sampled && r2_ci_prepared_fk_resolved_tx(work)) && !r2_ci_prepared_fk_clean(work)) return -1;
+    if(sampled) *next=(R2CIPreparedAuxIntegrityProof){.db=work,.manifest=p->manifest,.version=changed,.valid=1,.queue=0};
+    return 0;
+}
+static inline void r2_ci_prepared_workspace_write_finish(R2CIPreparedConnections *p,
+    R2CIPreparedAuxIntegrityProof *next,int retained,int cleanup)
+{
+    p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
+#ifdef SQLITE_FCNTL_DATA_VERSION
+    if(retained && !cleanup && next && next->valid && next->db==p->work &&
+        sqlite3_get_autocommit(p->work) && !sqlite3_next_stmt(p->work,NULL) &&
+        sqlite3_total_changes64(p->work)==next->version.changes &&
+        sqlite3_file_control(p->work,"main",SQLITE_FCNTL_DATA_VERSION,&next->version.pager)==SQLITE_OK)
+        p->work_integrity=*next;
+#else
+    (void)next;(void)retained;(void)cleanup;
+#endif
+}
 static inline int r2_ci_prepared_queue_identity_tx(sqlite3 *queue,const R2CIPreparedManifest *m)
 {
     return r2_ci_prepared_aux_tx(queue,m,NULL,1) ||

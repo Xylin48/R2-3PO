@@ -60,13 +60,14 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
     R2CIPreparedAuxBinding binding={0},checked={0};R2CIDelivery old={0},next={0};R2CIChange event={0};
     R2CIThreadPage page={0},again={0};R2CIPreparedWorkGuard guard={0};
     R2CIPreparedWorkStatus status=R2_CI_PREPARED_WORK_ERROR;int installed=0,cleanup=0;
+    R2CIPreparedAuxIntegrityProof proof_next={0};
     if(r2_ci_prepared_aux_source_tx(source,m) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&binding)) goto done;
+        r2_ci_prepared_workspace_write_begin_tx(p,quota,&binding)) goto done;
     old=next=binding.delivery;
     out->fault.stage=R2_CI_DELIVERY_FAULT_EVENT;out->fault.event=old.active;
     int rc=r2_ci_delivery_read(source,old.done,0,&event);
     if(rc<0 || (old.active && (rc!=1 || event.id!=old.active))) goto done;
-    if(!rc) {status=R2_CI_PREPARED_WORK_IDLE;goto done;}
+    if(!rc) {proof_next=p->work_integrity;status=R2_CI_PREPARED_WORK_IDLE;goto done;}
     out->event=out->fault.event=event.id;
     if(!old.active) {
         next.active=event.id;
@@ -86,12 +87,17 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
                 if(sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
                 installed=0;
                 if(rc || guard.denied || sqlite3_next_stmt(work,NULL) ||
-                    r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&checked) ||
+                    memcmp(thread.target.bytes,m->token[R2_CI_PREPARED_TARGET_TOKEN],16) ||
+                    r2_ci_prepared_workspace_write_end_tx(p,quota,1,&checked,&proof_next) ||
                     !r2_ci_delivery_equal(&old,&checked.delivery) ||
                     sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(work)) goto done;
                 out->thread_committed=1;status=R2_CI_PREPARED_WORK_RECOVERY_REQUIRED;
+                /* The first real commit owns a distinct version. A later
+                 * failure clears it; reopening authenticates any competing edit. */
+                r2_ci_prepared_workspace_write_finish(p,&proof_next,1,0);
+                proof_next=(R2CIPreparedAuxIntegrityProof){0};
                 if(sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-                    r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&checked) || !r2_ci_delivery_equal(&old,&checked.delivery) ||
+                    r2_ci_prepared_workspace_write_begin_tx(p,quota,&checked) || !r2_ci_delivery_equal(&old,&checked.delivery) ||
                     r2_ci_prepared_work_page(work,&old,&event,&again,&out->fault) || again.count!=1 ||
                     again.next_after!=page.next_after || again.has_more!=page.has_more || !r2_ci_thread_equal(&thread,&again.items[0])) goto done;
             }
@@ -107,7 +113,7 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
     if(sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     installed=0;
     if(rc || guard.denied || sqlite3_next_stmt(work,NULL) || sqlite3_next_stmt(source,NULL) ||
-        r2_ci_prepared_workspace_binding_tx(work,source,m,quota,&checked) || !r2_ci_delivery_equal(&next,&checked.delivery) ||
+        r2_ci_prepared_workspace_write_end_tx(p,quota,1,&checked,&proof_next) || !r2_ci_delivery_equal(&next,&checked.delivery) ||
         sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(work)) goto done;
     out->cursor_committed=1;status=R2_CI_PREPARED_WORK_PROGRESS;
 done:
@@ -115,6 +121,7 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=R2_CI_PREPARED_WORK_RECOVERY_REQUIRED;
+    r2_ci_prepared_workspace_write_finish(p,&proof_next,status==R2_CI_PREPARED_WORK_IDLE || status==R2_CI_PREPARED_WORK_PROGRESS,cleanup);
     if(status==R2_CI_PREPARED_WORK_IDLE || status==R2_CI_PREPARED_WORK_PROGRESS) out->fault=(R2CIDeliveryFault){0};
     return status;
 }
