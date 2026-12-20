@@ -45,7 +45,7 @@ On the 4 GiB GTX 1050 Ti, the interactive launcher and overnight runner first pr
 
 After signoff, follow the [overnight service guide](overnight-service.md) to install the reviewed bootstrap. Invoke the protected installer with `--activate-reviewed` only when the reviewed source and live-data snapshot are ready for production. This starts R2 on the live workspace. Monitor normal operation and its journal from this point forward.
 
-If startup fails, keep R2 stopped and disabled. Preserve the live databases, snapshot, and logs. Review any recovery using isolated copies before authorizing another production launch.
+If startup fails, keep R2 stopped and inspect the restored prior boot policy and service state; do not assume the failed attempt disabled an originally enabled unit. Preserve the live databases, snapshot, logs, and any retained rollback receipts. If rollback is incomplete, do not retry activation or reboot until the retained configuration has been reviewed. Review any recovery using isolated copies before authorizing another production launch.
 
 ## 5. Rollback posture
 
