@@ -93,6 +93,10 @@ struct R2Eyes
     pid_t stream_child; /* Direct FFmpeg child, rather than a popen shell. */
     atomic_int open;
     int source_is_live;
+    int camera_framed; /* FFmpeg P6 header and pixels from the same stream. */
+    int camera_header_ready;
+    unsigned char camera_header[64];
+    size_t camera_header_bytes;
     R2VisionOrigin origin;
     R2VideoFormat format;
 
@@ -466,20 +470,11 @@ static int r2_eyes_parse_decoded_geometry(char *output,
 
 static int r2_eyes_probe_dimensions(
     const char *source,
-    int live_device,
     uint32_t *width,
     uint32_t *height)
 {
     if (!source || !width || !height)
         return -1;
-
-    if (live_device)
-    {
-        *width = 640;
-        *height = 480;
-
-        return 0;
-    }
 
     char filter[64];
     r2_eyes_file_filter(filter);
@@ -683,13 +678,12 @@ static int r2_eyes_stream_eof(R2Eyes *eyes,
 }
 
 static int r2_eyes_read_exact(R2Eyes *eyes, unsigned char *buffer, size_t size,
-                              int (*cancelled)(void *), void *userdata)
+                              uint64_t start, int (*cancelled)(void *), void *userdata)
 {
     size_t total = eyes->pending_frame_bytes;
-    uint64_t start = 0;
-    if (eyes->source_is_live) {
-        start = r2_eyes_monotonic_ms();
-        if (start == UINT64_MAX) return -1;
+    if (total > size || (eyes->source_is_live && start == UINT64_MAX)) {
+        errno = EINVAL;
+        return -1;
     }
     while (total < size) {
         if (cancelled && cancelled(userdata)) { errno = ECANCELED; return -1; }
@@ -724,6 +718,57 @@ static int r2_eyes_read_exact(R2Eyes *eyes, unsigned char *buffer, size_t size,
     }
     eyes->pending_frame_bytes = 0;
     return 1;
+}
+
+/* FFmpeg's ppm encoder writes P6, decimal width/height and maxval 255
+ * followed by exactly width*height*3 RGB bytes. Read its own bounded
+ * header, not a general PNM file (no arbitrary comments or separators).
+ * The same live decoder supplies geometry and pixels; no second device
+ * open or guessed raw-frame boundary. Retain partial headers on cancel. */
+static int r2_eyes_camera_header(R2Eyes *eyes, uint64_t start,
+                                 int (*cancelled)(void *), void *userdata)
+{
+    if (eyes->camera_header_ready) return 1;
+    while (eyes->camera_header_bytes < sizeof(eyes->camera_header) - 1) {
+        unsigned char *p = eyes->camera_header + eyes->camera_header_bytes;
+        int rc = r2_eyes_read_exact(eyes, p, 1, start, cancelled, userdata);
+        if (rc <= 0) {
+            if (!rc && eyes->camera_header_bytes) { errno = EPROTO; return -1; }
+            return rc;
+        }
+        ++eyes->camera_header_bytes;
+        if (*p != '\n') continue;
+        size_t lines = 0;
+        for (size_t i = 0; i < eyes->camera_header_bytes; ++i)
+            lines += eyes->camera_header[i] == '\n';
+        if (lines < 3) continue;
+        eyes->camera_header[eyes->camera_header_bytes] = 0;
+        const char *header = (const char *)eyes->camera_header;
+        if (memcmp(header, "P6\n", 3) || memchr(header, 0, eyes->camera_header_bytes)) break;
+        const char *num = header + 3;
+        char *end = NULL;
+        if (*num < '0' || *num > '9') break;
+        errno = 0;
+        unsigned long width = strtoul(num, &end, 10);
+        if (errno || !width || width > UINT32_MAX || *end != ' ') break;
+        num = end + 1;
+        if (*num < '0' || *num > '9') break;
+        errno = 0;
+        unsigned long height = strtoul(num, &end, 10);
+        if (errno || !height || height > UINT32_MAX || strcmp(end, "\n255\n") ||
+            (size_t)width > R2_EYES_MAX_FRAME_BYTES / 3U / (size_t)height) break;
+        if (!eyes->frame_buffer || eyes->format.width != width || eyes->format.height != height) {
+            if (r2_eyes_allocate_native_buffer(eyes, (uint32_t)width, (uint32_t)height) != 0) {
+                errno = ENOMEM;
+                return -1;
+            }
+        }
+        eyes->camera_header_bytes = 0;
+        eyes->camera_header_ready = 1;
+        return 1;
+    }
+    errno = EPROTO;
+    return -1;
 }
 
 /* Retain the complete query output, require a successful child exit, and
@@ -847,13 +892,13 @@ static void r2_eyes_reset_event(R2Eyes *eyes)
 static FILE *r2_eyes_start_ffmpeg(const char *input, int live_device, pid_t *child_out)
 {
     if (!input) return NULL;
-    char fps[32], filter[64];
-    snprintf(fps, sizeof(fps), "%d", R2_EYES_FPS);
+    char filter[64];
     r2_eyes_file_filter(filter);
+    /* Use the device's negotiated input mode. Sample after decoding;
+       requesting 10 fps at the device could exclude its native mode. */
     char *camera[] = {"ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-        "-f", "v4l2", "-framerate", fps, "-video_size", "640x480", "-i", (char *)input,
-        "-vf", "format=rgb24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-r", fps,
-        "pipe:1", NULL};
+        "-f", "v4l2", "-i", (char *)input, "-map", "0:v:0", "-vf", filter,
+        "-c:v", "ppm", "-pix_fmt", "rgb24", "-f", "image2pipe", "pipe:1", NULL};
     /* Match the decoded first-frame probe's track, filter and pixel
      * format exactly. Only the live playback rate and output muxer differ. */
     char *file[] = {"ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
@@ -1135,6 +1180,9 @@ void r2_eyes_close(R2Eyes *eyes)
 
     eyes->open = 0;
     eyes->pending_frame_bytes = 0;
+    eyes->camera_framed = 0;
+    eyes->camera_header_ready = 0;
+    eyes->camera_header_bytes = 0;
     eyes->frame_ready = 0;
     eyes->source_is_live = 0;
     eyes->origin = R2_VISION_NONE;
@@ -1204,9 +1252,8 @@ static int r2_eyes_open_internal(
     uint32_t width = 0;
     uint32_t height = 0;
 
-    if (r2_eyes_probe_dimensions(
+    if (!live_device && r2_eyes_probe_dimensions(
             source,
-            live_device,
             &width,
             &height) != 0)
     {
@@ -1217,7 +1264,7 @@ static int r2_eyes_open_internal(
         return -1;
     }
 
-    if (r2_eyes_allocate_native_buffer(
+    if (!live_device && r2_eyes_allocate_native_buffer(
             eyes,
             width,
             height) != 0)
@@ -1253,10 +1300,28 @@ static int r2_eyes_open_internal(
         return -1;
     }
 
-    eyes->source_name = source_copy;
     eyes->stream = stream;
-    eyes->open = 1;
     eyes->source_is_live = live_device;
+    eyes->camera_framed = live_device;
+    if (live_device) {
+        /* The first header remains owned by the first capture. Do not
+           advertise an open camera until its decoder supplies geometry. */
+        int header = r2_eyes_camera_header(eyes, r2_eyes_monotonic_ms(), NULL, NULL);
+        if (header != 1) {
+            int saved = header < 0 ? errno : EIO;
+            r2_eyes_close(eyes);
+            r2_log_sensory("vision_source_open_failed",
+                           "R2 Eyes could not determine the camera frame dimensions.",
+                           "The live decoder did not supply a supported RGB frame header.", source_copy);
+            free(source_copy);
+            errno = saved;
+            return -1;
+        }
+        width = eyes->format.width;
+        height = eyes->format.height;
+    }
+    eyes->source_name = source_copy;
+    eyes->open = 1;
     eyes->origin = origin;
     eyes->frame_count = 0;
     eyes->timestamp = 0;
@@ -1541,10 +1606,16 @@ int r2_eyes_capture_cancelable(R2Eyes *eyes,
     }
 
     eyes->frame_ready = 0;
-    int result =
-        r2_eyes_read_exact(
-            eyes, eyes->frame_buffer, eyes->frame_size, cancelled, userdata
-        );
+    uint64_t start = eyes->source_is_live ? r2_eyes_monotonic_ms() : 0;
+    int result = eyes->camera_framed
+        ? r2_eyes_camera_header(eyes, start, cancelled, userdata) : 1;
+    if (result == 1) {
+        result = r2_eyes_read_exact(eyes, eyes->frame_buffer, eyes->frame_size,
+                                   start, cancelled, userdata);
+        /* A header with no complete payload is not a clean frame EOF. */
+        if (eyes->camera_framed && result == 0) { errno = EPROTO; result = -1; }
+        if (result == 1) eyes->camera_header_ready = 0;
+    }
 
     if (result == 0)
     {

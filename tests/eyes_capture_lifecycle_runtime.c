@@ -244,6 +244,22 @@ int main(void)
         "    assert sys.argv[sys.argv.index('-video_size') + 1] == '2x2'\n"
         "    window = sys.argv[sys.argv.index('-window_id') + 1]\n"
         "    assert window == os.getenv('R2_TEST_EXPECTED_WINDOW', '123')\n"
+        "if 'v4l2' in sys.argv:\n"
+        "    assert '-video_size' not in sys.argv and '-framerate' not in sys.argv\n"
+        "    assert sys.argv[sys.argv.index('-vf') + 1] == 'fps=10,format=rgb24'\n"
+        "    assert sys.argv[sys.argv.index('-c:v') + 1] == 'ppm' and 'image2pipe' in sys.argv\n"
+        "    if mode == 'camera-invalid':\n"
+        "        os.write(1, b'P6\\n4294967295 4294967295\\n255\\n'); sys.exit(0)\n"
+        "    if mode == 'camera-truncated':\n"
+        "        os.write(1, b'P6\\n4 2\\n255\\n' + bytes(range(5))); sys.exit(0)\n"
+        "    if mode == 'camera-native':\n"
+        "        os.write(1, b'P6\\n4 2\\n255\\n' + bytes(range(24)) + b'P6\\n3 2\\n255\\n' + bytes(range(18))); sys.exit(0)\n"
+        "    if mode == 'camera-resume':\n"
+        "        os.write(1, b'P6\\n4 2\\n255\\n' + bytes(range(24)) + b'P6\\n3')\n"
+        "        with open(os.environ['R2_EYES_TEST_PID_FILE'], 'w') as f: f.write(str(os.getpid()))\n"
+        "        while not os.path.exists(os.environ['R2_EYES_TEST_RELEASE']): time.sleep(.001)\n"
+        "        os.write(1, b' 2\\n255\\n' + bytes(range(18))); sys.exit(0)\n"
+        "    if mode == 'stalled-partial': os.write(1, b'P6\\n4 2\\n255\\n')\n"
         "if mode == 'finite':\n"
         "    os.write(1, bytes(range(24)))\n"
         "elif mode == 'rotated':\n"
@@ -625,6 +641,43 @@ int main(void)
     assert(r2_vision_media_stop_if_watch_owned(replacement) == 0);
     assert_reaped(child);
     assert(unlink(ready) == 0 && unsetenv("DISPLAY") == 0);
+
+    /* Camera geometry and frame boundaries come from the same decoder.
+       Do not assume a 640x480 raw stream or a fixed device frame rate. */
+    assert(r2_eyes_open_device(eyes, "camera-invalid") == -1 && !r2_eyes_is_open(eyes));
+    assert(r2_eyes_open_device(eyes, "camera-truncated") == 0);
+    assert(r2_eyes_capture(eyes) == -1 && errno == EPROTO && !r2_eyes_is_open(eyes));
+    assert_no_complete_frame(eyes);
+    assert(r2_eyes_open_device(eyes, "camera-native") == 0);
+    R2VideoFormat camera_format = {0};
+    assert(r2_eyes_get_format(eyes, &camera_format) == 0 && camera_format.width == 4 &&
+           camera_format.height == 2 && camera_format.stride == 12);
+    assert_no_complete_frame(eyes);
+    for (unsigned i = 0; i < 2; ++i) {
+        R2VisionFrame frame = {0};
+        assert(r2_eyes_capture(eyes) == 1 && r2_eyes_get_frame(eyes, &frame) == 0);
+        assert(frame.format.width == 4-i && frame.format.height == 2 &&
+               frame.size == (4-i)*6 && frame.frame_number == i+1);
+        for (size_t j = 0; j < frame.size; ++j) assert(frame.data[j] == j);
+    }
+    assert(r2_eyes_capture(eyes) == 0 && !r2_eyes_is_open(eyes));
+
+    assert(r2_eyes_open_device(eyes, "camera-resume") == 0);
+    child = wait_for_child(ready);
+    assert(r2_eyes_capture(eyes) == 1);
+    checks = 0;
+    assert(r2_eyes_capture_cancelable(eyes, cancel_after_partial_read, &checks) == -1);
+    assert(errno == ECANCELED && r2_eyes_is_open(eyes));
+    assert_no_complete_frame(eyes);
+    release_file = fopen(release, "w");
+    assert(release_file && fclose(release_file) == 0);
+    R2VisionFrame resumed_camera = {0};
+    assert(r2_eyes_capture(eyes) == 1 && r2_eyes_get_frame(eyes, &resumed_camera) == 0);
+    assert(resumed_camera.size == 18 && resumed_camera.format.width == 3);
+    for (size_t j = 0; j < resumed_camera.size; ++j) assert(resumed_camera.data[j] == j);
+    assert(r2_eyes_capture(eyes) == 0 && !r2_eyes_is_open(eyes));
+    assert_reaped(child);
+    assert(unlink(ready) == 0 && unlink(release) == 0);
 
     /* A synchronous reader uses the same live recovery and error contract. */
     assert(r2_eyes_open_device(eyes, "stalled-partial") == 0);
