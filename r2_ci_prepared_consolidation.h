@@ -89,6 +89,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_dispose(R2CIPreparedConne
         sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3 *source=p->episodic,*queue=p->queue;R2CIRegistryOwner owner={0};R2CIRevision revision={0};
     R2CIJob actual={0};int64_t episode=0;R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;
+    R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         r2_ci_registry_read_tx(source,observed->owner.owner,&owner)!=1 || !r2_ci_prepared_owner_equal(&owner,&observed->owner) ||
@@ -96,14 +97,14 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_dispose(R2CIPreparedConne
             r2_ci_revision_read_tx(source,&job->input.key,&revision)!=1 || !r2_ci_prepared_revision_equal(&revision,&observed->revision))) ||
         (replacement && (!observed->has_revision || !r2_ci_prepared_revision_equal(replacement,&observed->revision))) ||
         r2_ci_receipt_tx(source,&job->input,&episode)!=0 ||
-        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_binding_tx(queue,&p->manifest) ||
+        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_write_begin_tx(p) ||
         r2_ci_job_read_using_tx(queue,job->id,r2_ci_queue_legacy_identity,NULL,&actual)!=1 || !r2_ci_job_same_claim(job,&actual)) goto done;
     if(sqlite3_set_authorizer(queue,r2_ci_prepared_job_dispose_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
     int rc=r2_ci_job_transition_using_tx(queue,r2_ci_queue_legacy_identity,NULL,job,disposition,0,replacement,NULL);
     if(sqlite3_set_authorizer(queue,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     installed=0;
-    if(rc || guard.denied || sqlite3_next_stmt(queue,NULL) || r2_ci_prepared_queue_binding_tx(queue,&p->manifest) ||
+    if(rc || guard.denied || sqlite3_next_stmt(queue,NULL) || r2_ci_prepared_queue_write_end_tx(p,&next) ||
         sqlite3_exec(queue,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(queue)) goto done;
     committed=1;status=R2_CI_PREPARED_ACK_COMMITTED;
 done:
@@ -111,6 +112,7 @@ done:
     if(r2_ci_prepared_rollback_owned(queue)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
     return status;
 }
 /* Keep the original incomplete-turn revision-following rule. Pending

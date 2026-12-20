@@ -11,20 +11,21 @@ typedef enum {
 /* Four existing role connections for the existing serialized scheduler.
  * An opened placement is NOT a ready scheduler. Pending/replay are
  * explicit recovery states; legacy recurrent dispatch must never use it. */
-/* Auxiliary read integrity belongs to one pinned, unchanged role
- * snapshot. It never authorizes a write or replaces role identity. */
+/* Local integrity belongs to one pinned, authenticated role snapshot.
+ * Only a guarded owning writer may carry it through a successful commit.
+ * It never replaces role identity, semantic receipts or projection state. */
 typedef struct {
     sqlite3 *db;
     R2CIPreparedManifest manifest;
     R2CIPreparedCutVersion version;
-    int valid,queue;
+    int valid,queue; /* role: 0 workspace, 1 queue, 2 episodic FK only */
 } R2CIPreparedAuxIntegrityProof;
 typedef struct {
     sqlite3 *work,*queue,*episodic,*knowledge;
     R2CIStoreLocks locks;
     R2CIPreparedManifest manifest;
     R2CIPreparedCutProof cut_proof; /* disposable, owned by these exact handles */
-    R2CIPreparedAuxIntegrityProof work_integrity,queue_integrity;
+    R2CIPreparedAuxIntegrityProof work_integrity,queue_integrity,source_integrity;
     int opened;
     R2CIPreparedOpenState state;
 } R2CIPreparedConnections;
@@ -38,7 +39,7 @@ static inline int r2_ci_prepared_connections_close(R2CIPreparedConnections *p)
     sqlite3 **db[]={&p->knowledge,&p->episodic,&p->queue,&p->work};
     for(size_t i=0;i<4;i++) if(*db[i] && (!sqlite3_get_autocommit(*db[i]) || sqlite3_next_stmt(*db[i],NULL))) return -1;
     p->opened=0;r2_ci_prepared_cut_proof_clear(&p->cut_proof);
-    p->work_integrity=p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+    p->work_integrity=p->queue_integrity=p->source_integrity=(R2CIPreparedAuxIntegrityProof){0};
     for(size_t i=0;i<4;i++) if(*db[i]) {
         if(sqlite3_close(*db[i])!=SQLITE_OK) return -1;
         *db[i]=NULL;

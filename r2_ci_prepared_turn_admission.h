@@ -21,8 +21,8 @@ static inline int r2_ci_prepared_admit_authorize(void *context,int action,const 
 static inline int r2_ci_prepared_turn_queue_check(R2CIPreparedConnections *p)
 {
     if(!r2_ci_prepared_aux_connections(p) || sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return 0;
-    int ok=!r2_ci_prepared_queue_binding_tx(p->queue,&p->manifest);
-    if(r2_ci_prepared_rollback_owned(p->queue)) return -2;
+    int ok=!r2_ci_prepared_queue_binding_proof_tx(p->queue,&p->manifest,&p->queue_integrity);
+    if(r2_ci_prepared_rollback_owned(p->queue)) {p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};return -2;}
     return ok;
 }
 static inline int r2_ci_prepared_turn_queue_ready(R2CIPreparedConnections *p)
@@ -37,12 +37,13 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
     R2EvidenceGeneration queue={0},target={0};memcpy(queue.bytes,p->manifest.token[R2_CI_PREPARED_QUEUE_TOKEN],16);
     memcpy(target.bytes,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16);
     R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;int64_t job=0;R2CIJob verified={0};
+    R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(sqlite3_exec(k,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&cut) ||
         r2_ci_prepared_aux_source_tx(s,&p->manifest) || r2_ci_registry_dependency_tx(s,input)!=R2_CI_RESOLVED ||
         r2_ci_revision_read_tx(s,&input->key,&latest)!=1 || latest.observation<input->observation ||
         !r2_ci_revision_matches(input,&latest) || sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_queue_binding_tx(q,&p->manifest) || sqlite3_set_authorizer(q,r2_ci_prepared_admit_authorize,&guard)!=SQLITE_OK) goto done;
+        r2_ci_prepared_queue_write_begin_tx(p) || sqlite3_set_authorizer(q,r2_ci_prepared_admit_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
     sqlite3_int64 source_changes=sqlite3_total_changes64(s),knowledge_changes=sqlite3_total_changes64(k);
     int rc=r2_ci_job_enqueue_using_tx(q,r2_ci_queue_legacy_identity,NULL,&queue,&target,input,&job);
@@ -51,7 +52,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
     if(rc || guard.denied || !job || sqlite3_next_stmt(q,NULL) || sqlite3_next_stmt(s,NULL) || sqlite3_next_stmt(k,NULL) ||
         sqlite3_txn_state(s,"main")!=SQLITE_TXN_WRITE || sqlite3_txn_state(k,"main")!=SQLITE_TXN_READ ||
         sqlite3_txn_state(q,"main")!=SQLITE_TXN_WRITE || sqlite3_total_changes64(s)!=source_changes ||
-        sqlite3_total_changes64(k)!=knowledge_changes || r2_ci_prepared_queue_binding_tx(q,&p->manifest) ||
+        sqlite3_total_changes64(k)!=knowledge_changes || r2_ci_prepared_queue_write_end_tx(p,&next) ||
         r2_ci_job_read_using_tx(q,job,r2_ci_queue_legacy_identity,NULL,&verified)!=1 || verified.input.observation>input->observation ||
         !r2_ci_revision_matches(input,&verified.input) ||
         r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&again) || !r2_ci_prepared_cursor_equal(&cut,&again) ||
@@ -63,6 +64,7 @@ done:
     if(r2_ci_prepared_rollback_owned(k)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(s)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
     if(cleanup || !committed) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=job;
     return status;
@@ -117,7 +119,7 @@ static inline int r2_ci_prepared_scan_write_tx(R2CIPreparedSourceWriter *w,void 
     if(w->scan_write || w->denied || !r2_ci_prepared_episodic_bound_tx(db,&c->p->manifest) ||
         !sqlite3_get_autocommit(q) || sqlite3_exec(q,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->queue_owned=1;
-    if(r2_ci_prepared_queue_binding_tx(q,&c->p->manifest)) return -1;
+    if(r2_ci_prepared_queue_binding_proof_tx(q,&c->p->manifest,&c->p->queue_integrity)) return -1;
     if(!c->begin && c->observation.visited_turn && !r2_ci_prepared_turn_job_current_tx(db,q,&c->admission)) return -1;
     w->scan_write=1;
     int rc=c->begin?r2_ci_turn_scan_begin_range_using_tx(db,&c->scan.generation,c->scan.after,c->scan.through,
@@ -132,8 +134,11 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_scan_write(R2CIPreparedSca
     R2CIPreparedGroup group={0};
     R2CIPreparedSourceResult rc=r2_ci_prepared_write_source_proof(c->p->episodic,c->p->knowledge,&c->p->manifest,&c->p->cut_proof,
         r2_ci_prepared_scan_write_tx,c,&group);
-    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
-        R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
+    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) {
+        c->p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
+            R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
+    }
     c->queue_owned=0;return rc;
 }
 /* Bounds must be from the actual committed native owner, read outside

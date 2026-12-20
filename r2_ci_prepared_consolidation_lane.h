@@ -79,17 +79,18 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_claim(R2CIPreparedConnect
 {
     if(!out) return R2_CI_PREPARED_ACK_FAILED;
     *out=(R2CIJob){0};R2CIJob job={0};R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;
+    R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(id<=0 || (expected!=R2_CI_JOB_PENDING && expected!=R2_CI_JOB_DEFERRED) ||
         !r2_ci_prepared_aux_connections(p) || !r2_ci_prepared_job_coordinator(p,c) ||
         sqlite3_exec(p->queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return status;
     sqlite3 *q=p->queue;
-    if(r2_ci_prepared_queue_binding_tx(q,&p->manifest) || sqlite3_set_authorizer(q,r2_ci_prepared_job_claim_authorize,&guard)!=SQLITE_OK) goto done;
+    if(r2_ci_prepared_queue_write_begin_tx(p) || sqlite3_set_authorizer(q,r2_ci_prepared_job_claim_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
     int rc=r2_ci_job_claim_using_tx(q,r2_ci_queue_legacy_identity,NULL,id,&c->queue,&c->target,expected,&c->claim_owner,&job);
     if(sqlite3_set_authorizer(q,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     installed=0;
-    if(rc || guard.denied || sqlite3_next_stmt(q,NULL) || r2_ci_prepared_queue_binding_tx(q,&p->manifest) ||
+    if(rc || guard.denied || sqlite3_next_stmt(q,NULL) || r2_ci_prepared_queue_write_end_tx(p,&next) ||
         r2_ci_job_owner_tx(q,id,job.attempt,&c->claim_owner,0)!=1 ||
         sqlite3_exec(q,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(q)) goto done;
     committed=1;status=R2_CI_PREPARED_ACK_COMMITTED;
@@ -97,6 +98,7 @@ done:
     if(installed && sqlite3_set_authorizer(q,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(r2_ci_prepared_rollback_owned(q)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
     if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=job;
     return status;
 }
@@ -109,20 +111,21 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_release(R2CIPreparedConne
         sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_ACK_FAILED;
     sqlite3 *s=p->episodic,*q=p->queue;R2CIJob actual={0};int64_t receipt=0;
     R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;
+    R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
-    if(r2_ci_prepared_aux_source_tx(s,&p->manifest) || !r2_ci_prepared_fk_clean(s) ||
-        sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_binding_tx(q,&p->manifest) ||
+    if(r2_ci_prepared_source_integrity_tx(p) ||
+        sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_write_begin_tx(p) ||
         r2_ci_job_read_using_tx(q,job->id,r2_ci_queue_legacy_identity,NULL,&actual)!=1 || !r2_ci_job_same_claim(job,&actual)) goto done;
     int found=r2_ci_receipt_tx(s,&actual.input,&receipt);
     int owner=r2_ci_job_owner_tx(q,job->id,job->attempt,&c->claim_owner,0);
     if(found<0 || owner<0) goto done;
-    if(found || !owner) {status=R2_CI_PREPARED_ACK_NO_RECEIPT;goto done;}
+    if(found || !owner) {next=p->queue_integrity;status=R2_CI_PREPARED_ACK_NO_RECEIPT;goto done;}
     if(sqlite3_set_authorizer(q,r2_ci_prepared_job_ack_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
     int rc=r2_ci_job_transition_using_tx(q,r2_ci_queue_legacy_identity,NULL,job,R2_CI_JOB_DEFERRED,0,NULL,&c->claim_owner);
     if(sqlite3_set_authorizer(q,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     installed=0;
-    if(rc || guard.denied || sqlite3_next_stmt(q,NULL) || r2_ci_prepared_queue_binding_tx(q,&p->manifest) ||
+    if(rc || guard.denied || sqlite3_next_stmt(q,NULL) || r2_ci_prepared_queue_write_end_tx(p,&next) ||
         sqlite3_exec(q,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(q)) goto done;
     committed=1;status=R2_CI_PREPARED_ACK_COMMITTED;
 done:
@@ -130,6 +133,8 @@ done:
     if(r2_ci_prepared_rollback_owned(q)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(s)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    r2_ci_prepared_queue_write_finish(p,&next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
+    if(cleanup || status<0) p->source_integrity=(R2CIPreparedAuxIntegrityProof){0};
     return status;
 }
 /* One recovery unit or one job visit. Pending projection is drained before
@@ -151,7 +156,7 @@ static inline R2CIPreparedJobStatus r2_ci_prepared_consolidation_step(R2CIPrepar
         R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
     if(state!=R2_CI_PREPARED_OPEN_CURRENT) {
         if(yield && yield(yield_context)) return R2_CI_PREPARED_JOB_YIELDED;
-        R2CIPreparedGroup group={0};out->delivery=r2_ci_prepared_recover_one(p->episodic,p->knowledge,&p->manifest,&group);
+        R2CIPreparedGroup group={0};out->delivery=r2_ci_prepared_recover_one_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&group);
         if(out->delivery==R2_CI_PREPARED_DELIVERY_COMMITTED_RELEASE_FAILED ||
             out->delivery==R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED) return R2_CI_PREPARED_JOB_RECOVERY_REQUIRED;
         return out->delivery<0?R2_CI_PREPARED_JOB_ERROR:R2_CI_PREPARED_JOB_PROGRESS;

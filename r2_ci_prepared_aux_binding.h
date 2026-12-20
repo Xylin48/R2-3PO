@@ -36,28 +36,31 @@ static inline int r2_ci_prepared_delivery_boundary_tx(sqlite3 *source,const R2CI
     if(d->active && (r2_ci_delivery_read(source,d->done,0,&event)!=1 || event.id!=d->active)) return -1;
     return 0;
 }
-/* Only the unchanged read snapshot may bypass the two global checks.
- * Identity, metadata, shape and authoritative journal boundaries are
- * always checked by the binding caller. Writers, unsupported versions,
- * changed versions and borrowed handles keep the original full checks.
- * Never update the witness after a write or roll back a version counter. */
-static inline int r2_ci_prepared_aux_integrity_tx(sqlite3 *db,const R2CIPreparedManifest *m,int queue,
-    R2CIPreparedAuxIntegrityProof *proof)
+/* Identity and semantic boundaries are always checked by the caller.
+ * An ordinary read must be pinned; a guarded writer may reuse the exact
+ * clean STARTING snapshot before any mutation. No generic writer or
+ * borrowed caller acquires a proof of a changed database here. */
+static inline int r2_ci_prepared_aux_integrity_mode_tx(sqlite3 *db,const R2CIPreparedManifest *m,int queue,
+    R2CIPreparedAuxIntegrityProof *proof,int writer)
 {
     R2CIPreparedCutVersion before={0},after={0};
-    int sampled=proof && sqlite3_txn_state(db,"main")==SQLITE_TXN_READ &&
+    int mode=writer?SQLITE_TXN_WRITE:SQLITE_TXN_READ;
+    int sampled=proof && sqlite3_txn_state(db,"main")==mode &&
         !r2_ci_prepared_cut_version_tx(db,&before);
     if(sampled && proof->valid && proof->db==db && proof->queue==queue &&
         !memcmp(&proof->manifest,m,sizeof(*m)) &&
         r2_ci_prepared_cut_version_equal(&proof->version,&before)) return 0;
     if(proof) *proof=(R2CIPreparedAuxIntegrityProof){0};
     if((!queue && r2_ci_prepared_aux_thread_target(db,m)) || !r2_ci_prepared_fk_clean(db)) return -1;
-    if(sampled && sqlite3_txn_state(db,"main")==SQLITE_TXN_READ &&
+    if(sampled && sqlite3_txn_state(db,"main")==mode &&
         !r2_ci_prepared_cut_version_tx(db,&after) &&
         r2_ci_prepared_cut_version_equal(&before,&after))
         *proof=(R2CIPreparedAuxIntegrityProof){.db=db,.manifest=*m,.version=after,.valid=1,.queue=queue};
     return 0;
 }
+static inline int r2_ci_prepared_aux_integrity_tx(sqlite3 *db,const R2CIPreparedManifest *m,int queue,
+    R2CIPreparedAuxIntegrityProof *proof)
+{return r2_ci_prepared_aux_integrity_mode_tx(db,m,queue,proof,0);}
 static inline int r2_ci_prepared_workspace_binding_proof_tx(sqlite3 *work,sqlite3 *source,
     const R2CIPreparedManifest *m,const size_t quota[5],R2CIPreparedAuxIntegrityProof *proof,R2CIPreparedAuxBinding *out)
 {
@@ -81,25 +84,106 @@ static inline int r2_ci_prepared_workspace_binding_proof_tx(sqlite3 *work,sqlite
 static inline int r2_ci_prepared_workspace_binding_tx(sqlite3 *work,sqlite3 *source,
     const R2CIPreparedManifest *m,const size_t quota[5],R2CIPreparedAuxBinding *out)
 {return r2_ci_prepared_workspace_binding_proof_tx(work,source,m,quota,NULL,out);}
+static inline int r2_ci_prepared_queue_identity_tx(sqlite3 *queue,const R2CIPreparedManifest *m)
+{
+    return r2_ci_prepared_aux_tx(queue,m,NULL,1) ||
+        r2_ci_prepared_aux_shape(queue,"SELECT id,generation,owner,native_id,revision,digest,observation,method,state,attempt,episode FROM main.ci_job LIMIT 0;") ||
+        r2_ci_prepared_aux_shape(queue,"SELECT job,attempt,owner FROM main.ci_job_claim_owner LIMIT 0;") ||
+        r2_ci_prepared_aux_shape(queue,"SELECT id,generation,prior_id,turn_id,state,candidate FROM main.ci_formation_offer LIMIT 0;")?-1:0;
+}
 static inline int r2_ci_prepared_queue_binding_proof_tx(sqlite3 *queue,const R2CIPreparedManifest *m,
     R2CIPreparedAuxIntegrityProof *proof)
 {
-    int rc=r2_ci_prepared_aux_tx(queue,m,NULL,1) ||
-        r2_ci_prepared_aux_shape(queue,"SELECT id,generation,owner,native_id,revision,digest,observation,method,state,attempt,episode FROM main.ci_job LIMIT 0;") ||
-        r2_ci_prepared_aux_shape(queue,"SELECT job,attempt,owner FROM main.ci_job_claim_owner LIMIT 0;") ||
-        r2_ci_prepared_aux_shape(queue,"SELECT id,generation,prior_id,turn_id,state,candidate FROM main.ci_formation_offer LIMIT 0;") ||
+    int rc=r2_ci_prepared_queue_identity_tx(queue,m) ||
         r2_ci_prepared_aux_integrity_tx(queue,m,1,proof)?-1:0;
     if(rc && proof) *proof=(R2CIPreparedAuxIntegrityProof){0};
     return rc;
 }
 static inline int r2_ci_prepared_queue_binding_tx(sqlite3 *queue,const R2CIPreparedManifest *m)
 {return r2_ci_prepared_queue_binding_proof_tx(queue,m,NULL);}
+/* A guarded queue writer starts with independently clean FKs. The
+ * existing callback-specific authorizer disallows transaction/configuration
+ * changes and unapproved DML, with foreign_keys continuously enabled.
+ * After the exact transition, require identity and no escaped statements.
+ * If the version witness is unavailable or deferred FK status is uncertain,
+ * perform the original complete check. Only a successful real commit
+ * can publish a changed witness; an untouched no-receipt read may
+ * retain its starting witness after clean rollback. */
+static inline int r2_ci_prepared_queue_write_begin_tx(R2CIPreparedConnections *p)
+{
+    if(!p || sqlite3_txn_state(p->queue,"main")!=SQLITE_TXN_WRITE ||
+        r2_ci_prepared_queue_identity_tx(p->queue,&p->manifest) ||
+        r2_ci_prepared_aux_integrity_mode_tx(p->queue,&p->manifest,1,&p->queue_integrity,1)) {
+        if(p) p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        return -1;
+    }
+    return 0;
+}
+static inline int r2_ci_prepared_queue_write_end_tx(R2CIPreparedConnections *p,R2CIPreparedAuxIntegrityProof *next)
+{
+    if(!p || !next) return -1;
+    *next=(R2CIPreparedAuxIntegrityProof){0};
+    sqlite3 *q=p->queue;
+    if(sqlite3_txn_state(q,"main")!=SQLITE_TXN_WRITE || sqlite3_next_stmt(q,NULL) ||
+        r2_ci_prepared_queue_identity_tx(q,&p->manifest)) return -1;
+    R2CIPreparedAuxIntegrityProof *start=&p->queue_integrity;
+    R2CIPreparedCutVersion changed={0};
+    int sampled=start->valid && start->db==q && start->queue==1 &&
+        !memcmp(&start->manifest,&p->manifest,sizeof(p->manifest)) &&
+        !r2_ci_prepared_cut_version_tx(q,&changed) &&
+        changed.external==start->version.external && changed.schema==start->version.schema &&
+        changed.changes>=start->version.changes;
+    int preserved=0;
+#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
+    int pending=0,high=0;
+    preserved=sampled && sqlite3_db_status(q,SQLITE_DBSTATUS_DEFERRED_FKS,&pending,&high,0)==SQLITE_OK && !pending;
+#endif
+    if(!preserved && !r2_ci_prepared_fk_clean(q)) return -1;
+    if(sampled) *next=(R2CIPreparedAuxIntegrityProof){.db=q,.manifest=p->manifest,.version=changed,.valid=1,.queue=1};
+    return 0;
+}
+static inline void r2_ci_prepared_queue_write_finish(R2CIPreparedConnections *p,
+    R2CIPreparedAuxIntegrityProof *next,int retained,int cleanup)
+{
+    p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+#ifdef SQLITE_FCNTL_DATA_VERSION
+    if(retained && !cleanup && next && next->valid && next->db==p->queue &&
+        sqlite3_get_autocommit(p->queue) && !sqlite3_next_stmt(p->queue,NULL) &&
+        sqlite3_total_changes64(p->queue)==next->version.changes &&
+        sqlite3_file_control(p->queue,"main",SQLITE_FCNTL_DATA_VERSION,&next->version.pager)==SQLITE_OK)
+        p->queue_integrity=*next;
+#else
+    (void)next;(void)retained;(void)cleanup;
+#endif
+}
 static inline int r2_ci_prepared_aux_source_tx(sqlite3 *source,const R2CIPreparedManifest *m)
 {
     R2CIPreparedCursor cursor={0};
     return r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&cursor) ||
         r2_ci_prepared_aux_shape(source,"SELECT id,owner,generation,native_id FROM main.ci_change LIMIT 0;") ||
         r2_ci_prepared_aux_shape(source,"SELECT q.generation,q.owner,q.native_id,q.revision,q.digest,q.method,q.episode,e.id,e.kind,e.anchor_ref,m.ref_id,m.role FROM main.ci_turn_receipt q LEFT JOIN main.ci_episode e ON e.id=q.episode LEFT JOIN main.ci_member m ON m.episode_id=e.id LIMIT 0;")?-1:0;
+}
+/* Historical consolidation receipt operations pin the source writer
+ * without modifying it. The source half of an exact FK-clean cut may
+ * seed this local witness even while projection is pending; this is
+ * NOT a current knowledge proof. Independently validate role identity
+ * and exact receipt in the caller. Changed/unsupported source versions
+ * require the original complete FK check. */
+static inline int r2_ci_prepared_source_integrity_tx(R2CIPreparedConnections *p)
+{
+    if(!p || sqlite3_txn_state(p->episodic,"main")!=SQLITE_TXN_WRITE ||
+        r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest)) {
+        if(p) p->source_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        return -1;
+    }
+    R2CIPreparedCutVersion now={0};
+    const R2CIPreparedCutProof *cut=&p->cut_proof;
+    if(cut->valid && cut->fk_checked && cut->source==p->episodic &&
+        !memcmp(&cut->manifest,&p->manifest,sizeof(p->manifest)) &&
+        !r2_ci_prepared_cut_version_tx(p->episodic,&now) &&
+        r2_ci_prepared_cut_version_equal(&cut->version[0],&now))
+        p->source_integrity=(R2CIPreparedAuxIntegrityProof){.db=p->episodic,.manifest=p->manifest,.version=now,.valid=1,.queue=2};
+    return r2_ci_prepared_aux_integrity_mode_tx(p->episodic,&p->manifest,2,&p->source_integrity,1);
 }
 static inline int r2_ci_prepared_aux_connections(const R2CIPreparedConnections *p)
 {

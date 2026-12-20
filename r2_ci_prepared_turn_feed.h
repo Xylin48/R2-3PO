@@ -46,7 +46,7 @@ static inline int r2_ci_prepared_feed_write_tx(R2CIPreparedSourceWriter *w,void 
     if(w->scan_write || w->denied || !r2_ci_prepared_episodic_bound_tx(db,m) ||
         !sqlite3_get_autocommit(q) || sqlite3_exec(q,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->queue_owned=1;
-    if(r2_ci_prepared_queue_binding_tx(q,m)) return -1;
+    if(r2_ci_prepared_queue_binding_proof_tx(q,m,&c->p->queue_integrity)) return -1;
     if(c->mode==4) {
         R2EvidenceKey key={0};int64_t feed=0;
         /* Exact gap read uses the original read-only schema query. */
@@ -73,8 +73,11 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_feed_write(R2CIPreparedFee
     if(!c || c->queue_owned || !r2_ci_prepared_aux_connections(c->p) || !r2_ci_prepared_job_coordinator(c->p,c->owner)) return R2_CI_PREPARED_SOURCE_FAILED;
     R2CIPreparedGroup group={0};
     R2CIPreparedSourceResult rc=r2_ci_prepared_write_source_proof(c->p->episodic,c->p->knowledge,&c->p->manifest,&c->p->cut_proof,r2_ci_prepared_feed_write_tx,c,&group);
-    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
-        R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
+    if(c->queue_owned && r2_ci_prepared_rollback_owned(c->p->queue)) {
+        c->p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        return rc>=R2_CI_PREPARED_SOURCE_NO_GROUP?
+            R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_SOURCE_CLEANUP_FAILED;
+    }
     c->queue_owned=0;return rc;
 }
 /* Keep the original feed result separate from transaction ownership.

@@ -43,14 +43,15 @@ static inline R2CIPreparedAckResult r2_ci_prepared_consolidation_ack(R2CIPrepare
         sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_ACK_FAILED;
     sqlite3 *source=p->episodic,*queue=p->queue;R2CIJob actual={0},saved={0};int64_t episode=0,verified=0;
     R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;
+    R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
-    if(r2_ci_prepared_aux_source_tx(source,&p->manifest) || !r2_ci_prepared_fk_clean(source) ||
-        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_binding_tx(queue,&p->manifest) ||
+    if(r2_ci_prepared_source_integrity_tx(p) ||
+        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_write_begin_tx(p) ||
         r2_ci_job_read_using_tx(queue,expected->id,r2_ci_queue_legacy_identity,NULL,&actual)!=1 ||
         !r2_ci_prepared_job_ack_identity(expected,&actual)) goto done;
     int found=r2_ci_receipt_tx(source,&actual.input,&episode);
     if(found<0 || (actual.state==R2_CI_JOB_ACKED && (found!=1 || actual.episode!=episode))) goto done;
-    if(!found) {status=R2_CI_PREPARED_ACK_NO_RECEIPT;goto done;}
+    if(!found) {next=p->queue_integrity;status=R2_CI_PREPARED_ACK_NO_RECEIPT;goto done;}
     if(actual.state==R2_CI_JOB_CLAIMED) {
         if(sqlite3_set_authorizer(queue,r2_ci_prepared_job_ack_authorize,&guard)!=SQLITE_OK) goto done;
         installed=1;
@@ -60,7 +61,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_consolidation_ack(R2CIPrepare
         if(rc || guard.denied) goto done;
     }
     if(sqlite3_next_stmt(queue,NULL) || sqlite3_next_stmt(source,NULL) || sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE ||
-        r2_ci_prepared_queue_binding_tx(queue,&p->manifest) || r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
+        r2_ci_prepared_queue_write_end_tx(p,&next) || r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         r2_ci_receipt_tx(source,&actual.input,&verified)!=1 || verified!=episode ||
         r2_ci_job_read_using_tx(queue,expected->id,r2_ci_queue_legacy_identity,NULL,&saved)!=1 ||
         !r2_ci_prepared_job_ack_identity(expected,&saved) || saved.state!=R2_CI_JOB_ACKED || saved.episode!=episode) goto done;
@@ -72,6 +73,8 @@ done:
     if(r2_ci_prepared_rollback_owned(queue)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
+    r2_ci_prepared_queue_write_finish(p,&next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
+    if(cleanup || status<0) p->source_integrity=(R2CIPreparedAuxIntegrityProof){0};
     if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=episode;
     return status;
 }

@@ -39,6 +39,7 @@ def run(binary, aux, formation):
                     db.rollback()
                 checks += 1
             check(id=2, expected=(0, 0))
+            check("proof-no-receipt", id=2, expected=(0, 0))
             check(id=999)
             for mode in ("wrong-attempt", "wrong-observation", "wrong-digest", "wrong-queue", "wrong-target", "busy-source", "busy-queue", "deny"):
                 check(mode)
@@ -58,7 +59,7 @@ def run(binary, aux, formation):
             source.execute("DELETE FROM ci_member")
             check()
             source.execute("INSERT INTO ci_member VALUES(5,1,1)")
-            check(expected=(1, 5), changed=True)
+            check("proof", expected=(1, 5), changed=True)
             check(expected=(1, 5))
             check("wrong-attempt")
             queue.execute("UPDATE ci_job SET episode=6 WHERE id=1")
@@ -78,7 +79,7 @@ def run(binary, aux, formation):
             source.execute("UPDATE ci_owner_probe SET observation=2")
             queue.execute("UPDATE ci_job SET state=2,episode=NULL WHERE id=1")
             check("deny")
-            check(expected=(1, 5), changed=True)
+            check("proof", expected=(1, 5), changed=True)
             assert source.execute(f"SELECT after_id FROM {CURSORS[0]}").fetchone() == (0,)
             assert target.execute(f"SELECT after_id FROM {CURSORS[1]}").fetchone() == (0,)
             target.execute("UPDATE ci_owner_probe SET observation=2")

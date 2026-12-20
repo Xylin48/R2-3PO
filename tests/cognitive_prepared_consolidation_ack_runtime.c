@@ -2,6 +2,65 @@
 #include <stdlib.h>
 #include "r2_ci_prepared_consolidation_ack.h"
 static int deny(void *context) {(void)context;return 1;}
+static int fk_trace(unsigned mask,void *context,void *statement,void *unused)
+{
+    (void)unused;
+    if(mask==SQLITE_TRACE_STMT) {
+        const char *sql=sqlite3_sql((sqlite3_stmt*)statement);
+        if(sql && !strcmp(sql,"PRAGMA main.foreign_key_check;")) (*(int*)context)++;
+    }
+    return 0;
+}
+/* Exercise the real historical ACK owner on the same handles, including
+ * no-receipt and pending-projection replay. A foreign key violation in
+ * an unrelated retained row must invalidate the role-local witness. */
+static int proof_cycle(R2CIPreparedConnections *p,const R2CIJob *job,const char *const paths[4],
+    int no_receipt,int64_t *episode)
+{
+    int source_fk=0,queue_fk=0,rc=-99;
+    sqlite3 *other=NULL;
+    if(sqlite3_trace_v2(p->episodic,SQLITE_TRACE_STMT,fk_trace,&source_fk)!=SQLITE_OK ||
+        sqlite3_trace_v2(p->queue,SQLITE_TRACE_STMT,fk_trace,&queue_fk)!=SQLITE_OK) return -99;
+    int expected=no_receipt?R2_CI_PREPARED_ACK_NO_RECEIPT:R2_CI_PREPARED_ACK_COMMITTED;
+    int64_t first=0,again=0;
+    if(r2_ci_prepared_consolidation_ack(p,job,&first)!=expected ||
+        (no_receipt?first!=0:first<=0)) goto done;
+    int source_owned=p->source_integrity.valid,queue_owned=p->queue_integrity.valid;
+    source_fk=queue_fk=0;
+    sqlite3_int64 changes=sqlite3_total_changes64(p->queue);
+    if(r2_ci_prepared_consolidation_ack(p,job,&again)!=expected || again!=first ||
+        sqlite3_total_changes64(p->queue)!=changes || (source_owned && source_fk)) goto done;
+#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
+    if(queue_owned && queue_fk) goto done;
+#else
+    (void)queue_owned;
+#endif
+    /* The external connection deliberately bypasses FK enforcement in
+       this disposable fixture. Restore its exact added orphan afterwards. */
+    if(sqlite3_open_v2(paths[1],&other,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
+        sqlite3_exec(other,"PRAGMA foreign_keys=OFF;INSERT INTO ci_job_claim_owner VALUES(999999,1,randomblob(16));",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    source_fk=queue_fk=0;again=0;
+    if(r2_ci_prepared_consolidation_ack(p,job,&again)!=R2_CI_PREPARED_ACK_FAILED ||
+        again || !queue_fk || p->queue_integrity.valid ||
+        sqlite3_exec(other,"DELETE FROM ci_job_claim_owner WHERE job=999999;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    if(sqlite3_close(other)!=SQLITE_OK) goto done;
+    other=NULL;
+    if(r2_ci_prepared_consolidation_ack(p,job,&again)!=expected || again!=first) goto done;
+    if(sqlite3_open_v2(paths[2],&other,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
+        sqlite3_exec(other,"PRAGMA foreign_keys=OFF;INSERT INTO ci_turn_receipt SELECT generation,owner,999999,revision,digest,method,999999 FROM ci_turn_receipt LIMIT 1;",NULL,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_changes(other)!=1) goto done;
+    source_fk=queue_fk=0;again=0;
+    if(r2_ci_prepared_consolidation_ack(p,job,&again)!=R2_CI_PREPARED_ACK_FAILED ||
+        again || !source_fk || p->source_integrity.valid ||
+        sqlite3_exec(other,"DELETE FROM ci_turn_receipt WHERE native_id=999999;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    if(r2_ci_prepared_consolidation_ack(p,job,&again)!=expected || again!=first) goto done;
+    *episode=first;rc=expected;
+done:
+    if(other && sqlite3_close(other)!=SQLITE_OK) rc=-99;
+    if(sqlite3_trace_v2(p->episodic,0,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_trace_v2(p->queue,0,NULL,NULL)!=SQLITE_OK) rc=-99;
+    return rc;
+}
 int main(int argc,char **argv)
 {
     if(argc!=9) return 2;
@@ -34,7 +93,10 @@ int main(int argc,char **argv)
             sqlite3_exec(busy,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return 2;
         sqlite3_busy_timeout(source?p.episodic:p.queue,0);
     }
-    int rc=r2_ci_prepared_consolidation_ack(&p,&expected,&episode);
+    int proof=!strcmp(mode,"proof") || !strcmp(mode,"proof-no-receipt");
+    int rc=proof?proof_cycle(&p,&expected,paths,!strcmp(mode,"proof-no-receipt"),&episode):
+        r2_ci_prepared_consolidation_ack(&p,&expected,&episode);
+    if(rc==-99) return 2;
     if(busy && (sqlite3_exec(busy,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK || sqlite3_close(busy)!=SQLITE_OK)) return 2;
     if((rc!=R2_CI_PREPARED_ACK_COMMITTED && episode) || !r2_ci_prepared_aux_connections(&p)) return 2;
     printf("%d:%" PRId64 "\n",rc,episode);
