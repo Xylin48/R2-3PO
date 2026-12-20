@@ -90,6 +90,8 @@ class DrainTest(unittest.TestCase):
         self.assertEqual(calls,3)
         self.assertFalse(report['complete_at_last_sample'])
         self.assertAlmostEqual(report['last_sample_ms'],510)
+        self.assertFalse(report['last_sample_within_deadline'])
+        self.assertFalse(report['complete_at_last_sample_within_deadline'])
         self.assertAlmostEqual(report['observer_mean_ms'],10)
 
     def test_live_loop_complete_or_zero_budget(self):
@@ -105,6 +107,7 @@ class DrainTest(unittest.TestCase):
                 report = observe_live_drain(duration, collect, lambda: True, clock=clock, sleep=sleep)
                 self.assertEqual(report['samples'],1)
                 self.assertEqual(report['complete_at_last_sample'],ack == 4)
+                self.assertEqual(report['complete_at_last_sample_within_deadline'], ack == 4 and duration > 0)
                 self.assertAlmostEqual(report['last_sample_ms'],20)
 
     def test_endpoint_and_frequent_fixed_windows(self):
@@ -127,8 +130,34 @@ class DrainTest(unittest.TestCase):
                 self.assertEqual(report['samples'], expected_calls)
                 self.assertTrue(report['complete_at_last_sample'])
                 self.assertAlmostEqual(report['last_sample_ms'],1010)
+                self.assertFalse(report['complete_at_last_sample_within_deadline'])
                 self.assertAlmostEqual(report['observer_total_ms'],10*expected_calls)
                 self.assertFalse(report['process_exited'])
+
+    def test_late_positive_sample_is_not_deadline_proof(self):
+        for oversleep, sample_cost, expected in ((0.0, .01, False),
+                                                  (.10, .01, False),
+                                                  (0.0, 0.0, True)):
+            now, calls = 0.0, 0
+            def clock(): return now
+            def sleep(seconds):
+                nonlocal now
+                now += seconds + oversleep
+            def collect():
+                nonlocal now, calls
+                calls += 1
+                if calls == 2:
+                    now += sample_cost
+                ack = 1 if calls >= 2 else 0
+                return {'cohorts': {'history': {'total':1,'acknowledged':ack,
+                    'remaining':1-ack,'historical_only':0}}}, {}
+            with self.subTest(oversleep=oversleep, sample_cost=sample_cost):
+                report = observe_live_drain(.5, collect, lambda: True, clock=clock,
+                    sleep=sleep, interval_seconds=.5)
+                self.assertEqual(report['samples'], 2)
+                self.assertTrue(report['complete_at_last_sample'])
+                self.assertEqual(report['last_sample_within_deadline'], expected)
+                self.assertEqual(report['complete_at_last_sample_within_deadline'], expected)
 
     def test_sample_after_process_exit_is_not_accepted(self):
         now, alive, calls = 0.0, True, 0
