@@ -11423,7 +11423,7 @@ int r2_sync_gameboy_verified_events(const char *path)
 {
     R2GameboyReplayCursor cursor = {0};
     int rc = gameboy_sync_page(path, &cursor, NULL);
-    return rc < 0 || cursor.failed ? -1 : rc;
+    return rc == 1 && !cursor.failed ? 1 : rc == 0 ? 0 : -1;
 }
 
 /* Resume an existing device outbox after restart without implicitly
