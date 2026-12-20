@@ -19,7 +19,9 @@ static inline char *r2_ci_formation_json(const R2CIFormationInput *in)
     if(ok) {
         const char *s=json_object_to_json_string_ext(root,JSON_C_TO_STRING_PLAIN);
         size_t n=s?strlen(s):0;
-        if(n && n<=R2_CI_REASON_JSON_BYTES) {
+        /* The two admitted strings bound this object, even at six JSON
+         * bytes per source byte. The host separately checks model context. */
+        if(n) {
             result=malloc(n+1);
             if(result) memcpy(result,s,n+1);
         }

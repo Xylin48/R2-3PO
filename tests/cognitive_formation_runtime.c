@@ -85,6 +85,26 @@ int main(void)
     assert(r2_ci_scheduler_formation_next(&s,reader,src,&in)==R2_CI_FORM_NEXT_INPUT && in.offer.id==offer);
     char *json=r2_ci_formation_json(&in);
     assert(json && strstr(json,"green apples") && strstr(json,"ripe fruit") && !strstr(json,"assistant speculation"));free(json);
+    R2CIFormationInput escaped=in;
+    for(size_t i=0;i<2;i++) {
+        memset(escaped.user[i],1+i,R2_CI_FORMATION_TEXT_BYTES);
+        escaped.user[i][R2_CI_FORMATION_TEXT_BYTES]=0;
+        escaped.lengths[i]=R2_CI_FORMATION_TEXT_BYTES;
+    }
+    json=r2_ci_formation_json(&escaped);
+    assert(json && strlen(json)>R2_CI_REASON_JSON_BYTES);
+    struct json_object *encoded=json_tokener_parse(json);
+    free(json);
+    assert(encoded);
+    const char *text_keys[]={"prior_user_text","current_user_text"};
+    for(size_t i=0;i<2;i++) {
+        struct json_object *value=NULL;
+        assert(json_object_object_get_ex(encoded,text_keys[i],&value) &&
+            json_object_is_type(value,json_type_string) &&
+            (size_t)json_object_get_string_len(value)==escaped.lengths[i] &&
+            !memcmp(json_object_get_string(value),escaped.user[i],escaped.lengths[i]));
+    }
+    json_object_put(encoded);
     assert(parse(&in,"{\"proposal\":{\"predicate\":\"fruit preference\",\"scope\":\"two utterances\",\"prior_quote\":\"assistant speculation\",\"current_quote\":\"ripe fruit\"}}",&d)<0);
     const char *proposal="{\"proposal\":{\"predicate\":\"fruit preference\",\"scope\":\"two utterances\",\"prior_quote\":\"green apples\",\"current_quote\":\"ripe fruit\"}}";
     assert(!parse(&in,proposal,&d) && d.propose && d.offset[0]==7);
