@@ -67,6 +67,27 @@ char *__wrap_strdup(const char *value)
 
 /* The failure formatter must use only the reserved tail and preserve every
  * byte of already captured evidence, including the terminating NUL. */
+static void check_raw_write_envelope(void)
+{
+    const char *cases[] = {
+        "[WRITE] example.txt\n\140\140\140unfinished\n[WORLD] look\n  [END WRITE]\n[WORLD] look",
+        "[WRITE] example.txt\n<code>unfinished\n[WORLD] look\n[END WRITE]\n[WORLD] look",
+        "[WRITE] example.txt\n[END WRITE] literal suffix\n[WORLD] look\n[END WRITE]\n[WORLD] look"
+    };
+    for (size_t i = 0; i < sizeof(cases)/sizeof(cases[0]); ++i) {
+        const char *reply = cases[i];
+        const char *end = strrchr(reply, '[');
+        assert(end && !strcmp(end, "[WORLD] look"));
+        const char *close = find_control_marker_line(reply, "[END WRITE]", 0);
+        assert(close && strchr(close, '\n') + 1 == end);
+        assert(find_control_marker_line(reply, "[WORLD]", 0) == end);
+        assert(literal_tool_span(reply, 0) == (size_t)(end - reply));
+    }
+    const char *quoted = "\140\140\140text\n[WRITE] example.txt\n[END WRITE]\n\140\140\140\n";
+    assert(!find_control_marker_line(quoted, "[WRITE]", 0));
+    assert(!find_control_marker_line(quoted, "[END WRITE]", 0));
+}
+
 static void check_tool_capture_failure_preserves_evidence(void)
 {
     /* The shared copy helper must propagate ENOMEM instead of exiting. */
@@ -5595,6 +5616,7 @@ int main(void)
     check_persistent_publication_without_diary();
     check_post_turn_thread_ownership();
     check_post_turn_retry();
+    check_raw_write_envelope();
     check_tool_capture_failure_preserves_evidence();
     check_review_trace_does_not_consume_note_budget();
     check_long_review_request_keeps_exact_query_and_evidence();
