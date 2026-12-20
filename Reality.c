@@ -5578,6 +5578,7 @@ char *r2_reality_money_context(void)
     int rc = purchase_journal_recover();
     if (rc == 0) rc = money_journal_recover(NULL);
     if (rc == 0) rc = money_read_locked(&cash,&bank);
+    int at_home = reality_is_home();
     pthread_mutex_unlock(&reality_lock);
     if (rc != 0) {
         pthread_mutex_unlock(&purchase_lock);
@@ -5589,7 +5590,7 @@ char *r2_reality_money_context(void)
     snprintf(out,sizeof(out),
         "MONEY ACCOUNT (derived from physical files): carried cash=$%.2f; piggybank=$%.2f; total=$%.2f. %s Each money/money(N) file is $1; change.txt stores cents. Deleting a bill removes that dollar permanently; no restart refill occurs.",
         cash/100.0,bank/100.0,(cash+bank)/100.0,
-        reality_is_home() ? "Wallet and piggybank are accessible at home." :
+        at_home ? "Wallet and piggybank are accessible at home." :
                             "Away from home: only carried cash is spendable; piggybank is inaccessible.");
     return strdup(out);
 }
