@@ -63,11 +63,16 @@ if "THINK_INTERVAL 900" not in core:
 scheduler_start = core.index("static void *post_turn_scheduler(void *opaque)")
 scheduler_end = core.index("\n}\n", scheduler_start)
 scheduler = core[scheduler_start:scheduler_end]
-sweep = core[core.index("static void replay_persistent_evidence(void)"):scheduler_start]
-assert "replay_persistent_evidence();" in scheduler
-assert scheduler.index("replay_persistent_evidence();") < scheduler.index("resume_post_turn_learning();")
+sweep = core[core.index("static void replay_persistent_evidence(R2PersistentReplay *replay)"):scheduler_start]
+assert "evidence_replay.pending |= R2_LOG_REPLAY_CONVERSATIONS | R2_LOG_REPLAY_REFLECTIONS" in scheduler
+assert "if ((periodic || native_due) && evidence_replay.pending)" in scheduler
+assert scheduler.index("replay_persistent_evidence(&evidence_replay);") < scheduler.index("resume_post_turn_learning();")
+assert "r2_log_replay_step(R2_LOG_REPLAY_CONVERSATIONS," in sweep
+assert "&replay->conversation, 16, r2_diary_repair_yield" in sweep
+assert "r2_log_replay_step(R2_LOG_REPLAY_REFLECTIONS," in sweep
+assert "&replay->reflection, 1, r2_diary_repair_yield" in sweep
 for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()"):
-    assert operation in sweep
+    assert operation not in sweep
 assert "r2_diary_replay_mirrors()" not in sweep
 assert "diary_repair_pending = R2_DIARY_REPAIR_HISTORY | R2_DIARY_REPAIR_MIRRORS" in scheduler
 assert "atomic_exchange(&diary_mirror_repair_requested, 0)" in scheduler
@@ -76,7 +81,7 @@ assert "if ((periodic || native_due) && diary_repair_pending && !r2_diary_repair
 for operation in ("r2_log_replay_conversation_archives()", "r2_log_replay_reflections()"):
     assert operation not in worker
 assert "diary_running" not in sweep
-assert sweep.index("pthread_mutex_lock(&reflection_publication_lock)") < sweep.index("r2_log_replay_reflections()") < sweep.index("pthread_mutex_unlock(&reflection_publication_lock)")
+assert sweep.index("pthread_mutex_trylock(&reflection_publication_lock)") < sweep.index("r2_log_replay_step(R2_LOG_REPLAY_REFLECTIONS,") < sweep.index("pthread_mutex_unlock(&reflection_publication_lock)")
 store = core[core.index("static int r2_store_reflection("):core.index("static void preserve_evidence_memory(", core.index("static int r2_store_reflection("))]
 assert store.index("pthread_mutex_lock(&reflection_publication_lock)") < store.index("r2_diary_stage_reflection_with_tool(")
 assert store.index("r2_log_complete_reflection(") < store.rindex("pthread_mutex_unlock(&reflection_publication_lock)")
