@@ -51,14 +51,14 @@ helper_end = source.index("\n/* Autonomous needs checks are deliberately limited
 food_guard = source[helper_start:helper_end]
 assert 'strstr(action, "[WORLD] eat|")' in food_guard
 assert 'strstr(action, "[WORLD] fridge_eat|")' in food_guard
-assert 'double hunger = hunger_field' in food_guard
-assert 'double sleepiness = sleepiness_field' in food_guard
-assert "return valid_hunger && hunger < 50.0;" in food_guard
+assert "r2_reality_needs_snapshot(&hunger, &sleepiness) != 0" in food_guard
+assert "r2_reality_status()" not in food_guard and "strtod(" not in food_guard
+assert "return hunger < 50.0;" in food_guard
 assert "sleepiness < 85.0" in food_guard
 assert 'strstr(action, "[WORLD] sleep|")' in food_guard
 assert "r2_reality_autonomous_food_available()" in food_guard
 assert "if (food_available != 0)" in food_guard
-assert "if (!status) return 0;" in food_guard
+assert "if (r2_reality_needs_snapshot(&hunger, &sleepiness) != 0) return 0;" in food_guard
 assert "if (!autonomous_needs_action_still_needed(safe_action))" in function
 assert "autonomous_needs_stale_action" in function
 
