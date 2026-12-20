@@ -74,6 +74,8 @@ static void require_latest_conversation(int64_t expected_id, const char *user, c
     }
 }
 
+static int yield_replay_fixture(void) { return 1; }
+
 int main(void)
 {
     const char *user = "USER_EXACT_PENDING_TURN_é_73628";
@@ -403,6 +405,38 @@ int main(void)
                   retained_review, NULL, NULL, reviewed_turn);
 
     require_latest_conversation(reviewed_turn, user, reply);
+
+    /* A bounded pass attempts each original identity once; later arrivals
+       belong to the next sweep, even when an older publication is blocked. */
+    sql(db, "CREATE TRIGGER block_archive BEFORE INSERT ON r2_log_conversations "
+            "BEGIN SELECT RAISE(ABORT,'bounded replay fixture'); END;");
+    int64_t first_pending = r2_log_conversation_turn("bounded blocked", reply);
+    int64_t second_pending = r2_log_conversation_turn("bounded successor", reply);
+    if (first_pending <= 0 || second_pending <= first_pending) return 1;
+    R2LogReplayCursor cursor = {0};
+    if (r2_log_replay_step(R2_LOG_REPLAY_CONVERSATIONS, &cursor, 1,
+                           yield_replay_fixture) != 1 || cursor.active) return 1;
+    if (r2_log_replay_step(R2_LOG_REPLAY_CONVERSATIONS, &cursor, 1, NULL) != 1 ||
+        cursor.after != first_pending || cursor.through != second_pending ||
+        !cursor.failed) return 1;
+    int64_t late_pending = r2_log_conversation_turn("bounded late arrival", reply);
+    if (late_pending <= second_pending) return 1;
+    sql(db, "DROP TRIGGER block_archive;");
+    if (r2_log_replay_step(R2_LOG_REPLAY_CONVERSATIONS, &cursor, 1,
+                           yield_replay_fixture) != 1 || cursor.after != first_pending) return 1;
+    if (r2_log_replay_step(R2_LOG_REPLAY_CONVERSATIONS, &cursor, 1, NULL) != -1 ||
+        cursor.active) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_pending_conversations WHERE event_id=?1",
+                  first_pending, NULL, NULL, 1);
+    require_query(db, "SELECT count(*) FROM r2_log_conversations WHERE event_id=?1",
+                  second_pending, NULL, NULL, 1);
+    require_query(db, "SELECT count(*) FROM r2_log_pending_conversations WHERE event_id=?1",
+                  late_pending, NULL, NULL, 1);
+    if (r2_log_replay_conversation_archives() != 0) return 1;
+    require_query(db, "SELECT count(*) FROM r2_log_conversations WHERE event_id=?1",
+                  first_pending, NULL, NULL, 1);
+    require_query(db, "SELECT count(*) FROM r2_log_conversations WHERE event_id=?1",
+                  late_pending, NULL, NULL, 1);
     const char *quoted_notice = "Literal example:" R2_LOG_CONVERSATION_NOTICE_PREFIX "Example text.";
     int64_t last = r2_log_conversation_turn_with_evidence(quoted_notice, reply,
         NULL, 0, NULL, 0, "Only recorded tool evidence.");
