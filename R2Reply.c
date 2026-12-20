@@ -379,9 +379,16 @@ char *r2_reply_sanitize_with_literals(const char *reply,
                     /* Never pair a literal code opener with a close token
                        outside this code span. Skip only the ambiguous code
                        remainder, then resume at its closing delimiter. */
-                    if (in_fence)
+                    if (in_fence) {
+                        /* The closing fence is a line delimiter. Retain its
+                           original CRLF/LF boundary, not the omitted body. */
+                        if (code_limit < start + len) {
+                            if (code_limit - start >= 2 && code_limit[-2] == '\r')
+                                clean[dst++] = '\r';
+                            clean[dst++] = '\n';
+                        }
                         src = (size_t)(code_limit - start);
-                    else if (inline_close_pos != (size_t)-1)
+                    } else if (inline_close_pos != (size_t)-1)
                         src = inline_close_pos;
                     else
                         src = len;
