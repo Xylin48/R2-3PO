@@ -7,6 +7,9 @@
  * retained statements are allowed. Connections are exclusively owned,
  * with no preinstalled authorizers or concurrent users. */
 typedef int (*R2CIPreparedKnowledgeWrite)(sqlite3 *,void *);
+/* A known retry before publication. The transaction must still roll
+ * back. Only independent unchanged-snapshot checks can retain a proof. */
+enum {R2_CI_PREPARED_WRITE_CALLBACK_RETRY=2};
 typedef enum {
     R2_CI_PREPARED_WRITE_FAILED=-1,
     R2_CI_PREPARED_WRITE_CLEANUP_FAILED=-2,
@@ -124,7 +127,7 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
     }
     R2CIPreparedCursor before={0},source_after={0},target_after={0};
     R2CIPreparedWriteGuard g={0};R2CIPreparedReadGuard source_read={0};
-    int installed=0,source_guard=0,committed=0,cleanup=0;
+    int installed=0,source_guard=0,committed=0,cleanup=0,unchanged_retry=0;
     if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,target,m,proof,&before) || r2_ci_prepared_write_guard_load(target,&g)) goto done;
     /* A clean authenticated starting snapshot plus enabled SQLite FK
@@ -148,12 +151,17 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
        Thus the authenticated canonical rows and receipt prefix remain
        unchanged in these same owned transactions. Retain independent
        role/cursor identity and FK checks without rescanning the prefix. */
-    if(rc || g.denied || source_read.denied ||
+    if(g.denied || source_read.denied ||
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL) ||
         sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
         sqlite3_txn_state(target,"main")!=SQLITE_TXN_WRITE ||
-        sqlite3_total_changes64(source)!=source_changes ||
-        r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&source_after) ||
+        sqlite3_total_changes64(source)!=source_changes) goto done;
+    if(rc) {
+        unchanged_retry=rc==R2_CI_PREPARED_WRITE_CALLBACK_RETRY &&
+            r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,1,NULL);
+        goto done;
+    }
+    if(r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&source_after) ||
         r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&target_after) ||
         before.after!=source_after.after || memcmp(before.digest,source_after.digest,32) ||
         before.after!=target_after.after || memcmp(before.digest,target_after.digest,32) ||
@@ -186,7 +194,8 @@ done:
     r2_ci_prepared_write_guard_free(&g);
     if(r2_ci_prepared_rollback_owned(target)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
-    if(cleanup || !committed) r2_ci_prepared_cut_proof_clear(proof);
+    if(cleanup || (!committed && (!unchanged_retry || r2_ci_prepared_cut_release_versions(proof))))
+        r2_ci_prepared_cut_proof_clear(proof);
     if(committed) return cleanup?R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_WRITE_COMMITTED;
     return cleanup?R2_CI_PREPARED_WRITE_CLEANUP_FAILED:R2_CI_PREPARED_WRITE_FAILED;
 }

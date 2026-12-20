@@ -40,10 +40,11 @@ static inline int r2_ci_prepared_knowledge_publish_callback(sqlite3 *knowledge,v
     if(n<0) return -1;
     if(n==1) {c->semantic=0;return 0;}
     R2CIPreparedKnowledgeSweepStatus sweep=r2_ci_prepared_knowledge_sweep_tx(knowledge,&p->manifest,&actual,c->sweep);
-    if(sweep==R2_CI_PREPARED_KSWEEP_WAIT) {c->semantic=2;return -1;}
+    if(sweep==R2_CI_PREPARED_KSWEEP_WAIT) {c->semantic=2;return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;}
     if(sweep!=R2_CI_PREPARED_KSWEEP_READY) return -1;
     c->semantic=r2_ci_knowledge_result_commit_named_using_tx(knowledge,&actual,R2_CI_MANIFEST_NAMES_LEGACY,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,&result);
-    return c->semantic==0?0:-1;
+    if(c->semantic==0) return 0;
+    return c->semantic==1 || c->semantic==2?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:-1;
 }
 typedef struct {
     const R2CIPreparedManifest *manifest;
@@ -142,6 +143,7 @@ static inline R2CIPreparedKnowledgeLaneStatus r2_ci_prepared_knowledge_lane_proc
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
         if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
             p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
+            r2_ci_prepared_cut_proof_clear(&p->cut_proof);
             r2_ci_prepared_knowledge_sweep_reset(sweep);return R2_CI_PREPARED_KLANE_RECOVERY_REQUIRED;
         }
         if(rc==R2_CI_PREPARED_WRITE_COMMITTED) published=1;

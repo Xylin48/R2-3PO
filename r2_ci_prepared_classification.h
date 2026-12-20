@@ -130,12 +130,16 @@ static inline int r2_ci_prepared_classification_publish_callback(sqlite3 *knowle
     R2CIPreparedBasisStatus basis=r2_ci_prepared_reason_basis_tx(knowledge,&p->manifest,c->receipt->decision.considered,
         c->receipt->decision.considered_count,c->basis);
     if(basis!=R2_CI_PREPARED_BASIS_READY) {
-        if(basis==R2_CI_PREPARED_BASIS_WAIT) c->semantic=R2_CI_REASON_PENDING;
+        if(basis==R2_CI_PREPARED_BASIS_WAIT) {
+            c->semantic=R2_CI_REASON_PENDING;return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;
+        }
         return -1;
     }
     R2CIIndexTokens tokens=r2_ci_prepared_reason_tokens(&p->manifest);
     c->semantic=r2_ci_reasoning_apply_observed_tx(knowledge,c->receipt,c->basis->fresh,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens);
-    return c->semantic==R2_CI_REASON_APPLIED?0:-1;
+    if(c->semantic==R2_CI_REASON_APPLIED) return 0;
+    return c->semantic==R2_CI_REASON_PENDING || c->semantic==R2_CI_REASON_OBSOLETE?
+        R2_CI_PREPARED_WRITE_CALLBACK_RETRY:-1;
 }
 static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_process(R2CIPreparedConnections *p,
     const size_t quota[5],int64_t id,R2CISourceReader read,void *source,int (*yield)(void *),void *yield_context,
@@ -173,6 +177,7 @@ static inline R2CIPreparedClassificationStatus r2_ci_prepared_classification_pro
         int cleanup=c.work_owned && r2_ci_prepared_rollback_owned(p->work);
         if(cleanup || written==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
             p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
+            r2_ci_prepared_cut_proof_clear(&p->cut_proof);
             return R2_CI_PREPARED_CLASS_RECOVERY_REQUIRED;
         }
         if(written==R2_CI_PREPARED_WRITE_COMMITTED) published=1;

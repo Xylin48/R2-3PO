@@ -25,7 +25,7 @@ static inline int r2_ci_prepared_cue_apply_write(sqlite3 *index,void *context)
 {
     R2CIPreparedCueWrite *c=context;
     c->result=r2_ci_cue_reconcile_apply_tx(index,c->value.candidate,1,&c->value);
-    return c->result;
+    return c->result==1?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:c->result;
 }
 
 /* Preserve original independent scheduling and publication commits.

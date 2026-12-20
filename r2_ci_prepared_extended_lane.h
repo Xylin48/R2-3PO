@@ -44,13 +44,15 @@ static inline int r2_ci_prepared_extended_advance_callback(sqlite3 *knowledge,vo
     n=r2_ci_prepared_extended_select_tx(p->work,knowledge,&p->manifest,&actual,&c->selection->fresh,&selected);
     if(n<0) return -1;
     if(!n || !r2_ci_prepared_extended_epochs_same(&selected.fresh,&c->selection->fresh) ||
-        !r2_ci_prepared_extended_frame_same(&selected,c->selection)) {c->semantic=0;return -1;}
+        !r2_ci_prepared_extended_frame_same(&selected,c->selection)) {
+        c->semantic=0;return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;
+    }
     R2CIExtendedFreshness next=selected.fresh;
     if(selected.frame.kind==R2_CI_MANIFEST_SOURCE) {
         if(!c->observation) return -1;
         n=r2_ci_prepared_extended_observation_tx(knowledge,&selected.frame.data.source.observed,c->observation);
         if(n<0) return -1;
-        if(n!=1) {c->semantic=n;return -1;}
+        if(n!=1) {c->semantic=n;return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;}
         const R2CIRevision *now=&c->observation->evidence.revision;
         unsigned char chain[32];
         if(r2_ci_extended_delivery_hash("R2-CI-delivery-source-v1",next.chain,selected.frame.digest,
@@ -142,11 +144,12 @@ static inline int r2_ci_prepared_extended_publish_callback(sqlite3 *knowledge,vo
     if(n<0) return -1;
     if(n==1) {c->semantic=3;return 0;}
     n=r2_ci_prepared_extended_verified_tx(knowledge,&actual,&source,&dest);
-    if(n!=1) {c->semantic=n;return -1;}
+    if(n!=1) {c->semantic=n;return n==0?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:-1;}
     R2CIIndexTokens tokens={.target=actual.target,.journal=actual.journal};
     c->semantic=r2_ci_extended_publish_owned_tx(knowledge,R2_CI_STAGE_NAMES_LEGACY,&actual,&dest,
         &c->selection->fresh,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens);
-    return c->semantic==1?0:-1;
+    if(c->semantic==1) return 0;
+    return c->semantic==0 || c->semantic==2?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:-1;
 }
 
 /* One selected frame, or one final publication. Native I/O is performed
@@ -198,6 +201,7 @@ static inline R2CIPreparedExtendedFreshStatus r2_ci_prepared_extended_fresh_step
     int cleanup=a.work_owned && r2_ci_prepared_rollback_owned(p->work);
     if(cleanup || rc==R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED || rc==R2_CI_PREPARED_WRITE_CLEANUP_FAILED) {
         p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        r2_ci_prepared_cut_proof_clear(&p->cut_proof);
         *fresh=(R2CIExtendedFreshness){0};return R2_CI_PREPARED_EXT_FRESH_RECOVERY_REQUIRED;
     }
     if(rc==R2_CI_PREPARED_WRITE_COMMITTED) {

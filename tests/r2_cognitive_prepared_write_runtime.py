@@ -59,6 +59,7 @@ def run(binary):
                 checks += 1
 
             check("success", 0)
+            check("retry-fixture")
             for mode in ("callback-fail", "deny-mirror", "deny-receipt", "deny-commit", "deny-ddl", "deny-pragma",
                          "deny-savepoint", "deny-role", "deny-trigger", "foreign-key", "commit-hook", "owned"):
                 check(mode)
