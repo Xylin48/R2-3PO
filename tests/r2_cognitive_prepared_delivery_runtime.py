@@ -24,6 +24,9 @@ def run(binary):
             target.execute("CREATE TRIGGER ci_test_audit_update AFTER UPDATE ON ci_ref BEGIN INSERT INTO ci_test_audit(native_id) VALUES(new.native_id); END")
             target.execute("CREATE TABLE ci_test_knowledge(ref INTEGER REFERENCES ci_ref(id))")
             target.execute("CREATE TABLE ci_test_fk(ref INTEGER REFERENCES ci_ref(id))")
+            target.execute("CREATE TABLE ci_test_parent(id INTEGER PRIMARY KEY)")
+            target.execute("CREATE TABLE ci_test_deferred(ref INTEGER REFERENCES ci_test_parent(id) DEFERRABLE INITIALLY DEFERRED)")
+            target.execute("CREATE TRIGGER ci_test_deferred_update AFTER UPDATE ON ci_ref WHEN new.native_id=12 BEGIN INSERT INTO ci_test_deferred VALUES(999); END")
             target.execute("INSERT INTO ci_test_fk VALUES(1)")
             schema, base = schema_hash(source), rows_hash(source, schema_hash(source))
             assert schema == schema_hash(target) and base == rows_hash(target, schema)
@@ -127,10 +130,20 @@ def run(binary):
             check("project", 1, 6, 7, 10, audit, 3, (7, 7))
             audit.append(11)
             check("owned-replay-backlog", 3, 8, 8, 11, audit, 3, (8, 8))
+            # The exact typed image can succeed while a local trigger
+            # creates deferred FK debt. A cold proof must not hide it.
+            publish([(9, "ci_ref", "update", ref(11), ref(12))], 12)
+            check("owned-reject-fk", -1, 8, 8, 11, audit, 3)
+            assert target.execute("SELECT count(*) FROM ci_test_deferred").fetchone() == (0,)
+            target.execute("INSERT INTO ci_test_parent VALUES(999)")
+            audit.append(12)
+            check("project", 1, 8, 9, 12, audit, 3, (9, 9))
+            check("ack", 3, 9, 9, 12, audit, 3, (9, 9))
+            assert target.execute("SELECT ref FROM ci_test_deferred").fetchall() == [(999,)]
             # Target FK refusal: no projection receipt, cursor, or ACK.
-            publish([(9, "ci_ref", "delete", ref(11), None)], None)
-            check("project", -1, 8, 8, 11, audit, 3)
-            check("ack", -1, 8, 8, 11, audit, 3)
+            publish([(10, "ci_ref", "delete", ref(12), None)], None)
+            check("project", -1, 9, 9, 12, audit, 3)
+            check("ack", -1, 9, 9, 12, audit, 3)
             source.close()
             target.close()
     print(f"prepared group delivery: {checks}/{checks} passed")

@@ -3,20 +3,27 @@
 static int reject_commit(void *context) {(void)context;return 1;}
 static int knowledge(sqlite3 *db,void *context)
 {(void)context;return sqlite3_exec(db,"INSERT INTO ci_test_knowledge(ref) VALUES(1);",NULL,NULL,NULL)==SQLITE_OK?0:-1;}
+typedef struct {int prefix,fk;} Trace;
 static int trace_prefix(unsigned mask,void *context,void *statement,void *unused)
 {
     (void)unused;
     const char *sql=mask==SQLITE_TRACE_STMT?sqlite3_sql(statement):NULL;
+    Trace *trace=context;
     if(sql && !strcmp(sql,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;"))
-        ++*(int*)context;
+        trace->prefix++;
+    if(sql && !strcmp(sql,"PRAGMA main.foreign_key_check;")) trace->fk++;
     return 0;
 }
 static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,int replay,const char *target_path,R2CIPreparedGroup *out)
 {
-    R2CIPreparedCutProof proof={0};int scans=0,rc=-99;
+    R2CIPreparedCutProof proof={0};Trace scans={0};int rc=-99,fk_status=0;
+#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
+    int pending=0,high=0;
+    fk_status=sqlite3_db_status(target,SQLITE_DBSTATUS_DEFERRED_FKS,&pending,&high,0)==SQLITE_OK && !pending;
+#endif
     if(sqlite3_trace_v2(target,SQLITE_TRACE_STMT,trace_prefix,&scans)!=SQLITE_OK) return rc;
     R2CIPreparedOpenState initial=replay?R2_CI_PREPARED_OPEN_REPLAY:R2_CI_PREPARED_OPEN_PENDING;
-    if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans!=1) goto done;
+    if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans.prefix!=1 || !scans.fk) goto done;
     if(replay) {
         /* An independent commit must invalidate the sampled clean prefix. */
         sqlite3 *other=NULL;
@@ -33,23 +40,35 @@ static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManif
         sqlite3_commit_hook(target,NULL,NULL);
         if(!refused) goto done;
     }
-    scans=0;
-    if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans!=1) goto done;
+    scans=(Trace){0};
+    if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans.prefix!=1 || !scans.fk) goto done;
     int reusable=proof.valid;
     if(reusable && (proof.phase!=(replay?2:1) || proof.pending.last>=proof.head || !proof.checked_span_width || proof.direct_preview || proof.canonical_preview)) goto done;
-    scans=0;
+    scans=(Trace){0};
     for(int i=replay;i<4;i++) {
         R2CIPreparedDeliveryResult expected=i%2?R2_CI_PREPARED_DELIVERY_ACKED:R2_CI_PREPARED_DELIVERY_APPLIED;
         if(r2_ci_prepared_recover_one_proof(source,target,m,&proof,out)!=expected ||
-            (reusable && (!proof.valid || proof.phase!=(i==3?0:i%2?1:2) || proof.checked_span_width!=(i!=3) || scans))) goto done;
+            (reusable && (!proof.valid || proof.phase!=(i==3?0:i%2?1:2) || proof.checked_span_width!=(i!=3) || scans.prefix || (fk_status && scans.fk)))) goto done;
     }
     R2CIPreparedGroup idle={0};
     if(r2_ci_prepared_recover_one_proof(source,target,m,&proof,&idle)!=R2_CI_PREPARED_DELIVERY_IDLE ||
-        (reusable && scans)) goto done;
+        (reusable && (scans.prefix || (fk_status && scans.fk)))) goto done;
     rc=R2_CI_PREPARED_DELIVERY_ACKED;
 done:
     if(sqlite3_trace_v2(target,0,NULL,NULL)!=SQLITE_OK) return -99;
     return rc;
+}
+/* A trigger can leave deferred FK debt even though all typed images
+ * matched. The cold-prefix optimization must not publish that group. */
+static int owned_reject_fk(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,R2CIPreparedGroup *out)
+{
+    R2CIPreparedCutProof proof={0};Trace scans={0};
+    if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=R2_CI_PREPARED_OPEN_PENDING) return -99;
+    if(sqlite3_trace_v2(target,SQLITE_TRACE_STMT,trace_prefix,&scans)!=SQLITE_OK) return -99;
+    int status=r2_ci_prepared_recover_one_proof(source,target,m,&proof,out);
+    if(sqlite3_trace_v2(target,0,NULL,NULL)!=SQLITE_OK || status!=R2_CI_PREPARED_DELIVERY_FAILED ||
+        proof.valid || !scans.fk || out->first || out->last) return -99;
+    return status;
 }
 int main(int argc,char **argv)
 {
@@ -69,6 +88,10 @@ int main(int argc,char **argv)
     if(!strncmp(mode,"project",7)) status=r2_ci_prepared_project_next(a,b,&m,&g);
     else if(!strncmp(mode,"ack",3)) status=r2_ci_prepared_ack_next(a,b,&m,&g);
     else if(!strcmp(mode,"knowledge")) status=r2_ci_prepared_write_current(a,b,&m,knowledge,NULL);
+    else if(!strcmp(mode,"owned-reject-fk")) {
+        status=owned_reject_fk(a,b,&m,&g);
+        if(status!=-1) return 2;
+    }
     else if(!strcmp(mode,"owned-backlog") || !strcmp(mode,"owned-replay-backlog"))
         status=owned_backlog(a,b,&m,!strcmp(mode,"owned-replay-backlog"),argv[3],&g);
     else return 2;

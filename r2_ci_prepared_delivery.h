@@ -209,10 +209,16 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
         !trace.uncertain && !trace.indirect && direct;
     int exact_canonical=owned && proof->canonical_preview && tracing &&
         !trace.uncertain && !trace.canonical_indirect;
-    /* A cold proof pinning an FK-clean prefix can also carry integrity
-       through direct typed replay with enforcement continuously enabled. */
+    /* FK integrity is independent of canonical-image equivalence.
+       An authenticated cold prefix starts FK-clean. Successful typed
+       replay and local semantic trigger DML preserve that property when
+       enforcement stays enabled and no deferred constraints remain.
+       The trace excludes configuration/schema/protected writes and
+       indirect canonical mutations from this inductive path. Keep full
+       scans for uncertain operations or unsupported status witnesses;
+       do not turn this into a preview/equality or receipt proof. */
     int fk_preserved=exact_preview || ((exact_canonical ||
-        (fk_enabled && !trace.uncertain && !trace.indirect && direct)) && r2_ci_prepared_fk_resolved_tx(target));
+        (fk_enabled && !trace.uncertain && !trace.canonical_indirect)) && r2_ci_prepared_fk_resolved_tx(target));
     if(applied || (!fk_preserved && !r2_ci_prepared_fk_clean(target))) goto done;
     sqlite3_int64 changes=sqlite3_total_changes64(target);
     int receipt_direct=0,cursor_direct=0;
