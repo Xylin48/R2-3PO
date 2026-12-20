@@ -51,11 +51,17 @@ class HostClosureTests(unittest.TestCase):
 #include <stdint.h>
 typedef struct {
     int formation_first,maintenance_due,optional,formation,reasoning,calls[2],count;
+    int recovery_pause,inject_recovery;
+    uint64_t work_ms;
 } R2CISchedulerRuntime;
+enum { R2_CI_IDLE_PAUSE_MS = 1000 };
+static uint64_t r2_log_elapsed_ms(void) { return 7; }
 static int form(R2CISchedulerRuntime *h,uint64_t now)
-{ (void)now; h->calls[h->count++]=1; return h->formation; }
+{ (void)now; h->calls[h->count++]=1;
+  if(h->inject_recovery) {h->recovery_pause=1;return 0;} return h->formation; }
 static int reason(R2CISchedulerRuntime *h,uint64_t now)
-{ (void)now; h->calls[h->count++]=0; return h->reasoning; }
+{ (void)now; h->calls[h->count++]=0;
+  if(h->inject_recovery) {h->recovery_pause=1;return 0;} return h->reasoning; }
 static int oldform(R2CISchedulerRuntime *h,uint64_t now,uint64_t *last,int *attempted)
 { (void)last;(void)attempted;return form(h,now); }
 static int oldreason(R2CISchedulerRuntime *h,uint64_t now,uint64_t *last,int *attempted)
@@ -63,8 +69,10 @@ static int oldreason(R2CISchedulerRuntime *h,uint64_t now,uint64_t *last,int *at
 """ + original
         for mode, block in blocks.items():
             code += ("\n#define r2_" + mode + "_host_formation_tick form\n#define r2_" +
-                     mode + "_host_reasoning_tick reason\nstatic void " + mode +
-                     "(R2CISchedulerRuntime *h,uint64_t now) {\n" + block + "}\n")
+                     mode + "_host_reasoning_tick reason\nstatic unsigned " + mode +
+                     "(R2CISchedulerRuntime *h,uint64_t now) {\n" +
+                     ("uint64_t started=2;\n" if mode == "prepared" else "") +
+                     block + "return 0;\n}\n")
         code += r"""
 int main(void) {
     for(int first=0;first<2;first++) for(int f=0;f<2;f++) for(int r=0;r<2;r++) {
@@ -73,7 +81,7 @@ int main(void) {
         uint64_t last=0;int attempted=0;
         int used=r2_ci_scheduler_optional_tick(&old,0,&last,&attempted,
             &old.formation_first,oldform,oldreason);
-        single(&a,0);prepared(&b,0);
+        assert(single(&a,0)==0 && prepared(&b,0)==0);
         R2CISchedulerRuntime variants[]={a,b};
         for(unsigned i=0;i<2;i++) {
             R2CISchedulerRuntime *v=&variants[i];
@@ -85,6 +93,16 @@ int main(void) {
             single(&a,1);prepared(&b,1);
             assert(a.count==old.count && b.count==old.count);
         }
+    }
+    for(int first=0;first<2;first++) {
+        R2CISchedulerRuntime h={.formation_first=first,.formation=1,.reasoning=1,.inject_recovery=1};
+        assert(prepared(&h,0)==R2_CI_IDLE_PAUSE_MS);
+        assert(h.count==1 && h.calls[0]==first && h.recovery_pause);
+        assert(h.maintenance_due==1 && h.optional==0 && h.formation_first==first);
+        assert(h.work_ms==5);
+        /* The next clean slice owes maintenance, not another optional attempt. */
+        h.recovery_pause=0;h.inject_recovery=0;
+        assert(prepared(&h,1)==0 && h.count==1);
     }
     return 0;
 }
