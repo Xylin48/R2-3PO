@@ -118,8 +118,10 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
         sql = "SELECT a.id,a.activity_key,a.activity_name,a.started_utc,a.started_local,"
               "a.started_epoch,a.start_monotonic_ms,a.ended_utc,a.ended_local,a.ended_epoch,"
               "a.duration_ms,a.last_verified_state,a.stop_reason,a.start_event_id,a.end_event_id,a.status,"
-              "NOT EXISTS(SELECT 1 FROM main.r2_log_activity_sessions b WHERE b.id<>a.id AND "
-              "(b.start_event_id=a.start_event_id OR (a.end_event_id IS NOT NULL AND b.end_event_id=a.end_event_id))) "
+              "NOT EXISTS(SELECT 1 FROM main.r2_log_activity_sessions b "
+              "WHERE b.start_event_id=a.start_event_id AND b.id<>a.id) AND "
+              "(a.end_event_id IS NULL OR NOT EXISTS(SELECT 1 FROM main.r2_log_activity_sessions b "
+              "WHERE b.end_event_id=a.end_event_id AND b.id<>a.id)) "
               "FROM main.r2_log_activity_sessions a WHERE a.id>?1 AND a.id<=?2 ORDER BY a.id LIMIT ?3;";
         fields = R2_EVIDENCE_ACTIVITY_FIELDS;
     } else return -1;

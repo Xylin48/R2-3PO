@@ -770,6 +770,8 @@ static int ensure_tables(void)
                     "outcome INTEGER NOT NULL CHECK(outcome IN(-1,0,1)));"
                     "CREATE INDEX IF NOT EXISTS r2_log_learning_trials_scope_idx "
                     "ON r2_log_learning_trials(scope,choice,event_id);"
+                    "CREATE INDEX IF NOT EXISTS r2_log_activity_start_event_idx "
+                    "ON r2_log_activity_sessions(start_event_id);"
                     "CREATE INDEX IF NOT EXISTS r2_log_activity_end_event_idx "
                     "ON r2_log_activity_sessions(end_event_id);"
                     "CREATE INDEX IF NOT EXISTS r2_log_continuity_intention_key_idx "

@@ -52,6 +52,17 @@ int main(void)
     r2_evidence_activity_bundle_release(&b);
     assert(r2_ci_resolve_activity_bundle(index,id,reader,read,&view)==1 && view.session_status==R2_CI_RESOLVED && view.start_status==R2_CI_RESOLVED && view.end_status==R2_CI_RESOLVED && view.episode.ended);
     r2_ci_resolved_activity_release(&view);
+    /* Each boundary independently rejects another session's reference. */
+    sql(source,"INSERT INTO r2_log_activity_sessions(id,start_event_id) VALUES(2,1);");
+    assert(reader(read,1,&b)==0 && b.session.page.count==1 && !b.refs_valid &&
+        !b.start.page.records && !b.end.page.records);
+    r2_evidence_activity_bundle_release(&b);
+    sql(source,"UPDATE r2_log_activity_sessions SET start_event_id=3,end_event_id=2 WHERE id=2;");
+    assert(reader(read,1,&b)==0 && b.session.page.count==1 && !b.refs_valid &&
+        !b.start.page.records && !b.end.page.records);
+    r2_evidence_activity_bundle_release(&b);
+    sql(source,"DELETE FROM r2_log_activity_sessions WHERE id=2;");
+
     sql(source,"DELETE FROM r2_log_events WHERE id=2;");
     assert(r2_ci_resolve_activity_bundle(index,id,reader,read,&view)==1 && view.end_status==R2_CI_MISSING && !view.start.page.records);
     r2_ci_resolved_activity_release(&view);
