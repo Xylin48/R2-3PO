@@ -1494,7 +1494,12 @@ static void check_persistent_publication_without_diary(void)
     replay_persistent_evidence();
     assert(!atomic_load(&diary_running) &&
            memory_fixture_count(archive) == 0 && memory_fixture_count(reflection) == 0 &&
-           memory_fixture_count(mirror) == 0);
+           memory_fixture_count(mirror) == 1);
+    /* Mirrors use the independent bounded scheduler lane, not evidence replay. */
+    int repair_rc = 1;
+    for (unsigned slice = 0; slice < 128 && repair_rc > 0; ++slice)
+        repair_rc = r2_diary_repair_step(R2_DIARY_REPAIR_MIRRORS, 16, r2_diary_repair_yield);
+    assert(repair_rc == 0 && memory_fixture_count(mirror) == 0);
     char *published = sqlite3_mprintf("SELECT count(*) FROM r2_log_conversations WHERE event_id=%lld "
         "AND user_text='scheduler archive fixture' AND assistant_text='exact scheduler reply'", (long long)event);
     char *linked = sqlite3_mprintf("SELECT event_id FROM r2_sensory_journal_reflection_links WHERE diary_entry_id=%lld", (long long)diary);
