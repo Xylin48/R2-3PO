@@ -36,6 +36,30 @@ class CopyOllamaModelIntegrityTests(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         return blob_paths
 
+    def test_service_discovery_preserves_quoted_assignment(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        model = "llama3.1:8b"
+        with tempfile.TemporaryDirectory(prefix="r2-model discovery-") as temporary:
+            source = Path(temporary) / "store with spaces"
+            self._write_model(source, model, {})
+            for env in (f'OTHER=present "OLLAMA_MODELS={source}" LATER=other',
+                        f'OLLAMA_MODELS="{source}" OTHER=present',
+                        f"OLLAMA_MODELS='{source}' OTHER=present"):
+                with self.subTest(env=env), patch.object(copier.subprocess, "run",
+                    side_effect=[SimpleNamespace(stdout=env), SimpleNamespace(stdout="ollama")]):
+                    self.assertEqual(copier.service_model_root(model), source)
+
+    def test_service_discovery_does_not_guess_from_malformed_quoted_environment(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with patch.object(copier.subprocess, "run", side_effect=[
+                SimpleNamespace(stdout='"OLLAMA_MODELS=/unterminated path'),
+                SimpleNamespace(stdout="ollama")]), patch.object(copier.pwd, "getpwnam") as fallback:
+            with self.assertRaises(ValueError):
+                copier.service_model_root("llama3.1:8b")
+        fallback.assert_not_called()
+
     def test_two_required_models_coexist_in_one_private_store(self) -> None:
         text_model = "llama3.1:8b"
         vision_model = "qwen3-vl:4b-instruct-q4_K_M"
