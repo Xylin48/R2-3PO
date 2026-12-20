@@ -452,6 +452,34 @@ def main() -> int:
         assert not module.acknowledge_verified_event(device_db, second_id, token)
         assert module.acknowledge_verified_event(device_db, second_id, second["delivery_token"])
         assert module.pending_verified_events(device_db) == []
+        # A finite delivery sweep never extends to events recorded later.
+        ids = [module.record_verified_game_event(
+            device_db, "coin_collected", f"Page fixture {i}",
+            f"Distinct evidence {i}", "adapter:test-mario") for i in range(2)]
+        page = module.pending_verified_event_page(device_db, 0, 0)
+        assert page["through"] == ids[1]
+        assert [row["event_id"] for row in page["events"]] == ids[:1]
+        late = module.record_verified_game_event(
+            device_db, "coin_collected", "Late arrival",
+            "Evidence after the captured boundary", "adapter:test-mario")
+        # Advance past a failed first delivery without acknowledging it.
+        next_page = module.pending_verified_event_page(device_db, ids[0], page["through"])
+        assert [row["event_id"] for row in next_page["events"]] == ids[1:]
+        assert module.acknowledge_verified_event(
+            device_db, ids[1], next_page["events"][0]["delivery_token"])
+        assert module.pending_verified_event_page(
+            device_db, ids[1], page["through"])["events"] == []
+        retry = module.pending_verified_event_page(device_db, 0, 0)
+        assert retry["through"] == late
+        assert retry["events"] == page["events"]
+        assert module.acknowledge_verified_event(
+            device_db, ids[0], retry["events"][0]["delivery_token"])
+        last = module.pending_verified_event_page(device_db, ids[0], late)
+        assert [row["event_id"] for row in last["events"]] == [late]
+        assert module.acknowledge_verified_event(
+            device_db, late, last["events"][0]["delivery_token"])
+        assert module.pending_verified_event_page(device_db, 0, 0) == {
+            "through": 0, "events": []}
         # A live session is not retired merely because identity is unreadable
         # or a stop request returned without confirmed process exit.
         active = module.state_row(device_db)
