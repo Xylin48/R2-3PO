@@ -1392,6 +1392,10 @@ def print_result(value: Any, as_json: bool) -> None:
     if as_json:
         print(json.dumps(value, ensure_ascii=False))
         return
+    if isinstance(value, dict) and "through" in value and "events" in value:
+        print(f"Delivery sweep through event #{value[\'through\']}")
+        print_result(value["events"], False)
+        return
     if isinstance(value, dict):
         print(value.get("message", ""))
         if "power_state" in value:
