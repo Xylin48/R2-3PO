@@ -1493,3 +1493,24 @@ E036 — CONFIRMED: the live-tip source pin for the G02 boundary report was left
 tests/r2_cognitive_boundary_catalog.py:13–30,114–127,154–159; tests/r2_cognitive_topology_report.py:39–45,61–77,102–109; r2_ci_scheduler_runtime.h:536–557. The branch catalog expects scheduler blob 538419906c59347f10d794b25a36aa94750c4ccd, while the exact pinned tree contains 4d9aca0498f036c04e5ec05dcb9cddabf34a15fa. The other fourteen pinned paths match the tree. The actual scheduler source counts a candidate visit as useful only on a change to its owner, as previously documented under repaired E004. The boundary reader compares the Git blob identity, reports different on the stale scheduler pin, and the default exact current-source topology comparison therefore exits 2 even if the sealed database itself and its schemas are correct. The unit test at tests/r2_cognitive_boundary_catalog_test.py:30–44 replaces every production pin with regenerated fixture values, and covers detection with fabricated changed bytes, leaving this stale current-source reference uncovered. Keep the exact source check and previously sealed historical receipts; reconcile the current pin with the reviewed scheduler behavior rather than treating this as an executable schema regression.
 
 Added 14 complete fixture paths, 1427 physical lines and 82077 bytes. Cumulative 374/651, 225/225 non-test and 149/426 tests, 113554 physical lines, 5545538/10248477 bytes (54.11%). The audit remains open for 277 fixtures and remaining readable non-inventory material. No repairs or acceptance changes.
+
+ALL-FILE AUDIT — CONTINUATION BLOCK 36, NATIVE IDENTITY AND PREPARED OWNER FIXTURES
+Pinned source ref: 45cb0cb147588b6fc05184d3957dbe5df3cac713.
+FULL_READ | tests/cognitive_registry_runtime.c | lines 1–66 | blob 84625a3f97860f53a87ce65692cf32a22ffcd49c | 5608 bytes.
+FULL_READ | tests/r2_cognitive_delivery_timeline_test.py | lines 1–103 | blob 65f4e637a536199fa4018f0ed6efa2f50a9d51ab | 5614 bytes.
+FULL_READ | tests/cognitive_evidence_identity_runtime.c | lines 1–89 | blob 35e0093407f644bb2913b2305dfaae9a586844d7 | 5625 bytes.
+FULL_READ | tests/cognitive_activity_bundle_runtime.c | lines 1–70 | blob d9b8c7e765e942c9505f8ffd8f81750a1a418a06 | 5637 bytes.
+FULL_READ | tests/cognitive_thread_owner_runtime.c | lines 1–70 | blob e0ecb29ae527e501e92f54fd87b904f166be2bb9 | 5707 bytes.
+FULL_READ | tests/media_focus_bridge_smoke.py | lines 1–100 | blob 60ed461674cd85e1f744cbe54ff57bb4221e76f5 | 5732 bytes.
+FULL_READ | tests/r2_cognitive_revision_compatibility.c | lines 1–97 | blob 050fe2c941999d682af98ccb35dfcaabb03efcac | 5732 bytes.
+FULL_READ | tests/r2_cognitive_model_quality_test.py | lines 1–101 | blob 3705a0c38028e07a294315da5efffeb5c714741d | 5772 bytes.
+FULL_READ | tests/cognitive_prepared_formation_input_runtime.c | lines 1–93 | blob 3064f8695dfec60aeb24ed34e3080aeb09c0c5b5 | 5795 bytes.
+FULL_READ | tests/cognitive_prepared_turn_feed_runtime.c | lines 1–79 | blob 153c4b3f05ac3815f811de879cb025a9a4a8bed9 | 5797 bytes.
+FULL_READ | tests/cognitive_prepared_formation_lane_runtime.c | lines 1–79 | blob 4be3870539abf0bddb97a4739cc728c011f45f55 | 5800 bytes.
+FULL_READ | tests/r2_task_wait_smoke.py | lines 1–103 | blob 1f81d7e2fa839aebdd3d4a4267b052cf001ef18d | 5845 bytes.
+FULL_READ | tests/native_provision_fault_runtime.c | lines 1–137 | blob 21e8ab97948e66ef59e4f950c52d6b0b9b2ed122 | 5872 bytes.
+FULL_READ | tests/r2_cognitive_reasoning_observation_test.py | lines 1–110 | blob 33627e92d86d7d641d9d5820866ff26ecac741c9 | 5896 bytes.
+FULL_READ | tests/cognitive_prepared_evidence_runtime.c | lines 1–100 | blob d578ff866ce7a4590a4670dee459dff36af0b5ec | 5902 bytes.
+Read registry probe races, alternate generations and invalidation; durable activity and evidence identity snapshots; original thread admission with exact replay/conflict; real selected-media prompt path and ownership; native revision upgrade/downgrade and exact BLOB comparisons; source-side formation observations and terminal refusal; prepared feed/gap and owned read cleanup; explicit syscall reservation/finish faults; Hands output/child cleanup, model-review evidence versus assessment, and detached timeline and reasoning-observation receipts. The fault fixture does not target the separate wallet commit marker discussed in E025. No new independent confirmed or conditional finding in this group, and no execution.
+
+Added 15 unique files, 1397 physical lines and 86334 bytes. Cumulative 389/651, 225/225 non-test and 164/426 tests, 114951 physical lines, 5631872/10248477 bytes (54.95%). There are 262 fixture paths uncredited. Continue the exact pinned tree difference and the original workbook/remaining readable artifact review. No implementation or acceptance change.
