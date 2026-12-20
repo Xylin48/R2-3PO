@@ -18008,26 +18008,40 @@ static void resume_post_turn_learning(void)
     log_post_turn_start_failure("pending learning replay", through);
 }
 
-/* Already accepted evidence is independent of whether new reflections are
- * enabled. This performs only existing storage publication, not inference.
- * A live reflection holds the publication lock across staging/completion,
- * so the periodic sweep cannot consume a newly staged row first. */
-static void replay_persistent_evidence(void)
-{
-    if (shutting_down) return;
-    if (r2_log_replay_conversation_archives() != 0)
-        fprintf(stderr, "[R2 Life Log] Some conversation archives or evidence links remain pending.\n");
-    if (shutting_down) return;
-    pthread_mutex_lock(&reflection_publication_lock);
-    if (!shutting_down && r2_log_replay_reflections() != 0)
-        fprintf(stderr, "[R2 diary] Some reflection completions remain pending.\n");
-    pthread_mutex_unlock(&reflection_publication_lock);
-}
-
 static int r2_diary_repair_yield(void)
 {
     return shutting_down || atomic_load(&foreground_conversation_waiting) > 0 ||
         atomic_load(&foreground_ollama_waiting) > 0;
+}
+
+/* Accepted evidence remains independent of reflection generation. Each
+ * scheduler tick attempts finite pages, retaining a fixed high-water per
+ * active lane. Reflection ownership is released between individual rows. */
+typedef struct {
+    unsigned pending;
+    R2LogReplayCursor conversation, reflection;
+} R2PersistentReplay;
+
+static void replay_persistent_evidence(R2PersistentReplay *replay)
+{
+    if (r2_diary_repair_yield()) return;
+    if (replay->pending & R2_LOG_REPLAY_CONVERSATIONS) {
+        int rc = r2_log_replay_step(R2_LOG_REPLAY_CONVERSATIONS,
+            &replay->conversation, 16, r2_diary_repair_yield);
+        if (rc <= 0) replay->pending &= ~R2_LOG_REPLAY_CONVERSATIONS;
+        if (rc < 0)
+            fprintf(stderr, "[R2 Life Log] Some conversation archives or evidence links remain pending.\n");
+    }
+    for (unsigned unit = 0; unit < 16 &&
+         (replay->pending & R2_LOG_REPLAY_REFLECTIONS) && !r2_diary_repair_yield(); ++unit) {
+        if (pthread_mutex_trylock(&reflection_publication_lock) != 0) break;
+        int rc = r2_log_replay_step(R2_LOG_REPLAY_REFLECTIONS,
+            &replay->reflection, 1, r2_diary_repair_yield);
+        pthread_mutex_unlock(&reflection_publication_lock);
+        if (rc <= 0) replay->pending &= ~R2_LOG_REPLAY_REFLECTIONS;
+        if (rc < 0)
+            fprintf(stderr, "[R2 diary] Some reflection completions remain pending.\n");
+    }
 }
 
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
@@ -18345,6 +18359,7 @@ static void *post_turn_scheduler(void *opaque)
     const uint64_t interval_ms = (uint64_t)THINK_INTERVAL * 1000U;
     uint64_t last_scan = r2_log_elapsed_ms();
     unsigned diary_repair_pending = 0;
+    R2PersistentReplay evidence_replay = {0};
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
     uint64_t last_native_tick = last_scan;
 #endif
@@ -18367,7 +18382,7 @@ static void *post_turn_scheduler(void *opaque)
         int periodic = now >= last_scan && now - last_scan >= interval_ms;
         if (periodic) {
             last_scan = now;
-            replay_persistent_evidence();
+            evidence_replay.pending |= R2_LOG_REPLAY_CONVERSATIONS | R2_LOG_REPLAY_REFLECTIONS;
             diary_repair_pending = R2_DIARY_REPAIR_HISTORY | R2_DIARY_REPAIR_MIRRORS;
         }
         int native_due = 1;
@@ -18377,6 +18392,8 @@ static void *post_turn_scheduler(void *opaque)
             now - last_native_tick >= R2_CI_IDLE_PAUSE_MS;
         if (native_due || periodic) last_native_tick = now;
 #endif
+        if ((periodic || native_due) && evidence_replay.pending)
+            replay_persistent_evidence(&evidence_replay);
         if (periodic || (native_due && atomic_load(&post_turn_replay_requested)))
             resume_post_turn_learning();
         if ((periodic || native_due) && !(diary_repair_pending & R2_DIARY_REPAIR_MIRRORS) &&
