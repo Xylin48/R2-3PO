@@ -152,6 +152,7 @@ def run(binary, aux, formation):
             check("feed",0,want(1,scan=1),cut(0))
             check("step",1,want(0,1,native=1,next=1),cut(1))
             check("step",1,want(0,3,native=1,job=3,next=3),cut(3),job_count=1)
+            check("snapshot-proof",0,want(0),cut(3),job_count=1)
             check("step",1,want(0,1,native=1,next=5),cut(5),job_count=1)
             check("step",1,want(0,1,native=1,next=7),cut(7),job_count=1)
             check("step",1,want(1,3,native=1,job=4,next=9),cut(9,1),job_count=2)
