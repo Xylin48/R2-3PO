@@ -39,13 +39,66 @@ static inline int r2_ci_prepared_work_source_bound(sqlite3 *db,const void *expec
 static inline int r2_ci_prepared_work_page(sqlite3 *work,const R2CIDelivery *old,const R2CIChange *event,
     R2CIThreadPage *page,R2CIDeliveryFault *fault)
 {
-    R2CIPageFault failed={0};
-    if(r2_ci_thread_dependents_tx(work,event->owner,event->exact?&event->key:NULL,old->after,old->through,1,page,&failed)) {
-        fault->thread=failed.id;return -1;
+    /* Bound examined dependency identities before filtering terminal
+     * threads. Joining the eligible states before LIMIT can instead
+     * walk an arbitrarily long prefix of old dependencies. */
+    const char *sql=event->exact?
+        "SELECT d.thread,(SELECT state FROM main.ci_thread WHERE id=d.thread) "
+        "FROM main.ci_thread_dep d INDEXED BY ci_thread_dep_source "
+        "WHERE d.generation=?5 AND d.owner=?3 AND d.native_id=?6 AND d.thread>?1 AND d.thread<=?2 "
+        "ORDER BY d.thread LIMIT ?4;":
+        "SELECT page.thread,(SELECT state FROM main.ci_thread WHERE id=page.thread) FROM ("
+        "SELECT DISTINCT thread FROM main.ci_thread_dep INDEXED BY ci_thread_dep_owner "
+        "WHERE owner=?3 AND thread>?1 AND thread<=?2 ORDER BY thread LIMIT ?4"
+        ") page ORDER BY page.thread;";
+    sqlite3_stmt *st=NULL;
+    int rc=r2_ci_prepared_workspace_target_schema_tx(work)?sqlite3_prepare_v2(work,sql,-1,&st,NULL):SQLITE_ERROR;
+    if(rc==SQLITE_ERROR) {
+        /* Preserve the original reader for older workspace schemas
+         * without the ordinary source or owner index. */
+        if(sqlite3_finalize(st)!=SQLITE_OK) return -1;
+        R2CIPageFault failed={0};
+        int n=r2_ci_thread_dependents_tx(work,event->owner,event->exact?&event->key:NULL,
+            old->after,old->through,1,page,&failed);
+        if(n) fault->thread=failed.id;
+        return n;
     }
-    return 0;
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,old->after);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,old->through);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,3,event->owner);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int(st,4,R2_CI_THREAD_PAGE_MAX+1);
+    if(rc==SQLITE_OK && event->exact) rc=sqlite3_bind_blob(st,5,event->key.generation.bytes,16,SQLITE_TRANSIENT);
+    if(rc==SQLITE_OK && event->exact) rc=sqlite3_bind_int64(st,6,event->key.id);
+    int64_t frontier=old->after,selected=0;
+    size_t visited=0;int more=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        int64_t thread=sqlite3_column_int64(st,0),state=sqlite3_column_int64(st,1);
+        if(sqlite3_column_type(st,0)!=SQLITE_INTEGER || thread<=frontier || thread>old->through ||
+            sqlite3_column_type(st,1)!=SQLITE_INTEGER || state<R2_CI_THREAD_SUSPENDED || state>R2_CI_THREAD_ABANDONED) {
+            fault->thread=thread;rc=SQLITE_ERROR;break;
+        }
+        if(visited==R2_CI_THREAD_PAGE_MAX || (selected && state<R2_CI_THREAD_COMPLETED)) {
+            more=1;rc=SQLITE_DONE;break;
+        }
+        frontier=thread;visited++;
+        if(state<R2_CI_THREAD_COMPLETED) selected=thread;
+    }
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    *page=(R2CIThreadPage){.next_after=frontier,.has_more=more};
+    if(!selected) return 0;
+    R2CIThread *thread=&page->items[0];
+    if(r2_ci_thread_load_tx(work,selected,thread)!=1 || thread->state>=R2_CI_THREAD_COMPLETED) {
+        fault->thread=selected;return -1;
+    }
+    for(size_t i=0;i<thread->count;i++) {
+        const R2EvidenceKey *key=&thread->deps[i].key;
+        if(key->owner==event->owner && (!event->exact || r2_evidence_key_equal(key,&event->key))) {
+            page->count=1;return 0;
+        }
+    }
+    fault->thread=selected;return -1;
 }
-/* One event activation or one dependent visit. The WAITING transition is
+/* One event activation or one bounded dependent page. The WAITING transition is
  * committed separately from the cursor ACK. Replay re-reviews the saved
  * WAITING thread and does not increment its version again. Re-read the
  * selected page and exact saved checkpoint before ACK after the first
@@ -101,8 +154,8 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
                     r2_ci_prepared_work_page(work,&old,&event,&again,&out->fault) || again.count!=1 ||
                     again.next_after!=page.next_after || again.has_more!=page.has_more || !r2_ci_thread_equal(&thread,&again.items[0])) goto done;
             }
-            next.after=page.next_after;
         }
+        next.after=page.next_after;
         if(!page.has_more) {next.done=old.active;next.active=next.through=next.after=0;}
     }
     out->fault.stage=R2_CI_DELIVERY_FAULT_CHECKPOINT;

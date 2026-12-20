@@ -105,6 +105,42 @@ def run(binary, aux, formation):
             check(expect(0), (9,0,0,0))
             for db in dbs:
                 db.close()
+        for exact in (False, True):
+            with tempfile.TemporaryDirectory(prefix="r2-prepared-terminal-prefix-") as tmp:
+                dirs, paths, dbs, manifest, _, _, _ = prepare_aux(aux, formation, Path(tmp), journal)
+                work, queue, source, target = dbs
+                work.execute("CREATE INDEX ci_thread_dep_owner ON ci_thread_dep(owner,thread,generation,native_id)")
+                work.execute("CREATE INDEX ci_thread_dep_source ON ci_thread_dep(generation,owner,native_id,thread)")
+                if exact:
+                    source.execute("UPDATE ci_change SET generation=?,native_id=3 WHERE id=1", (TOKENS[0],))
+                source.execute("DELETE FROM ci_change WHERE id<>1")
+                work.execute("UPDATE ci_thread SET state=4 WHERE id=1")
+                for thread_id in range(2, 22):
+                    work.execute("INSERT INTO ci_thread VALUES(?,1,?,0,?,'prefix')",
+                                 (thread_id,TOKENS[2],4 if thread_id < 21 else 3))
+                work.executemany("INSERT INTO ci_thread_dep VALUES(?,0,?,2,3,1,1,?)",
+                                 [(thread_id,TOKENS[0],b"x"*32) for thread_id in range(1,22)])
+                for db in dbs:
+                    db.commit()
+                before = [list(db.iterdump()) for db in (queue, source, target)]
+                for expected, cut in (
+                    ((1,1,0,0,1,0,0), (0,1,21,0)),
+                    ((1,1,0,0,1,0,0), (0,1,21,8)),
+                    ((1,1,0,0,1,0,0), (0,1,21,16)),
+                    ((1,1,21,1,1,0,0), (1,0,0,0)),
+                ):
+                    result = subprocess.run([binary, str(manifest), str(dirs[0]), *map(str, paths), "0"],
+                                            capture_output=True, text=True, timeout=15)
+                    assert result.returncode == 0 and tuple(map(int, result.stdout.strip().split(":"))) == expected, (
+                        journal, exact, result.returncode, result.stdout, result.stderr, expected
+                    )
+                    assert work.execute("SELECT done,active,through_id,after_id FROM ci_delivery").fetchone() == cut
+                    checks += 1
+                assert work.execute("SELECT version,state FROM ci_thread WHERE id=21").fetchone() == (2,2)
+                assert work.execute("SELECT count(*) FROM ci_thread WHERE id<21 AND version=1 AND state=4").fetchone() == (20,)
+                assert before == [list(db.iterdump()) for db in (queue, source, target)]
+                for db in dbs:
+                    db.close()
         for mode in ("proof", "compete", "target-drift"):
             with tempfile.TemporaryDirectory(prefix="r2-prepared-work-proof-") as tmp:
                 dirs, paths, dbs, manifest, _, _, _ = prepare_aux(aux, formation, Path(tmp), journal)
