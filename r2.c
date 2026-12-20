@@ -11219,7 +11219,8 @@ int r2_gameboy_shell_power_on(const char *path)
     } else {
         printf("[Game Boy Advance] Command failed. Check installation, inserted ROM, and mGBA path.\n");
     }
-    const char *started = success && gameboy_json_bool(response, "game_running", 0)
+    const char *started = success && gameboy_json_bool(response, "power_changed", 0) &&
+        gameboy_json_bool(response, "game_running", 0)
         ? gameboy_json_string(response, "session_id", NULL) : NULL;
     if (rc >= 0 && !r2_is_shutting_down() &&
         r2_gameboy_sync_activity(path, started) != 0)
@@ -12493,11 +12494,15 @@ static char *process_tools_with_capture_status(
             int cartridge_inserted = gameboy_json_bool(
                 console_json, "cartridge_inserted", 0);
 
-            if (command_ok && is_power_on && game_running) {
+            /* A successful power request may merely confirm an existing state.
+             * Only a typed transition receipt authorizes a new action record. */
+            int power_changed = command_ok &&
+                gameboy_json_bool(console_json, "power_changed", 0);
+            if (power_changed && is_power_on && game_running) {
                 r2_log_event(R2_LOG_WORLD, "gameboy_game_started",
                              "R2 started a game on the virtual Game Boy Advance.",
                              title, "GameBoyAdvance");
-            } else if (command_ok && is_power_off) {
+            } else if (power_changed && is_power_off) {
                 r2_log_event(R2_LOG_WORLD, "gameboy_console_powered_off",
                              "R2 powered off the virtual Game Boy Advance.",
                              "No emulator save state or in-game save command was issued.",
@@ -12544,7 +12549,7 @@ static char *process_tools_with_capture_status(
 
             /* Even a rejected operation can have reconciled a previously
              * exited emulator. Use a fresh verified observation for history. */
-            const char *started_session = command_ok && is_power_on && game_running
+            const char *started_session = power_changed && is_power_on && game_running
                 ? gameboy_json_string(console_json, "session_id", NULL) : NULL;
             if (command && command_rc >= 0 && !r2_is_shutting_down() &&
                 r2_gameboy_sync_activity(console_path, started_session) != 0)
@@ -12552,7 +12557,7 @@ static char *process_tools_with_capture_status(
 
             if (command_ok && command &&
                 (!strcmp(command, "insert") || !strcmp(command, "eject") ||
-                 !strcmp(command, "power"))) {
+                 (!strcmp(command, "power") && power_changed))) {
                 char summary[1024];
                 snprintf(summary, sizeof(summary), "Game Boy Advance: %s",
                          message ? message : "console command completed");
