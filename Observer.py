@@ -166,16 +166,11 @@ def open_database():
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA query_only=ON")
     return connection
-def reconcile_activity_page(connection, writer: ActivityWriter, cursor: int,
-                            latest: int, batch_size: int = MAX_ROWS):
-    """Replay permitted public records in bounded, exact-ID order.
-
-    The Life Log remains query-only. A failed append never advances the
-    cursor; the file index makes replay after an uncertain flush idempotent.
-    """
+def public_event_page(connection, cursor: int, latest: int,
+                      batch_size: int = MAX_ROWS):
+    """Read a bounded page of approved public records after a caller's cursor."""
     if batch_size <= 0:
-        raise ValueError("Activity replay batch size must be positive")
-    cursor = writer.replay_cursor(cursor)
+        raise ValueError("Public event batch size must be positive")
     allowed_types = tuple(sorted(PUBLIC_EVENT_TYPES))
     placeholders = ",".join("?" for _ in allowed_types)
     rows = connection.execute(
@@ -184,10 +179,24 @@ def reconcile_activity_page(connection, writer: ActivityWriter, cursor: int,
         f"AND event_type IN ({placeholders}) ORDER BY id ASC LIMIT ?",
         (cursor, latest, *allowed_types, batch_size),
     ).fetchall()
+    return (latest if len(rows) < batch_size else int(rows[-1]["id"])), rows
+
+
+def reconcile_activity_page(connection, writer: ActivityWriter, cursor: int,
+                            latest: int, batch_size: int = MAX_ROWS):
+    """Replay permitted records independently of the live display cursor.
+
+    The Life Log remains query-only. A failed append never advances the
+    cursor; the file index makes replay after an uncertain flush idempotent.
+    """
+    if batch_size <= 0:
+        raise ValueError("Activity replay batch size must be positive")
+    cursor = writer.replay_cursor(cursor)
+    next_cursor, rows = public_event_page(connection, cursor, latest, batch_size)
     for row in rows:
         writer.append(row["local_time"], row["summary"], int(row["id"]), replay=True)
     writer.replay_page_completed()
-    return (latest if len(rows) < batch_size else int(rows[-1]["id"])), rows
+    return next_cursor, rows
 
 
 def main() -> int:
@@ -259,27 +268,25 @@ def main() -> int:
                                     values=(local_time, summary))
                     last_id = 0
                     display_cutoff = int(latest)
+                # Read the live stream directly. Historical file replay may
+                # lag or fail without hiding newer approved events.
+                next_display, live_rows = public_event_page(
+                    connection, display_cutoff, int(latest))
+                for row in live_rows:
+                    item_id = str(row["id"])
+                    if not tree.exists(item_id):
+                        summary = " ".join((row["summary"] or "").split())
+                        tree.insert("", "end", iid=item_id,
+                                    values=(row["local_time"] or "time unavailable", summary))
+                display_cutoff = next_display
                 try:
-                    next_cursor, rows = reconcile_activity_page(
+                    next_cursor, _ = reconcile_activity_page(
                         connection, activity_writer, last_id, int(latest))
                 except OSError as exc:
-                    # Retry the same batch. Exact-ID indexing prevents a
-                    # duplicate if the full line reached disk before failure.
+                    # Retry only the file batch, not the live display.
                     activity_file_error = True
                     status.set(f"Live window · Activity.txt write failed: {exc}")
                 else:
-                    for row in rows:
-                        event_id = int(row["id"])
-                        if event_id <= display_cutoff:
-                            continue
-                        item_id = str(event_id)
-                        if not tree.exists(item_id):
-                            summary = " ".join((row["summary"] or "").split())
-                            tree.insert("", "end", iid=item_id,
-                                        values=(row["local_time"] or "time unavailable", summary))
-                        # A file replay can revisit rows already aged out of
-                        # the popup. Never reinsert them as new live events.
-                        display_cutoff = event_id
                     last_id = next_cursor
                     activity_file_error = False
                 children = tree.get_children()
