@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <sqlite3.h>
 
 int r2_log_is_initialized(void) { return 0; }
@@ -140,6 +141,59 @@ int main(void)
     char *report = r2_addiction_report();
     assert(report && strstr(report, target));
     free(report);
+
+    /* Replay an older choice after a recent choice. The original event
+       dates, earliest known encounter and newest choice must remain distinct. */
+    assert(r2_addiction_record_choice("late choice", "activity", 80, "fixture", NULL) == 0);
+    assert(r2_addiction_record_choice_at("late choice", "activity", 80,
+        "reinforcement", "reward_event_id=800; original", 100) == 0);
+    assert(r2_addiction_record_choice_at("late choice", "activity", 80,
+        "reinforcement", "reward_event_id=800; retry", 100) == 0);
+    assert(r2_addiction_record_choice_at("late choice", "activity", 80,
+        "reinforcement", "reward_event_id=801; later original", 200) == 0);
+    assert(scalar_int(db, "SELECT count(*) FROM addiction_events WHERE target='late choice'") == 3);
+    assert(scalar_int(db, "SELECT count(*) FROM addiction_events WHERE target='late choice' "
+                          "AND source='reinforcement' AND occurred_at IN (100,200)") == 2);
+    assert(scalar_int(db, "SELECT first_seen=100 AND last_chosen>200 FROM addiction_targets "
+                          "WHERE target='late choice'") == 1);
+    assert(r2_addiction_record_choice_at("unknown occurrence", "activity", 80,
+        "reinforcement", "reward_event_id=802; unknown original date", 0) == 0);
+    assert(scalar_int(db, "SELECT count(*) FROM addiction_events WHERE target='unknown occurrence' "
+                          "AND occurred_at=0") == 1);
+    assert(scalar_int(db, "SELECT first_seen=0 AND last_chosen IS NULL FROM addiction_targets "
+                          "WHERE target='unknown occurrence'") == 1);
+    report = r2_addiction_report();
+    assert(report && strstr(report, "late choice [activity] enjoyment=80/100; choices/14d=1;") &&
+           strstr(report, "unknown occurrence [activity] enjoyment=80/100; choices/14d=0;"));
+    free(report);
+
+    /* A coherent current label must age even if no new choice is written.
+       The report remains read-only; an actual evaluation write can then
+       record the transition without changing the underlying occurrences. */
+    int64_t now = (int64_t)time(NULL);
+    assert(now > 30 * 86400);
+    assert(r2_addiction_rate_enjoyment("ageing habit", "activity", 80, "fixture", NULL) == 0);
+    for (int i = 0; i < 8; ++i)
+        assert(r2_addiction_record_choice_at("ageing habit", "activity", 80, "fixture",
+            NULL, now - (1 + 2 * (i % 3)) * 86400) == 0);
+    assert(scalar_int(db, "SELECT status='active' FROM addiction_targets WHERE target='ageing habit'") == 1);
+    assert(sqlite3_exec(db,
+        "UPDATE addiction_events SET occurred_at=occurred_at-30*86400 WHERE target='ageing habit';"
+        "UPDATE addiction_targets SET first_seen=first_seen-30*86400,last_chosen=last_chosen-30*86400 "
+        "WHERE target='ageing habit';", NULL, NULL, NULL) == SQLITE_OK);
+    report = r2_addiction_report();
+    assert(report && strstr(report, "ageing habit [activity] enjoyment=80/100; choices/14d=0; "
+                                    "choice_days=0; status=dormant; last_recorded_status=active"));
+    free(report);
+    assert(scalar_int(db, "SELECT status='active' FROM addiction_targets WHERE target='ageing habit'") == 1);
+    assert(r2_addiction_rate_enjoyment("ageing habit", "activity", 80, "fixture", NULL) == 0);
+    assert(scalar_int(db, "SELECT status='dormant' FROM addiction_targets WHERE target='ageing habit'") == 1);
+    report = r2_addiction_report();
+    assert(report && strstr(report, "ageing habit [activity] enjoyment=80/100; choices/14d=0; "
+                                    "choice_days=0; status=dormant\n"));
+    free(report);
+    assert(r2_addiction_record_choice("ageing habit", "activity", 80, "fixture", NULL) == 0);
+    assert(scalar_int(db, "SELECT status='inactive' FROM addiction_targets WHERE target='ageing habit'") == 1);
     r2_addiction_shutdown();
     sqlite3_close(db);
     puts("Addiction legacy-schema migration smoke passed.");
