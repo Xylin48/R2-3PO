@@ -558,22 +558,23 @@ static _Thread_local R2AudioTurnEvidence *r2_audio_turn_evidence = NULL;
 static _Thread_local int64_t r2_input_speech_event = 0;
 static _Thread_local int r2_turn_reality_stale;
 
-static void r2_audio_turn_record(int64_t event_id)
+static int r2_audio_turn_record(int64_t event_id)
 {
     R2AudioTurnEvidence *evidence = r2_audio_turn_evidence;
-    if (!evidence || event_id <= 0) return;
+    if (!evidence || event_id <= 0) return 0;
     for (size_t i = 0; i < evidence->count; ++i)
-        if (evidence->events[i] == event_id) return;
+        if (evidence->events[i] == event_id) return 1;
     int64_t *events = NULL;
     if (evidence->count < SIZE_MAX / sizeof(*evidence->events))
         events = realloc(evidence->events, (evidence->count + 1) * sizeof(*events));
     if (!events) {
         fprintf(stderr, "[Ears] Speech event %lld exists, but turn-link allocation failed.\n",
                 (long long)event_id);
-        return;
+        return 0;
     }
     evidence->events = events;
     evidence->events[evidence->count++] = event_id;
+    return 1;
 }
 
 typedef struct {
@@ -11593,12 +11594,25 @@ static char *r2_process_ears_listen_request(const char *request)
     /* Do not cut source identity or transcript to fit a guessed fixed
      * buffer. Source selection is part of the observed evidence. */
     const char *source_label = captured_source;
-    r2_audio_turn_record(speech_event_id);
+    int link_staged = r2_audio_turn_record(speech_event_id);
     char *result = NULL;
-    if (asprintf(&result,
-                 "EARS LISTEN RESULT (source=%s, locally recognized speech from real audio):\n%s",
-                 source_label, transcript) < 0)
-        result = NULL;
+    /* Preserve the exact recognized text even if persistence failed. The
+       result itself is archived as turn/reflection tool evidence; never
+       describe a missing standalone event or a merely staged edge as saved. */
+    int written;
+    if (speech_event_id <= 0)
+        written = asprintf(&result,
+            "EARS LISTEN RESULT (source=%s, locally recognized speech from real audio; "
+            "provenance=source_event_not_persisted; no durable speech event or link established):\n%s",
+            source_label, transcript);
+    else
+        written = asprintf(&result,
+            "EARS LISTEN RESULT (source=%s, locally recognized speech from real audio; "
+            "speech_event_id=%" PRId64 "; provenance=%s):\n%s",
+            source_label, speech_event_id, link_staged ?
+                "event_persisted_link_staged" : "event_persisted_link_not_staged",
+            transcript);
+    if (written < 0) result = NULL;
     free(captured_source);
     free(copy);
     free(transcript);
