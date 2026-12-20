@@ -1517,8 +1517,18 @@ static void check_persistent_publication_without_diary(void)
            memory_fixture_count(mirror) == 1);
     assert(sqlite3_exec(db, "DROP TRIGGER reject_scheduler_archive; DROP TRIGGER reject_scheduler_mirror;",
                         NULL, NULL, NULL) == SQLITE_OK);
-    replay_persistent_evidence();
-    replay_persistent_evidence();
+    R2PersistentReplay replay = {
+        .pending = R2_LOG_REPLAY_CONVERSATIONS | R2_LOG_REPLAY_REFLECTIONS
+    };
+    atomic_fetch_add(&foreground_conversation_waiting, 1);
+    replay_persistent_evidence(&replay);
+    assert(replay.pending == (R2_LOG_REPLAY_CONVERSATIONS | R2_LOG_REPLAY_REFLECTIONS));
+    assert(memory_fixture_count(archive) == 1 && memory_fixture_count(reflection) == 1);
+    atomic_fetch_sub(&foreground_conversation_waiting, 1);
+    for (unsigned slice = 0; slice < 128 && replay.pending; ++slice)
+        replay_persistent_evidence(&replay);
+    assert(!replay.pending);
+    replay_persistent_evidence(&replay);
     assert(!atomic_load(&diary_running) &&
            memory_fixture_count(archive) == 0 && memory_fixture_count(reflection) == 0 &&
            memory_fixture_count(mirror) == 1);
