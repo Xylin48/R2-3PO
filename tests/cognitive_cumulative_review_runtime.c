@@ -150,6 +150,15 @@ int main(void)
     assert(r2_ci_synthesis_plan(s.work,&sel,&in.cumulative,&invalid)==-1);
     sql(s.work,"UPDATE ci_cumulative_synthesis SET note='Integrate support and irrelevant material.' WHERE from_count=0;");
     assert(r2_ci_synthesis_plan(s.work,&sel,&in.cumulative,&invalid)==1 && r2_ci_synthesis_same(&invalid,&in.synthesis));
+    /* Damaged restored values cannot alias the category of the original rationale. */
+    sql(s.work,"BEGIN; PRAGMA ignore_check_constraints=ON; "
+        "UPDATE ci_cumulative_assessment SET kind=4294967297 WHERE native_id=1 AND kind=1; "
+        "PRAGMA ignore_check_constraints=OFF;");
+    R2CICumulativeRationale invalid_rationale={0};
+    R2CICumulativePlan invalid_coverage={0};
+    assert(r2_ci_cumulative_plan_tx(s.work,&sel,&invalid_coverage)==-1);
+    assert(r2_ci_synthesis_rationale_tx(s.work,&sel,&in.cumulative,0,&invalid_rationale)==-1);
+    sql(s.work,"ROLLBACK;");
     /* A changed category with identical rationale text also invalidates
        the synthesis basis; prior pages cannot silently acquire new meaning. */
     sql(s.work,"UPDATE ci_cumulative_assessment SET kind=2 WHERE start_version=(SELECT min(start_version) FROM ci_cumulative_session) AND native_id=1;");

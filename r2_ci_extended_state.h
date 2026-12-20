@@ -679,7 +679,7 @@ static inline int r2_ci_extended_deferral_seal_check(sqlite3_stmt *st,int64_t re
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=-1;
     if(rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER) {
-        int required=sqlite3_column_int(st,0);
+        sqlite3_int64 required=sqlite3_column_int64(st,0);
         if(required==0 && sqlite3_column_type(st,1)==SQLITE_NULL) found=0;
         else if(required==0 || required==1) {
             unsigned char seal[32];

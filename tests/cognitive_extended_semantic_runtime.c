@@ -1648,6 +1648,10 @@ static int run(int eligible)
            seals. The same verification leaves them attributable. */
         sql(s.work,"BEGIN; DROP TABLE ci_extended_deferral_seal_v1;");
         assert(r2_ci_extended_retry_deferrals_tx(s.work,&d.extended.progress)<0);
+        sql(s.work,"PRAGMA ignore_check_constraints=ON; "
+            "UPDATE ci_extended_deferred_v1 SET seal_required=4294967296 WHERE ordinal=1; "
+            "PRAGMA ignore_check_constraints=OFF;");
+        assert(r2_ci_extended_retry_deferrals_tx(s.work,&d.extended.progress)<0);
         sql(s.work,"ALTER TABLE ci_extended_deferred_v1 DROP COLUMN seal_required;");
         assert(!r2_ci_extended_retry_deferrals_tx(s.work,&d.extended.progress));
         sql(s.work,"ROLLBACK;");

@@ -87,11 +87,14 @@ static inline int r2_ci_synthesis_rationale_tx(sqlite3 *work,const R2CIConceptSe
         const void *g=sqlite3_column_type(st,2)==SQLITE_BLOB && sqlite3_column_bytes(st,2)==16?sqlite3_column_blob(st,2):NULL;
         int length=sqlite3_column_bytes(st,1);
         unsigned char digest[32];
+        sqlite3_int64 kind=sqlite3_column_int64(st,0);
         int ok=note && g && length>0 && length<=R2_CI_CUMULATIVE_NOTE &&
             !memchr(note,0,(size_t)length) && r2_input_is_utf8(note) &&
-            r2_ci_assessment_digest((R2CIAssessmentKind)sqlite3_column_int(st,0),note,(size_t)length,digest) &&
+            sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+            kind>=R2_CI_ASSESS_SUPPORT && kind<=R2_CI_ASSESS_UNCERTAIN &&
+            kind==(sqlite3_int64)coverage->assessed[pos] &&
+            r2_ci_assessment_digest((R2CIAssessmentKind)kind,note,(size_t)length,digest) &&
             !memcmp(digest,ref->rationale_digest,32) &&
-            sqlite3_column_type(st,0)==SQLITE_INTEGER && sqlite3_column_int(st,0)==(int)coverage->assessed[pos] &&
             sqlite3_column_type(st,3)==SQLITE_INTEGER && sqlite3_column_int64(st,3)==key->id &&
             sqlite3_column_type(st,4)==SQLITE_INTEGER && sqlite3_column_int64(st,4)==sel->thread &&
             sqlite3_column_type(st,5)==SQLITE_INTEGER && sqlite3_column_int64(st,5)==coverage->start &&

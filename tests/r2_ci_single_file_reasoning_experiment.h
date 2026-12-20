@@ -466,7 +466,8 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save_mode(const R2CI
         &t,r2_ci_single_file_index_layout,&v->expected,r2_ci_reasoning_append_scoped,&append,&saved);
 finish:
     if(result!=R2_CI_CONCEPT_OK) {
-        (void)r2_ci_single_file_finish_write(db,&v->expected,0);return result;
+        (void)r2_ci_single_file_finish_write(db,&v->expected,0);
+        return sqlite3_get_autocommit(db)?result:R2_CI_CONCEPT_ERROR;
     }
     if(r2_ci_single_file_finish_write(db,&v->expected,1)) return R2_CI_CONCEPT_ERROR;
     *out=saved;return R2_CI_CONCEPT_OK;

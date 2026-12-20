@@ -34,8 +34,9 @@ static inline int r2_ci_extended_progress_cache_scope_named(sqlite3 *work,R2CISt
        even if it did not previously own an assessment or receipt. */
     if(r2_ci_extended_pass_fence_tx(work,p,version,&fields[1]) ||
         r2_ci_scalar(work,"PRAGMA main.schema_version;",&fields[2])) return -1;
+    /* Rebuild proofs made before seal_required was validated at full width. */
     return r2_ci_extended_progress_cache_hash(names==R2_CI_STAGE_NAMES_LEGACY?
-        "R2-CI-disposition-scope-v2":"R2-CI-workspace-disposition-scope-v2",p->session.seed,p->chain,
+        "R2-CI-disposition-scope-v3":"R2-CI-workspace-disposition-scope-v3",p->session.seed,p->chain,
         fields,sizeof(fields)/sizeof(fields[0]),out);
 }
 

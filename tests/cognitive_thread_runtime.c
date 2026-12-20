@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "r2_evidence_identity_sqlite.h"
 #include "r2_ci_thread.h"
+#include "r2_ci_test_rollback.h"
 #include <assert.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -47,6 +48,12 @@ static void checkpoint_fork(sqlite3 *db,sqlite3 *idx,int64_t id)
     assert(r2_ci_thread_save(right,idx,&a,NULL,NULL)==1 && a.version==version &&
         sqlite3_get_autocommit(right) && r2_ci_thread_load(right,id,&actual)==1 &&
         r2_ci_thread_equal(&actual,&b));
+    R2CITestRollbackFault failed_release={0};
+    assert(!r2_ci_test_rollback_install(right,&failed_release,1));
+    assert(r2_ci_thread_save(right,idx,&a,NULL,NULL)==-1 && a.version==version &&
+        !sqlite3_get_autocommit(right));
+    assert(!r2_ci_test_rollback_release(right,&failed_release));
+    assert(r2_ci_thread_load(right,id,&actual)==1 && r2_ci_thread_equal(&actual,&b));
     assert(!r2_ci_thread_save(left,idx,&a,NULL,NULL));
     sqlite3 *same=checkpoint_copy(left);a.stage++;
     unsigned char base[R2_CI_DIGEST_BYTES];

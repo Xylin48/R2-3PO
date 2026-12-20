@@ -219,7 +219,10 @@ static inline int r2_ci_thread_save(sqlite3 *db,sqlite3 *index,R2CIThread *t,R2C
     }
     if(!r2_ci_target_bound(index,&target) || sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     int rc=r2_ci_thread_save_tx(db,&next);
-    if(rc) {r2_ci_finish(db,0);return rc;}
+    if(rc) {
+        r2_ci_finish(db,0);
+        return sqlite3_get_autocommit(db)?rc:-1;
+    }
     if(r2_ci_finish(db,1)) return -1;
     *t=next;return 0;
 }

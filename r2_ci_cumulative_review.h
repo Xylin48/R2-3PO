@@ -219,12 +219,13 @@ static inline int r2_ci_cumulative_plan_tx(sqlite3 *work,const R2CIConceptSelect
         const void *digest=sqlite3_column_type(st,9)==SQLITE_BLOB && sqlite3_column_bytes(st,9)==32?sqlite3_column_blob(st,9):NULL;
         const void *review=sqlite3_column_type(st,12)==SQLITE_BLOB && sqlite3_column_bytes(st,12)==32?sqlite3_column_blob(st,12):NULL;
         const unsigned char *note=sqlite3_column_type(st,3)==SQLITE_TEXT?sqlite3_column_text(st,3):NULL;
-        int length=sqlite3_column_bytes(st,3),kind=sqlite3_column_int(st,2);
+        int length=sqlite3_column_bytes(st,3);
+        sqlite3_int64 kind=sqlite3_column_int64(st,2);
         int64_t id=sqlite3_column_int64(st,1),version=sqlite3_column_int64(st,5);
         const void *target=sqlite3_column_type(st,17)==SQLITE_BLOB && sqlite3_column_bytes(st,17)==16?sqlite3_column_blob(st,17):NULL;
         const void *journal=sqlite3_column_type(st,18)==SQLITE_BLOB && sqlite3_column_bytes(st,18)==16?sqlite3_column_blob(st,18):NULL;
         int ok=g && sg && digest && review && target && journal && note && length>0 && length<=R2_CI_CUMULATIVE_NOTE &&
-            !memchr(note,0,(size_t)length) && r2_input_is_utf8((const char *)note) && kind>=1 && kind<=4 && id>0 &&
+            !memchr(note,0,(size_t)length) && r2_input_is_utf8((const char *)note) && kind>=R2_CI_ASSESS_SUPPORT && kind<=R2_CI_ASSESS_UNCERTAIN && id>0 &&
             !memcmp(g,sg,16) && id==sqlite3_column_int64(st,7) &&
             sqlite3_column_int64(st,4)==sel->thread && version>=out->start && version<=sel->version &&
             sqlite3_column_int64(st,11)==sel->review.candidate && !memcmp(review,sel->review.digest,32) &&
