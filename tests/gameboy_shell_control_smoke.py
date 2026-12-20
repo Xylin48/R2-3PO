@@ -49,7 +49,8 @@ assert "r2_gameboy_cancel_child(pid, &status)" in core
 assert "WEXITED | WNOHANG | WNOWAIT" in core
 assert "signal.signal(signal.SIGTERM, request_command_cancel)" in gameboy
 assert "system(" not in handler and "popen(" not in handler, "arguments must never enter a shell"
-assert "r2_sync_gameboy_verified_events(device)" in handler
+assert "r2_request_gameboy_verified_sync(device)" in handler
+assert "r2_sync_gameboy_verified_events(device)" not in handler
 assert "r2_gameboy_sync_activity(device, NULL)" in handler
 assert "r2_gameboy_sync_activity(console_path, started_session)" in core
 # State confirmation is not proof of a new physical transition.
@@ -88,8 +89,13 @@ assert 'sqlite3_bind_int(st, 7, legacy_identity)' in log
 assert sync.index("r2_reward_apply_once(") < sync.index('run_gameboy_console(path, "ack_event"')
 assert 'run_gameboy_console(path, "ack_event", event_id_text, delivery_token, &ack_output)' in sync
 assert sync.index('json_object_object_del(item, "delivery_token")') < sync.index("json_object_to_json_string_ext(")
-assert 'run_gameboy_console(path, "events", NULL, NULL, &output)' in sync
-assert "r2_sync_gameboy_verified_events(console_path)" in core
+assert 'run_gameboy_console(path, "events_page", after, through, &output)' in sync
+assert 'json_object_array_length(events) > 1' in sync
+assert 'cursor->through && end != cursor->through' in sync
+assert 'gameboy_sync_page(r2_gameboy_console_path(), &gameboy_replay,' in core
+assert 'r2_request_gameboy_verified_sync(console_path)' in core
+assert 'r2_sync_gameboy_verified_events(console_path)' not in core
+assert 'console_events_pending_idx' in gameboy
 helper_start = log.index("static int64_t log_find_gameboy_locked(")
 helper_end = log.index("/* A sampled source is evidence", helper_start)
 helper = log[helper_start:helper_end]
