@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import shlex
 import shutil
 import stat
 import subprocess
@@ -36,9 +37,12 @@ def service_model_root(model: str) -> Path | None:
             service_user = user_text
     except (OSError, subprocess.SubprocessError):
         pass
-    for item in env_text.split():
+    # systemctl renders Environment as a quoted list of assignments. Parse
+    # the assignment boundaries before interpreting a path containing spaces.
+    # An unparseable nonempty property is not evidence of an unset store.
+    for item in shlex.split(env_text, comments=False, posix=True):
         if item.startswith("OLLAMA_MODELS="):
-            value = item.split("=", 1)[1].strip().strip('"')
+            value = item.split("=", 1)[1]
             if value:
                 configured = Path(value)
                 try:
