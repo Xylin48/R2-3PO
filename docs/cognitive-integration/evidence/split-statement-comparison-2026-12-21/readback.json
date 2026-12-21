@@ -1,0 +1,85 @@
+{
+  "before-four-file": {
+    "run": 50893555010,
+    "job": 157095664610,
+    "artifact": 17478352559,
+    "source": "6df85c75b1fe91f6be585b3fff005de946659739",
+    "zip_sha256": "d32214e657fb061094e719ac3163ecfa4b1a006a256f617278b45eedca38ad43",
+    "resume_log_sha256": "687d9c565bb98ff955a09bd1025b76d7fc5640b72e72040765bc53e211d74b73",
+    "instrumentation_diff_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+    "shutdown_verified": true,
+    "initial_thread_version": 14,
+    "final_thread_version": 17,
+    "diagnostic_observation_seconds": 65,
+    "sampled_target_statements": [
+      {
+        "role": "derived-knowledge",
+        "vm_steps": 104741091,
+        "calls": 152019,
+        "fullscan_steps": 26147268,
+        "elapsed_ns": 1064000000,
+        "sql": "SELECT sql FROM main.sqlite_schema WHERE type='trigger' AND name=?;"
+      }
+    ]
+  },
+  "after-four-file": {
+    "run": 50894769821,
+    "job": 157099851265,
+    "artifact": 17477568341,
+    "source": "3b6c83d29b5de7fb0e76f0e14d8d405b0f966d90",
+    "zip_sha256": "14a8273da4da897f22e5f5ad03a3a72140fbe654636d93488e3fd9ced46a143f",
+    "resume_log_sha256": "26d17c06b6aba481950fa04f3d0209d35519784cd2fd36e0fd6469315f8f9c92",
+    "instrumentation_diff_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+    "shutdown_verified": true,
+    "initial_thread_version": 14,
+    "final_thread_version": 18,
+    "diagnostic_observation_seconds": 65,
+    "sampled_target_statements": [
+      {
+        "role": "derived-knowledge",
+        "vm_steps": 24789368,
+        "calls": 20521,
+        "fullscan_steps": 3529612,
+        "elapsed_ns": 380000000,
+        "sql": "SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' AND name IN(?1,?2,?3,?4,?5,?6,?7,?8,?9) ORDER BY name COLLATE BINARY;"
+      }
+    ]
+  },
+  "before-one-file": {
+    "run": 50893555010,
+    "job": 157095665100,
+    "artifact": 17478376254,
+    "source": "6df85c75b1fe91f6be585b3fff005de946659739",
+    "zip_sha256": "3b3dd611136393c8e5046d1c81869c5bab9360700fde11add121131fef4ca875",
+    "resume_log_sha256": "28ee1a568d0b5790e722dab838ee86fa420299f503bfd2518b1ed76cf3bd1644",
+    "instrumentation_diff_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+    "shutdown_verified": true,
+    "initial_thread_version": 53,
+    "final_thread_version": 56,
+    "diagnostic_observation_seconds": 65,
+    "sampled_target_statements": [
+      {
+        "role": "derived-single",
+        "vm_steps": 21860280,
+        "calls": 17992,
+        "fullscan_steps": 7196800,
+        "elapsed_ns": 524000000,
+        "sql": "SELECT count(*) FROM main.sqlite_schema WHERE name='ci_runtime_set_v1' COLLATE NOCASE;"
+      }
+    ]
+  },
+  "after-one-file": {
+    "run": 50894769821,
+    "job": 157099850525,
+    "artifact": 17478613451,
+    "source": "3b6c83d29b5de7fb0e76f0e14d8d405b0f966d90",
+    "zip_sha256": "ce63aa9c1dae63ac913f05c171d576a81c9e2326f19185c66a7a6da4e30ab85f",
+    "resume_log_sha256": "92a45ed7d5915393caeb8252b81ee722140e62972f268858172eca8860dd3b12",
+    "instrumentation_diff_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+    "shutdown_verified": true,
+    "initial_thread_version": 53,
+    "final_thread_version": 58,
+    "diagnostic_observation_seconds": 65,
+    "sampled_target_statements": []
+  }
+}
