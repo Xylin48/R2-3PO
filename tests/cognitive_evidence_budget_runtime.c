@@ -233,7 +233,12 @@ static void utf16_projection(void)
             "(1,'conversation_turn','ok'),"
             "(2,'conversation_turn',replace(hex(zeroblob(4097)),'0','a')),"
             "(3,'conversation_turn',replace(hex(zeroblob(1023)),'0','a')||'a'||char(128512,233,30028)),"
-            "(4,'conversation_turn',replace(hex(zeroblob(1024)),'0','a')||char(0));");
+            "(4,'conversation_turn',replace(hex(zeroblob(1024)),'0','a')||char(0));"
+            "INSERT INTO r2_log_events(id,event_type,summary,details) VALUES"
+            "(5,'conversation_turn',replace(hex(zeroblob(2048)),'0','a'),'ambiguous'||char(0));"
+            "INSERT INTO r2_log_events(id,utc_time,local_time,event_type) VALUES"
+            "(6,replace(hex(zeroblob(2048)),'0','a'),'ambiguous'||char(0),'conversation_turn'),"
+            "(7,replace(hex(zeroblob(2048)),'0','a'),'ambiguous'||char(0),zeroblob(8192));");
         ProjectionTrace trace={0};size_t fields=0;
         const R2EvidenceStorageColumn *storage=NULL;
         assert(!r2_evidence_queries_all(R2_EVIDENCE_LIFE_LOG,0,&trace.raw,&trace.metadata,
@@ -272,6 +277,21 @@ static void utf16_projection(void)
             R2_EVIDENCE_PAYLOAD_TOO_LARGE);
         assert(!page.records && oversized.id==4 && oversized.conversation_turn &&
             trace.storage_count==1 && trace.raw_count==1 && sqlite3_get_autocommit(db));
+        /* Exact prefix rejection must not fall back because an
+           unneeded later field has ambiguous UTF-16 storage. Retain
+           exact turn reporting even when the rejection precedes it. */
+        for(int64_t id=5;id<=7;id++) {
+            trace.raw_count=trace.storage_count=0;
+            assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,id-1,id,1,100,&page,&oversized)==
+                R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+            assert(!page.records && oversized.id==id && oversized.conversation_turn==(id!=7) &&
+                trace.storage_count==1 && !trace.raw_count && sqlite3_get_autocommit(db));
+        }
+        trace.raw_count=trace.storage_count=0;
+        assert(!r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,0,7,7,21,&page,&oversized));
+        assert(page.count==1 && page.next_after_id==1 && page.has_more && !oversized.id &&
+            trace.storage_count==1 && trace.raw_count==1);
+        r2_evidence_release(&page);
         assert(sqlite3_trace_v2(db,0,NULL,NULL)==SQLITE_OK);sqlite3_free(trace.expanded);
         assert(sqlite3_close(db)==SQLITE_OK);
     }

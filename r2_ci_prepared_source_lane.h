@@ -31,14 +31,20 @@ typedef struct {
     const R2CICoordinator *owner;
     int64_t requested,selected;
     R2CITurnScan scan;
-    int found,manual,cleanup;
+    int found,manual,cleanup,queue_attempted;
 } R2CIPreparedSourceSnapshot;
 static inline int r2_ci_prepared_source_snapshot_read(sqlite3 *index,void *context)
 {
     R2CIPreparedSourceSnapshot *c=context;R2CIPreparedConnections *p=c->p;
-    if(index!=p->knowledge || r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) ||
-        sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int rc=-1;
+    if(index!=p->knowledge || r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest)) return -1;
+    c->queue_attempted=1;
+    int rc=sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL);
+    if(rc!=SQLITE_OK) {
+        if(r2_ci_prepared_aux_reservation_blocked(p->queue,rc)) c->queue_attempted=0;
+        if(r2_ci_prepared_rollback_owned(p->queue)) c->cleanup=1;
+        return -1;
+    }
+    rc=-1;
     if(r2_ci_prepared_queue_binding_proof_tx(p->queue,&p->manifest,&p->queue_integrity)) goto done;
     int n=r2_ci_turn_feed_selected_tx(p->episodic,&c->owner->queue,&c->selected);
     if(n<0) goto done;
@@ -66,7 +72,11 @@ static inline int r2_ci_prepared_source_snapshot(R2CIPreparedConnections *p,cons
     R2CIPreparedSourceSnapshot c={.p=p,.owner=owner,.requested=id};
     int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_source_snapshot_read,&c);
     if(n || c.cleanup) {
-        p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        /* Source reservation refusal never enters the queue owner.
+           Do not replace or discard its previously authenticated sample.
+           Real queue/receipt errors and uncertain releases still clear it. */
+        if(c.queue_attempted || n==-2 || c.cleanup)
+            p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
         return n==-2 || c.cleanup?-2:-1;
     }
     if(c.found) {*out=c.scan;*manual=c.manual;}

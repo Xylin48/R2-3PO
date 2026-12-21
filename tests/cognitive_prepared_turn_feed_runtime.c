@@ -54,6 +54,24 @@ static int snapshot_proof_fixture(R2CIPreparedConnections *p,const R2CICoordinat
     checks=0;
     if(r2_ci_prepared_source_snapshot(p,owner,original.id,&again,&manual)!=1 || manual ||
         !same_scan(&original,&again) || (reusable && checks)) goto done;
+    /* Hold the source reservation on a separate handle. The actual
+       snapshot wrapper must not clear an unvisited queue witness. */
+    checks=0;
+    sqlite3 *source_busy=NULL;R2CIPreparedAuxIntegrityProof saved=p->queue_integrity;
+    if(sqlite3_open_v2(sqlite3_db_filename(p->episodic,"main"),&source_busy,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
+        sqlite3_exec(source_busy,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_busy_timeout(p->episodic,0)!=SQLITE_OK) {
+        if(source_busy) sqlite3_close(source_busy);
+        goto done;
+    }
+    int refused=r2_ci_prepared_source_snapshot(p,owner,0,&again,&manual);
+    int released_source=sqlite3_exec(source_busy,"ROLLBACK;",NULL,NULL,NULL);
+    int closed_source=sqlite3_close(source_busy);
+    if(refused!=-1 || again.id || manual || released_source!=SQLITE_OK || closed_source!=SQLITE_OK ||
+        !r2_ci_prepared_aux_connections(p) || checks || saved.valid!=p->queue_integrity.valid ||
+        (saved.valid && !r2_ci_prepared_cut_version_equal(&saved.version,&p->queue_integrity.version))) goto done;
+    if(r2_ci_prepared_source_snapshot(p,owner,0,&again,&manual)!=1 || manual ||
+        !same_scan(&original,&again) || (reusable && checks)) goto done;
     /* An actual same-handle no-op write invalidates the version witness. */
     if(sqlite3_exec(p->queue,"UPDATE main.ci_job SET observation=observation WHERE id=(SELECT min(id) FROM main.ci_job);",NULL,NULL,NULL)!=SQLITE_OK ||
         sqlite3_changes(p->queue)!=1) goto done;

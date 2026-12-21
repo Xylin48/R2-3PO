@@ -405,14 +405,26 @@ static inline int r2_evidence_utf16_cost(sqlite3_blob *blob,int bytes,int little
 #endif
 
 static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
-    const R2EvidenceStorageColumn *columns,size_t fields,R2EvidenceOwner owner,int encoding,int64_t *out,int *turn)
+    const R2EvidenceStorageColumn *columns,size_t fields,R2EvidenceOwner owner,int encoding,
+    size_t remaining,int need_turn,int64_t *out,int *turn)
 {
 #ifdef SQLITE_OMIT_INCRBLOB
-    (void)db;(void)st;(void)columns;(void)fields;(void)owner;(void)encoding;(void)out;(void)turn;
+    (void)db;(void)st;(void)columns;(void)fields;(void)owner;(void)encoding;
+    (void)remaining;(void)need_turn;(void)out;(void)turn;
     return R2_EVIDENCE_STORAGE_UNSUPPORTED;
 #else
     int64_t total=0;*turn=0;
     for(size_t i=0;i<fields;i++) {
+        /* The original copy loop stops at the first unaffordable
+           field. Its only later access is the Life Log type on an
+           oversized FIRST record when the caller requested detail.
+           An exact rejected prefix needs no cost for later fields. */
+        int rejected=(uint64_t)total>(uint64_t)remaining;
+        int tag=need_turn && owner==R2_EVIDENCE_LIFE_LOG && i==R2_EVIDENCE_LOG_TYPE;
+        if(rejected) {
+            if(!need_turn || owner!=R2_EVIDENCE_LIFE_LOG || i>R2_EVIDENCE_LOG_TYPE) break;
+            if(!tag) continue;
+        }
         int typecol=(int)(2*i+1),rowcol=typecol+1;
         if(sqlite3_column_type(st,typecol)!=SQLITE_TEXT) return -1;
         const char *kind=(const char *)sqlite3_column_text(st,typecol);
@@ -422,6 +434,9 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
             if(strcmp(kind,"null") && strcmp(kind,"integer") && strcmp(kind,"real")) return -1;
             continue;
         }
+        /* After rejection, a non-TEXT type cannot be a turn tag.
+           There is no reason to open its payload just for reporting. */
+        if(rejected && !is_text) break;
         if(!columns[i].table || !columns[i].column || sqlite3_column_type(st,rowcol)!=SQLITE_INTEGER)
             return R2_EVIDENCE_STORAGE_UNSUPPORTED;
         sqlite3_blob *blob=NULL;
@@ -434,7 +449,7 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
             return rc==SQLITE_ERROR?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;
         }
         int bytes=sqlite3_blob_bytes(blob),length=bytes,measured=0;
-        int compare_turn=owner==R2_EVIDENCE_LIFE_LOG && i==R2_EVIDENCE_LOG_TYPE && is_text;
+        int compare_turn=tag && is_text;
         if(bytes<0) measured=-1;
         else if(is_text && encoding!=R2_EVIDENCE_ENCODING_UTF8) {
             measured=r2_evidence_utf16_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
@@ -447,6 +462,7 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
         }
         if(sqlite3_blob_close(blob)!=SQLITE_OK) return -1;
         if(measured) return measured;
+        if(rejected) break;
         total+=(int64_t)length+1;
     }
     *out=total;return 0;
@@ -491,7 +507,8 @@ static inline int r2_evidence_read_metadata_mode_sqlite(sqlite3 *db,const char *
         if(count==limit) {more=1;break;}
         int64_t cost=0;int turn=0;
         if(storage) {
-            int measured=r2_evidence_storage_cost(db,meta,storage,fields,owner,encoding,&cost,&turn);
+            int measured=r2_evidence_storage_cost(db,meta,storage,fields,owner,encoding,
+                remaining,!count && oversized && owner==R2_EVIDENCE_LIFE_LOG,&cost,&turn);
             if(measured) {status=measured;goto done;}
         } else {
             cost=sqlite3_column_int64(meta,1);
