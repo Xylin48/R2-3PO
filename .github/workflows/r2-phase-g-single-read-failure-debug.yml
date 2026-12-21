@@ -1,0 +1,109 @@
+name: Diagnose exact failed single-file regression binary and retained input
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-single-read-failure-debug.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Preserve original archives and inspect failure with original debug binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/single-read-076bc8c"
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17492278439 2355452 c8584740de1fa571a72e2afbfad8b0f2e28249c7a1b4ed73a372db3828e9dc88 regression-ordinary
+          17492626374 5102956 093674f9b92685b3233b3a4a56d0cb6db96f5c9e56a7a6453c7a9013f7b4e729 regression-leak
+          ARTIFACTS
+          stage="$RUNNER_TEMP/original-failure"
+          mkdir -p "$stage"
+          unzip -p "$base/raw/regression-ordinary.zip" single-read-regression.tar.xz > "$stage/original.tar.xz"
+          tar -xf "$stage/original.tar.xz" -C "$stage"
+          test "$(cat "$stage/source-revision")" = 076bc8c1b079ffdb409ec345fefbd776a5832dfe
+          test "$(cat "$stage/fixture-exit-status")" = 1
+          binary="$stage/fixtures/bin/cognitive_single_file_binding_runtime"
+          db="$stage/fixtures/cognitive_single_file_binding_runtime/detached.db"
+          sha256sum "$binary" "$db" > "$base/original-binary-and-input.sha256"
+          if ! command -v gdb >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq gdb; fi
+          cat > "$stage/inspect.gdb" <<'GDB'
+          set pagination off
+          set confirm off
+          set breakpoint pending off
+          break exercise_operations
+          commands
+          silent
+          printf "entered exercise_operations\n"
+          continue
+          end
+          break exercise_gap_repair
+          commands
+          silent
+          printf "entered exercise_gap_repair\n"
+          continue
+          end
+          break exercise_selected_classification
+          commands
+          silent
+          printf "entered selected classification\n"
+          continue
+          end
+          break exercise_reasoning_read_plan
+          commands
+          silent
+          printf "entered new read plan test\n"
+          continue
+          end
+          break cognitive_single_file_binding_runtime.c:429
+          commands
+          silent
+          printf "preflight rc=%d scans=%u ok=%d\n",rc,scans,ok
+          continue
+          end
+          break cognitive_single_file_binding_runtime.c:435
+          commands
+          silent
+          printf "plan rc=%d scans=%u ok=%d thread=%lld planthread=%lld version=%lld original=%lld\n",rc,scans,ok,(long long)thread.id,(long long)plan.thread,(long long)plan.version,(long long)original->version
+          continue
+          end
+          break cognitive_single_file_binding_runtime.c:444
+          commands
+          silent
+          printf "wrong expectation rc=%d scans=%u ok=%d\n",rc,scans,ok
+          continue
+          end
+          break cognitive_single_file_binding_runtime.c:447
+          commands
+          silent
+          printf "read test terminal ok=%d\n",ok
+          continue
+          end
+          run
+          GDB
+          set +e
+          gdb -q -batch -x "$stage/inspect.gdb" --args "$binary" "$db" d317f534fb4a68fb29b3ed5f913626efc570b3b346a2be7877abefb44735bae1 ba9cfbb72b2d47a7a4260f53cb83a828c5dd96a99a1d1b75556aecbd3bc3cd2f 312dfaacacd335927e1ab50d8dc87bf788033f53358914859171982e9fc88688 b1d89096dbe4bfcb9e196978f97b0c4883c1d3ff0755ab1c6eda4eb8b810da4e ccf6f1519bd8331270364bbb5f5328ffe02f3e32e6a27b907bbc71a751ad1caa 31d316c02796677a0f70ce0da0bb8cef c46b94e98589dfa05cc2d5d4f822a598 9904f96c84c6c26b5cd8e00e9039e001 ea32dc4cda42526d45832f5055e625eb --exercise 2>&1 | tee "$base/original-debug.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          printf '%s\n' "$status" > "$base/debugger-exit-status"
+          sha256sum -c "$base/original-binary-and-input.sha256"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain failed draft exact artifacts and original binary debugging'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
