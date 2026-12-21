@@ -312,7 +312,7 @@ typedef struct {
     R2CIPreparedGroup pending;
     R2CIPreparedCutVersion version[2];
     int valid,fk_checked,phase; /* 0 current, 1 authenticated pending, 2 applied awaiting ACK */
-    int checked_span_width; /* authenticated complete source history, pending/replay only */
+    int checked_span_width; /* authenticated complete source replacement-span widths */
     int tail_images_checked; /* phase 0: final images of this exact acknowledged tail */
     int direct_preview; /* phase 1 only: exact typed replay without extra DML */
     int canonical_preview; /* phase 1: complete typed canonical mutation witness */

@@ -141,6 +141,7 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
         if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) {
             state=R2_CI_PREPARED_OPEN_CURRENT;
             r2_ci_prepared_cut_proof_record_tx(source,target,m,proof,&sampled,&a,1);
+            if(proof && proof->valid) proof->checked_span_width=full_history;
         }
     } else if(r2_ci_prepared_cursor_group(&b,&g)) {
         if(!r2_ci_prepared_group_images_tx(source,target,m,&g,0) &&

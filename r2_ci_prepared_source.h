@@ -12,14 +12,14 @@
 typedef struct {R2CIPreparedRow before,after;int has_before;} R2CIPreparedSourceDelta;
 typedef struct {
     sqlite3 *db;int64_t first;
-    int span_write,turn_write,scan_write,denied,canonical_write;
+    int span_write,span_insert_authorized,turn_write,scan_write,denied,canonical_write;
     int witness_enabled,bounded,scope,unscoped;
     size_t delta_count;
     R2CIPreparedSourceDelta delta[3];
 } R2CIPreparedSourceWriter;
 /* Disposable witness for this one guarded staging transaction.
  * It is not a persisted history certificate or a successful commit. */
-typedef struct {int prefix_untouched,canonical_untouched,canonical_complete,rollback_retry;} R2CIPreparedStageWitness;
+typedef struct {int prefix_untouched,canonical_untouched,canonical_complete,rollback_retry,checked_span_width;} R2CIPreparedStageWitness;
 typedef int (*R2CIPreparedSourceWrite)(R2CIPreparedSourceWriter *,void *);
 typedef enum {
     R2_CI_PREPARED_SOURCE_CLEANUP_FAILED=-2,
@@ -88,7 +88,9 @@ static inline int r2_ci_prepared_source_authorize(void *context,int action,const
             return SQLITE_OK;
         }
         if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_event_v1") && r2_ci_prepared_capture_program(program)) return SQLITE_OK;
-        if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_ref_replace_v1") && w->span_write && !program) return SQLITE_OK;
+        if(action==SQLITE_INSERT && !strcmp(first,"r2_ci_projection_ref_replace_v1") && w->span_write && !program) {
+            w->span_insert_authorized=1;return SQLITE_OK;
+        }
         /* Typed turn publication writes only authoritative episode data.
            The canonical ref is still captured and previewed normally. */
         if(w->turn_write && !program && ((action==SQLITE_INSERT &&
@@ -258,7 +260,7 @@ static inline int r2_ci_prepared_stage_meta_tx(sqlite3 *db,int operation,int64_t
  * This routine publishes no transaction and performs no native I/O. */
 static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIPreparedManifest *m,
     R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out,
-    const R2CIPreparedCursor *authenticated,R2CIPreparedStageWitness *witness)
+    const R2CIPreparedCursor *authenticated,int checked_width,R2CIPreparedStageWitness *witness)
 {
     if(witness) *witness=(R2CIPreparedStageWitness){0};
     if(!out) return -1;
@@ -288,16 +290,23 @@ static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIP
         return -1;
     }
     if(r2_ci_prepared_event_head_tx(db,&last) || last<head) return -1;
+    /* Metadata tracing excludes indirect writes from the staging
+       statements. The source callback may change the span table only
+       through the observed typed insert; that case retains full overlap. */
+    checked_width=checked_width && metadata_only && !w.span_insert_authorized;
     R2CIPreparedGroup group={0};
     if(last>head) {
         group.first=first;group.last=last;
-        if(r2_ci_prepared_group_hash_tx(db,m,first,last,group.digest)) return -1;
+        int hash=checked_width?r2_ci_prepared_group_hash_span_tx(db,m,first,last,
+            R2_CI_PREPARED_SPAN_CHECKED_WIDTH,group.digest):r2_ci_prepared_group_hash_tx(db,m,first,last,group.digest);
+        if(hash) return -1;
         if(r2_ci_prepared_stage_meta_tx(db,1,first,&group,&metadata_only)) return -1;
     }
     if(r2_ci_prepared_stage_meta_tx(db,2,first,NULL,&metadata_only) ||
         r2_ci_prepared_role_identity_tx(db,m,R2_CI_PREPARED_EPISODIC,&verify) ||
         !r2_ci_prepared_cursor_equal(&cursor,&verify)) return -1;
-    R2CIPreparedGroup readback={0};rc=r2_ci_prepared_group_next_tx(db,m,head,&readback);
+    checked_width=checked_width && metadata_only;
+    R2CIPreparedGroup readback={0};rc=r2_ci_prepared_group_next_span_tx(db,m,head,checked_width,&readback);
     if(last==head?rc!=0:
         rc!=1 || readback.first!=first || readback.last!=last || memcmp(readback.digest,group.digest,32)) return -1;
     /* The callback authorizer cannot update/delete old group metadata
@@ -311,12 +320,13 @@ static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIP
         witness->prefix_untouched=metadata_only;
         witness->canonical_untouched=metadata_only && !w.canonical_write && last==head;
         witness->canonical_complete=metadata_only && last>head && r2_ci_prepared_source_witness_matches(&w,&group);
+        witness->checked_span_width=checked_width;
     }
     *out=group;return last==head?0:1;
 }
 static inline int r2_ci_prepared_stage_group_tx(sqlite3 *db,const R2CIPreparedManifest *m,
     R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out)
-{return r2_ci_prepared_stage_group_observed_tx(db,m,write,context,out,NULL,NULL);}
+{return r2_ci_prepared_stage_group_observed_tx(db,m,write,context,out,NULL,0,NULL);}
 /* Source writer first; target writer is only a rollback-only constraint
  * preview held through source commit. Publication/ACK remains independent.
  * Comparing all canonical rows also rejects uncaptured source mutations. */
@@ -337,7 +347,8 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
        the preview. Otherwise the original independent delivery checks
        are still necessary before publishing an owned pending proof. */
     reusable=proof && proof->valid && proof->fk_checked;
-    if(reusable && !proof->tail_images_checked && r2_ci_prepared_prior_images_tx(source,target,m,&cut)) reusable=0;
+    if(reusable && !proof->tail_images_checked &&
+        r2_ci_prepared_prior_images_tx(source,target,m,&cut,proof->checked_span_width)) reusable=0;
     if(reusable) {
         start=*proof;
         start.tail_images_checked=1;
@@ -347,7 +358,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
     target_guard_installed=1;
     sqlite3_int64 target_changes=sqlite3_total_changes64(target);
     int rc=r2_ci_prepared_stage_group_observed_tx(source,m,write,context,&group,
-        reusable?&cut:NULL,reusable?&stage:NULL);
+        reusable?&cut:NULL,start.checked_span_width,reusable?&stage:NULL);
     if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {guard_cleanup=1;goto done;}
     target_guard_installed=0;
     if(target_guard.denied || sqlite3_next_stmt(target,NULL) ||
@@ -387,7 +398,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
         if(sqlite3_set_authorizer(target,r2_ci_prepared_projection_trace,&preview_trace)!=SQLITE_OK) goto done;
         target_guard_installed=1;
     }
-    int preview=rc?r2_ci_prepared_group_images_observed_tx(source,target,m,&group,1,&direct):0;
+    int preview=rc?r2_ci_prepared_group_images_span_tx(source,target,m,&group,1,&direct,stage.checked_span_width):0;
     if(target_guard_installed) {
         if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {guard_cleanup=1;goto done;}
         target_guard_installed=0;
@@ -409,6 +420,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
         r2_ci_prepared_cursor_equal(&cut,&next.cursor) && r2_ci_prepared_cursor_equal(&cut,&next.target_cursor) &&
         (rc?group.first==cut.after+1 && group.last==next.head:next.head==cut.after)) {
         next.fk_checked=1;next.phase=rc?1:0;next.pending=group;
+        next.checked_span_width=stage.checked_span_width;
         next.tail_images_checked=local_only;
         next.direct_preview=preview_tracing && direct && !preview_trace.uncertain && !preview_trace.indirect;
         next.canonical_preview=bounded;

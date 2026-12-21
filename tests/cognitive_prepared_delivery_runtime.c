@@ -54,7 +54,7 @@ static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManif
         R2CIPreparedDeliveryResult expected=i%2?R2_CI_PREPARED_DELIVERY_ACKED:R2_CI_PREPARED_DELIVERY_APPLIED;
         int checked_before=scans.checked_width;
         if(r2_ci_prepared_recover_one_proof(source,target,m,&proof,out)!=expected ||
-            (reusable && (!proof.valid || proof.phase!=(i==3?0:i%2?1:2) || proof.checked_span_width!=(i!=3) ||
+            (reusable && (!proof.valid || proof.phase!=(i==3?0:i%2?1:2) || !proof.checked_span_width ||
                 scans.prefix || scans.overlap || (fk_status && scans.fk) ||
                 (i%2==0 && scans.checked_width<=checked_before)))) goto done;
     }

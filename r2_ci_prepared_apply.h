@@ -237,7 +237,7 @@ static inline int r2_ci_prepared_group_images_tx(sqlite3 *source,sqlite3 *target
  * a current proof across a new pending source append. At zero the
  * current-cut proof already checked the sealed seed. */
 static inline int r2_ci_prepared_prior_images_tx(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,const R2CIPreparedCursor *cursor)
+    const R2CIPreparedManifest *m,const R2CIPreparedCursor *cursor,int checked_width)
 {
     if(!cursor || cursor->after<0) return -1;
     if(!cursor->after) return 0;
@@ -248,10 +248,9 @@ static inline int r2_ci_prepared_prior_images_tx(sqlite3 *source,sqlite3 *target
     int64_t first=rc==SQLITE_ROW?sqlite3_column_int64(st,0):0;
     int ok=rc==SQLITE_ROW && first>0 && first<=cursor->after && r2_ci_prepared_int(st,0,first) &&
         sqlite3_step(st)==SQLITE_DONE;
-    R2CIPreparedGroup group={0};
-    if(sqlite3_finalize(st)!=SQLITE_OK || !ok ||
-        r2_ci_prepared_group_next_tx(source,m,first-1,&group)!=1 || group.last!=cursor->after ||
-        memcmp(group.digest,cursor->digest,32)) return -1;
-    return r2_ci_prepared_group_images_tx(source,target,m,&group,0);
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    R2CIPreparedGroup group={.first=first,.last=cursor->after};
+    memcpy(group.digest,cursor->digest,32);
+    return r2_ci_prepared_group_images_span_tx(source,target,m,&group,0,NULL,checked_width);
 }
 #endif

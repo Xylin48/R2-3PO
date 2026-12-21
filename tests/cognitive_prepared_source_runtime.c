@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include "r2_ci_prepared_open.h"
 typedef struct {const char *mode;const R2CIPreparedManifest *m;sqlite3 *target;} Fixture;
-typedef struct {unsigned rows,prefix,fk,tail;} ProofTrace;
+typedef struct {unsigned rows,prefix,fk,tail,overlap,checked_width;} ProofTrace;
 static int trace_reads(unsigned mask,void *context,void *stmt,void *detail)
 {
     (void)detail;ProofTrace *t=context;
@@ -11,6 +11,10 @@ static int trace_reads(unsigned mask,void *context,void *stmt,void *detail)
     if(!strcmp(sql,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;")) t->prefix++;
     if(!strcmp(sql,"PRAGMA main.foreign_key_check;")) t->fk++;
     if(!strcmp(sql,"SELECT first FROM main.r2_ci_projection_group_v1 WHERE last=?;")) t->tail++;
+    if(strstr(sql,"r2_ci_projection_ref_replace_v1")) {
+        if(strstr(sql,"last>=?2 AND first<=?1")) t->overlap++;
+        if(strstr(sql,"first BETWEEN ?3 AND ?1 AND last>=?2")) t->checked_width++;
+    }
     return 0;
 }
 static int reject_commit(void *context) {(void)context;return 1;}
@@ -122,16 +126,20 @@ static int owned_cycle(sqlite3 *a,sqlite3 *b,const R2CIPreparedManifest *m,
     f.mode=side_effect?"replace-again":"direct-batch";
     if(r2_ci_prepared_write_source_proof(a,b,m,&proof,mutate,&f,&group)!=R2_CI_PREPARED_SOURCE_COMMITTED ||
         !group.first || !group.last || !x.rows || !y.rows || !x.fk || !y.fk ||
-        (owned && (!proof.valid || proof.phase!=1 || proof.direct_preview==side_effect || y.prefix))) goto done;
+        (owned && (!proof.valid || proof.phase!=1 || proof.direct_preview==side_effect ||
+            proof.checked_span_width==side_effect || y.prefix ||
+            (side_effect?!x.overlap:(x.overlap || !x.checked_width))))) goto done;
     x=(ProofTrace){0};y=(ProofTrace){0};
     if(r2_ci_prepared_project_next_proof(a,b,m,&proof,out)!=R2_CI_PREPARED_DELIVERY_APPLIED ||
         group.first!=out->first || group.last!=out->last || memcmp(group.digest,out->digest,32)) goto done;
-    if(owned && (!proof.valid || proof.phase!=2 || y.prefix ||
+    if(owned && (!proof.valid || proof.phase!=2 || proof.checked_span_width==side_effect || y.prefix ||
+        (!side_effect && (x.overlap || !x.checked_width)) ||
         (side_effect?(!x.rows || !y.rows || !y.fk):!trace_zero(&x,&y)))) goto done;
     x=(ProofTrace){0};y=(ProofTrace){0};
     if(r2_ci_prepared_ack_next_proof(a,b,m,&proof,out)!=R2_CI_PREPARED_DELIVERY_ACKED ||
         group.first!=out->first || group.last!=out->last || memcmp(group.digest,out->digest,32) ||
-        (owned && (!proof.valid || proof.phase || x.tail || !trace_zero(&x,&y)))) goto done;
+        (owned && (!proof.valid || proof.phase || proof.checked_span_width==side_effect ||
+            x.tail || !trace_zero(&x,&y)))) goto done;
     /* The exact ACK has already verified this group's final images.
        Repeated local-only writes at the same cut need no tail walk. */
     f.mode="identity";

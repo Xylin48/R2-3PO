@@ -316,13 +316,13 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next_proof(sqlite3 *
         !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
         retained.head==head && r2_ci_prepared_cursor_equal(&b,&retained.cursor) &&
         r2_ci_prepared_cursor_equal(&b,&retained.target_cursor)) {
+        retained.checked_span_width=checked_width;
         /* The exact ACK changed only the source cursor. Reuse the
          * authenticated target prefix and final images of the group just
          * acknowledged. Load the next sealed group independently. */
         if(b.after<head) {
             if(r2_ci_prepared_group_next_span_tx(source,m,b.after,checked_width,&retained.pending)==1) {
                 retained.phase=1;
-                retained.checked_span_width=checked_width;
             } else r2_ci_prepared_cut_proof_clear(&retained);
         } else retained.tail_images_checked=1;
         if(retained.valid) retained.fk_checked=1;
