@@ -50,8 +50,11 @@ static int proof_cycle(R2CIPreparedConnections *p,const R2CIJob *job,const char 
         sqlite3_exec(other,"PRAGMA foreign_keys=OFF;INSERT INTO ci_turn_receipt SELECT generation,owner,999999,revision,digest,method,999999 FROM ci_turn_receipt LIMIT 1;",NULL,NULL,NULL)!=SQLITE_OK ||
         sqlite3_changes(other)!=1) goto done;
     source_fk=queue_fk=0;again=0;
+    R2CIPreparedAuxIntegrityProof prior_queue=p->queue_integrity;
     if(r2_ci_prepared_consolidation_ack(p,job,&again)!=R2_CI_PREPARED_ACK_FAILED ||
-        again || !source_fk || p->source_integrity.valid ||
+        again || !source_fk || queue_fk || p->source_integrity.valid ||
+        prior_queue.valid!=p->queue_integrity.valid ||
+        (prior_queue.valid && !r2_ci_prepared_cut_version_equal(&prior_queue.version,&p->queue_integrity.version)) ||
         sqlite3_exec(other,"DELETE FROM ci_turn_receipt WHERE native_id=999999;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
     if(r2_ci_prepared_consolidation_ack(p,job,&again)!=expected || again!=first) goto done;
     *episode=first;rc=expected;

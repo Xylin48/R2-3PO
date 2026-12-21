@@ -104,7 +104,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_dispose(R2CIPreparedConne
         !r2_ci_prepared_aux_connections(p) ||
         sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     sqlite3 *source=p->episodic,*queue=p->queue;R2CIRegistryOwner owner={0};R2CIRevision revision={0};
-    R2CIJob actual={0};int64_t episode=0;R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;
+    R2CIJob actual={0};int64_t episode=0;R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0,queue_attempted=0;
     R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
@@ -112,8 +112,9 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_dispose(R2CIPreparedConne
         (observed->has_revision && (!r2_evidence_key_equal(&observed->revision.key,&job->input.key) ||
             r2_ci_revision_read_tx(source,&job->input.key,&revision)!=1 || !r2_ci_prepared_revision_equal(&revision,&observed->revision))) ||
         (replacement && (!observed->has_revision || !r2_ci_prepared_revision_equal(replacement,&observed->revision))) ||
-        r2_ci_receipt_tx(source,&job->input,&episode)!=0 ||
-        sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_write_begin_tx(p) ||
+        r2_ci_receipt_tx(source,&job->input,&episode)!=0) goto done;
+    queue_attempted=1;
+    if(sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_write_begin_tx(p) ||
         r2_ci_job_read_using_tx(queue,job->id,r2_ci_queue_legacy_identity,NULL,&actual)!=1 || !r2_ci_job_same_claim(job,&actual)) goto done;
     if(sqlite3_set_authorizer(queue,r2_ci_prepared_job_dispose_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
@@ -128,7 +129,10 @@ done:
     if(r2_ci_prepared_rollback_owned(queue)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
-    r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
+    /* A source-only refusal never entered the independent queue owner.
+       Retain its existing witness, not a newly inferred clean snapshot.
+       The next queue transaction still checks its exact versions. */
+    if(queue_attempted || cleanup) r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
     return status;
 }
 /* Keep the original incomplete-turn revision-following rule. Pending

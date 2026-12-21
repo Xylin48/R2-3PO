@@ -37,7 +37,21 @@ int main(int argc,char **argv)
         if(!strcmp(mode,"project-deny")) sqlite3_commit_hook(p.knowledge,deny,NULL);
         if(!strcmp(mode,"publish-deny")) sqlite3_commit_hook(p.episodic,deny_third,&f);
         if(!strcmp(mode,"wrong-attempt")) job.attempt++;
-        status=r2_ci_prepared_consolidation_process(&p,&job,reader,&f,atoi(argv[10]),&episode);
+        if(!strcmp(mode,"source-only-refusal")) {
+            R2CIPreparedEvidence observed={.has_revision=1,.resolution=R2_CI_RESOLVED,.revision=job.input};
+            if(r2_ci_registry_read_tx(p.episodic,job.input.key.owner,&observed.owner)!=1 ||
+                observed.owner.observation==INT64_MAX) return 2;
+            /* Valid-shaped but mismatched observation, rejected before
+               the queue transaction. Do not manufacture source evidence. */
+            observed.owner.observation++;
+            R2CIPreparedAuxIntegrityProof prior=p.queue_integrity;
+            sqlite3_int64 changes=sqlite3_total_changes64(p.queue);
+            status=r2_ci_prepared_job_dispose(&p,&job,&observed,R2_CI_JOB_DEFERRED,NULL);
+            if(status!=R2_CI_PREPARED_ACK_FAILED || sqlite3_total_changes64(p.queue)!=changes ||
+                prior.valid!=p.queue_integrity.valid ||
+                (prior.valid && (!r2_ci_prepared_cut_version_equal(&prior.version,&p.queue_integrity.version) ||
+                    prior.db!=p.queue_integrity.db))) return 2;
+        } else status=r2_ci_prepared_consolidation_process(&p,&job,reader,&f,atoi(argv[10]),&episode);
     }
     if(f.invalid || !r2_ci_prepared_aux_connections(&p) || !sqlite3_get_autocommit(db) || sqlite3_next_stmt(db,NULL) || (status!=0 && episode)) return 2;
     printf("%d:%d:%" PRId64 ":%" PRId64 ":%" PRId64 "\n",status,f.reads,episode,group.first,group.last);
