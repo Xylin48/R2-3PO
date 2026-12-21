@@ -1,6 +1,6 @@
 # R2-3PO Phase G continuation guide
 
-This guide carries the remaining Phase G work forward from verified state. Use it with the [companion prompt](R2_PHASE_G_CONTINUATION_PROMPT.md), the [cumulative handoff](handoff.md), the [return handoff](R2_PHASE_G_RETURN_HANDOFF.md), and the [permanent development information book](R2_DEVELOPMENT_INFORMATION_BOOK.md). The permanent book contains the creator’s enduring methodology. This guide contains the Phase G operating context, evidence and completion conditions.
+This guide carries the remaining Phase G work forward from verified state. Use it with the companion prompt you copied, the [cumulative handoff](handoff.md), the [return handoff](R2_PHASE_G_RETURN_HANDOFF.md), and the [permanent development information book](R2_DEVELOPMENT_INFORMATION_BOOK.md). The permanent book contains the creator’s enduring methodology. This guide contains the Phase G operating context, evidence and completion conditions.
 
 ## Where to pick up
 
