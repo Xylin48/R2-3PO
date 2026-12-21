@@ -1,0 +1,82 @@
+name: Read original post-scan V40 control failure without replay
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-post-scan-control-failure.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Independently read retained original foreground controls
+        env:
+          PYTHONOPTIMIZE: ""
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=3b6c83d29b5de7fb0e76f0e14d8d405b0f966d90
+          pinned="$RUNNER_TEMP/r2-pinned-v40"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50893135538"
+          export SOURCE="$source" BASE="$base" PYTHONPATH="$pinned/tests"
+          printf '%s  %s\n' 684fbb9686960d181d7a664f439d8e7daf274c3100f5f59a6ef58d780238260c "$base/raw/post-scan-sqlite-profile.zip" | sha256sum -c -
+          python3 -B - <<'PY'
+          from pathlib import Path
+          from hashlib import file_digest
+          import json,os,zipfile,tarfile,tempfile,shutil
+          from r2_cognitive_model_observation import verify_model_transcript,read_model_transcript
+          from r2_cognitive_workload_receipts import comparison_evidence
+          base=Path(os.environ["BASE"])
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp)
+              with zipfile.ZipFile(base/"raw/post-scan-sqlite-profile.zip") as z:
+                  (inner,)=[n for n in z.namelist() if n.endswith(".tar.xz")]
+                  with z.open(inner) as src,(root/"original.tar.xz").open("wb") as dst:
+                      shutil.copyfileobj(src,dst)
+              with tarfile.open(root/"original.tar.xz") as tf:
+                  tf.extractall(root,filter="data")
+              report=json.loads((root/"console.log").read_text())
+              assert report["candidate"]==os.environ["SOURCE"]
+              body=report["result"]
+              trials=body["results"]
+              comparison=comparison_evidence(trials)
+              assert all(body["comparison"][k]==v for k,v in comparison.items())
+              out={"source":report["candidate"],"comparison":comparison,"acceptance_errors":report["acceptance_errors"],"trials":[]}
+              actual=[]
+              for trial in trials:
+                  name=f'{trial["physical_layout"]}-{trial["drain_observer"]}' if trial["enabled"] else "disabled"
+                  (p,)=[p for p in root.rglob("model-transcript.json") if p.parent.name==name]
+                  row={"layout":trial["physical_layout"],"transcript_sha256":file_digest(p.open("rb"),"sha256").hexdigest(),"foreground":trial["foreground_requests"]}
+                  try:
+                      verify_model_transcript(p.parent,trial["model_observation"],strict=True,enabled=trial["enabled"],foreground_requests=trial["foreground_requests"])
+                      records,_=read_model_transcript(p.parent,trial["model_observation"])
+                      fg=[r for r in records if r["stage"]=="foreground_answer" and r["phase"] in ("initial_process","restart_process")]
+                      actual.append([{k:v for k,v in r["request"].items() if k!="messages"} for r in fg])
+                      row["transcript_verified"]=True
+                  except Exception as e:
+                      row["transcript_error"]=repr(e)
+                      actual.append(None)
+                  out["trials"].append(row)
+              for i,row in enumerate(out["trials"]):
+                  if i==0 or actual[i] is None or actual[0] is None: continue
+                  reference=out["trials"][0]["foreground"]
+                  candidate=row["foreground"]
+                  row["original_ordered_control_differences"]=[]
+                  for j,(a,b) in enumerate(zip(actual[0],actual[i])):
+                      if a!=b or reference[j]["marker"]!=candidate[j]["marker"]:
+                          row["original_ordered_control_differences"].append({"index":j,"reference_marker":reference[j]["marker"],"candidate_marker":candidate[j]["marker"],"reference_controls":a,"candidate_controls":b})
+                  row["reference_count"]=len(actual[0])
+                  row["candidate_count"]=len(actual[i])
+              (base/"post-scan-control-failure-readback.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+          PY
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base/post-scan-control-failure-readback.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Read original post-scan V40 transcript controls without new replay'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
