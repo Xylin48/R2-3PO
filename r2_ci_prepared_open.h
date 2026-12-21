@@ -108,8 +108,17 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
     R2CIPreparedCutProof sampled={0};
     int retained_pending=0;
     if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
-    if(!full_history && r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,1,&a)) {
-        state=R2_CI_PREPARED_OPEN_CURRENT;goto done;
+    if(!full_history && r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,0,&a)) {
+        if(proof->fk_checked) {state=R2_CI_PREPARED_OPEN_CURRENT;goto done;}
+        /* An unchanged authenticated canonical cut may lack only FK
+           evidence (for example, an earlier cold current-cut reader).
+           Establish the missing invariant independently in these
+           pinned snapshots; do not repeat the receipt/row proof.
+           A changed/unsupported witness still takes the full path. */
+        if(!r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target)) goto done;
+        if(r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,0,&a)) {
+            proof->fk_checked=1;state=R2_CI_PREPARED_OPEN_CURRENT;goto done;
+        }
     }
     if(!full_history && r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,1)) {
         state=R2_CI_PREPARED_OPEN_PENDING;retained_pending=1;goto done;

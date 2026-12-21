@@ -69,6 +69,22 @@ static int owned_cycle(sqlite3 *a,sqlite3 *b,const R2CIPreparedManifest *m,
         sqlite3_trace_v2(b,SQLITE_TRACE_STMT,trace_reads,&y)!=SQLITE_OK) return -99;
     int status=-99;
     if(!strcmp(mode,"proof-retry")) {
+        /* A cold canonical-only proof must be upgraded by independently
+           checking both FK sets, without walking the authenticated
+           canonical rows/receipt prefix again. Initial full open above
+           still proves complete history. */
+        r2_ci_prepared_cut_proof_clear(&proof);
+        R2CIPreparedCursor cold={0};
+        if(execute(a,"BEGIN IMMEDIATE;") || execute(b,"BEGIN;") ||
+            r2_ci_prepared_current_proof_tx(a,b,m,&proof,&cold) ||
+            r2_ci_prepared_rollback_owned(b) || r2_ci_prepared_rollback_owned(a) ||
+            proof.fk_checked) goto done;
+        int cold_owned=proof.valid;
+        x=(ProofTrace){0};y=(ProofTrace){0};
+        if(r2_ci_prepared_open_state_proof_checked(a,b,m,0,&proof)!=R2_CI_PREPARED_OPEN_CURRENT ||
+            !x.fk || !y.fk ||
+            (cold_owned && (!proof.valid || !proof.fk_checked || x.rows || y.rows || y.prefix))) goto done;
+        x=(ProofTrace){0};y=(ProofTrace){0};
         f.mode="known-retry";
         if(r2_ci_prepared_write_source_proof(a,b,m,&proof,mutate,&f,out)!=R2_CI_PREPARED_SOURCE_FAILED ||
             (owned && (!proof.valid || !trace_zero(&x,&y)))) goto done;
