@@ -14,6 +14,18 @@ static int aux_trace(unsigned mask,void *ctx,void *statement,void *unused)
     if(!strcmp(sql,"SELECT 1 FROM main.ci_thread WHERE target IS NOT ?1 LIMIT 1;")) trace->thread++;
     return 0;
 }
+static int deny_source_read(void *context,int action,const char *first,const char *second,const char *schema,const char *program)
+{
+    (void)context;(void)first;(void)second;(void)schema;(void)program;
+    return action==SQLITE_READ?SQLITE_DENY:SQLITE_OK;
+}
+static int same_aux_proof(const R2CIPreparedAuxIntegrityProof *a,const R2CIPreparedAuxIntegrityProof *b)
+{
+    return a->valid==b->valid && (!a->valid ||
+        (a->db==b->db && a->queue==b->queue &&
+        !memcmp(&a->manifest,&b->manifest,sizeof(a->manifest)) &&
+        r2_ci_prepared_cut_version_equal(&a->version,&b->version)));
+}
 static int aux_proof_fixture(R2CIPreparedConnections *p,const size_t quota[5],const char *work_path)
 {
     AuxTrace w={0},q={0};R2CIPreparedAuxBinding bound={0};
@@ -28,6 +40,17 @@ static int aux_proof_fixture(R2CIPreparedConnections *p,const size_t quota[5],co
     if(r2_ci_prepared_aux_binding(p,quota,&bound) ||
         (reusable_work && (w.fk || w.thread)) ||
         (reusable_queue && q.fk)) goto done;
+    /* A source-only refusal cannot invalidate untouched independent
+       role snapshots; neither combined binding nor job read succeeded. */
+    R2CIPreparedAuxIntegrityProof prior_work=p->work_integrity,prior_queue=p->queue_integrity;
+    R2CIJob refused={0};int64_t receipt=0;
+    if(sqlite3_set_authorizer(p->episodic,deny_source_read,NULL)!=SQLITE_OK) goto done;
+    int bind_failed=r2_ci_prepared_aux_binding(p,quota,&bound);
+    int read_failed=r2_ci_prepared_job_snapshot(p,1,&refused,&receipt);
+    if(sqlite3_set_authorizer(p->episodic,NULL,NULL)!=SQLITE_OK ||
+        bind_failed!=-1 || read_failed!=-1 || bound.workspace.next_id || refused.id || receipt ||
+        !same_aux_proof(&prior_work,&p->work_integrity) || !same_aux_proof(&prior_queue,&p->queue_integrity) ||
+        !r2_ci_prepared_aux_connections(p)) goto done;
     /* Even a no-op SQL update changes the owning handle's total changes.
        Neither a writer nor its later reader may reuse the old witness. */
     if(sqlite3_exec(p->work,"UPDATE main.ci_thread SET target=target WHERE id=1;",NULL,NULL,NULL)!=SQLITE_OK ||
@@ -39,13 +62,15 @@ static int aux_proof_fixture(R2CIPreparedConnections *p,const size_t quota[5],co
     if(sqlite3_open_v2(work_path,&other,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
         sqlite3_exec(other,"UPDATE main.ci_thread SET target=zeroblob(16) WHERE id=1;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
     w=q=(AuxTrace){0};
-    if(r2_ci_prepared_aux_binding(p,quota,&bound)!=-1 || w.thread!=1 || bound.workspace.next_id || p->work_integrity.valid) goto done;
+    prior_queue=p->queue_integrity;
+    if(r2_ci_prepared_aux_binding(p,quota,&bound)!=-1 || w.thread!=1 || bound.workspace.next_id || p->work_integrity.valid ||
+        !same_aux_proof(&prior_queue,&p->queue_integrity)) goto done;
     if(sqlite3_prepare_v2(other,"UPDATE main.ci_thread SET target=?1 WHERE id=1;",-1,&st,NULL)!=SQLITE_OK ||
         sqlite3_bind_blob(st,1,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16,SQLITE_STATIC)!=SQLITE_OK ||
         sqlite3_step(st)!=SQLITE_DONE) goto done;
     if(sqlite3_finalize(st)!=SQLITE_OK) {st=NULL;goto done;}st=NULL;
     w=q=(AuxTrace){0};
-    if(r2_ci_prepared_aux_binding(p,quota,&bound) || w.fk!=1 || w.thread!=1 || q.fk!=1) goto done;
+    if(r2_ci_prepared_aux_binding(p,quota,&bound) || w.fk!=1 || w.thread!=1 || q.fk!=!prior_queue.valid) goto done;
     /* Compatible but noncanonical table DDL. An unchanged guarded visit
        can reuse the exact proof, while a changed visit must scan again. */
     if(sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||

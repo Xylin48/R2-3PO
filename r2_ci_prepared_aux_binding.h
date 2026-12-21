@@ -314,15 +314,27 @@ static inline int r2_ci_prepared_aux_binding(R2CIPreparedConnections *p,const si
     if(!out) return -1;
     *out=(R2CIPreparedAuxBinding){0};R2CIPreparedAuxBinding v={0};
     if(!quota || !r2_ci_prepared_aux_connections(p) || sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    int ok=!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
-        sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,quota,&p->work_integrity,&v) &&
-        sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_queue_binding_proof_tx(p->queue,&p->manifest,&p->queue_integrity);
-    int a=r2_ci_prepared_rollback_owned(p->queue),b=r2_ci_prepared_rollback_owned(p->work),c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(!ok || a || b || c) {
-        p->work_integrity=p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};return -1;
+    int work_attempted=0,queue_attempted=0,work_bound=0,queue_bound=0;
+    if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest)) {
+        work_attempted=1;
+        int rc=sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL);
+        if(r2_ci_prepared_aux_reservation_blocked(p->work,rc)) work_attempted=0;
+        if(rc==SQLITE_OK &&
+            !r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,quota,&p->work_integrity,&v)) {
+            work_bound=1;queue_attempted=1;
+            rc=sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL);
+            if(r2_ci_prepared_aux_reservation_blocked(p->queue,rc)) queue_attempted=0;
+            if(rc==SQLITE_OK && !r2_ci_prepared_queue_binding_proof_tx(p->queue,&p->manifest,&p->queue_integrity))
+                queue_bound=1;
+        }
     }
+    int a=r2_ci_prepared_rollback_owned(p->queue),b=r2_ci_prepared_rollback_owned(p->work),c=r2_ci_prepared_rollback_owned(p->episodic);
+    /* A source refusal never visited either independent role. A later
+       queue refusal does not undo an already authenticated workspace
+       snapshot. Release uncertainty still invalidates both. */
+    if(a || b || c || (work_attempted && !work_bound)) p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
+    if(a || b || c || (queue_attempted && !queue_bound)) p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+    if(!work_bound || !queue_bound || a || b || c) return -1;
     *out=v;return 0;
 }
 /* Read one exact consolidation job and its original authoritative receipt.
@@ -334,16 +346,22 @@ static inline int r2_ci_prepared_job_snapshot(R2CIPreparedConnections *p,int64_t
     if(!out || !receipt) return -1;
     *out=(R2CIJob){0};*receipt=0;R2CIJob v={0};int64_t episode=0;int n=-1;
     if(id<=0 || !r2_ci_prepared_aux_connections(p) || sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
-    if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
-        sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK && !r2_ci_prepared_queue_binding_proof_tx(p->queue,&p->manifest,&p->queue_integrity)) {
-        n=r2_ci_job_read_using_tx(p->queue,id,r2_ci_queue_legacy_identity,NULL,&v);
-        if(n==1) {
-            int r=r2_ci_receipt_tx(p->episodic,&v.input,&episode);
-            if(r<0 || (v.state==R2_CI_JOB_ACKED && (r!=1 || episode!=v.episode))) n=-1;
+    int queue_attempted=0;
+    if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest)) {
+        queue_attempted=1;
+        int rc=sqlite3_exec(p->queue,"BEGIN;",NULL,NULL,NULL);
+        if(r2_ci_prepared_aux_reservation_blocked(p->queue,rc)) queue_attempted=0;
+        if(rc==SQLITE_OK && !r2_ci_prepared_queue_binding_proof_tx(p->queue,&p->manifest,&p->queue_integrity)) {
+            n=r2_ci_job_read_using_tx(p->queue,id,r2_ci_queue_legacy_identity,NULL,&v);
+            if(n==1) {
+                int r=r2_ci_receipt_tx(p->episodic,&v.input,&episode);
+                if(r<0 || (v.state==R2_CI_JOB_ACKED && (r!=1 || episode!=v.episode))) n=-1;
+            }
         }
     }
     int a=r2_ci_prepared_rollback_owned(p->queue),b=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || n<0) {p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};return -1;}
+    if(a || b || (queue_attempted && n<0)) p->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+    if(a || b || n<0) return -1;
     if(n==1) {*out=v;*receipt=episode;}
     return n;
 }
