@@ -1,0 +1,747 @@
+{
+  "post-scan-sqlite-profile": {
+    "acceptance_errors": [
+      "driver did not report a passing workload",
+      "matched corpus and foreground controls not established",
+      "driver execution receipt is incomplete",
+      "four-file projection completion not established"
+    ],
+    "candidate": "3b6c83d29b5de7fb0e76f0e14d8d405b0f966d90",
+    "comparison": {
+      "closed_projection": {
+        "all_four_file_cuts_current": false,
+        "current_result_indices": [],
+        "missing_result_indices": [],
+        "pending_result_indices": [
+          2
+        ]
+      },
+      "matched_corpus_and_foreground_controls": false,
+      "matched_initialized_seed": true,
+      "mismatches": [
+        {
+          "enabled": true,
+          "observer": "endpoints",
+          "reasons": [
+            "foreground request order or model controls differ"
+          ],
+          "result_index": 1,
+          "trial": 1
+        }
+      ],
+      "recent_priority_by_layout": {
+        "four-file": {
+          "completed_trials": 1,
+          "observed_trials": 1
+        },
+        "one-file": {
+          "completed_trials": 1,
+          "observed_trials": 1
+        },
+        "three-file": {
+          "completed_trials": 1,
+          "observed_trials": 1
+        }
+      },
+      "recent_priority_observed_all_layouts": true,
+      "reference_result_index": 0,
+      "scenario_context_coverage": true,
+      "scope": "complete archived conversation cohort coverage, content multiset and request controls only; context and local identities recorded separately"
+    },
+    "console_sha256": "9a19736bdc01e5099dd9f0cc8aeae2b7514a524536c7843044b3adf6dda036d8",
+    "driver_exit": 2,
+    "execution": {
+      "all_planned_trials_completed": true,
+      "failures": [],
+      "incomplete_reasons": [
+        "corpus or foreground controls differ",
+        "four-file projection incomplete at closed observation",
+        "enabled live drain incomplete"
+      ],
+      "planned": [
+        {
+          "elapsed_ms": 199611.48825600004,
+          "enabled": false,
+          "observer": "poll",
+          "physical_layout": "disabled",
+          "result_index": 0,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        },
+        {
+          "elapsed_ms": 207854.8786670001,
+          "enabled": true,
+          "observer": "endpoints",
+          "physical_layout": "three-file",
+          "result_index": 1,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        },
+        {
+          "elapsed_ms": 209543.86096700002,
+          "enabled": true,
+          "observer": "endpoints",
+          "physical_layout": "four-file",
+          "result_index": 2,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        },
+        {
+          "elapsed_ms": 208287.70806900001,
+          "enabled": true,
+          "observer": "endpoints",
+          "physical_layout": "one-file",
+          "result_index": 3,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        }
+      ]
+    },
+    "exit": 2,
+    "layouts": [
+      {
+        "closed_projection": null,
+        "derived_totals": {
+          "elapsed_ns": 25819000000,
+          "fullscan_steps": 2585649,
+          "statements": 1399426,
+          "vm_steps": 22739649
+        },
+        "drained": false,
+        "physical_layout": "three-file",
+        "profiles": {
+          "derived-index": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 1120313,
+              "cache_misses": 27,
+              "cache_spills": 0,
+              "cache_writes": 65584
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 171000000,
+              "transaction_max_ns": 8214469,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 60747,
+              "transaction_total_ns": 16440379741
+            },
+            "max_connection_end_cache_bytes": 1480504,
+            "page_cache_hit_fraction": 0.9999759001731617,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 14437000000,
+              "fullscan_steps": 2585649,
+              "readonly": 813320,
+              "sorts": 2715,
+              "statements": 849783,
+              "vm_steps": 17194909
+            },
+            "readonly_result_rows": 686722,
+            "transaction_available": 1
+          },
+          "derived-queue": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 322200,
+              "cache_misses": 9,
+              "cache_spills": 0,
+              "cache_writes": 36408
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 77000000,
+              "transaction_max_ns": 6755827,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 10857,
+              "transaction_total_ns": 7101202628
+            },
+            "max_connection_end_cache_bytes": 575288,
+            "page_cache_hit_fraction": 0.9999720678193347,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 7697000000,
+              "fullscan_steps": 0,
+              "readonly": 217033,
+              "sorts": 0,
+              "statements": 236033,
+              "vm_steps": 2747720
+            },
+            "readonly_result_rows": 203462,
+            "transaction_available": 1
+          },
+          "derived-workspace": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 295097,
+              "cache_misses": 10,
+              "cache_spills": 0,
+              "cache_writes": 5430
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 19000000,
+              "transaction_max_ns": 7763533,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 42512,
+              "transaction_total_ns": 3921964438
+            },
+            "max_connection_end_cache_bytes": 170568,
+            "page_cache_hit_fraction": 0.9999661139857746,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 3685000000,
+              "fullscan_steps": 0,
+              "readonly": 308180,
+              "sorts": 2556,
+              "statements": 313610,
+              "vm_steps": 2797020
+            },
+            "readonly_result_rows": 178739,
+            "transaction_available": 1
+          },
+          "foreground-index": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 337,
+              "cache_misses": 79,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 1728838,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 3,
+              "transaction_total_ns": 5006526
+            },
+            "max_connection_end_cache_bytes": 127032,
+            "page_cache_hit_fraction": 0.8100961538461539,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 1000000,
+              "fullscan_steps": 561,
+              "readonly": 316,
+              "sorts": 0,
+              "statements": 316,
+              "vm_steps": 11988
+            },
+            "readonly_result_rows": 606,
+            "transaction_available": 3
+          },
+          "foreground-queue": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 18,
+              "cache_misses": 18,
+              "cache_spills": 0,
+              "cache_writes": 15
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 1117099,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 3,
+              "transaction_total_ns": 3004044
+            },
+            "max_connection_end_cache_bytes": 31288,
+            "page_cache_hit_fraction": 0.5,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 3000000,
+              "fullscan_steps": 0,
+              "readonly": 27,
+              "sorts": 0,
+              "statements": 33,
+              "vm_steps": 489
+            },
+            "readonly_result_rows": 51,
+            "transaction_available": 3
+          },
+          "native-memory": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 12,
+              "cache_misses": 22,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 43612,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 1,
+              "transaction_total_ns": 43612
+            },
+            "max_connection_end_cache_bytes": 44864,
+            "page_cache_hit_fraction": 0.35294117647058826,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 1000000,
+              "fullscan_steps": 97,
+              "readonly": 7,
+              "sorts": 0,
+              "statements": 8,
+              "vm_steps": 747
+            },
+            "readonly_result_rows": 6,
+            "transaction_available": 1
+          },
+          "native-memory-retrieval": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 6,
+              "cache_misses": 24,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 39984,
+            "page_cache_hit_fraction": 0.2,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 9,
+              "readonly": 3,
+              "sorts": 0,
+              "statements": 3,
+              "vm_steps": 102
+            },
+            "readonly_result_rows": 306,
+            "transaction_available": 3
+          }
+        },
+        "progress": null,
+        "restart_log_sha256": "50675394b4114a8d42c51ccd70b30c965a476ec348dfee84503f62455139331c",
+        "scheduler": {
+          "acknowledged": 2714,
+          "attention": 2552,
+          "blocked": 0,
+          "concept": 2551,
+          "concept_source": 0,
+          "deferred": 0,
+          "delivery": 2715,
+          "fast_slices": 1686,
+          "feed": 0,
+          "foreground_skips": 0,
+          "historical": 2551,
+          "knowledge": 2551,
+          "maintenance": 2552,
+          "optional": 1,
+          "prospective": 2551,
+          "recent": 164,
+          "recent_offers": 163,
+          "refresh": 2551,
+          "slices": 1686,
+          "superseded": 0,
+          "units": 22488,
+          "work_ms": 36226,
+          "yielded": 0
+        }
+      },
+      {
+        "closed_projection": {
+          "ack_digest": "00776d78cb8d69b557e570fcc6a79ea01e1e468a7c2c66fbc5866d5aaf1e4672",
+          "acknowledged": 2505,
+          "applied": 2505,
+          "applied_digest": "00776d78cb8d69b557e570fcc6a79ea01e1e468a7c2c66fbc5866d5aaf1e4672",
+          "current": false,
+          "current_rows_verified": false,
+          "head": 2506
+        },
+        "derived_totals": {
+          "elapsed_ns": 26164000000,
+          "fullscan_steps": 38927205,
+          "statements": 2219752,
+          "vm_steps": 332130852
+        },
+        "drained": false,
+        "physical_layout": "four-file",
+        "profiles": {
+          "derived-episodic": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 2327830,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 20814
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 379000000,
+              "transaction_max_ns": 12587531,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 28128,
+              "transaction_total_ns": 34505273494
+            },
+            "max_connection_end_cache_bytes": 1246064,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 10742000000,
+              "fullscan_steps": 10168400,
+              "readonly": 1279465,
+              "sorts": 112308,
+              "statements": 1316049,
+              "vm_steps": 95420757
+            },
+            "readonly_result_rows": 5090831,
+            "transaction_available": 1
+          },
+          "derived-knowledge": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 3213850,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 11075
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 37000000,
+              "transaction_max_ns": 12638567,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 23466,
+              "transaction_total_ns": 31952467156
+            },
+            "max_connection_end_cache_bytes": 767344,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 12908000000,
+              "fullscan_steps": 27775120,
+              "readonly": 656965,
+              "sorts": 113545,
+              "statements": 668499,
+              "vm_steps": 223268442
+            },
+            "readonly_result_rows": 9435124,
+            "transaction_available": 1
+          },
+          "derived-queue": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 64947,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 6518
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 23000000,
+              "transaction_max_ns": 8417220,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 5693,
+              "transaction_total_ns": 3534518986
+            },
+            "max_connection_end_cache_bytes": 179784,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 1461000000,
+              "fullscan_steps": 57312,
+              "readonly": 142772,
+              "sorts": 0,
+              "statements": 146574,
+              "vm_steps": 2197817
+            },
+            "readonly_result_rows": 111823,
+            "transaction_available": 1
+          },
+          "derived-workspace": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 136527,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 868
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 5000000,
+              "transaction_max_ns": 3777404,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 3401,
+              "transaction_total_ns": 2451100270
+            },
+            "max_connection_end_cache_bytes": 597592,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 1053000000,
+              "fullscan_steps": 926373,
+              "readonly": 87762,
+              "sorts": 436,
+              "statements": 88630,
+              "vm_steps": 11243836
+            },
+            "readonly_result_rows": 70974,
+            "transaction_available": 1
+          },
+          "native-memory": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 0,
+              "cache_misses": 3,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 36160,
+            "page_cache_hit_fraction": 0.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 0,
+              "readonly": 1,
+              "sorts": 0,
+              "statements": 1,
+              "vm_steps": 34
+            },
+            "readonly_result_rows": 1,
+            "transaction_available": 1
+          },
+          "native-memory-retrieval": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 6,
+              "cache_misses": 24,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 39984,
+            "page_cache_hit_fraction": 0.2,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 9,
+              "readonly": 3,
+              "sorts": 0,
+              "statements": 3,
+              "vm_steps": 102
+            },
+            "readonly_result_rows": 306,
+            "transaction_available": 3
+          }
+        },
+        "progress": null,
+        "restart_log_sha256": "632b63d91b47cba2709c544c7fb1738e0de5f11c1aa3b6c556127ab42fb64788",
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 1032,
+          "foreground_offers": 3,
+          "foreground_reads": 3,
+          "foreground_skips": 0,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 1889,
+          "recent": 164,
+          "recent_offers": 163,
+          "slices": 1032,
+          "units": 4799,
+          "work_ms": 36228,
+          "yielded": 0
+        }
+      },
+      {
+        "closed_projection": null,
+        "derived_totals": {
+          "elapsed_ns": 30119000000,
+          "fullscan_steps": 25535052,
+          "statements": 1041444,
+          "vm_steps": 350696993
+        },
+        "drained": false,
+        "physical_layout": "one-file",
+        "profiles": {
+          "derived-single": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 3308846,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 23071
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 105000000,
+              "transaction_max_ns": 11041299,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 31353,
+              "transaction_total_ns": 35436878839
+            },
+            "max_connection_end_cache_bytes": 1642072,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 30119000000,
+              "fullscan_steps": 25535052,
+              "readonly": 1027081,
+              "sorts": 56927,
+              "statements": 1041444,
+              "vm_steps": 350696993
+            },
+            "readonly_result_rows": 19338124,
+            "transaction_available": 1
+          },
+          "native-memory": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 77,
+              "cache_misses": 159,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 44864,
+            "page_cache_hit_fraction": 0.326271186440678,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 0,
+              "readonly": 29,
+              "sorts": 0,
+              "statements": 29,
+              "vm_steps": 3736
+            },
+            "readonly_result_rows": 29,
+            "transaction_available": 1
+          },
+          "native-memory-retrieval": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 6,
+              "cache_misses": 24,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 39984,
+            "page_cache_hit_fraction": 0.2,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 9,
+              "readonly": 3,
+              "sorts": 0,
+              "statements": 3,
+              "vm_steps": 102
+            },
+            "readonly_result_rows": 306,
+            "transaction_available": 3
+          }
+        },
+        "progress": null,
+        "restart_log_sha256": "0fe5af6899217f55fdbe546c0e525460e4f591e928494c95369ab57c2cd4493b",
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 1127,
+          "foreground_offers": 3,
+          "foreground_reads": 3,
+          "foreground_skips": 0,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 1142,
+          "recent": 164,
+          "recent_offers": 163,
+          "slices": 1127,
+          "units": 7491,
+          "work_ms": 36241,
+          "yielded": 0
+        }
+      }
+    ],
+    "sha256": "684fbb9686960d181d7a664f439d8e7daf274c3100f5f59a6ef58d780238260c"
+  }
+}
