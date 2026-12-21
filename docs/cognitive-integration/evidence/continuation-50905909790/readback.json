@@ -1,0 +1,1054 @@
+{
+  "original-deferred-review": {
+    "cases": {
+      "four-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nive] Concept thread 1 checkpoint 49 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 50 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 51 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 52 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 53 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 54 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7769 messages=2 user_messages=1 current_query_chars=2131 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.61\n[R2 Cognitive] Concept thread 1 checkpoint 55 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8037 messages=2 user_messages=1 current_query_chars=2379 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 56 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7999 messages=2 user_messages=1 current_query_chars=2341 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 57 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7998 messages=2 user_messages=1 current_query_chars=2340 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.61\n[R2 Cognitive] Concept thread 1 checkpoint 58 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7998 messages=2 user_messages=1 current_query_chars=2340 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 59 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1639 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7998 messages=2 user_messages=1 current_query_chars=2340 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 60 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=16041 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=669 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=64 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.61\n[R2 Prompt Audit] stage=unspecified payload_chars=15913 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=539 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.61\n[R2 Prompt Audit] stage=unspecified payload_chars=2000 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=67 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=0 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=768 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.61\n[R2 diary] Autonomous reflection written to diary and Life Log.\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "43bb3e8cc3fc1c0523c01686e4c285a61329e7023430c1062a6dd404f9150677",
+          "phase-1.log": "06ddf60c670182b9a2f455369af8efc8a9296100b1a5590463684094ef8fbfd8"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 59,
+          "ci_extended_assessment": 57,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "c5be226ccdffcd5e618dc5f64c78480517fcf0049f1c6ece2aa99113f8b2b86d",
+            "acknowledged": 16164,
+            "applied": 16164,
+            "applied_digest": "c5be226ccdffcd5e618dc5f64c78480517fcf0049f1c6ece2aa99113f8b2b86d",
+            "current_rows_verified": true,
+            "head": 16164
+          }
+        }
+      },
+      "one-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 57 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7998 messages=2 user_messages=1 current_query_chars=2340 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 58 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8245 messages=2 user_messages=1 current_query_chars=2577 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 59 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8245 messages=2 user_messages=1 current_query_chars=2577 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 60 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8245 messages=2 user_messages=1 current_query_chars=2577 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 61 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8245 messages=2 user_messages=1 current_query_chars=2577 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 62 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8245 messages=2 user_messages=1 current_query_chars=2577 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 63 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8245 messages=2 user_messages=1 current_query_chars=2577 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62\n[R2 Cognitive] Concept thread 1 checkpoint 64 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8247 messages=2 user_messages=1 current_query_chars=2579 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 65 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8249 messages=2 user_messages=1 current_query_chars=2581 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 66 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8249 messages=2 user_messages=1 current_query_chars=2581 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 67 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8249 messages=2 user_messages=1 current_query_chars=2581 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 68 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8249 messages=2 user_messages=1 current_query_chars=2581 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 69 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1645 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8249 messages=2 user_messages=1 current_query_chars=2581 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.63\n[R2 Cognitive] Concept thread 1 checkpoint 70 committed.\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "cc691dc34ef38ca5b2c4a9f24efddb836183ab4fee41bbf76a1b9bac2ebc5f97",
+          "phase-1.log": "76355592c3c3e96f7006aa4da1b1a570d199d68e563d92975ad762e85fd59e21"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 69,
+          "ci_extended_assessment": 67,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "binary_sha256": "d7292c000def69109cd35f040ed52f2f698b1d1eaf860d0514b44971da85d80f",
+        "foreground": 36,
+        "independent_readback": "verified",
+        "original_state": "passed",
+        "phase_log_sha256": {
+          "phase-0.log": "a3d0070d8f27d624b54e9e3537dd68c0c55a02e155bf55f35feb1aa7fe5715c3",
+          "phase-1.log": "e6477ab50e79d00b566bb15e3ee8f63050578a2dcc7c83b1b9ba11a184456754"
+        },
+        "result_sha256": "1a9917584f8bd6d8940053ebd76fa0379c7b514257b83d5bd1944c29312f1168",
+        "stopped": {
+          "ci_concept_reasoning": 136,
+          "ci_extended_assessment": 105,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27,
+          "decision_states": [
+            [
+              2
+            ]
+          ]
+        },
+        "transcript_sha256": "13588d16710b1e5f951ca86e7bfbafc339f4048ca162b3af9632af7173d8d2bb"
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "c0639240f7556ae8c176ad55ccde760480c787197b39f4047c9e62b34851338b",
+    "revision": "6458a349d68221e70a30a3d90fddd97bf094db42",
+    "sanitize": false,
+    "scenario": "deferred-review",
+    "sha256": "0874f4e6f5acaca22717ee84ee78ac98d06f3ce9bdcb4379fd11a40f5e8a427f"
+  },
+  "original-deferred-review-san": {
+    "cases": {
+      "four-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.10\n[R2 Cognitive] Concept thread 1 checkpoint 28 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09\n[R2 Cognitive] Concept thread 1 checkpoint 29 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.10\n[R2 Cognitive] Concept thread 1 checkpoint 30 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.10\n[R2 Cognitive] Concept thread 1 checkpoint 31 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09\n[R2 Cognitive] Concept thread 1 checkpoint 32 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.10\n[R2 Cognitive] Concept thread 1 checkpoint 33 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09\n[R2 Cognitive] Concept thread 1 checkpoint 34 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09\n[R2 Cognitive] Concept thread 1 checkpoint 35 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.08\n[R2 Cognitive] Concept thread 1 checkpoint 36 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09\n[R2 Cognitive] Concept thread 1 checkpoint 37 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09\n[R2 Cognitive] Concept thread 1 checkpoint 38 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.08\n[R2 Cognitive] Concept thread 1 checkpoint 39 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.08\n[R2 Cognitive] Concept thread 1 checkpoint 40 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.08\n[R2 Cognitive] Concept thread 1 checkpoint 41 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1639 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.10\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "352b6992c3012bd47fd3567256c340e2107b29d8b42b7e2622c2edeee9b3807f",
+          "phase-1.log": "d43ef174fe1ab42c8929c2e5d092cc6e0a8ed84db08d284633f8e24c95f6407c"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 40,
+          "ci_extended_assessment": 39,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "d360956614fa7ed2ecebfc5c4adf1bf6f78c407aea4b6be27c6dd0810336e0eb",
+            "acknowledged": 11223,
+            "applied": 11223,
+            "applied_digest": "d360956614fa7ed2ecebfc5c4adf1bf6f78c407aea4b6be27c6dd0810336e0eb",
+            "current_rows_verified": true,
+            "head": 11223
+          }
+        }
+      },
+      "one-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.17\n[R2 Cognitive] Concept thread 1 checkpoint 30 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.16\n[R2 Cognitive] Concept thread 1 checkpoint 31 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.17\n[R2 Cognitive] Concept thread 1 checkpoint 32 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.16\n[R2 Cognitive] Concept thread 1 checkpoint 33 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 34 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.16\n[R2 Cognitive] Concept thread 1 checkpoint 35 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.16\n[R2 Cognitive] Concept thread 1 checkpoint 36 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 37 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.16\n[R2 Cognitive] Concept thread 1 checkpoint 38 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 39 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 40 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.16\n[R2 Cognitive] Concept thread 1 checkpoint 41 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 42 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 43 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1645 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.13\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "d3950876809f783df21eb6e50086b2bff48d585eb05941051fe3345afba2da8d",
+          "phase-1.log": "81ceef706622ddc84caadc265dec2c264a5b7fd501bd1214e7a8b4e4444ebe39"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 42,
+          "ci_extended_assessment": 41,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 114 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 115 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 116 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 117 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 118 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 119 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.15\n[R2 Cognitive] Concept thread 1 checkpoint 120 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 121 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 122 committed.\n[R2 Cognitive] Maintenance incomplete (issue 3, feed 0, bounds 0, lane 1, intent 0, kind 0, failed ID 0, withheld prefix 0, journal stage 6, event 2215, thread 0). Durable work retained.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 123 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1639 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 124 committed.\n[R2 Cognitive] Maintenance incomplete (issue 3, feed 0, bounds 0, lane 1, intent 0, kind 0, failed ID 0, withheld prefix 0, journal stage 6, event 2229, thread 0). Durable work retained.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 125 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 126 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.14\n[R2 Cognitive] Concept thread 1 checkpoint 127 committed.\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "ef4e43f9a393b47ccabfaf32941431f22c703a1f9039bdc064a30463c4c305d8",
+          "phase-1.log": "eb71756e34dae60dcb317f535213c22e25af9e7d35381060d7f44be46b327c1f"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 126,
+          "ci_extended_assessment": 105,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 19,
+          "decision_states": []
+        }
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "257197856bfc23e5c930b2a71d474b02485fcaa0b4aa1cb3d270d364b0518ff3",
+    "revision": "6458a349d68221e70a30a3d90fddd97bf094db42",
+    "sanitize": true,
+    "scenario": "deferred-review",
+    "sha256": "5cf86b06344242ca17c8c1122f7dfb4aa7568bfab8eddf8a44f1e6abe13ae251"
+  },
+  "original-full-review": {
+    "cases": {
+      "four-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 53 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 54 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8044 messages=2 user_messages=1 current_query_chars=2398 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 55 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8108 messages=2 user_messages=1 current_query_chars=2462 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 56 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8108 messages=2 user_messages=1 current_query_chars=2462 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 57 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8108 messages=2 user_messages=1 current_query_chars=2462 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 58 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8109 messages=2 user_messages=1 current_query_chars=2463 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 59 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 60 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.36\n[R2 Cognitive] Concept thread 1 checkpoint 61 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 62 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.35\n[R2 Cognitive] Concept thread 1 checkpoint 63 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 64 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.35\n[R2 Cognitive] Concept thread 1 checkpoint 65 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1639 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.35\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.35\n[R2 Cognitive] Concept thread 1 checkpoint 66 committed.\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "05dac42d4080d7643e1b5feb9bb8849f71252a1df1a8e532767ba85b6139cf9d",
+          "phase-1.log": "c2d360331b28e9b7e73422b14406226fa03836aad67053f3d6cb228f8dc405ac"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 65,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 12,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "2b0c8e1911ccb2e572fdbbac2b9246e232096932166634e3ce51a2ef84c2ef76",
+            "acknowledged": 17715,
+            "applied": 17715,
+            "applied_digest": "2b0c8e1911ccb2e572fdbbac2b9246e232096932166634e3ce51a2ef84c2ef76",
+            "current_rows_verified": true,
+            "head": 17715
+          }
+        }
+      },
+      "one-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 68 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 69 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 70 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 71 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 72 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 73 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 74 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 75 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 76 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 77 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 78 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 79 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1639 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8111 messages=2 user_messages=1 current_query_chars=2465 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 80 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=7938 messages=2 user_messages=1 current_query_chars=2306 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.34\n[R2 Cognitive] Concept thread 1 checkpoint 81 committed.\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "b79d9c01a15b47f9b99a6388afde7f604a673099d29d0b2c877e1dec7b33b795",
+          "phase-1.log": "3fb770d0acf7264fca27b2bf6e58ce71e3bae2e0bb7dacc7b8d544f52a5cb7d3"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 80,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 27,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "binary_sha256": "dce002eb483e1268ba20d1fad05b1aa86f8e14bee5865afc3c306a8d9f315e19",
+        "foreground": 36,
+        "independent_readback": "verified",
+        "original_state": "passed",
+        "phase_log_sha256": {
+          "phase-0.log": "9c098bc2bd4131ae1f481166ccc9ff7ae1f7eb1ea84392187457ae34b04adec7",
+          "phase-1.log": "9eb0cb275d50a71a146c91fa1bd077e46cae89020336173b0479a5a98ac6def8"
+        },
+        "result_sha256": "4b71f83a53d51f28e1ac4728717e584602bd7ebd1390e6a715ec5be7115ed381",
+        "stopped": {
+          "ci_concept_reasoning": 82,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27,
+          "decision_states": [
+            [
+              2
+            ]
+          ]
+        },
+        "transcript_sha256": "f0931a5f52da9d796063d8ad43459e79460d106c1e97344949aac59cce71b6a2"
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "1b02bc4d31a28fff4238c536e729f0b4ccc2f56ce331cd25e22cb6b1178f370c",
+    "revision": "6458a349d68221e70a30a3d90fddd97bf094db42",
+    "sanitize": false,
+    "scenario": "full-review",
+    "sha256": "beada17330176959b8d398d5fa353d082983839851e69f8f2ae339d62108ce8d"
+  },
+  "original-full-review-san": {
+    "cases": {
+      "four-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.85\n[R2 Cognitive] Concept thread 1 checkpoint 22 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.85\n[R2 Cognitive] Concept thread 1 checkpoint 23 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.85\n[R2 Cognitive] Concept thread 1 checkpoint 24 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.84\n[R2 Cognitive] Concept thread 1 checkpoint 25 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.85\n[R2 Cognitive] Concept thread 1 checkpoint 26 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.85\n[R2 Cognitive] Concept thread 1 checkpoint 27 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.84\n[R2 Cognitive] Concept thread 1 checkpoint 28 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.84\n[R2 Cognitive] Concept thread 1 checkpoint 29 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.83\n[R2 Cognitive] Concept thread 1 checkpoint 30 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.85\n[R2 Cognitive] Concept thread 1 checkpoint 31 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.84\n[R2 Cognitive] Concept thread 1 checkpoint 32 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.83\n[R2 Cognitive] Concept thread 1 checkpoint 33 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.84\n[R2 Cognitive] Concept thread 1 checkpoint 34 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.84\n[R2 Cognitive] Concept thread 1 checkpoint 35 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1639 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.84\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "c4c9712d6be5e791f6d0ae8692f3c3004be51924730af90a364de2698ecf93aa",
+          "phase-1.log": "986c21a8e9e2ddb271acefc2b1623616236ede53fead056002968acc1c10f59b"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 34,
+          "ci_extended_assessment": 34,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "1a655ab7d56548bd4054f529ccf0bda1e30adf634361be10c5e3e7142544fb33",
+            "acknowledged": 9637,
+            "applied": 9637,
+            "applied_digest": "1a655ab7d56548bd4054f529ccf0bda1e30adf634361be10c5e3e7142544fb33",
+            "current_rows_verified": true,
+            "head": 9637
+          }
+        }
+      },
+      "one-file": {
+        "original_failure_message": "Runtime condition failed (exit=None):\nt_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.92\n[R2 Cognitive] Concept thread 1 checkpoint 25 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.92\n[R2 Cognitive] Concept thread 1 checkpoint 26 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.91\n[R2 Cognitive] Concept thread 1 checkpoint 27 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.93\n[R2 Cognitive] Concept thread 1 checkpoint 28 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.92\n[R2 Cognitive] Concept thread 1 checkpoint 29 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.90\n[R2 Cognitive] Concept thread 1 checkpoint 30 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.92\n[R2 Cognitive] Concept thread 1 checkpoint 31 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.91\n[R2 Cognitive] Concept thread 1 checkpoint 32 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.92\n[R2 Cognitive] Concept thread 1 checkpoint 33 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.91\n[R2 Cognitive] Concept thread 1 checkpoint 34 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.90\n[R2 Cognitive] Concept thread 1 checkpoint 35 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.91\n[R2 Cognitive] Concept thread 1 checkpoint 36 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.91\n[R2 Cognitive] Concept thread 1 checkpoint 37 committed.\n[R2 Prompt Audit] stage=isolated-generation payload_chars=8090 messages=2 user_messages=1 current_query_chars=2436 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.91\n[R2 Cognitive] Concept thread 1 checkpoint 38 committed.\n[R2 Prompt Audit] stage=unspecified payload_chars=1639 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=559 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0\n[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=2 curl=0\n[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=13.90\n",
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "196753355583e41372e6e463c3f0ede9351abcc955b9178d2314afaa0eb82a24",
+          "phase-1.log": "36685ec13be6d8f502dd8a40c0bd6b593bd406e757ceb23bef6917ff46780bfa"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 37,
+          "ci_extended_assessment": 37,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "binary_sha256": "c1cf3499617c4a7967c594584d32b4cc0bb4bf49e0b7f07f3ad86f389c677a72",
+        "foreground": 36,
+        "independent_readback": "verified",
+        "original_state": "passed",
+        "phase_log_sha256": {
+          "phase-0.log": "ff0db91e0cfb4868a9f33835df904045297194cf874fc40ca1c028daef33696c",
+          "phase-1.log": "d93e2414520baf75c29da1001cbcf87a6791977cd2bd2972a977af4f3d40ed6a"
+        },
+        "result_sha256": "4ae19c31f7c2edecee170b5425dff16cf75faee84101a46ee4b8cddb6cf0e1ea",
+        "stopped": {
+          "ci_concept_reasoning": 82,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27,
+          "decision_states": [
+            [
+              2
+            ]
+          ]
+        },
+        "transcript_sha256": "4ec419a77763e9b1d7b3c63a84a9d7c33b827cf793d571ccb90e336439b2facd"
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "605c5237a5bce65bb961103f853744fa9af4510c4229152a0b41b0ccfeacb0af",
+    "revision": "6458a349d68221e70a30a3d90fddd97bf094db42",
+    "sanitize": true,
+    "scenario": "full-review",
+    "sha256": "ffe9685813fb254b4e7881e118fcf760bcc0a8d8263c8a5156b3faa9dd46ab91"
+  },
+  "original-sqlite-profile": {
+    "acceptance_errors": [
+      "driver did not report a passing workload",
+      "driver execution receipt is incomplete"
+    ],
+    "candidate": "6458a349d68221e70a30a3d90fddd97bf094db42",
+    "comparison": {
+      "closed_projection": {
+        "all_four_file_cuts_current": true,
+        "current_result_indices": [
+          2
+        ],
+        "missing_result_indices": [],
+        "pending_result_indices": []
+      },
+      "matched_corpus_and_foreground_controls": true,
+      "matched_initialized_seed": true,
+      "mismatches": [],
+      "recent_priority_by_layout": {
+        "four-file": {
+          "completed_trials": 1,
+          "observed_trials": 1
+        },
+        "one-file": {
+          "completed_trials": 1,
+          "observed_trials": 1
+        },
+        "three-file": {
+          "completed_trials": 1,
+          "observed_trials": 1
+        }
+      },
+      "recent_priority_observed_all_layouts": true,
+      "reference_result_index": 0,
+      "scenario_context_coverage": true,
+      "scope": "complete archived conversation cohort coverage, content multiset and request controls only; context and local identities recorded separately"
+    },
+    "console_sha256": "ef3885daa08fc92f9485ead05505ea278dabe82b6cb9466e5261ffa5d9fc68fb",
+    "driver_exit": 2,
+    "execution": {
+      "all_planned_trials_completed": true,
+      "failures": [],
+      "incomplete_reasons": [
+        "enabled live drain incomplete"
+      ],
+      "planned": [
+        {
+          "elapsed_ms": 199640.623359,
+          "enabled": false,
+          "observer": "poll",
+          "physical_layout": "disabled",
+          "result_index": 0,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        },
+        {
+          "elapsed_ms": 208160.30857999998,
+          "enabled": true,
+          "observer": "endpoints",
+          "physical_layout": "three-file",
+          "result_index": 1,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        },
+        {
+          "elapsed_ms": 209502.95193399995,
+          "enabled": true,
+          "observer": "endpoints",
+          "physical_layout": "four-file",
+          "result_index": 2,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        },
+        {
+          "elapsed_ms": 208294.27797200004,
+          "enabled": true,
+          "observer": "endpoints",
+          "physical_layout": "one-file",
+          "result_index": 3,
+          "stage": "completed",
+          "status": "completed",
+          "trial": 1
+        }
+      ]
+    },
+    "exit": 2,
+    "layouts": [
+      {
+        "closed_projection": null,
+        "derived_totals": {
+          "elapsed_ns": 26326000000,
+          "fullscan_steps": 2366298,
+          "statements": 1280367,
+          "vm_steps": 20809832
+        },
+        "drained": false,
+        "physical_layout": "three-file",
+        "profiles": {
+          "derived-index": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 1028566,
+              "cache_misses": 27,
+              "cache_spills": 0,
+              "cache_writes": 60192
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 199000000,
+              "transaction_max_ns": 8513941,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 55576,
+              "transaction_total_ns": 16611841245
+            },
+            "max_connection_end_cache_bytes": 1363000,
+            "page_cache_hit_fraction": 0.9999737505505093,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 14535000000,
+              "fullscan_steps": 2366298,
+              "readonly": 745062,
+              "sorts": 2492,
+              "statements": 778503,
+              "vm_steps": 15751243
+            },
+            "readonly_result_rows": 629228,
+            "transaction_available": 1
+          },
+          "derived-queue": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 291882,
+              "cache_misses": 9,
+              "cache_spills": 0,
+              "cache_writes": 33449
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 87000000,
+              "transaction_max_ns": 7968156,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 9966,
+              "transaction_total_ns": 7289454946
+            },
+            "max_connection_end_cache_bytes": 527416,
+            "page_cache_hit_fraction": 0.9999691665724534,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 7851000000,
+              "fullscan_steps": 0,
+              "readonly": 197825,
+              "sorts": 0,
+              "statements": 215266,
+              "vm_steps": 2502345
+            },
+            "readonly_result_rows": 185368,
+            "transaction_available": 1
+          },
+          "derived-workspace": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 269693,
+              "cache_misses": 10,
+              "cache_spills": 0,
+              "cache_writes": 4986
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 23000000,
+              "transaction_max_ns": 7277401,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 38851,
+              "transaction_total_ns": 3993296995
+            },
+            "max_connection_end_cache_bytes": 170568,
+            "page_cache_hit_fraction": 0.999962922177358,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 3940000000,
+              "fullscan_steps": 0,
+              "readonly": 281612,
+              "sorts": 2332,
+              "statements": 286598,
+              "vm_steps": 2556244
+            },
+            "readonly_result_rows": 163348,
+            "transaction_available": 1
+          },
+          "foreground-index": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 357,
+              "cache_misses": 84,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 1767235,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 3,
+              "transaction_total_ns": 5055897
+            },
+            "max_connection_end_cache_bytes": 127032,
+            "page_cache_hit_fraction": 0.8095238095238095,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 561,
+              "readonly": 316,
+              "sorts": 0,
+              "statements": 316,
+              "vm_steps": 12138
+            },
+            "readonly_result_rows": 606,
+            "transaction_available": 3
+          },
+          "foreground-queue": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 18,
+              "cache_misses": 18,
+              "cache_spills": 0,
+              "cache_writes": 15
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 1378152,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 3,
+              "transaction_total_ns": 3604469
+            },
+            "max_connection_end_cache_bytes": 31288,
+            "page_cache_hit_fraction": 0.5,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 3000000,
+              "fullscan_steps": 0,
+              "readonly": 27,
+              "sorts": 0,
+              "statements": 33,
+              "vm_steps": 489
+            },
+            "readonly_result_rows": 51,
+            "transaction_available": 3
+          },
+          "native-memory": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 3,
+              "cache_misses": 10,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 43200,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 1,
+              "transaction_total_ns": 43200
+            },
+            "max_connection_end_cache_bytes": 36160,
+            "page_cache_hit_fraction": 0.23076923076923078,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 97,
+              "readonly": 4,
+              "sorts": 0,
+              "statements": 5,
+              "vm_steps": 355
+            },
+            "readonly_result_rows": 3,
+            "transaction_available": 1
+          },
+          "native-memory-retrieval": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 6,
+              "cache_misses": 24,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 39984,
+            "page_cache_hit_fraction": 0.2,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 9,
+              "readonly": 3,
+              "sorts": 0,
+              "statements": 3,
+              "vm_steps": 102
+            },
+            "readonly_result_rows": 306,
+            "transaction_available": 3
+          }
+        },
+        "progress": null,
+        "restart_log_sha256": "6834133fbc739562213b947c05813b48e77aa236554e283f5f0caf30dce84d4c",
+        "scheduler": {
+          "acknowledged": 2491,
+          "attention": 2330,
+          "blocked": 1,
+          "concept": 2329,
+          "concept_source": 0,
+          "deferred": 0,
+          "delivery": 2493,
+          "fast_slices": 1633,
+          "feed": 0,
+          "foreground_skips": 0,
+          "historical": 2330,
+          "knowledge": 2329,
+          "maintenance": 2330,
+          "optional": 1,
+          "prospective": 2330,
+          "recent": 164,
+          "recent_offers": 163,
+          "refresh": 2329,
+          "slices": 1634,
+          "superseded": 0,
+          "units": 20548,
+          "work_ms": 36035,
+          "yielded": 0
+        }
+      },
+      {
+        "closed_projection": {
+          "ack_digest": "3a16e1e1ec70bbc84e06daef83dba4bccc7f1aa141be1661744d2f658e3308e7",
+          "acknowledged": 2619,
+          "applied": 2619,
+          "applied_digest": "3a16e1e1ec70bbc84e06daef83dba4bccc7f1aa141be1661744d2f658e3308e7",
+          "current": true,
+          "current_rows_verified": true,
+          "head": 2619
+        },
+        "derived_totals": {
+          "elapsed_ns": 26867000000,
+          "fullscan_steps": 23422625,
+          "statements": 2195971,
+          "vm_steps": 267888301
+        },
+        "drained": false,
+        "physical_layout": "four-file",
+        "profiles": {
+          "derived-episodic": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 1977646,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 21856
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 368000000,
+              "transaction_max_ns": 10707883,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 29611,
+              "transaction_total_ns": 34432168046
+            },
+            "max_connection_end_cache_bytes": 1289584,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 11338000000,
+              "fullscan_steps": 7337317,
+              "readonly": 1286306,
+              "sorts": 118067,
+              "statements": 1324803,
+              "vm_steps": 89428689
+            },
+            "readonly_result_rows": 5293044,
+            "transaction_available": 1
+          },
+          "derived-knowledge": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 1868427,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 11620
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 39000000,
+              "transaction_max_ns": 10775730,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 24713,
+              "transaction_total_ns": 31784573628
+            },
+            "max_connection_end_cache_bytes": 776048,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 12812000000,
+              "fullscan_steps": 15047764,
+              "readonly": 611626,
+              "sorts": 79661,
+              "statements": 623730,
+              "vm_steps": 164287704
+            },
+            "readonly_result_rows": 9530825,
+            "transaction_available": 1
+          },
+          "derived-queue": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 68327,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 6833
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 25000000,
+              "transaction_max_ns": 8020476,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 5980,
+              "transaction_total_ns": 3688305619
+            },
+            "max_connection_end_cache_bytes": 179784,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 1627000000,
+              "fullscan_steps": 60176,
+              "readonly": 149913,
+              "sorts": 0,
+              "statements": 153903,
+              "vm_steps": 2307209
+            },
+            "readonly_result_rows": 117410,
+            "transaction_available": 1
+          },
+          "derived-workspace": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 144058,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 914
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 6000000,
+              "transaction_max_ns": 7356461,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 3590,
+              "transaction_total_ns": 2452533353
+            },
+            "max_connection_end_cache_bytes": 597592,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 1090000000,
+              "fullscan_steps": 977368,
+              "readonly": 92621,
+              "sorts": 460,
+              "statements": 93535,
+              "vm_steps": 11864699
+            },
+            "readonly_result_rows": 74898,
+            "transaction_available": 1
+          },
+          "native-memory": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 0,
+              "cache_misses": 3,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 36160,
+            "page_cache_hit_fraction": 0.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 0,
+              "readonly": 1,
+              "sorts": 0,
+              "statements": 1,
+              "vm_steps": 34
+            },
+            "readonly_result_rows": 1,
+            "transaction_available": 1
+          },
+          "native-memory-retrieval": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 6,
+              "cache_misses": 24,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 39984,
+            "page_cache_hit_fraction": 0.2,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 9,
+              "readonly": 3,
+              "sorts": 0,
+              "statements": 3,
+              "vm_steps": 102
+            },
+            "readonly_result_rows": 306,
+            "transaction_available": 3
+          }
+        },
+        "progress": null,
+        "restart_log_sha256": "eb7c6dbed1858e81e5429631d40f072295f07383870b4809f8b65eb09ab42a4b",
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 1078,
+          "foreground_offers": 3,
+          "foreground_reads": 3,
+          "foreground_skips": 0,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 1988,
+          "recent": 164,
+          "recent_offers": 163,
+          "slices": 1078,
+          "units": 5063,
+          "work_ms": 36242,
+          "yielded": 0
+        }
+      },
+      {
+        "closed_projection": null,
+        "derived_totals": {
+          "elapsed_ns": 30163000000,
+          "fullscan_steps": 25281402,
+          "statements": 1031103,
+          "vm_steps": 347214097
+        },
+        "drained": false,
+        "physical_layout": "one-file",
+        "profiles": {
+          "derived-single": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 3275952,
+              "cache_misses": 0,
+              "cache_spills": 0,
+              "cache_writes": 22857
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 92000000,
+              "transaction_max_ns": 11483886,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 31033,
+              "transaction_total_ns": 35431112552
+            },
+            "max_connection_end_cache_bytes": 1629016,
+            "page_cache_hit_fraction": 1.0,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 30163000000,
+              "fullscan_steps": 25281402,
+              "readonly": 1016873,
+              "sorts": 56362,
+              "statements": 1031103,
+              "vm_steps": 347214097
+            },
+            "readonly_result_rows": 19146017,
+            "transaction_available": 1
+          },
+          "native-memory": {
+            "cache_available": 1,
+            "cache_totals": {
+              "cache_hits": 80,
+              "cache_misses": 165,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 1,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 44864,
+            "page_cache_hit_fraction": 0.32653061224489793,
+            "profile_available": 1,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 0,
+              "readonly": 30,
+              "sorts": 0,
+              "statements": 30,
+              "vm_steps": 3858
+            },
+            "readonly_result_rows": 30,
+            "transaction_available": 1
+          },
+          "native-memory-retrieval": {
+            "cache_available": 3,
+            "cache_totals": {
+              "cache_hits": 6,
+              "cache_misses": 24,
+              "cache_spills": 0,
+              "cache_writes": 0
+            },
+            "connections": 3,
+            "explicit_transactions": {
+              "connections_open_at_end": 0,
+              "connections_open_at_start": 0,
+              "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+              "transaction_begin_statement_ns": 0,
+              "transaction_max_ns": 0,
+              "transaction_partial_ends": 0,
+              "transaction_spans": 0,
+              "transaction_total_ns": 0
+            },
+            "max_connection_end_cache_bytes": 39984,
+            "page_cache_hit_fraction": 0.2,
+            "profile_available": 3,
+            "profile_totals": {
+              "elapsed_ns": 0,
+              "fullscan_steps": 9,
+              "readonly": 3,
+              "sorts": 0,
+              "statements": 3,
+              "vm_steps": 102
+            },
+            "readonly_result_rows": 306,
+            "transaction_available": 3
+          }
+        },
+        "progress": null,
+        "restart_log_sha256": "acc6c64da15ef5083063064e86b42d6789900469955b018328ddf7dadbdabb00",
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 1123,
+          "foreground_offers": 3,
+          "foreground_reads": 3,
+          "foreground_skips": 0,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 1131,
+          "recent": 164,
+          "recent_offers": 163,
+          "slices": 1124,
+          "units": 7410,
+          "work_ms": 36254,
+          "yielded": 0
+        }
+      }
+    ],
+    "sha256": "b375630aabe7c37e5a6fb12097d425bd8f6ed67b4a2230d9a5594bcee21361c7"
+  }
+}
