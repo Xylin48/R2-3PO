@@ -1,0 +1,316 @@
+{
+  "streamed-deferred-review": {
+    "cases": {
+      "four-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "2d9988db1c76a29fc3bd471ce9529f2237fa660f43e89edc71b20bc2cc8f27e3"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 9,
+          "ci_extended_assessment": 9,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "59c006bd737095638d0e6a1aa2932725e55d393d11be95c52de856ade6c93941",
+            "acknowledged": 2492,
+            "applied": 2492,
+            "applied_digest": "59c006bd737095638d0e6a1aa2932725e55d393d11be95c52de856ade6c93941",
+            "current_rows_verified": true,
+            "head": 2492
+          }
+        }
+      },
+      "one-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "7eb5fc6218babff115f418dc618448c1c761373fa53b4e34f856137f21861d4a",
+          "phase-1.log": "648c3369234e8374421bee3b16d7baddb252b2b7c2185084ebf5893b9e0bece1"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 76,
+          "ci_extended_assessment": 74,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "binary_sha256": "90c2e280b8cda2a0d735862d543b876032423a03d423d53434223df9d2190923",
+        "foreground": 36,
+        "independent_readback": "verified",
+        "original_state": "passed",
+        "phase_log_sha256": {
+          "phase-0.log": "e469575b26a38d41a2d64d227635347f8a24531cfd013e7cd1898c7fe8a601a9",
+          "phase-1.log": "e5ada034a87f497c92ef0dfd5b6caffb454564d016c07343938972e6f97705b6"
+        },
+        "result_sha256": "d7bf00a95be91a590663d9dfbe9de92692c663964fc8e023d1c30574d644f753",
+        "stopped": {
+          "ci_concept_reasoning": 136,
+          "ci_extended_assessment": 105,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27,
+          "decision_states": [
+            [
+              2
+            ]
+          ]
+        },
+        "transcript_sha256": "e0ca4b717c61d3e4da557f331cb6b9b423c5d62e0e9a47ec1629e292373b9b54"
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "7949e897d15ea8fc9dd6071ad9d2f0064f5d9b551a069307c910b25958db743e",
+    "revision": "c0b4578364ae60ccd98a5adc648f55e01fe32f55",
+    "sanitize": false,
+    "scenario": "deferred-review",
+    "sha256": "77625b88720fea8e240ae9fc2abc568e2856d36406abc47ff81fb17ab7ab0472"
+  },
+  "streamed-deferred-review-san": {
+    "cases": {
+      "four-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "587a024d8254138018f28d1b16f692cefe07d0100e7ee207c2621d31144690f0"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 4,
+          "ci_extended_assessment": 4,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "e68736bcc43955d7b9d7efce6b0bb6a465d9dd30ad705d00eef2c8cdc15bf8df",
+            "acknowledged": 1382,
+            "applied": 1382,
+            "applied_digest": "e68736bcc43955d7b9d7efce6b0bb6a465d9dd30ad705d00eef2c8cdc15bf8df",
+            "current_rows_verified": true,
+            "head": 1382
+          }
+        }
+      },
+      "one-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "dbd375beea9ecce3d589ac3fa0821c893bea317b994f23039097c5fca1a1541b",
+          "phase-1.log": "cd6ed1f7e7173f49af5f77e464572a165027ad1b3958e4a6dbbb09d6aabeb749"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 50,
+          "ci_extended_assessment": 49,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "8572d649ed4b8c8565ea499404c7fec97975d1dcc005907037bdf8e6353a60c7",
+          "phase-1.log": "4c8a47086a9a614b247be60ecddadc63572183b0faf4f2a417859304d8aaab26"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 135,
+          "ci_extended_assessment": 105,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 27,
+          "decision_states": [
+            [
+              1
+            ]
+          ]
+        }
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "21c7d2dffbedc429a70a76d46c7cde7dcb335845cec0a0454d3415665a16777c",
+    "revision": "c0b4578364ae60ccd98a5adc648f55e01fe32f55",
+    "sanitize": true,
+    "scenario": "deferred-review",
+    "sha256": "0d7e9397846dd125eb192dbdb1b00f16a24d915d6ed2fb6d9d03f44231a0495e"
+  },
+  "streamed-full-review": {
+    "cases": {
+      "four-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "eac902be0af92318854a948aac070275d174982e5749fe9056cf17bec9744b3e",
+          "phase-1.log": "b86b0bb2b2f8fe7a7bd7ab93206e5df3924aa6e744e691e3cd7801bd3149753b"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 9,
+          "ci_extended_assessment": 9,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "302e84ada43ed60a878a32fccd61774fee9d922898d01919dd113ef7903a580f",
+            "acknowledged": 3064,
+            "applied": 3064,
+            "applied_digest": "302e84ada43ed60a878a32fccd61774fee9d922898d01919dd113ef7903a580f",
+            "current_rows_verified": true,
+            "head": 3064
+          }
+        }
+      },
+      "one-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "339d44674cfdf45e715bb3c796da7170f80de7d616c9b570c621732f330243a6",
+          "phase-1.log": "cb96591ba6304a2783bcacf813f39090d37023804e698ad7f14d01d0827cc2c1"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 67,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 14,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "binary_sha256": "57ffef68765ea6ce538444ed362f32d0178a75acfcf22792e309d25ff988da52",
+        "foreground": 36,
+        "independent_readback": "verified",
+        "original_state": "passed",
+        "phase_log_sha256": {
+          "phase-0.log": "5ad198ac18ff51a876141e19274f889e93bc340f4ba2e779c42d20cb17b9b45c",
+          "phase-1.log": "4933bd1f12ef09b9d7d9dce787f5da240295e904d7941cbfe8785468c404d3de"
+        },
+        "result_sha256": "27ec3a24713e6786adbb9a700ab2b4dd42b8fb784ae1e9cbf30bb32ea09cd5d9",
+        "stopped": {
+          "ci_concept_reasoning": 82,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27,
+          "decision_states": [
+            [
+              2
+            ]
+          ]
+        },
+        "transcript_sha256": "023209414f362bdcea2cb1b6bfeef9ed7bfab237983c6936fb0abb6407be6795"
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "ba9e5df8626ff1bb9fdf2791e638863a81461c30c48189e2821ab99f34dec68e",
+    "revision": "c0b4578364ae60ccd98a5adc648f55e01fe32f55",
+    "sanitize": false,
+    "scenario": "full-review",
+    "sha256": "6e9e5842c7fc7f84ebf8b1de3cd58a4843ba96105969d87773ca681a0acfe985"
+  },
+  "streamed-full-review-san": {
+    "cases": {
+      "four-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "aab2bbbe5d383210cc75081792619b9bb9e0b95ff1d052c62b8ee1c170857c56",
+          "phase-1.log": "f66d0e1bcf357c8f919444c5d31ae13203dee27449fad478ca4dc55f15ca1b4f"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 3,
+          "ci_extended_assessment": 3,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": [],
+          "projection": {
+            "ack_digest": "fc9402da6c3ef76c55941cd35fa2cd73ecedd584844707906408748a00aa05e2",
+            "acknowledged": 1601,
+            "applied": 1601,
+            "applied_digest": "fc9402da6c3ef76c55941cd35fa2cd73ecedd584844707906408748a00aa05e2",
+            "current_rows_verified": true,
+            "head": 1601
+          }
+        }
+      },
+      "one-file": {
+        "original_state": "failed",
+        "phase_log_sha256": {
+          "phase-0.log": "3132536deb2c40544ea9e86279c57320eba36b9a493134146e58b039b58c09bb",
+          "phase-1.log": "5119eeb1a99ece918b670f182855e7afc800258e316b6afb51493da26fca6df6"
+        },
+        "reported_failure": "Runtime condition failed (exit=None):",
+        "stopped": {
+          "ci_concept_reasoning": 39,
+          "ci_extended_assessment": 39,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0,
+          "decision_states": []
+        }
+      },
+      "three-file": {
+        "binary_sha256": "7772cfa7d425e3067b431f5333f60c118960e797e7dcf1c8ad9f57fd9d86830c",
+        "foreground": 36,
+        "independent_readback": "verified",
+        "original_state": "passed",
+        "phase_log_sha256": {
+          "phase-0.log": "1b2374ebe7e6d790045c13c1d927793013f7e029b9c31f399b9c111e9394ec23",
+          "phase-1.log": "c73c6f2d97d790680e5c337139179d878a0ed4a8cee369f906caed4d22cec7a0"
+        },
+        "result_sha256": "4ae6174a55a4dcc8ea65fa069344ff07aedb3dfd4fc93ba8b2c50d3d1cd1caeb",
+        "stopped": {
+          "ci_concept_reasoning": 82,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27,
+          "decision_states": [
+            [
+              2
+            ]
+          ]
+        },
+        "transcript_sha256": "d3d82cbc8edd7531657c3d6d2d084b7129d90ebf035e5ab8d29304dc720d4611"
+      }
+    },
+    "exit": 1,
+    "matrix_log_sha256": "b93d0dcd0b3207639254c5f0841ad75eab0a5806345f16e63a71f5a8821eaf1d",
+    "revision": "c0b4578364ae60ccd98a5adc648f55e01fe32f55",
+    "sanitize": true,
+    "scenario": "full-review",
+    "sha256": "cf0cf14d3753757af26b0363982ba4d571cdc431c029785bdde1a2c326f1f592"
+  }
+}
