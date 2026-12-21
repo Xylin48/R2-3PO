@@ -245,6 +245,9 @@ static void utf16_projection(void)
             "(6,replace(hex(zeroblob(2048)),'0','a'),'ambiguous'||char(0),'conversation_turn'),"
             "(7,replace(hex(zeroblob(2048)),'0','a'),'ambiguous'||char(0),zeroblob(8192));"
             "INSERT INTO r2_log_events(id,event_type) VALUES(8,'conversation_turn'),(9,'conversation_turn');"
+            "INSERT INTO r2_log_events(id,utc_time,event_type) VALUES"
+            "(10,replace(hex(zeroblob(2048)),'0','a'),replace(hex(zeroblob(2048)),'0','a')||char(0));"
+            "INSERT INTO r2_log_events(id,event_type,details) VALUES(11,'conversation_turn','12345678');"
             "INSERT INTO r2_log_conversations VALUES(80,8,replace(hex(zeroblob(8192)),'0','a')||char(0),zeroblob(32768)),"
             "(90,9,'a'||char(0)||char(128512),'reply');"
             "INSERT INTO r2_log_pending_conversations VALUES(9,'new','pending');");
@@ -285,7 +288,21 @@ static void utf16_projection(void)
         assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,3,4,1,100,&page,&oversized)==
             R2_EVIDENCE_PAYLOAD_TOO_LARGE);
         assert(!page.records && oversized.id==4 && oversized.conversation_turn &&
-            trace.storage_count==1 && trace.exact_count==1 && !trace.raw_count && sqlite3_get_autocommit(db));
+            trace.storage_count==1 &&
+            trace.exact_count==!r2_evidence_utf16_stored_bound_supported() &&
+            !trace.raw_count && sqlite3_get_autocommit(db));
+        trace.raw_count=trace.storage_count=trace.exact_count=0;
+        assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,3,4,1,2067,&page,&oversized)==
+            R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!page.records && oversized.id==4 && oversized.conversation_turn &&
+            trace.storage_count==1 && trace.exact_count==1 && !trace.raw_count);
+        trace.raw_count=trace.storage_count=trace.exact_count=0;
+        assert(!r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,3,4,1,2068,&page,&oversized));
+        const R2EvidenceField *ambiguous=&page.records[0].fields[7];
+        assert(page.count==1 && page.next_after_id==4 && !page.has_more && !oversized.id &&
+            ambiguous->length==2049 && ambiguous->bytes[2047]=='a' && ambiguous->bytes[2048]==0 &&
+            trace.storage_count==1 && trace.exact_count==1 && trace.raw_count==1);
+        r2_evidence_release(&page);
         /* Exact prefix rejection must not fall back because an
            unneeded later field has ambiguous UTF-16 storage. Retain
            exact turn reporting even when the rejection precedes it. */
@@ -301,15 +318,15 @@ static void utf16_projection(void)
         assert(page.count==1 && page.next_after_id==1 && page.has_more && !oversized.id &&
             trace.storage_count==1 && trace.raw_count==1);
         r2_evidence_release(&page);
-        /* The legacy archived utterance itself needs exact conversion;
-           neither the other archived field nor the raw joined row is
-           selected before rejecting it. The next admitted row preserves
-           both archived and pending bytes independently. */
+        /* The other archived field and raw joined row are never
+           selected on refusal. Admitted archive and pending bytes
+           remain separately readable. */
         trace.raw_count=trace.storage_count=trace.exact_count=0;
         assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,7,9,2,100,&page,&oversized)==
             R2_EVIDENCE_PAYLOAD_TOO_LARGE);
         assert(!page.records && oversized.id==8 && oversized.conversation_turn &&
-            trace.storage_count==1 && trace.exact_count==1 && !trace.raw_count);
+            trace.storage_count==1 &&
+            trace.exact_count==!r2_evidence_utf16_stored_bound_supported() && !trace.raw_count);
         trace.raw_count=trace.storage_count=trace.exact_count=0;
         assert(!r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,8,9,1,100,&page,&oversized));
         assert(page.count==1 && page.next_after_id==9 && !page.has_more &&
@@ -319,6 +336,47 @@ static void utf16_projection(void)
             !memcmp(page.records[0].fields[R2_EVIDENCE_LOG_PENDING_USER].bytes,"new",3) &&
             trace.storage_count==1 && trace.exact_count==1 && trace.raw_count==1);
         r2_evidence_release(&page);
+        trace.raw_count=trace.storage_count=trace.exact_count=0;
+        assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,9,10,1,100,&page,&oversized)==
+            R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!page.records && oversized.id==10 && !oversized.conversation_turn &&
+            trace.storage_count==1 &&
+            trace.exact_count==!r2_evidence_utf16_stored_bound_supported() && !trace.raw_count);
+        /* Inject malformed native UTF-16 without passing through a
+           binding conversion. Derive its exact accepted bytes from
+           SQLite itself, since invalid sequences vary by build. */
+        const unsigned units[]={0xfeff,0xdc00,'a',0xd800,'b',0xffff,0,'z'};
+        unsigned char native[2*sizeof(units)/sizeof(*units)];
+        for(size_t i=0;i<sizeof(units)/sizeof(*units);i++) {
+            native[2*i+big_endian]=(unsigned char)units[i];
+            native[2*i+!big_endian]=(unsigned char)(units[i]>>8);
+        }
+        sqlite3_blob *blob=NULL;
+        assert(sqlite3_blob_open(db,"main","r2_log_events","details",11,1,&blob)==SQLITE_OK &&
+            sqlite3_blob_bytes(blob)==(int)sizeof(native) &&
+            sqlite3_blob_write(blob,native,sizeof(native),0)==SQLITE_OK &&
+            sqlite3_blob_close(blob)==SQLITE_OK);
+        sqlite3_stmt *exact=NULL;
+        assert(sqlite3_prepare_v2(db,"SELECT details FROM r2_log_events WHERE id=11;",-1,&exact,NULL)==SQLITE_OK &&
+            sqlite3_step(exact)==SQLITE_ROW);
+        const unsigned char *converted=sqlite3_column_text(exact,0);
+        int converted_bytes=sqlite3_column_bytes(exact,0);
+        unsigned char expected[4*sizeof(units)/sizeof(*units)];
+        assert(converted && converted_bytes>0 && converted_bytes<=(int)sizeof(expected));
+        memcpy(expected,converted,(size_t)converted_bytes);
+        assert(sqlite3_step(exact)==SQLITE_DONE && sqlite3_finalize(exact)==SQLITE_OK);
+        size_t exact_budget=(size_t)converted_bytes+19; /* tag and both terminators */
+        sql(db,"BEGIN;");
+        assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,10,11,1,exact_budget-1,&page,&oversized)==
+            R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!page.records && oversized.id==11 && oversized.conversation_turn &&
+            !sqlite3_get_autocommit(db) && !sqlite3_next_stmt(db,NULL));
+        assert(!r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,10,11,1,exact_budget,&page,&oversized));
+        assert(page.count==1 && page.next_after_id==11 && !page.has_more && !oversized.id &&
+            page.records[0].fields[7].length==(size_t)converted_bytes &&
+            !memcmp(page.records[0].fields[7].bytes,expected,(size_t)converted_bytes) &&
+            !sqlite3_get_autocommit(db) && !sqlite3_next_stmt(db,NULL));
+        r2_evidence_release(&page);sql(db,"ROLLBACK;");
         assert(sqlite3_trace_v2(db,0,NULL,NULL)==SQLITE_OK);sqlite3_free(trace.expanded);
         assert(sqlite3_close(db)==SQLITE_OK);
     }

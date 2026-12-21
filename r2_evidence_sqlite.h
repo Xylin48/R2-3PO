@@ -402,9 +402,20 @@ static inline int r2_evidence_storage_exact_cost(sqlite3 *db,
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 
+/* SQLite does not guarantee the conversion of malformed UTF across
+ * releases. Use the lower bound only with the reviewed native converters
+ * (3.37.2 and 3.46.1, including the measured Ubuntu 3.46.1 build). */
+static inline int r2_evidence_utf16_stored_bound_supported(void)
+{
+    const char *source=sqlite3_sourceid();
+    return !strcmp(source,"2022-01-06 13:25:41 872ba256cbf61d9290b571c0e6d82a20c224ca3ad82971edc46b29818d5d17a0") ||
+        !strcmp(source,"2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69a1e33") ||
+        !strcmp(source,"2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1");
+}
+
 /* Measure well-formed UTF-16 without producing a second payload.
  * Keep ambiguous legacy values on SQLite's original converter and
- * validate the entire value before using its cost, even if over budget. */
+ * validate the entire value when the stored bound cannot refuse it. */
 static inline int r2_evidence_utf16_cost(sqlite3_blob *blob,int bytes,int little_endian,
     int compare_turn,int *length,int *turn)
 {
@@ -452,6 +463,8 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
     return R2_EVIDENCE_STORAGE_UNSUPPORTED;
 #else
     int64_t total=0;*turn=0;
+    int utf16_bound=encoding!=R2_EVIDENCE_ENCODING_UTF8 &&
+        r2_evidence_utf16_stored_bound_supported();
     for(size_t i=0;i<fields;i++) {
         /* The original copy loop stops at the first unaffordable
            field. Its only later access is the Life Log type on an
@@ -491,8 +504,25 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
             int bytes=sqlite3_blob_bytes(blob);length=bytes;
             if(bytes<0) measured=-1;
             else if(is_text && encoding!=R2_EVIDENCE_ENCODING_UTF8) {
-                measured=r2_evidence_utf16_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
-                    compare_turn,&length,turn);
+                /* Both converters drop a trailing partial unit. Each
+                   completed unit emits at least one byte on its own,
+                   or joins a surrogate pair that emits four. Allow
+                   for a discarded leading BOM as well. Include the
+                   field terminator only in the admission comparison. */
+                int minimum=bytes/2-1;
+                size_t available=rejected?0:remaining-(size_t)total;
+                if(utf16_bound && minimum>0 && (size_t)minimum+1>available &&
+                    (!compare_turn || minimum>17) &&
+                    bytes<=sqlite3_limit(db,SQLITE_LIMIT_LENGTH,-1) &&
+                    (int64_t)(bytes&~1)*2+1<=INT_MAX) {
+                    /* A lower bound is sufficient only for refusal.
+                       It can never become an admitted field length. */
+                    length=minimum;
+                    if(compare_turn) *turn=0;
+                } else {
+                    measured=r2_evidence_utf16_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
+                        compare_turn,&length,turn);
+                }
             } else if(compare_turn && bytes==17) {
                 char turn_bytes[17];
                 rc=sqlite3_blob_read(blob,turn_bytes,sizeof(turn_bytes),0);
@@ -677,10 +707,10 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
 
 #ifndef SQLITE_OMIT_INCRBLOB
     /* The incremental reader uses exact stored lengths for UTF-8 and
-       BLOBs. For supported UTF-16 text it verifies each code point
-       without asking SQLite for the selected field's converted content.
-       Ambiguous values and unstored defaults use a one-field exact
-       SQLite read; unknown shapes still use the original reader. */
+       BLOBs. For reviewed UTF-16 builds a stored lower bound can refuse
+       an oversized field without reading it. Otherwise measure exact
+       UTF-16 cost or use SQLite's single-field conversion for ambiguous
+       text and unstored defaults. Unknown shapes use the original reader. */
     if(sqlite3_libversion_number()>=3037000) {
         int result=r2_evidence_read_metadata_mode_sqlite(connection,sql,storage_sql,storage,
             owner,after_id,through_id,limit,payload_budget,fields,page,oversized);

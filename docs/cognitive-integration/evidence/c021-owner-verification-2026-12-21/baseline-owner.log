@@ -1,0 +1,335 @@
+=== UTF-8-16-0 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-8 archived_utf8_bytes=16777216 ambiguous=0 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=353429 owner_lock_ns=352876 sqlite_memory_before=2210184 sqlite_memory_peak=2263488 sqlite_memory_after=2210184 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=4 cache_miss_delta=7 raw=0 metadata=1 storage=0 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=250144 owner_lock_ns=249995 sqlite_memory_before=2210184 sqlite_memory_peak=2264680 sqlite_memory_after=2210192 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=16 cache_miss_delta=1 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=211992 owner_lock_ns=211816 sqlite_memory_before=2210192 sqlite_memory_peak=2263496 sqlite_memory_after=2210192 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=15 cache_miss_delta=0 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-8-16-1 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-8 archived_utf8_bytes=16777217 ambiguous=1 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=369571 owner_lock_ns=369190 sqlite_memory_before=2210184 sqlite_memory_peak=2263488 sqlite_memory_after=2210184 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=4 cache_miss_delta=7 raw=0 metadata=1 storage=0 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=253374 owner_lock_ns=253234 sqlite_memory_before=2210184 sqlite_memory_peak=2264680 sqlite_memory_after=2210192 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=16 cache_miss_delta=1 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=206072 owner_lock_ns=205828 sqlite_memory_before=2210192 sqlite_memory_peak=2263496 sqlite_memory_after=2210192 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=15 cache_miss_delta=0 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-8-64-0 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-8 archived_utf8_bytes=67108864 ambiguous=0 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=313611 owner_lock_ns=313191 sqlite_memory_before=2210232 sqlite_memory_peak=2263536 sqlite_memory_after=2210232 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=4 cache_miss_delta=7 raw=0 metadata=1 storage=0 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=242983 owner_lock_ns=242839 sqlite_memory_before=2210232 sqlite_memory_peak=2264728 sqlite_memory_after=2210240 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=16 cache_miss_delta=1 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=231016 owner_lock_ns=230865 sqlite_memory_before=2210240 sqlite_memory_peak=2263544 sqlite_memory_after=2210240 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=15 cache_miss_delta=0 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-8-64-1 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-8 archived_utf8_bytes=67108865 ambiguous=1 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=320964 owner_lock_ns=320453 sqlite_memory_before=2210232 sqlite_memory_peak=2263536 sqlite_memory_after=2210232 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=4 cache_miss_delta=7 raw=0 metadata=1 storage=0 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=248520 owner_lock_ns=248400 sqlite_memory_before=2210232 sqlite_memory_peak=2264728 sqlite_memory_after=2210240 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=16 cache_miss_delta=1 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=206725 owner_lock_ns=206593 sqlite_memory_before=2210240 sqlite_memory_peak=2263544 sqlite_memory_after=2210240 sqlite_largest_allocation=8064 cache_before=2102712 cache_after=2102712 cache_hit_delta=15 cache_miss_delta=0 raw=1 metadata=1 storage=0 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16le-16-0 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16le archived_utf8_bytes=16777216 ambiguous=0 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=66151158 owner_lock_ns=66150673 sqlite_memory_before=2210208 sqlite_memory_peak=2306664 sqlite_memory_after=2211024 sqlite_largest_allocation=65600 cache_before=2102720 cache_after=2102720 cache_hit_delta=20 cache_miss_delta=8209 raw=0 metadata=0 storage=1 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=66251231 owner_lock_ns=66251050 sqlite_memory_before=2211024 sqlite_memory_peak=2306704 sqlite_memory_after=2211032 sqlite_largest_allocation=65600 cache_before=2102720 cache_after=2102720 cache_hit_delta=36 cache_miss_delta=8208 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=477813 owner_lock_ns=477564 sqlite_memory_before=2211032 sqlite_memory_peak=2249800 sqlite_memory_after=2211032 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16le-16-1 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16le archived_utf8_bytes=16777217 ambiguous=1 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=116424569 owner_lock_ns=116424006 sqlite_memory_before=2210208 sqlite_memory_peak=102970424 sqlite_memory_after=2211024 sqlite_largest_allocation=67108869 cache_before=2102720 cache_after=2102720 cache_hit_delta=21 cache_miss_delta=8210 raw=0 metadata=0 storage=1 exact_field=1 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=115813741 owner_lock_ns=115813482 sqlite_memory_before=2211024 sqlite_memory_peak=102971472 sqlite_memory_after=2211032 sqlite_largest_allocation=67108869 cache_before=2102720 cache_after=2102720 cache_hit_delta=37 cache_miss_delta=8209 raw=1 metadata=0 storage=1 exact_field=1 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=475820 owner_lock_ns=475544 sqlite_memory_before=2211032 sqlite_memory_peak=2249800 sqlite_memory_after=2211032 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16le-64-0 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16le archived_utf8_bytes=67108864 ambiguous=0 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=254741880 owner_lock_ns=254741278 sqlite_memory_before=2210304 sqlite_memory_peak=2503560 sqlite_memory_after=2211120 sqlite_largest_allocation=262400 cache_before=2102720 cache_after=2102720 cache_hit_delta=20 cache_miss_delta=32809 raw=0 metadata=0 storage=1 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=253387019 owner_lock_ns=253386826 sqlite_memory_before=2211120 sqlite_memory_peak=2503600 sqlite_memory_after=2211128 sqlite_largest_allocation=262400 cache_before=2102720 cache_after=2102720 cache_hit_delta=36 cache_miss_delta=32808 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=452125 owner_lock_ns=451872 sqlite_memory_before=2211128 sqlite_memory_peak=2249896 sqlite_memory_after=2211128 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16le-64-1 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16le archived_utf8_bytes=67108865 ambiguous=1 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=508369778 owner_lock_ns=508369192 sqlite_memory_before=2210304 sqlite_memory_peak=405157208 sqlite_memory_after=2211120 sqlite_largest_allocation=268435461 cache_before=2102720 cache_after=2102720 cache_hit_delta=21 cache_miss_delta=32810 raw=0 metadata=0 storage=1 exact_field=1 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=482533150 owner_lock_ns=482532513 sqlite_memory_before=2211120 sqlite_memory_peak=405158256 sqlite_memory_after=2211128 sqlite_largest_allocation=268435461 cache_before=2102720 cache_after=2102720 cache_hit_delta=37 cache_miss_delta=32809 raw=1 metadata=0 storage=1 exact_field=1 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=547194 owner_lock_ns=546897 sqlite_memory_before=2211128 sqlite_memory_peak=2249896 sqlite_memory_after=2211128 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16be-16-0 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16be archived_utf8_bytes=16777216 ambiguous=0 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=62568212 owner_lock_ns=62567439 sqlite_memory_before=2210208 sqlite_memory_peak=2306664 sqlite_memory_after=2211024 sqlite_largest_allocation=65600 cache_before=2102720 cache_after=2102720 cache_hit_delta=20 cache_miss_delta=8209 raw=0 metadata=0 storage=1 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=65026662 owner_lock_ns=65026489 sqlite_memory_before=2211024 sqlite_memory_peak=2306704 sqlite_memory_after=2211032 sqlite_largest_allocation=65600 cache_before=2102720 cache_after=2102720 cache_hit_delta=36 cache_miss_delta=8208 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=486391 owner_lock_ns=486088 sqlite_memory_before=2211032 sqlite_memory_peak=2249800 sqlite_memory_after=2211032 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16be-16-1 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16be archived_utf8_bytes=16777217 ambiguous=1 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=117512316 owner_lock_ns=117511497 sqlite_memory_before=2210208 sqlite_memory_peak=102970424 sqlite_memory_after=2211024 sqlite_largest_allocation=67108869 cache_before=2102720 cache_after=2102720 cache_hit_delta=21 cache_miss_delta=8210 raw=0 metadata=0 storage=1 exact_field=1 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=116822695 owner_lock_ns=116822459 sqlite_memory_before=2211024 sqlite_memory_peak=102971472 sqlite_memory_after=2211032 sqlite_largest_allocation=67108869 cache_before=2102720 cache_after=2102720 cache_hit_delta=37 cache_miss_delta=8209 raw=1 metadata=0 storage=1 exact_field=1 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=478015 owner_lock_ns=477696 sqlite_memory_before=2211032 sqlite_memory_peak=2249800 sqlite_memory_after=2211032 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16be-64-0 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16be archived_utf8_bytes=67108864 ambiguous=0 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=255286607 owner_lock_ns=255286170 sqlite_memory_before=2210304 sqlite_memory_peak=2503560 sqlite_memory_after=2211120 sqlite_largest_allocation=262400 cache_before=2102720 cache_after=2102720 cache_hit_delta=20 cache_miss_delta=32809 raw=0 metadata=0 storage=1 exact_field=0 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=255843587 owner_lock_ns=255843389 sqlite_memory_before=2211120 sqlite_memory_peak=2503600 sqlite_memory_after=2211128 sqlite_largest_allocation=262400 cache_before=2102720 cache_after=2102720 cache_hit_delta=36 cache_miss_delta=32808 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=475725 owner_lock_ns=475464 sqlite_memory_before=2211128 sqlite_memory_peak=2249896 sqlite_memory_after=2211128 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+
+=== UTF-16be-64-1 ===
+[R2 Life Log] Initialized: c021-owner.db
+[R2 Life Log] Shutdown.
+C021 sqlite=3.46.1 source_id=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1 encoding=UTF-16be archived_utf8_bytes=67108865 ambiguous=1 memory_status=enabled cache_state=post_seed
+C021 oversized-first rc=-2 rows=0 cursor=0 more=0 oversized=5 wall_ns=478221027 owner_lock_ns=478220474 sqlite_memory_before=2210304 sqlite_memory_peak=405157208 sqlite_memory_after=2211120 sqlite_largest_allocation=268435461 cache_before=2102720 cache_after=2102720 cache_hit_delta=21 cache_miss_delta=32810 raw=0 metadata=0 storage=1 exact_field=1 identity=0
+C021 affordable-prefix rc=0 rows=1 cursor=4 more=1 oversized=0 wall_ns=492639356 owner_lock_ns=492639124 sqlite_memory_before=2211120 sqlite_memory_peak=405158256 sqlite_memory_after=2211128 sqlite_largest_allocation=268435461 cache_before=2102720 cache_after=2102720 cache_hit_delta=37 cache_miss_delta=32809 raw=1 metadata=0 storage=1 exact_field=1 identity=0
+C021 tail rc=0 rows=1 cursor=6 more=0 oversized=0 wall_ns=516031 owner_lock_ns=515806 sqlite_memory_before=2211128 sqlite_memory_peak=2249896 sqlite_memory_after=2211128 sqlite_largest_allocation=9600 cache_before=2102720 cache_after=2102720 cache_hit_delta=27 cache_miss_delta=8 raw=1 metadata=0 storage=1 exact_field=0 identity=0
+C021 plan=raw SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=metadata SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=storage SEARCH e USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)
+C021 plan=storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=identity SEARCH e USING COVERING INDEX r2_log_events_time_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-raw SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-raw SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-metadata SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-metadata SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)
+C021 plan=turn-storage SEARCH c USING INDEX sqlite_autoindex_r2_log_conversations_1 (event_id=?) LEFT-JOIN
+C021 plan=turn-storage SEARCH p USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN
+C021 plan=turn-identity SEARCH e USING INDEX r2_log_events_turn_discovery_idx (id>? AND id<?)

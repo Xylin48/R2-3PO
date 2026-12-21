@@ -1,0 +1,101 @@
+=== baseline/capacity ===
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/baseline/capacity/R2/r2_memory.db
+[R2 Life Log] Insert/bind failed: database or disk is full (SQLite code 13)
+[R2 Life Log] Conversation archive remains pending for event #5.
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/baseline/capacity/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/baseline/capacity/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+NATIVE CAPACITY sqlite_full=5 event_full=1 pending_full=1 learning_full=1 self_report_full=1 archive_full=1 before=4 accepted=5 after=9
+
+=== baseline/budget ===
+Cognitive evidence payload budget fixture passed.
+
+=== baseline/capacity-san ===
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/baseline/capacity-san/R2/r2_memory.db
+[R2 Life Log] Insert/bind failed: database or disk is full (SQLite code 13)
+[R2 Life Log] Conversation archive remains pending for event #5.
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/baseline/capacity-san/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/baseline/capacity-san/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+==29==LeakSanitizer has encountered a fatal error.
+==29==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==29==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+
+=== baseline/budget-san ===
+==35==LeakSanitizer has encountered a fatal error.
+==35==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==35==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+
+=== repaired/capacity ===
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/repaired/capacity/R2/r2_memory.db
+[R2 Life Log] Insert/bind failed: database or disk is full (SQLite code 13)
+[R2 Life Log] Conversation archive remains pending for event #5.
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/repaired/capacity/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/repaired/capacity/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+NATIVE CAPACITY sqlite_full=5 event_full=1 pending_full=1 learning_full=1 self_report_full=1 archive_full=1 before=4 accepted=5 after=9
+
+=== repaired/capacity-san ===
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/repaired/capacity-san/R2/r2_memory.db
+[R2 Life Log] Insert/bind failed: database or disk is full (SQLite code 13)
+[R2 Life Log] Conversation archive remains pending for event #5.
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/repaired/capacity-san/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/repaired/capacity-san/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+NATIVE CAPACITY sqlite_full=5 event_full=1 pending_full=1 learning_full=1 self_report_full=1 archive_full=1 before=4 accepted=5 after=9
+
+=== budget-final-ordinary/fixture ===
+Cognitive evidence payload budget fixture passed.
+
+=== budget-final-sanitizers/fixture ===
+Cognitive evidence payload budget fixture passed.
+
+=== budget-final-unknown-converter/fixture ===
+Cognitive evidence payload budget fixture passed.
+
+=== budget-final-omit-incrblob/fixture ===
+Cognitive evidence payload budget fixture passed.
+
+=== original-runner-source/capacity ===
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/original-runner-source/R2/r2_memory.db
+[R2 Life Log] Insert/bind failed: database or disk is full (SQLite code 13)
+[R2 Life Log] Conversation archive remains pending for event #5.
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/original-runner-source/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/original-runner-source/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+NATIVE CAPACITY sqlite_full=5 event_full=1 pending_full=1 learning_full=1 self_report_full=1 archive_full=1 before=4 accepted=5 after=9
+
+=== original-runner-candidate/capacity ===
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/original-runner-candidate/R2/r2_memory.db
+[R2 Life Log] Insert/bind failed: database or disk is full (SQLite code 13)
+[R2 Life Log] Conversation archive remains pending for event #5.
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/original-runner-candidate/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/original-runner-candidate/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+NATIVE CAPACITY sqlite_full=5 event_full=1 pending_full=1 learning_full=1 self_report_full=1 archive_full=1 before=4 accepted=5 after=9
+
+=== sanitizer-baseline/capacity ===
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/sanitizer-baseline/R2/r2_memory.db
+[R2 Life Log] Insert/bind failed: database or disk is full (SQLite code 13)
+[R2 Life Log] Conversation archive remains pending for event #5.
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/sanitizer-baseline/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+[R2 Life Log] Initialized: /tmp/r2-c021-772abbe/sanitizer-baseline/R2/r2_memory.db
+[R2 Life Log] Shutdown.
+NATIVE CAPACITY sqlite_full=5 event_full=1 pending_full=1 learning_full=1 self_report_full=1 archive_full=1 before=4 accepted=5 after=9
+
+=== sanitizer-baseline/budget ===
+Cognitive evidence payload budget fixture passed.
