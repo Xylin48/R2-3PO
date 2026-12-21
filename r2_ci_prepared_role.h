@@ -202,30 +202,17 @@ static inline int r2_ci_prepared_scalar(sqlite3 *db,const char *sql,int64_t v)
 }
 static inline int r2_ci_prepared_mirror_programs(sqlite3 *db)
 {
-    /* These arrays follow binary name order. Check all nine programs in
-       one schema scan, independently of the externally sealed catalog. */
-    static const char *const tables[]={"ci_owner_probe","ci_ref","ci_source_revision"};
-    static const char *const actions[]={"DELETE","INSERT","UPDATE"},*const lower[]={"delete","insert","update"};
-    char names[9][96];
-    for(size_t i=0;i<9;i++) {
-        int n=snprintf(names[i],sizeof(names[i]),"%s_%s_projection_only",tables[i/3],lower[i%3]);
-        if(n<0 || (size_t)n>=sizeof(names[i])) return -1;
-    }
+    /* Retain the standalone verifier for callers that do not hash the
+       catalog, using the same exact program inventory. */
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' "
         "AND name IN(?1,?2,?3,?4,?5,?6,?7,?8,?9) ORDER BY name COLLATE BINARY;",-1,&st,NULL);
     for(size_t i=0;rc==SQLITE_OK && i<9;i++)
-        rc=sqlite3_bind_text(st,(int)i+1,names[i],-1,SQLITE_STATIC);
+        rc=sqlite3_bind_text(st,(int)i+1,r2_ci_prepared_mirrors[i].name,-1,SQLITE_STATIC);
     int ok=rc==SQLITE_OK;
-    for(size_t i=0;ok && i<9;i++) {
-        char sql[512];
-        int n=snprintf(sql,sizeof(sql),"CREATE TRIGGER %s BEFORE %s ON %s "
-            "WHEN r2_ci_apply_projection_v1() IS NOT 1 "
-            "BEGIN SELECT RAISE(ABORT,'canonical mirror belongs to projection'); END",
-            names[i],actions[i%3],tables[i/3]);
-        ok=n>=0 && (size_t)n<sizeof(sql) && sqlite3_step(st)==SQLITE_ROW &&
-            r2_ci_prepared_text(st,0,names[i]) && r2_ci_prepared_text(st,1,sql);
-    }
+    for(size_t i=0;ok && i<9;i++)
+        ok=sqlite3_step(st)==SQLITE_ROW && r2_ci_prepared_text(st,0,r2_ci_prepared_mirrors[i].name) &&
+            r2_ci_prepared_text(st,1,r2_ci_prepared_mirrors[i].sql);
     if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
