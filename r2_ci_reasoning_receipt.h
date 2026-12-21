@@ -102,6 +102,7 @@ static inline int r2_ci_reasoning_init(sqlite3 *work)
         "UNIQUE(thread,version),FOREIGN KEY(thread,version) REFERENCES ci_concept_checkpoint(thread,version));"
         "CREATE INDEX IF NOT EXISTS main.ci_concept_reasoning_pending ON ci_concept_reasoning(status,id);"
         "CREATE INDEX IF NOT EXISTS main.ci_concept_reasoning_thread_status ON ci_concept_reasoning(thread,status);"
+        "CREATE INDEX IF NOT EXISTS main.ci_concept_reasoning_thread_receipt_v1 ON ci_concept_reasoning(thread,id);"
         "CREATE TABLE IF NOT EXISTS main.ci_concept_reasoning_source("
         "receipt INTEGER NOT NULL REFERENCES ci_concept_reasoning(id),slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3),"
         "generation BLOB NOT NULL CHECK(typeof(generation)='blob' AND length(generation)=16 AND generation<>zeroblob(16)),"

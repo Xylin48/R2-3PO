@@ -218,6 +218,45 @@ static void metadata_join(void)
     assert(sqlite3_close(db)==SQLITE_OK);
 }
 
+static void utf16_ascii_projection(void)
+{
+#ifndef SQLITE_OMIT_INCRBLOB
+    if(sqlite3_libversion_number()<3037000) return;
+    for(int big_endian=0;big_endian<2;big_endian++) {
+        sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
+        sql(db,big_endian?"PRAGMA encoding='UTF-16be';":"PRAGMA encoding='UTF-16le';");
+        sql(db,"CREATE TABLE r2_log_events(id INTEGER PRIMARY KEY,utc_time,local_time,monotonic_ms,session_id,category,event_type,summary,details,source,related_event_id,memory_saved);"
+            "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id,user_text,assistant_text);"
+            "CREATE INDEX archive_event ON r2_log_conversations(event_id);"
+            "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text,assistant_text);"
+            "INSERT INTO r2_log_events(id,event_type,details) VALUES"
+            "(1,'conversation_turn','ok'),"
+            "(2,'conversation_turn',replace(hex(zeroblob(4097)),'0','a'));");
+        ProjectionTrace trace={0};size_t fields=0;
+        const R2EvidenceStorageColumn *storage=NULL;
+        assert(!r2_evidence_queries_all(R2_EVIDENCE_LIFE_LOG,0,&trace.raw,&trace.metadata,
+            &trace.identity,&trace.storage,&storage,&fields));
+        assert(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,projection_trace,&trace)==SQLITE_OK);
+        R2EvidencePage page={0};R2EvidencePayloadLimit oversized={0};
+        assert(!r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,0,2,2,21,&page,&oversized));
+        assert(page.count==1 && page.records[0].id==1 && page.next_after_id==1 && page.has_more &&
+            trace.storage_count==1 && trace.raw_count==1 && !trace.identity_count);
+        r2_evidence_release(&page);trace.raw_count=trace.storage_count=0;
+        assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,1,2,1,8212,&page,&oversized)==
+            R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!page.records && oversized.id==2 && oversized.conversation_turn &&
+            trace.storage_count==1 && !trace.raw_count && sqlite3_get_autocommit(db));
+        trace.raw_count=trace.storage_count=0;
+        assert(!r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,1,2,1,8213,&page,&oversized));
+        assert(page.count==1 && page.records[0].id==2 && page.records[0].fields[7].length==8194 &&
+            !page.has_more && trace.storage_count==1 && trace.raw_count==1 && !oversized.id);
+        r2_evidence_release(&page);
+        assert(sqlite3_trace_v2(db,0,NULL,NULL)==SQLITE_OK);sqlite3_free(trace.expanded);
+        assert(sqlite3_close(db)==SQLITE_OK);
+    }
+#endif
+}
+
 static void storage_shape_fallback(void)
 {
 #ifndef SQLITE_OMIT_INCRBLOB
@@ -262,6 +301,7 @@ int main(void)
     turn_discovery();
     metadata_projection();
     metadata_join();
+    utf16_ascii_projection();
     storage_shape_fallback();
     sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
     sql(db,"CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at,updated_at);"

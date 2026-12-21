@@ -128,6 +128,7 @@ def exercise(binary, seed, journal):
 
 
 def run(binary, seed_builder):
+    invoke([binary, "--pending-ownership"])
     with tempfile.TemporaryDirectory(prefix="r2-original-predecision-") as directory:
         seed = Path(directory)
         invoke([seed_builder, "--seed-compatibility", str(seed), "5"])

@@ -115,14 +115,37 @@ static inline int r2_ci_extended_offer(const R2CICoordinator *binding,sqlite3 *w
 static inline int r2_ci_decision_thread_pending_query(sqlite3 *work,int64_t thread)
 {
     if(!work || thread<=0) return -1;
+    /* Bound the pending index probes by the oldest and newest receipt
+       belonging to this thread. Both bounds are index seeks. The join
+       stays exact because other threads can have IDs inside the range.
+       Existing-only owners can still open workspaces without the index. */
+    int64_t indexed=0;
+    if(!sqlite3_get_autocommit(work) &&
+        r2_ci_scalar(work,"SELECT count(*) FROM main.sqlite_schema WHERE type='index' "
+            "AND ((tbl_name='ci_concept_reasoning' AND name='ci_concept_reasoning_thread_receipt_v1') "
+            "OR (tbl_name='ci_concept_knowledge_intent' AND name='ci_concept_knowledge_pending') "
+            "OR (tbl_name='ci_extended_decision_v1' AND name='ci_extended_decision_pending_receipt_v1'));",
+            &indexed)) return -1;
     sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(work,
+    const char *sql=indexed==3?
+        "WITH bounds(low,high) AS (SELECT "
+        "(SELECT id FROM main.ci_concept_reasoning INDEXED BY ci_concept_reasoning_thread_receipt_v1 "
+        "WHERE thread=?1 ORDER BY id ASC LIMIT 1),"
+        "(SELECT id FROM main.ci_concept_reasoning INDEXED BY ci_concept_reasoning_thread_receipt_v1 "
+        "WHERE thread=?1 ORDER BY id DESC LIMIT 1)) "
+        "SELECT 1 FROM main.ci_concept_reasoning WHERE thread=?1 AND status=1 "
+        "UNION ALL SELECT 1 FROM bounds CROSS JOIN main.ci_concept_knowledge_intent k INDEXED BY ci_concept_knowledge_pending "
+        "CROSS JOIN main.ci_concept_reasoning r ON r.id=k.receipt "
+        "WHERE k.state=1 AND k.receipt BETWEEN bounds.low AND bounds.high AND r.thread=?1 "
+        "UNION ALL SELECT 1 FROM bounds CROSS JOIN main.ci_extended_decision_v1 d INDEXED BY ci_extended_decision_pending_receipt_v1 "
+        "CROSS JOIN main.ci_concept_reasoning r ON r.id=d.receipt "
+        "WHERE d.state=1 AND d.receipt BETWEEN bounds.low AND bounds.high AND r.thread=?1 LIMIT 1;":
         "SELECT 1 FROM main.ci_concept_reasoning WHERE thread=?1 AND status=1 "
         "UNION ALL SELECT 1 FROM main.ci_concept_knowledge_intent k "
         "CROSS JOIN main.ci_concept_reasoning r ON r.id=k.receipt WHERE k.state=1 AND r.thread=?1 "
         "UNION ALL SELECT 1 FROM main.ci_extended_decision_v1 d "
-        "CROSS JOIN main.ci_concept_reasoning r ON r.id=d.receipt WHERE d.state=1 AND r.thread=?1 LIMIT 1;",
-        -1,&st,NULL);
+        "CROSS JOIN main.ci_concept_reasoning r ON r.id=d.receipt WHERE d.state=1 AND r.thread=?1 LIMIT 1;";
+    int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,thread);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;

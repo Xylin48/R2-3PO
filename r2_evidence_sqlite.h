@@ -261,26 +261,35 @@ static inline int r2_evidence_snapshot_isolated(sqlite3 *db)
     return isolated;
 }
 
-/* Both length-only readers require UTF-8 storage and an isolated
- * snapshot: a UTF-16 storage length is not the UTF-8 byte count that
- * sqlite3_column_text() returns. SQLite >=3.43 provides octet_length()
- * directly; supported older rowid tables use incremental handles. */
-static inline int r2_evidence_utf8_isolated(sqlite3 *db)
+typedef enum {
+    R2_EVIDENCE_ENCODING_UNKNOWN=0,R2_EVIDENCE_ENCODING_UTF8,
+    R2_EVIDENCE_ENCODING_UTF16LE,R2_EVIDENCE_ENCODING_UTF16BE
+} R2EvidenceEncoding;
+
+static inline int r2_evidence_main_encoding(sqlite3 *db)
 {
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"PRAGMA main.encoding;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     const unsigned char *encoding=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_TEXT?
         sqlite3_column_text(st,0):NULL;
-    int utf8=encoding && sqlite3_column_bytes(st,0)==5 && !memcmp(encoding,"UTF-8",5);
+    int value=R2_EVIDENCE_ENCODING_UNKNOWN;
+    if(encoding) {
+        int bytes=sqlite3_column_bytes(st,0);
+        if(bytes==5 && !memcmp(encoding,"UTF-8",5)) value=R2_EVIDENCE_ENCODING_UTF8;
+        if(bytes==8 && !memcmp(encoding,"UTF-16le",8)) value=R2_EVIDENCE_ENCODING_UTF16LE;
+        if(bytes==8 && !memcmp(encoding,"UTF-16be",8)) value=R2_EVIDENCE_ENCODING_UTF16BE;
+    }
     if(encoding) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    if(!utf8) return 0;
-    return r2_evidence_snapshot_isolated(db);
+    return value;
 }
 static inline int r2_evidence_metadata_supported(sqlite3 *db)
 {
-    return sqlite3_libversion_number()>=3043000?r2_evidence_utf8_isolated(db):0;
+    if(sqlite3_libversion_number()<3043000) return 0;
+    int encoding=r2_evidence_main_encoding(db);
+    if(encoding<0) return -1;
+    return encoding==R2_EVIDENCE_ENCODING_UTF8?r2_evidence_snapshot_isolated(db):0;
 }
 
 static inline int r2_evidence_bind_range(sqlite3_stmt *st,int64_t after,int64_t through,int limit)
@@ -353,11 +362,38 @@ static inline int r2_evidence_storage_shape(sqlite3 *db,const R2EvidenceStorageC
     return 1;
 }
 
+#ifndef SQLITE_OMIT_INCRBLOB
+/* A complete non-NUL ASCII value has one UTF-8 byte per UTF-16 code
+ * unit. Validate the entire value in fixed-size reads before using that
+ * exact cost. Other values go back through SQLite's original converter. */
+static inline int r2_evidence_utf16_ascii_cost(sqlite3_blob *blob,int bytes,int little_endian,
+    int compare_turn,int *length,int *turn)
+{
+    if(bytes%2) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+    static const char tag[]="conversation_turn";
+    int matches=compare_turn && bytes==2*((int)sizeof(tag)-1);
+    unsigned char buf[4096];
+    for(int offset=0;offset<bytes;) {
+        int take=bytes-offset<(int)sizeof(buf)?bytes-offset:(int)sizeof(buf);
+        if(sqlite3_blob_read(blob,buf,take,offset)!=SQLITE_OK) return -1;
+        for(int i=0;i<take;i+=2) {
+            unsigned char low=buf[i+(little_endian?0:1)],high=buf[i+(little_endian?1:0)];
+            if(high || !low || low>127) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+            if(matches && low!=(unsigned char)tag[(offset+i)/2]) matches=0;
+        }
+        offset+=take;
+    }
+    *length=bytes/2;
+    if(compare_turn) *turn=matches;
+    return 0;
+}
+#endif
+
 static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
-    const R2EvidenceStorageColumn *columns,size_t fields,R2EvidenceOwner owner,int64_t *out,int *turn)
+    const R2EvidenceStorageColumn *columns,size_t fields,R2EvidenceOwner owner,int encoding,int64_t *out,int *turn)
 {
 #ifdef SQLITE_OMIT_INCRBLOB
-    (void)db;(void)st;(void)columns;(void)fields;(void)owner;(void)out;(void)turn;
+    (void)db;(void)st;(void)columns;(void)fields;(void)owner;(void)encoding;(void)out;(void)turn;
     return R2_EVIDENCE_STORAGE_UNSUPPORTED;
 #else
     int64_t total=0;*turn=0;
@@ -382,17 +418,21 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
             if(blob && sqlite3_blob_close(blob)!=SQLITE_OK) return -1;
             return rc==SQLITE_ERROR?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;
         }
-        int bytes=sqlite3_blob_bytes(blob);
-        if(bytes<0) rc=SQLITE_ERROR;
-        if(rc==SQLITE_OK && owner==R2_EVIDENCE_LIFE_LOG && i==R2_EVIDENCE_LOG_TYPE &&
-            is_text && bytes==17) {
+        int bytes=sqlite3_blob_bytes(blob),length=bytes,measured=0;
+        int compare_turn=owner==R2_EVIDENCE_LIFE_LOG && i==R2_EVIDENCE_LOG_TYPE && is_text;
+        if(bytes<0) measured=-1;
+        else if(is_text && encoding!=R2_EVIDENCE_ENCODING_UTF8) {
+            measured=r2_evidence_utf16_ascii_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
+                compare_turn,&length,turn);
+        } else if(compare_turn && bytes==17) {
             char tag[17];
             rc=sqlite3_blob_read(blob,tag,sizeof(tag),0);
-            if(rc==SQLITE_OK) *turn=!memcmp(tag,"conversation_turn",sizeof(tag));
+            if(rc!=SQLITE_OK) measured=-1;
+            else *turn=!memcmp(tag,"conversation_turn",sizeof(tag));
         }
-        int closed=sqlite3_blob_close(blob);
-        if(rc!=SQLITE_OK || closed!=SQLITE_OK) return -1;
-        total+=(int64_t)bytes+1;
+        if(sqlite3_blob_close(blob)!=SQLITE_OK) return -1;
+        if(measured) return measured;
+        total+=(int64_t)length+1;
     }
     *out=total;return 0;
 #endif
@@ -416,9 +456,11 @@ static inline int r2_evidence_read_metadata_mode_sqlite(sqlite3 *db,const char *
     int64_t ids[R2_EVIDENCE_MAX_PAGE],last=after;
     size_t costs[R2_EVIDENCE_MAX_PAGE],count=0,remaining=budget;
     R2EvidencePayloadLimit rejected={0};
-    int rc=SQLITE_OK;
+    int rc=SQLITE_OK,encoding=R2_EVIDENCE_ENCODING_UNKNOWN;
     if(storage) {
-        int compatible=r2_evidence_utf8_isolated(db);
+        encoding=r2_evidence_main_encoding(db);
+        if(encoding<0) goto done;
+        int compatible=encoding==R2_EVIDENCE_ENCODING_UNKNOWN?0:r2_evidence_snapshot_isolated(db);
         if(compatible!=1) {status=compatible==0?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;goto done;}
         int shape=r2_evidence_storage_shape(db,storage,fields);
         if(shape!=1) {status=shape==0?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;goto done;}
@@ -434,7 +476,7 @@ static inline int r2_evidence_read_metadata_mode_sqlite(sqlite3 *db,const char *
         if(count==limit) {more=1;break;}
         int64_t cost=0;int turn=0;
         if(storage) {
-            int measured=r2_evidence_storage_cost(db,meta,storage,fields,owner,&cost,&turn);
+            int measured=r2_evidence_storage_cost(db,meta,storage,fields,owner,encoding,&cost,&turn);
             if(measured) {status=measured;goto done;}
         } else {
             cost=sqlite3_column_int64(meta,1);
@@ -559,10 +601,11 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
         after_id,through_id,limit,payload_budget,fields,page,oversized);
 
 #ifndef SQLITE_OMIT_INCRBLOB
-    /* Older standard UTF-8 SQLite can avoid selected oversized payloads
-       using stored lengths, with exact rowid/column authentication.
-       Unknown shapes and unstored defaults retain original compatibility. */
-    if(sqlite3_libversion_number()<3043000 && sqlite3_libversion_number()>=3037000) {
+    /* The incremental reader uses exact stored lengths for UTF-8 and
+       BLOBs. For UTF-16 ASCII it verifies every code unit without asking
+       SQLite for the selected field's converted content. Other text,
+       unknown shapes and unstored defaults keep the original reader. */
+    if(sqlite3_libversion_number()>=3037000) {
         int result=r2_evidence_read_metadata_mode_sqlite(connection,sql,storage_sql,storage,
             owner,after_id,through_id,limit,payload_budget,fields,page,oversized);
         if(result!=R2_EVIDENCE_STORAGE_UNSUPPORTED) return result;
