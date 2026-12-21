@@ -1,0 +1,42 @@
+name: R2 Phase G post-scan V40 retained profile readback
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-post-scan-v40.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify exact candidate profile and recompute original restart counters
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONOPTIMIZE: ""
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=3b6c83d29b5de7fb0e76f0e14d8d405b0f966d90
+          pinned="$RUNNER_TEMP/r2-pinned-v40"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          test "$(git hash-object "$pinned/tests/r2_cognitive_reproducible_workload.py")" = 9be43ef3651b32485fb09220c6c057944ef8ea37
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50893135538"
+          mkdir -p "$base/raw"
+          archive="$base/raw/post-scan-sqlite-profile.zip"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17481201764/zip" > "$archive"
+          test "$(wc -c < "$archive")" -eq 6420636
+          printf '%s  %s\n' '684fbb9686960d181d7a664f439d8e7daf274c3100f5f59a6ef58d780238260c' "$archive" | sha256sum -c -
+          unzip -tq "$archive"
+          PYTHONPATH="$pinned/tests" python3 -B "$base/read-retained.py" "$base/raw" post-scan "$source" "$base/post-scan-profile-readback.json"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact post-scan V40 profile and recomputed counters'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d)==1; r=d["post-scan-sqlite-profile"]; assert "readback_error" not in r and len(r["layouts"])==3' "$base/post-scan-profile-readback.json"
