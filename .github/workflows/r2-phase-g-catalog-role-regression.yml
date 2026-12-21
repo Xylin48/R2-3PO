@@ -1,0 +1,74 @@
+name: Verify combined role catalog checks with original prepared regressions
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-catalog-role-regression.yml]
+permissions:
+  contents: read
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["0", "1"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: ${{ matrix.sanitizer }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 04dae97d07027267d94c4cf1be3ea29ef03f7080
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Verify exact source and run original scoped regressions
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = 04dae97d07027267d94c4cf1be3ea29ef03f7080
+          test "$(git hash-object r2_ci_prepared_role.h)" = 572801b42acb9395d0fe5dffcb1b52c5e17b0c2f
+          stage="$RUNNER_TEMP/r2-catalog-role-regression"
+          mkdir -p "$stage/fixtures" "$stage/host"
+          git rev-parse HEAD > "$stage/source-revision"
+          git hash-object r2_ci_prepared_role.h > "$stage/role-blob"
+          flags=()
+          if [[ "$R2_TEST_SANITIZERS" == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_role_runtime --only cognitive_prepared_source_runtime --only cognitive_prepared_extended_lane_runtime --only cognitive_prepared_open_runtime --only cognitive_prepared_cut_runtime --only cognitive_prepared_delivery_runtime --only cognitive_prepared_scheduler_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          regression=${PIPESTATUS[0]}
+          printf '%s\n' "$regression" > "$stage/fixture-exit-status"
+          set -e
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          export R2_REGRESSION_HOST_BUILD="$stage/host"
+          set +e
+          python3 -B - <<'PY' 2>&1 | tee "$stage/host-build.log"
+          import os,hashlib
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          binary=compile_core(Path(os.environ['R2_REGRESSION_HOST_BUILD']),accelerate_reflection=False,prepared_layout=True)
+          print('STRICT PREPARED HOST BUILD',hashlib.sha256(binary.read_bytes()).hexdigest(),flush=True)
+          PY
+          host=${PIPESTATUS[0]}
+          printf '%s\n' "$host" > "$stage/host-build-exit-status"
+          test "$regression" = 0 && test "$host" = 0
+      - name: Package original regression evidence
+        if: always()
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-catalog-role-regression"
+          if [[ -d "$stage" ]]; then
+            XZ_OPT=-1 tar -cJf "$RUNNER_TEMP/catalog-role-regression.tar.xz" -C "$stage" .
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalog-role-regression-${{ matrix.sanitizer }}
+          path: ${{ runner.temp }}/catalog-role-regression.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
