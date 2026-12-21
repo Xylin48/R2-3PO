@@ -104,7 +104,66 @@ static inline int r2_ci_prepared_hash_query(sqlite3 *db,EVP_MD_CTX *ctx,const ch
     }
     return sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE;
 }
-static inline int r2_ci_prepared_catalog_hash(sqlite3 *db,unsigned char out[32])
+static inline int r2_ci_prepared_text(sqlite3_stmt *st,int col,const char *p)
+{
+    if(sqlite3_column_type(st,col)!=SQLITE_TEXT || sqlite3_column_bytes(st,col)!=(int)strlen(p)) return 0;
+    const unsigned char *v=sqlite3_column_text(st,col);
+    return v && !memcmp(v,p,strlen(p));
+}
+
+/* The physical hash already visits the exact names and SQL of every
+ * noninternal object. Check role exclusions and the exact mirror guards
+ * in that same pinned read, without changing the sealed hash encoding
+ * or the separate creation-order hash. No schema proof is cached. */
+typedef struct {const char *name,*sql;} R2CIPreparedMirrorProgram;
+#define R2_CI_PREPARED_MIRROR(table,action,lower) \
+    {#table "_" #lower "_projection_only", \
+     "CREATE TRIGGER " #table "_" #lower "_projection_only BEFORE " #action " ON " #table " " \
+     "WHEN r2_ci_apply_projection_v1() IS NOT 1 " \
+     "BEGIN SELECT RAISE(ABORT,'canonical mirror belongs to projection'); END"}
+static const R2CIPreparedMirrorProgram r2_ci_prepared_mirrors[]={
+    R2_CI_PREPARED_MIRROR(ci_owner_probe,DELETE,delete),
+    R2_CI_PREPARED_MIRROR(ci_owner_probe,INSERT,insert),
+    R2_CI_PREPARED_MIRROR(ci_owner_probe,UPDATE,update),
+    R2_CI_PREPARED_MIRROR(ci_ref,DELETE,delete),
+    R2_CI_PREPARED_MIRROR(ci_ref,INSERT,insert),
+    R2_CI_PREPARED_MIRROR(ci_ref,UPDATE,update),
+    R2_CI_PREPARED_MIRROR(ci_source_revision,DELETE,delete),
+    R2_CI_PREPARED_MIRROR(ci_source_revision,INSERT,insert),
+    R2_CI_PREPARED_MIRROR(ci_source_revision,UPDATE,update)
+};
+#undef R2_CI_PREPARED_MIRROR
+static inline int r2_ci_prepared_hash_physical(sqlite3 *db,EVP_MD_CTX *ctx,int role)
+{
+    const char *forbidden=role==R2_CI_PREPARED_EPISODIC?"r2_ci_projection_ack_v1":
+        role==R2_CI_PREPARED_KNOWLEDGE?"r2_ci_projection_target_v1":NULL;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
+        "SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
+        "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;",-1,&st,NULL),ok=1;
+    unsigned seen=0;
+    if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+        for(int i=0;ok && i<4;i++) ok=r2_ci_prepared_hash_text(ctx,st,i);
+        if(!ok || (forbidden && r2_ci_prepared_text(st,1,forbidden))) {ok=0;break;}
+        if(role==R2_CI_PREPARED_KNOWLEDGE && r2_ci_prepared_text(st,0,"trigger")) {
+            const unsigned char *name=sqlite3_column_text(st,1);
+            int bytes=sqlite3_column_bytes(st,1);
+            if(!name || bytes<0) {ok=0;break;}
+            for(size_t i=0;i<sizeof(r2_ci_prepared_mirrors)/sizeof(r2_ci_prepared_mirrors[0]);i++) {
+                const R2CIPreparedMirrorProgram *guard=&r2_ci_prepared_mirrors[i];
+                size_t n=strlen(guard->name);
+                if((size_t)bytes!=n || memcmp(name,guard->name,n)) continue;
+                unsigned bit=1u<<i;
+                if((seen&bit) || !r2_ci_prepared_text(st,3,guard->sql)) ok=0;
+                else seen|=bit;
+                break;
+            }
+        }
+        if(!ok) break;
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE &&
+        (role!=R2_CI_PREPARED_KNOWLEDGE || seen==0x1ffu);
+}
+static inline int r2_ci_prepared_catalog_hash_role(sqlite3 *db,unsigned char out[32],int role)
 {
     if(!db || !out || sqlite3_get_autocommit(db)) return -1;
     static const char layout_tag[]="R2-CI-layout-catalog-v1",split_tag[]="R2-CI-split-catalog-v1";
@@ -113,8 +172,7 @@ static inline int r2_ci_prepared_catalog_hash(sqlite3 *db,unsigned char out[32])
     if(!ctx) return -1;
     int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
         EVP_DigestUpdate(ctx,layout_tag,sizeof(layout_tag)-1)==1 &&
-        r2_ci_prepared_hash_query(db,ctx,"SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
-            "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;",4) &&
+        r2_ci_prepared_hash_physical(db,ctx,role) &&
         EVP_DigestFinal_ex(ctx,physical,&n)==1 && n==32 &&
         EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
         EVP_DigestUpdate(ctx,split_tag,sizeof(split_tag))==1 &&
@@ -125,17 +183,13 @@ static inline int r2_ci_prepared_catalog_hash(sqlite3 *db,unsigned char out[32])
     if(!ok) return -1;
     memcpy(out,actual,32);return 0;
 }
+static inline int r2_ci_prepared_catalog_hash(sqlite3 *db,unsigned char out[32])
+{return r2_ci_prepared_catalog_hash_role(db,out,-1);}
 static inline int r2_ci_prepared_blob(sqlite3_stmt *st,int col,const unsigned char *p,int n)
 {
     if(sqlite3_column_type(st,col)!=SQLITE_BLOB || sqlite3_column_bytes(st,col)!=n) return 0;
     const void *v=sqlite3_column_blob(st,col);
     return v && !memcmp(v,p,(size_t)n);
-}
-static inline int r2_ci_prepared_text(sqlite3_stmt *st,int col,const char *p)
-{
-    if(sqlite3_column_type(st,col)!=SQLITE_TEXT || sqlite3_column_bytes(st,col)!=(int)strlen(p)) return 0;
-    const unsigned char *v=sqlite3_column_text(st,col);
-    return v && !memcmp(v,p,strlen(p));
 }
 static inline int r2_ci_prepared_int(sqlite3_stmt *st,int col,int64_t v)
 {return sqlite3_column_type(st,col)==SQLITE_INTEGER && sqlite3_column_int64(st,col)==v;}
@@ -148,30 +202,17 @@ static inline int r2_ci_prepared_scalar(sqlite3 *db,const char *sql,int64_t v)
 }
 static inline int r2_ci_prepared_mirror_programs(sqlite3 *db)
 {
-    /* These arrays follow binary name order. Check all nine programs in
-       one schema scan, independently of the externally sealed catalog. */
-    static const char *const tables[]={"ci_owner_probe","ci_ref","ci_source_revision"};
-    static const char *const actions[]={"DELETE","INSERT","UPDATE"},*const lower[]={"delete","insert","update"};
-    char names[9][96];
-    for(size_t i=0;i<9;i++) {
-        int n=snprintf(names[i],sizeof(names[i]),"%s_%s_projection_only",tables[i/3],lower[i%3]);
-        if(n<0 || (size_t)n>=sizeof(names[i])) return -1;
-    }
+    /* Retain the standalone verifier for callers that do not hash the
+       catalog, using the same exact program inventory. */
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' "
         "AND name IN(?1,?2,?3,?4,?5,?6,?7,?8,?9) ORDER BY name COLLATE BINARY;",-1,&st,NULL);
     for(size_t i=0;rc==SQLITE_OK && i<9;i++)
-        rc=sqlite3_bind_text(st,(int)i+1,names[i],-1,SQLITE_STATIC);
+        rc=sqlite3_bind_text(st,(int)i+1,r2_ci_prepared_mirrors[i].name,-1,SQLITE_STATIC);
     int ok=rc==SQLITE_OK;
-    for(size_t i=0;ok && i<9;i++) {
-        char sql[512];
-        int n=snprintf(sql,sizeof(sql),"CREATE TRIGGER %s BEFORE %s ON %s "
-            "WHEN r2_ci_apply_projection_v1() IS NOT 1 "
-            "BEGIN SELECT RAISE(ABORT,'canonical mirror belongs to projection'); END",
-            names[i],actions[i%3],tables[i/3]);
-        ok=n>=0 && (size_t)n<sizeof(sql) && sqlite3_step(st)==SQLITE_ROW &&
-            r2_ci_prepared_text(st,0,names[i]) && r2_ci_prepared_text(st,1,sql);
-    }
+    for(size_t i=0;ok && i<9;i++)
+        ok=sqlite3_step(st)==SQLITE_ROW && r2_ci_prepared_text(st,0,r2_ci_prepared_mirrors[i].name) &&
+            r2_ci_prepared_text(st,1,r2_ci_prepared_mirrors[i].sql);
     if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
     return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
@@ -202,24 +243,21 @@ static inline int r2_ci_prepared_role_identity_tx(sqlite3 *db,const R2CIPrepared
         !r2_ci_prepared_scalar(db,"PRAGMA foreign_keys;",1) ||
         !r2_ci_prepared_scalar(db,"PRAGMA recursive_triggers;",1) ||
         !r2_ci_prepared_scalar(db,"SELECT count(*) FROM pragma_database_list WHERE name NOT IN('main','temp');",0) ||
-        !r2_ci_prepared_scalar(db,"SELECT count(*) FROM temp.sqlite_schema;",0) ||
-        !r2_ci_prepared_scalar(db,source?
-            "SELECT count(*) FROM main.sqlite_schema WHERE name='r2_ci_projection_ack_v1';":
-            "SELECT count(*) FROM main.sqlite_schema WHERE name='r2_ci_projection_target_v1';",0)) return -1;
+        !r2_ci_prepared_scalar(db,"SELECT count(*) FROM temp.sqlite_schema;",0)) return -1;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
         "SELECT id,placement,role FROM main.r2_ci_split_role_v1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
     int ok=rc==SQLITE_ROW && r2_ci_prepared_int(st,0,1) && r2_ci_prepared_blob(st,1,m->placement,16) &&
         r2_ci_prepared_text(st,2,source?"episodic":"knowledge") && sqlite3_step(st)==SQLITE_DONE;
     unsigned char actual[32];
-    if(sqlite3_finalize(st)!=SQLITE_OK || !ok || r2_ci_prepared_catalog_hash(db,actual) ||
+    if(sqlite3_finalize(st)!=SQLITE_OK || !ok || r2_ci_prepared_catalog_hash_role(db,actual,role) ||
         memcmp(actual,m->catalog[role],32)) return -1;
     if(source) {
         if(r2_ci_prepared_tokens(db,"SELECT workspace,queue,target,journal FROM main.ci_runtime_set_v1;",m,0,4) ||
             r2_ci_prepared_tokens(db,"SELECT token FROM main.ci_consolidation_meta WHERE id=1;",m,R2_CI_PREPARED_TARGET_TOKEN,1) ||
             r2_ci_prepared_tokens(db,"SELECT token FROM main.ci_change_meta WHERE id=1;",m,R2_CI_PREPARED_JOURNAL_TOKEN,1) ||
             r2_ci_prepared_tokens(db,"SELECT workspace,queue,target,journal,stream FROM main.r2_ci_projection_source_v1 WHERE id=1;",m,0,5)) return -1;
-    } else if(r2_ci_prepared_mirror_programs(db)) return -1;
+    }
     st=NULL;rc=sqlite3_prepare_v2(db,source?
         "SELECT id,workspace,queue,target,journal,stream,knowledge,schema_hash,base_hash,after_id,digest FROM main.r2_ci_projection_group_ack_v1;":
         "SELECT id,workspace,queue,target,journal,stream,knowledge,schema_hash,base_hash,after_id,digest FROM main.r2_ci_projection_group_target_v1;",-1,&st,NULL);
