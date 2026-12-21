@@ -1,0 +1,20 @@
+Breakpoint 1 at 0xa1b71: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 1159.
+Breakpoint 2 at 0xa122d: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 1075.
+Breakpoint 3 at 0x9c93f: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 544.
+Breakpoint 4 at 0x9b77c: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 419.
+Breakpoint 5 at 0x9b8e4: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 429.
+Breakpoint 6 at 0x9b9fe: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 435.
+Breakpoint 7 at 0x9bb09: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 444.
+Breakpoint 8 at 0x9bb75: file /home/runner/work/R2-3PO/R2-3PO/tests/cognitive_single_file_binding_runtime.c, line 447.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+entered exercise_operations
+entered exercise_gap_repair
+entered selected classification
+entered new read plan test
+preflight rc=1 scans=1 ok=1
+plan rc=0 scans=1 ok=1 thread=2 planthread=2 version=1 original=1
+wrong expectation rc=-1 scans=0 ok=0
+read test terminal ok=0
+Detached single-file role binding failed.
+[Inferior 1 (process 3999) exited with code 01]
