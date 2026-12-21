@@ -8,6 +8,15 @@ static int exec(sqlite3 *db,const char *sql)
 {return sqlite3_exec(db,sql,NULL,NULL,NULL)==SQLITE_OK?0:-1;}
 static int reject_commit(void *context) {(void)context;return 1;}
 static int reject_third_commit(void *context) {Fixture *f=context;return ++f->commits==3;}
+static int trace_fk(unsigned kind,void *context,void *statement,void *detail)
+{
+    (void)detail;
+    if(kind==SQLITE_TRACE_STMT) {
+        const char *sql=sqlite3_sql(statement);
+        if(sql && !strcmp(sql,"PRAGMA main.foreign_key_check;")) (*(int *)context)++;
+    }
+    return 0;
+}
 static int reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {
     Fixture *f=context;f->reads++;
@@ -58,7 +67,14 @@ int main(int argc,char **argv)
     R2CIFormationInput in={0};R2CIFormationResult result={0};R2CIPreparedGroup group={0};int status=0,model=0;
     if(!strcmp(ctx.mode,"admit")) {
         R2EvidenceGeneration q={0},t={0},g={0};memset(g.bytes,0x71,16);memcpy(q.bytes,m.token[R2_CI_PREPARED_QUEUE_TOKEN],16);memcpy(t.bytes,m.token[R2_CI_PREPARED_TARGET_TOKEN],16);
-        status=r2_ci_formation_offer_add(p.queue,&q,&t,&g,3,id,&admitted);
+        status=r2_ci_prepared_formation_offer_add(&p,&q,&t,&g,3,id,&admitted);
+        if(!status && p.queue_integrity.valid) {
+            int scans=0;int64_t replay=0;
+            if(sqlite3_trace_v2(p.queue,SQLITE_TRACE_STMT,trace_fk,&scans)!=SQLITE_OK ||
+                r2_ci_prepared_formation_offer_add(&p,&q,&t,&g,3,id,&replay) ||
+                sqlite3_trace_v2(p.queue,0,NULL,NULL)!=SQLITE_OK ||
+                replay!=admitted || scans || !p.queue_integrity.valid) return 2;
+        }
     } else if(!strcmp(ctx.mode,"recover")) status=r2_ci_prepared_recover_one(p.episodic,p.knowledge,&m,&group);
     else {
         if(!strcmp(ctx.mode,"project-deny")) sqlite3_commit_hook(p.knowledge,reject_commit,NULL);
@@ -70,6 +86,7 @@ int main(int argc,char **argv)
             if(!strcmp(ctx.mode,"invalid-decision")) d.offset[0]=in.lengths[0];
             if(!strcmp(ctx.mode,"ack-deny")) sqlite3_commit_hook(p.queue,reject_commit,NULL);
             if(!strcmp(ctx.mode,"pub-deny")) sqlite3_commit_hook(p.knowledge,reject_third_commit,&ctx);
+            if(!strcmp(ctx.mode,"digest-fork")) in.receipts[1].digest[0]^=1;
             if(!strcmp(ctx.mode,"changed")) {
                 sqlite3 *writer=NULL;sqlite3_stmt *st=NULL;
                 if(sqlite3_open_v2(argv[7],&writer,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK) return 2;
@@ -78,7 +95,12 @@ int main(int argc,char **argv)
                 if(rc==SQLITE_OK) rc=sqlite3_step(st);
                 if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE || sqlite3_changes(writer)!=1 || sqlite3_close(writer)!=SQLITE_OK) return 2;
             }
+            int owned=p.cut_proof.valid && p.cut_proof.fk_checked;
             status=r2_ci_prepared_formation_accept(&p,&in,&d,reader,&ctx,&result);
+            if(!strcmp(ctx.mode,"changed") && owned &&
+                (status!=R2_CI_PREPARED_FORM_RECONSIDER || !p.cut_proof.valid || !p.cut_proof.fk_checked)) return 2;
+            if(!strcmp(ctx.mode,"digest-fork") &&
+                (status!=R2_CI_PREPARED_FORM_RECONSIDER || p.cut_proof.valid)) return 2;
             if(status==R2_CI_PREPARED_FORM_ACKED && (result.receipts[0].observation!=in.receipts[0].observation ||
                 result.receipts[1].observation!=in.receipts[1].observation || !r2_ci_revision_matches(&result.receipts[0],&in.receipts[0]) ||
                 !r2_ci_revision_matches(&result.receipts[1],&in.receipts[1]))) return 2;

@@ -143,12 +143,34 @@ typedef struct {
     R2CIFormationResult result;
     int semantic;
 } R2CIPreparedFormationPublish;
+/* An inference basis can legitimately age while the model runs outside
+ * the placement lock. Recognize only a verified compatible advance.
+ * A same-revision digest or payload disagreement is not that case. */
+static inline int r2_ci_prepared_formation_advanced(const R2CIFormationInput *in,
+    const R2CIFormationInput *current)
+{
+    int advanced=0;
+    for(size_t i=0;i<2;i++) {
+        const R2CIRevision *before=&in->receipts[i],*after=&current->receipts[i];
+        if(!r2_ci_revision_continues(before,after)) return 0;
+        if(after->revision>before->revision) advanced=1;
+        else if(in->lengths[i]!=current->lengths[i] ||
+            memcmp(in->user[i],current->user[i],in->lengths[i])) return 0;
+    }
+    return advanced;
+}
 static inline int r2_ci_prepared_formation_publish_callback(sqlite3 *knowledge,void *context)
 {
     R2CIPreparedFormationPublish *c=context;R2EvidenceGeneration target={0};
     memcpy(target.bytes,c->manifest->token[R2_CI_PREPARED_TARGET_TOKEN],16);
     c->semantic=r2_ci_formation_publish_owned_tx(knowledge,c->input,c->decision,c->current,
         r2_ci_prepared_knowledge_bound_tx,c->manifest,&target,&c->result);
+    /* Reconsideration has not published anything. Confirm that the
+       refreshed pair still resolves in this pinned knowledge snapshot
+       before asking the owner to retain its unchanged cut. */
+    if(c->semantic==1 && r2_ci_prepared_formation_advanced(c->input,c->current) &&
+        r2_ci_formation_basis_current_tx(knowledge,c->current)==1)
+        return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;
     return c->semantic;
 }
 /* Revalidate both native records outside locks after inference, publish

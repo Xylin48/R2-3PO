@@ -19,6 +19,53 @@ typedef enum {
     R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED=2
 } R2CIPreparedAckResult;
 typedef struct {int denied,queue;} R2CIPreparedAckGuard;
+static inline int r2_ci_prepared_formation_insert_authorize(void *context,int action,
+    const char *first,const char *second,const char *schema,const char *program)
+{
+    R2CIPreparedReadGuard *g=context;
+    if(action==SQLITE_INSERT && first && schema && !program && !strcmp(schema,"main") &&
+        !sqlite3_stricmp(first,"ci_formation_offer")) return SQLITE_OK;
+    return r2_ci_prepared_read_authorize(g,action,first,second,schema,program);
+}
+/* Foreground admission owns only the original queue transaction. The
+ * queue proof is refreshed after the guarded insert and committed
+ * readback, so the next scheduler visit can validate its exact version. */
+static inline int r2_ci_prepared_formation_offer_add(R2CIPreparedConnections *p,
+    const R2EvidenceGeneration *expected_queue,const R2EvidenceGeneration *expected_target,
+    const R2EvidenceGeneration *generation,int64_t prior,int64_t turn,int64_t *out)
+{
+    if(!out) return -1;
+    *out=0;
+    if(!r2_ci_prepared_aux_connections(p) ||
+        !r2_evidence_generation_valid(expected_queue) || !r2_evidence_generation_valid(expected_target) ||
+        !r2_evidence_generation_valid(generation) || prior<=0 || turn<=prior ||
+        memcmp(expected_queue->bytes,p->manifest.token[R2_CI_PREPARED_QUEUE_TOKEN],16) ||
+        memcmp(expected_target->bytes,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16)) return -1;
+    sqlite3 *queue=p->queue;
+    if(sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CIPreparedReadGuard guard={0};R2CIPreparedAuxIntegrityProof next={0};
+    int committed=0,cleanup=0;int64_t id=0;
+    if(r2_ci_prepared_queue_write_begin_tx(p) ||
+        sqlite3_set_authorizer(queue,r2_ci_prepared_formation_insert_authorize,&guard)!=SQLITE_OK) goto done;
+    sqlite3_int64 before=sqlite3_total_changes64(queue);
+    int rc=r2_ci_formation_offer_add_using_tx(queue,r2_ci_queue_legacy_identity,NULL,
+        expected_queue,expected_target,generation,prior,turn,&id);
+    if(sqlite3_set_authorizer(queue,NULL,NULL)!=SQLITE_OK) {
+        cleanup=1;
+        (void)sqlite3_set_authorizer(queue,NULL,NULL);
+        goto done;
+    }
+    sqlite3_int64 after=sqlite3_total_changes64(queue);
+    if(rc || guard.denied || id<=0 || after<before || after-before>1 ||
+        r2_ci_prepared_queue_write_end_tx(p,&next) ||
+        sqlite3_exec(queue,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(queue)) goto done;
+    committed=1;
+done:
+    if(r2_ci_prepared_rollback_owned(queue)) cleanup=1;
+    r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
+    if(!committed || cleanup) return -1;
+    *out=id;return 0;
+}
 static inline int r2_ci_prepared_ack_authorize(void *context,int action,
     const char *first,const char *second,const char *schema,const char *program)
 {

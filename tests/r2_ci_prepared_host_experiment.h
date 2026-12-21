@@ -57,11 +57,10 @@ static int r2_layout_host_admit_formation(const R2EvidenceGeneration *generation
     *offer=0;
     pthread_mutex_lock(&prepared_host_lock);
     int rc=-1;
-    if(!shutting_down && r2_prepared_host_ready_locked() && prepared_host.reasoning &&
-        r2_ci_prepared_turn_queue_ready(&prepared_host.placement)) {
+    if(!shutting_down && r2_prepared_host_ready_locked() && prepared_host.reasoning) {
         /* The same independent queue owner and original identity-bound
          * offer transaction as the legacy foreground. No projection write. */
-        rc=r2_ci_formation_offer_add(prepared_host.placement.queue,
+        rc=r2_ci_prepared_formation_offer_add(&prepared_host.placement,
             &cognitive_context_queue,&cognitive_context_target,generation,prior,turn,offer);
         if(!rc) prepared_host.foreground_offers++;
     }

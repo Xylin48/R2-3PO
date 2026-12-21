@@ -139,6 +139,8 @@ def run(binary):
             check("cycle", offer5, 2, 8, 1, 4)
             offer6 = check("admit", 24, 0, admitted=None, unchanged=True)[-1]
             saved = counts()
+            check("digest-fork", offer6, 7, 8, 1)
+            assert counts() == saved
             check("changed", offer6, 7, 8, 1)
             assert counts() == saved
             check("cycle", offer6, 2, 8, 1, 5)
