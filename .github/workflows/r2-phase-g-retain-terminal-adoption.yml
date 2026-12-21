@@ -1,0 +1,78 @@
+name: Preserve terminal Phase G adoption and profile artifacts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-terminal-adoption.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify original artifact bytes and retain compact receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-terminal-adoption"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/terminal-adoption-2026-12-21"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.zip"
+            printf '%s  %s\n' "$digest" "$file.zip" | sha256sum -c -
+            unzip -tq "$file.zip"
+            mkdir -p "$dest/raw" "$dest/receipts/$file"
+            cp "$file.zip" "$dest/raw/"
+            python3 - "$file.zip" "$dest/receipts/$file" <<'PY'
+          from pathlib import Path, PurePosixPath
+          import shutil
+          import sys
+          import tarfile
+          import zipfile
+
+          archive, destination = sys.argv[1], Path(sys.argv[2])
+          with zipfile.ZipFile(archive) as zipped:
+              names = [name for name in zipped.namelist() if name.endswith(".tar.xz")]
+              if len(names) != 1:
+                  raise ValueError("unexpected outer artifact inventory")
+              with zipped.open(names[0]) as payload, tarfile.open(fileobj=payload, mode="r|xz") as tar:
+                  seen = set()
+                  for entry in tar:
+                      path = PurePosixPath(entry.name)
+                      if path.is_absolute() or ".." in path.parts:
+                          raise ValueError("invalid archive member path")
+                      if not entry.isfile() or path.name not in {
+                          "matrix.jsonl", "matrix-result.json", "comparison.json", "result.json",
+                          "exit-status", "source-revision.txt", "status.json", "report.json",
+                      }:
+                          continue
+                      if path in seen or entry.size > 25_000_000:
+                          raise ValueError("ambiguous or oversized compact receipt")
+                      seen.add(path)
+                      target = destination.joinpath(*path.parts)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with tar.extractfile(entry) as raw, target.open("xb") as out:
+                          shutil.copyfileobj(raw, out)
+          PY
+          done <<'ARTIFACTS'
+          streamed-full-review-san 17319780324 cf0cf14d3753757af26b0363982ba4d571cdc431c029785bdde1a2c326f1f592
+          streamed-deferred-review 17319621708 77625b88720fea8e240ae9fc2abc568e2856d36406abc47ff81fb17ab7ab0472
+          streamed-deferred-review-san 17319198965 0d7e9397846dd125eb192dbdb1b00f16a24d915d6ed2fb6d9d03f44231a0495e
+          streamed-full-review 17318548622 6e9e5842c7fc7f84ebf8b1de3cd58a4843ba96105969d87773ca681a0acfe985
+          typed-deferred-review-san 17321101707 a89116187e29d13b29621c2a89fae098cb623f626d42a1a3034618da6de3a251
+          typed-full-review 17320650965 5a7d3f24aac91c3bf09df41d85ede1ee0bd8303d7e6a82f8e7dbae35e44657d9
+          typed-deferred-review 17320154066 d7507ee99ab467b7b8a6cf3a9690852c4741f8a9fa6cf4a7c5eb6cbc8ac8eebd
+          typed-full-review-san 17320128786 974cca68af050a07c5961f7a5ca72ef68a9118e0b6babcdaa72cc546997e138f
+          typed-sqlite-profile 17319575623 d280cfa500cdcc27c32cf83cce2614feafc7b1bf8b9fda0e5ad7077649da732f
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/raw/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original terminal adoption and SQLite profile artifacts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
