@@ -172,6 +172,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
     int next=1;
     if(owned) {a=proof->cursor;b=proof->target_cursor;head=proof->head;g=proof->pending;}
     else {r2_ci_prepared_cut_proof_clear(proof);next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);}
+    int checked_width=owned && proof->checked_span_width;
     if(next<0) goto done;
     if(!next) {
         /* The idle state already authenticated the two cursors at head
@@ -182,7 +183,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
         goto done;
     }
     if(r2_ci_prepared_cursor_group(&b,&g)) {
-        if(!r2_ci_prepared_group_images_tx(source,target,m,&g,0) && r2_ci_prepared_fk_clean(target) &&
+        if(!r2_ci_prepared_group_images_span_tx(source,target,m,&g,0,NULL,checked_width) && r2_ci_prepared_fk_clean(target) &&
             (g.last!=head || r2_ci_prepared_same_rows_tx(source,target,m))) status=R2_CI_PREPARED_DELIVERY_REPLAY;
         goto done;
     }
@@ -194,7 +195,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
     int tracing=owned && sqlite3_set_authorizer(target,r2_ci_prepared_projection_trace,&trace)==SQLITE_OK;
     int fk_enabled=tracing && r2_ci_prepared_scalar(target,"PRAGMA foreign_keys;",1);
     int direct=0;
-    int applied=r2_ci_prepared_group_images_observed_tx(source,target,m,&g,1,&direct);
+    int applied=r2_ci_prepared_group_images_span_tx(source,target,m,&g,1,&direct,checked_width);
     if(tracing && sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {
         status=R2_CI_PREPARED_DELIVERY_CLEANUP_FAILED;goto done;
     }
@@ -237,7 +238,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
     if((append_only?r2_ci_prepared_new_receipt_tx(target,m,&a,&g,&verify):
         r2_ci_prepared_target_cursor_tx(source,target,m,&verify)) ||
         !r2_ci_prepared_cursor_group(&verify,&g) ||
-        r2_ci_prepared_group_images_tx(source,target,m,&g,0) ||
+        r2_ci_prepared_group_images_span_tx(source,target,m,&g,0,NULL,checked_width) ||
         (!append_only && !r2_ci_prepared_fk_clean(target)) ||
         (g.last==head && !((exact_preview || exact_canonical) && append_only) && !r2_ci_prepared_same_rows_tx(source,target,m))) goto done;
     if(owned && !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
