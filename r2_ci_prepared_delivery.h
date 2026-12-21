@@ -296,14 +296,22 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next_proof(sqlite3 *
     }
     int exact_ack=direct && sqlite3_total_changes64(source)-source_changes==1 &&
         sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE && sqlite3_txn_state(target,"main")==SQLITE_TXN_READ;
-    int checked_width=owned && exact_ack && proof->checked_span_width;
-    if(r2_ci_prepared_source_cursor_span_tx(source,m,&verify,&verify_head,checked_width) || verify_head!=head ||
-        !r2_ci_prepared_cursor_equal(&verify,&b)) goto done;
+    int owned_ack=owned && exact_ack;
+    int checked_width=owned_ack && proof->checked_span_width;
+    /* The applied-phase hit authenticated this exact group and both
+       versions before the cursor update. A direct ACK leaves its events,
+       spans and seal untouched. Read back the new cursor and head in the
+       same reservation; recovery still authenticates the group in full. */
+    if(owned_ack) {
+        if(r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&verify) ||
+            r2_ci_prepared_group_head_tx(source,&verify_head)) goto done;
+    } else if(r2_ci_prepared_source_cursor_tx(source,m,&verify,&verify_head)) goto done;
+    if(verify_head!=head || !r2_ci_prepared_cursor_equal(&verify,&b)) goto done;
     /* When only the ACK changed, the target read snapshot and source
        canonical rows still carry the proof above. Recheck both roles in
        full if the ACK caused additional writes. */
     if(g.last==head && !exact_ack && r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
-    if(owned && exact_ack &&
+    if(owned_ack &&
         !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
         retained.head==head && r2_ci_prepared_cursor_equal(&b,&retained.cursor) &&
         r2_ci_prepared_cursor_equal(&b,&retained.target_cursor)) {

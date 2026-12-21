@@ -131,7 +131,7 @@ static int owned_cycle(sqlite3 *a,sqlite3 *b,const R2CIPreparedManifest *m,
     x=(ProofTrace){0};y=(ProofTrace){0};
     if(r2_ci_prepared_ack_next_proof(a,b,m,&proof,out)!=R2_CI_PREPARED_DELIVERY_ACKED ||
         group.first!=out->first || group.last!=out->last || memcmp(group.digest,out->digest,32) ||
-        (owned && (!proof.valid || proof.phase || !trace_zero(&x,&y)))) goto done;
+        (owned && (!proof.valid || proof.phase || x.tail || !trace_zero(&x,&y)))) goto done;
     /* The exact ACK has already verified this group's final images.
        Repeated local-only writes at the same cut need no tail walk. */
     f.mode="identity";
