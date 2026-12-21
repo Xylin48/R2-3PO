@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include "r2_ci_prepared_evidence.h"
+#include "r2_ci_prepared_read.h"
 static int reject_commit(void *context) {(void)context;return 1;}
 static int knowledge(sqlite3 *db,void *context)
 {(void)context;return sqlite3_exec(db,"INSERT INTO ci_test_knowledge(ref) VALUES(1);",NULL,NULL,NULL)==SQLITE_OK?0:-1;}

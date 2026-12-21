@@ -2,6 +2,21 @@
 #define R2_CI_PREPARED_CUT_H
 #include "r2_ci_prepared_group.h"
 
+static inline int r2_ci_prepared_delivery_connections(sqlite3 *source,sqlite3 *target)
+{return source && target && source!=target && sqlite3_get_autocommit(source) && sqlite3_get_autocommit(target) &&
+    !sqlite3_next_stmt(source,NULL) && !sqlite3_next_stmt(target,NULL);}
+/* A busy first reservation acquired neither snapshot and ran no owner
+ * SQL. Retain the previous witness unchanged; the next pinned operation
+ * still has to match both versions before using it. */
+static inline int r2_ci_prepared_reservation_blocked(sqlite3 *source,sqlite3 *target,int rc)
+{
+    int primary=rc&0xff;
+    return (primary==SQLITE_BUSY || primary==SQLITE_LOCKED) &&
+        r2_ci_prepared_delivery_connections(source,target) &&
+        sqlite3_txn_state(source,"main")==SQLITE_TXN_NONE &&
+        sqlite3_txn_state(target,"main")==SQLITE_TXN_NONE;
+}
+
 /* Canonical schema and row digests match the detached Python projection.
  * This validates a current cut, never supplies a missing group or ACK.
  * The source write reservation must remain held until the target operation
