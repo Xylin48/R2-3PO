@@ -1,0 +1,37 @@
+name: Verify and retain the preceding repaired-source G11 profile
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-verified-source-profile.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact profile ZIP and recompute retained restart counters
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          source="6df85c75b1fe91f6be585b3fff005de946659739"
+          pinned="$RUNNER_TEMP/r2-original-profile-source"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/verified-source-profile-2026-12-21"
+          mkdir -p "$base/raw"
+          archive="$base/raw/typed-sqlite-profile.zip"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17479186505/zip" > "$archive"
+          printf '%s  %s\n' "f4b59ce833b33060acd5f98966429f12e66c579650ed79ded2d06ceb61d40e90" "$archive" | sha256sum -c -
+          unzip -tq "$archive"
+          PYTHONPATH="$pinned/tests" python3 -B \
+            "$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/terminal-adoption-2026-12-21/read-retained.py" \
+            "$base/raw" typed-sqlite "$source" "$base/profile-readback.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); (p,)=r.values(); assert len(p["layouts"])==3' "$base/profile-readback.json"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Verify and preserve preceding repaired-source G11 profile'
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
