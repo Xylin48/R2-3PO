@@ -46,8 +46,24 @@ static int aux_proof_fixture(R2CIPreparedConnections *p,const size_t quota[5],co
     if(sqlite3_finalize(st)!=SQLITE_OK) {st=NULL;goto done;}st=NULL;
     w=q=(AuxTrace){0};
     if(r2_ci_prepared_aux_binding(p,quota,&bound) || w.fk!=1 || w.thread!=1 || q.fk!=1) goto done;
+    /* Compatible but noncanonical table DDL. An unchanged guarded visit
+       can reuse the exact proof, while a changed visit must scan again. */
+    if(sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_exec(p->work,"BEGIN IMMEDIATE; ALTER TABLE main.ci_thread ADD COLUMN fixture_extra TEXT;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_workspace_target_schema_tx(p->work) ||
+        r2_ci_prepared_workspace_write_begin_tx(p,quota,&bound)) goto done;
+    R2CIPreparedAuxIntegrityProof next={0};
+    reusable_work=p->work_integrity.valid;
+    w=(AuxTrace){0};
+    if(r2_ci_prepared_workspace_write_end_tx(p,quota,1,&bound,&next) ||
+        w.thread!=!reusable_work ||
+        sqlite3_exec(p->work,"UPDATE main.ci_thread SET note=note WHERE id=1;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    w=(AuxTrace){0};
+    if(r2_ci_prepared_workspace_write_end_tx(p,quota,1,&bound,&next) || w.thread!=1) goto done;
     rc=0;
 done:
+    if(r2_ci_prepared_rollback_owned(p->work)) rc=-1;
+    if(r2_ci_prepared_rollback_owned(p->episodic)) rc=-1;
     sqlite3_finalize(st);
     if(other && sqlite3_close(other)!=SQLITE_OK) rc=-1;
     if(sqlite3_trace_v2(p->work,0,NULL,NULL)!=SQLITE_OK ||

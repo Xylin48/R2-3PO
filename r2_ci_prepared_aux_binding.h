@@ -93,7 +93,7 @@ static inline int r2_ci_prepared_workspace_binding_tx(sqlite3 *work,sqlite3 *sou
 {return r2_ci_prepared_workspace_binding_proof_tx(work,source,m,quota,NULL,out);}
 /* The target invariant is not a foreign key. The original ordinary
  * thread table has no outgoing foreign keys or generated target;
- * unfamiliar DDL retains the full scan even for guarded writes. */
+ * unfamiliar DDL retains the full scan after guarded mutations. */
 static inline int r2_ci_prepared_workspace_target_schema_tx(sqlite3 *work)
 {
     sqlite3_stmt *st=NULL;
@@ -133,7 +133,9 @@ static inline int r2_ci_prepared_workspace_write_end_tx(R2CIPreparedConnections 
         !r2_ci_prepared_cut_version_tx(work,&changed) &&
         changed.external==start->version.external && changed.schema==start->version.schema &&
         changed.changes>=start->version.changes;
-    int targets=sampled && target_preserved && r2_ci_prepared_workspace_target_schema_tx(work);
+    int targets=sampled && target_preserved &&
+        (r2_ci_prepared_cut_version_equal(&start->version,&changed) ||
+         r2_ci_prepared_workspace_target_schema_tx(work));
     if(!targets && r2_ci_prepared_aux_thread_target(work,&p->manifest)) return -1;
     if(!(sampled && r2_ci_prepared_fk_resolved_tx(work)) && !r2_ci_prepared_fk_clean(work)) return -1;
     if(sampled) *next=(R2CIPreparedAuxIntegrityProof){.db=work,.manifest=p->manifest,.version=changed,.valid=1,.queue=0};
