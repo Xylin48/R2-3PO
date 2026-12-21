@@ -1,0 +1,37 @@
+name: Retain exact catalog draft regression and measurement archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-catalog-draft-evidence.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Preserve source-bound exact raw evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/catalog-role-04dae97"
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+            unzip -l "$archive"
+          done <<'ARTIFACTS'
+          17480944938 1992074 ef742865418599ace7ddd5b707b0af0248aa7c59d3643812416a148223d93470 regression-ordinary
+          17483265227 4608998 e2a6ebf93449426fb0b94057c870719c590875a2e1f807d62886760358d55758 regression-leak
+          17481338521 6734 4b740917e1702170c518c2401363747fbd03f0611041025252ba8529f61b0bea statement-profile
+          ARTIFACTS
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact catalog draft native regression and statement evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
