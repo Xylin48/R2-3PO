@@ -440,7 +440,9 @@ static int exercise_reasoning_read_plan(const R2CISingleSelection *v,const R2CIT
     scans=0;
     if(ok && sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK) {
         rc=r2_ci_single_file_reasoning_plan_tx(&wrong,&thread,&plan);
-        ok=rc==-1 && scans==1 && !plan.thread && !thread.id;
+        /* The stored source-manifest catalog differs from the supplied
+           expectation, so the binding rejects it before the full scan. */
+        ok=rc==-1 && scans==0 && !plan.thread && !thread.id;
         if(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) ok=0;
     } else ok=0;
     if(sqlite3_trace_v2(db,0,NULL,NULL)!=SQLITE_OK) ok=0;
