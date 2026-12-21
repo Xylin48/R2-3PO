@@ -325,7 +325,8 @@ class PinnedWorkloadTests(unittest.TestCase):
         _, filename, content, _ = native_owner_case("detached-restore")
         (self.path.parent / "matrix-action.json").write_text(
             json.dumps({"filename": filename, "content": content}), encoding="utf-8")
-        for name in ("r2_cognitive_model_observation.py", "r2_cognitive_reasoning_observation.py"):
+        for name in ("r2_cognitive_model_observation.py", "r2_cognitive_reasoning_observation.py",
+                     "r2_cognitive_workload_receipts.py"):
             shutil.copyfile(Path(__file__).with_name(name), self.path.parent / name)
         self.path.write_text('''import argparse, json
 from pathlib import Path
