@@ -304,8 +304,9 @@ static inline int r2_evidence_bind_range(sqlite3_stmt *st,int64_t after,int64_t 
 /* Older SQLite exposes an exact stored TEXT/BLOB byte length through
  * the read-only incremental BLOB handle. Only use that path for ordinary
  * main rowid tables with an unshadowed _rowid_ and ordinary stored
- * columns. A view, virtual/generated column, WITHOUT ROWID table or
- * unstored ALTER TABLE default retains the original compatible reader.
+ * columns. A view, virtual/generated column or WITHOUT ROWID table
+ * retains the original compatible reader. An unstored ALTER TABLE
+ * default can instead be read by exact, independently pinned rowid.
  * No schema/data changes or per-connection SQL function registration.
  * SQLITE_OMIT_INCRBLOB builds may compile out this optional path. */
 #define R2_EVIDENCE_STORAGE_UNSUPPORTED (-3)
@@ -364,6 +365,43 @@ static inline int r2_evidence_storage_shape(sqlite3 *db,const R2EvidenceStorageC
 }
 
 #ifndef SQLITE_OMIT_INCRBLOB
+/* A measured field may have no physical serial value (an older ALTER
+ * default), or need SQLite's exact native-to-UTF8 conversion. The
+ * storage projection has already authenticated the owning ordinary
+ * main rowid table, column and rowid within the same pinned snapshot.
+ * Read just this one logical field, not the complete raw joined row.
+ * This retains SQLite's own conversion, including ambiguous text,
+ * without allocating an adapter copy or selecting unrelated fields.
+ * The engine can still materialize this selected field. */
+static inline int r2_evidence_storage_exact_cost(sqlite3 *db,
+    const R2EvidenceStorageColumn *column,sqlite3_int64 rowid,int type,
+    int compare_turn,int *length,int *turn)
+{
+    char *sql=sqlite3_mprintf("SELECT \"%w\" FROM main.\"%w\" WHERE _rowid_=?1;",
+        column->column,column->table);
+    if(!sql) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,sql,-1,&st,NULL);
+    sqlite3_free(sql);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,rowid);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int ok=rc==SQLITE_ROW && sqlite3_column_count(st)==1 &&
+        sqlite3_column_type(st,0)==type;
+    if(ok) {
+        const void *value=type==SQLITE_TEXT?(const void*)sqlite3_column_text(st,0):
+            sqlite3_column_blob(st,0);
+        int n=sqlite3_column_bytes(st,0);
+        ok=n>=0 && (value || (!n && type==SQLITE_BLOB &&
+            sqlite3_errcode(db)!=SQLITE_NOMEM));
+        if(ok) {
+            *length=n;
+            if(compare_turn) *turn=n==17 && !memcmp(value,"conversation_turn",17);
+            ok=sqlite3_step(st)==SQLITE_DONE;
+        }
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
+}
+
 /* Measure well-formed UTF-16 without producing a second payload.
  * Keep ambiguous legacy values on SQLite's original converter and
  * validate the entire value before using its cost, even if over budget. */
@@ -439,28 +477,33 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
         if(rejected && !is_text) break;
         if(!columns[i].table || !columns[i].column || sqlite3_column_type(st,rowcol)!=SQLITE_INTEGER)
             return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+        sqlite3_int64 rowid=sqlite3_column_int64(st,rowcol);
         sqlite3_blob *blob=NULL;
-        int rc=sqlite3_blob_open(db,"main",columns[i].table,columns[i].column,
-            sqlite3_column_int64(st,rowcol),0,&blob);
+        int rc=sqlite3_blob_open(db,"main",columns[i].table,columns[i].column,rowid,0,&blob);
+        int length=0,measured=0,compare_turn=tag && is_text;
         if(rc!=SQLITE_OK) {
-            /* A logical default absent from an old physical row has no
-               incremental handle. The raw reader remains authoritative. */
+            /* An older physical row may have no serial value for a
+               logically present default. Read its exact logical value. */
             if(blob && sqlite3_blob_close(blob)!=SQLITE_OK) return -1;
-            return rc==SQLITE_ERROR?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;
+            if(rc!=SQLITE_ERROR) return -1;
+            measured=R2_EVIDENCE_STORAGE_UNSUPPORTED;
+        } else {
+            int bytes=sqlite3_blob_bytes(blob);length=bytes;
+            if(bytes<0) measured=-1;
+            else if(is_text && encoding!=R2_EVIDENCE_ENCODING_UTF8) {
+                measured=r2_evidence_utf16_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
+                    compare_turn,&length,turn);
+            } else if(compare_turn && bytes==17) {
+                char turn_bytes[17];
+                rc=sqlite3_blob_read(blob,turn_bytes,sizeof(turn_bytes),0);
+                if(rc!=SQLITE_OK) measured=-1;
+                else *turn=!memcmp(turn_bytes,"conversation_turn",sizeof(turn_bytes));
+            }
+            if(sqlite3_blob_close(blob)!=SQLITE_OK) return -1;
         }
-        int bytes=sqlite3_blob_bytes(blob),length=bytes,measured=0;
-        int compare_turn=tag && is_text;
-        if(bytes<0) measured=-1;
-        else if(is_text && encoding!=R2_EVIDENCE_ENCODING_UTF8) {
-            measured=r2_evidence_utf16_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
-                compare_turn,&length,turn);
-        } else if(compare_turn && bytes==17) {
-            char tag[17];
-            rc=sqlite3_blob_read(blob,tag,sizeof(tag),0);
-            if(rc!=SQLITE_OK) measured=-1;
-            else *turn=!memcmp(tag,"conversation_turn",sizeof(tag));
-        }
-        if(sqlite3_blob_close(blob)!=SQLITE_OK) return -1;
+        if(measured==R2_EVIDENCE_STORAGE_UNSUPPORTED)
+            measured=r2_evidence_storage_exact_cost(db,&columns[i],rowid,
+                is_text?SQLITE_TEXT:SQLITE_BLOB,compare_turn,&length,turn);
         if(measured) return measured;
         if(rejected) break;
         total+=(int64_t)length+1;
@@ -636,8 +679,8 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
     /* The incremental reader uses exact stored lengths for UTF-8 and
        BLOBs. For supported UTF-16 text it verifies each code point
        without asking SQLite for the selected field's converted content.
-       Ambiguous values, unknown shapes and unstored defaults use the
-       original reader. */
+       Ambiguous values and unstored defaults use a one-field exact
+       SQLite read; unknown shapes still use the original reader. */
     if(sqlite3_libversion_number()>=3037000) {
         int result=r2_evidence_read_metadata_mode_sqlite(connection,sql,storage_sql,storage,
             owner,after_id,through_id,limit,payload_budget,fields,page,oversized);
