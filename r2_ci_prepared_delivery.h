@@ -22,6 +22,17 @@ static inline int r2_ci_prepared_cursor_group(const R2CIPreparedCursor *a,const 
 static inline int r2_ci_prepared_delivery_connections(sqlite3 *source,sqlite3 *target)
 {return source && target && source!=target && sqlite3_get_autocommit(source) && sqlite3_get_autocommit(target) &&
     !sqlite3_next_stmt(source,NULL) && !sqlite3_next_stmt(target,NULL);}
+/* A busy first reservation acquired neither snapshot and ran no owner
+ * SQL. Retain the previous witness unchanged; the next pinned operation
+ * still has to match both versions before using it. */
+static inline int r2_ci_prepared_reservation_blocked(sqlite3 *source,sqlite3 *target,int rc)
+{
+    int primary=rc&0xff;
+    return (primary==SQLITE_BUSY || primary==SQLITE_LOCKED) &&
+        r2_ci_prepared_delivery_connections(source,target) &&
+        sqlite3_txn_state(source,"main")==SQLITE_TXN_NONE &&
+        sqlite3_txn_state(target,"main")==SQLITE_TXN_NONE;
+}
 /* Observe, rather than authorize, a single owner's metadata statement.
  * Extra trigger programs, FK actions or unexpected SQL force the full
  * validation path even if SQLite's total change count cannot see an

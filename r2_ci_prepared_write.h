@@ -122,8 +122,10 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL)) {
         r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_WRITE_FAILED;
     }
-    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
-        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_WRITE_FAILED;
+    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(!r2_ci_prepared_reservation_blocked(source,target,reserved)) r2_ci_prepared_cut_proof_clear(proof);
+        return R2_CI_PREPARED_WRITE_FAILED;
     }
     R2CIPreparedCursor before={0},source_after={0},target_after={0};
     R2CIPreparedWriteGuard g={0};R2CIPreparedReadGuard source_read={0};

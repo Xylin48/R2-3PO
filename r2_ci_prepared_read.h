@@ -10,9 +10,13 @@ typedef int (*R2CIPreparedKnowledgeRead)(sqlite3 *,void *);
 static inline int r2_ci_prepared_read_current_proof(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeRead read,void *context)
 {
-    if(!m || !read || !r2_ci_prepared_delivery_connections(source,knowledge) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+    if(!m || !read || !r2_ci_prepared_delivery_connections(source,knowledge)) {
         r2_ci_prepared_cut_proof_clear(proof);return -1;
+    }
+    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(!r2_ci_prepared_reservation_blocked(source,knowledge,reserved)) r2_ci_prepared_cut_proof_clear(proof);
+        return -1;
     }
     R2CIPreparedCursor before={0};R2CIPreparedReadGuard guard={0};
     int source_guard=0,knowledge_guard=0,cleanup=0,status=-1;

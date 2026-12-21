@@ -18,6 +18,21 @@ static int trace_prefix(unsigned mask,void *context,void *statement,void *unused
     }
     return 0;
 }
+static int reject_if_called(sqlite3 *db,void *context)
+{(void)db;(*(int *)context)++;return -1;}
+static int blocked_reservation(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof)
+{
+    sqlite3 *other=NULL;
+    int called=0,ok=sqlite3_open_v2(sqlite3_db_filename(source,"main"),&other,SQLITE_OPEN_READWRITE,NULL)==SQLITE_OK &&
+        sqlite3_exec(other,"BEGIN IMMEDIATE;",NULL,NULL,NULL)==SQLITE_OK &&
+        r2_ci_prepared_open_state_proof_checked(source,target,m,0,proof)==R2_CI_PREPARED_OPEN_INVALID && proof->valid &&
+        r2_ci_prepared_read_current_proof(source,target,m,proof,reject_if_called,&called)==-1 && proof->valid &&
+        r2_ci_prepared_write_current_proof(source,target,m,proof,reject_if_called,&called)==R2_CI_PREPARED_WRITE_FAILED &&
+        proof->valid && !called;
+    if(other && r2_ci_prepared_rollback_owned(other)) ok=0;
+    if(other && sqlite3_close(other)!=SQLITE_OK) ok=0;
+    return ok;
+}
 static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,int replay,const char *target_path,R2CIPreparedGroup *out)
 {
     R2CIPreparedCutProof proof={0};Trace scans={0};int rc=-99,fk_status=0;
@@ -48,6 +63,7 @@ static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManif
     if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans.prefix!=1 || !scans.fk) goto done;
     int reusable=proof.valid;
     if(reusable && (proof.phase!=(replay?2:1) || proof.pending.last>=proof.head || !proof.checked_span_width || proof.direct_preview || proof.canonical_preview)) goto done;
+    if(reusable && !blocked_reservation(source,target,m,&proof)) goto done;
     if(sqlite3_trace_v2(source,SQLITE_TRACE_STMT,trace_prefix,&scans)!=SQLITE_OK) goto done;
     scans=(Trace){0};
     for(int i=replay;i<4;i++) {

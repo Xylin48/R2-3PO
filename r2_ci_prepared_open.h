@@ -99,9 +99,13 @@ static inline int r2_ci_prepared_aux_snapshot(sqlite3 *db,const R2CIPreparedMani
 static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,int full_history,R2CIPreparedCutProof *proof)
 {
-    if(!m || !r2_ci_prepared_delivery_connections(source,target) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+    if(!m || !r2_ci_prepared_delivery_connections(source,target)) {
         r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_OPEN_INVALID;
+    }
+    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(!r2_ci_prepared_reservation_blocked(source,target,reserved)) r2_ci_prepared_cut_proof_clear(proof);
+        return R2_CI_PREPARED_OPEN_INVALID;
     }
     R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
     R2CIPreparedCursor a={0},b={0};R2CIPreparedGroup g={0};int64_t head=0;
