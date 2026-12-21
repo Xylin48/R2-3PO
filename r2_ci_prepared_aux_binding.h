@@ -172,16 +172,36 @@ static inline int r2_ci_prepared_queue_binding_proof_tx(sqlite3 *queue,const R2C
 }
 static inline int r2_ci_prepared_queue_binding_tx(sqlite3 *queue,const R2CIPreparedManifest *m)
 {return r2_ci_prepared_queue_binding_proof_tx(queue,m,NULL);}
-/* A refused second reservation is not a queue write attempt if SQLite
- * reports lock contention and the exclusive queue handle never acquired
- * a transaction. Do not resample an earlier queue witness in this case;
- * the next pinned queue operation must independently authenticate it. */
-static inline int r2_ci_prepared_queue_reservation_blocked(sqlite3 *queue,int rc)
+/* A refused auxiliary reservation is not a write attempt if SQLite
+ * reports lock contention and the exclusive handle never acquired a
+ * transaction. Preserve only the earlier witness; the next pinned
+ * operation independently authenticates it. */
+static inline int r2_ci_prepared_aux_reservation_blocked(sqlite3 *db,int rc)
 {
     int primary=rc&0xff;
     return (primary==SQLITE_BUSY || primary==SQLITE_LOCKED) &&
-        sqlite3_get_autocommit(queue) && !sqlite3_next_stmt(queue,NULL) &&
-        sqlite3_txn_state(queue,"main")==SQLITE_TXN_NONE;
+        sqlite3_get_autocommit(db) && !sqlite3_next_stmt(db,NULL) &&
+        sqlite3_txn_state(db,"main")==SQLITE_TXN_NONE;
+}
+static inline int r2_ci_prepared_queue_reservation_blocked(sqlite3 *queue,int rc)
+{return r2_ci_prepared_aux_reservation_blocked(queue,rc);}
+static inline int r2_ci_prepared_aux_reserve(sqlite3 *db,int *attempted)
+{
+    *attempted=1;
+    int rc=sqlite3_exec(db,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(r2_ci_prepared_aux_reservation_blocked(db,rc)) *attempted=0;
+    return rc;
+}
+/* Only after authenticating the current source/knowledge cut. No
+ * workspace callback has run, and release still must succeed. */
+static inline int r2_ci_prepared_workspace_reserve_current(R2CIPreparedConnections *p,
+    int *attempted,int *unchanged_cut)
+{
+    int rc=r2_ci_prepared_aux_reserve(p->work,attempted);
+    if(rc!=SQLITE_OK && !*attempted)
+        *unchanged_cut=r2_ci_prepared_cut_proof_hit_tx(p->episodic,p->knowledge,
+            &p->manifest,&p->cut_proof,0,NULL);
+    return rc;
 }
 /* A guarded queue writer starts with independently clean FKs. The
  * existing callback-specific authorizer disallows transaction/configuration

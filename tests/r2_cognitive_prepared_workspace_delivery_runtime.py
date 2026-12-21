@@ -141,7 +141,7 @@ def run(binary, aux, formation):
                 assert before == [list(db.iterdump()) for db in (queue, source, target)]
                 for db in dbs:
                     db.close()
-        for mode in ("proof", "compete", "target-drift"):
+        for mode in ("proof", "compete", "target-drift", "blocked-reopen"):
             with tempfile.TemporaryDirectory(prefix="r2-prepared-work-proof-") as tmp:
                 dirs, paths, dbs, manifest, _, _, _ = prepare_aux(aux, formation, Path(tmp), journal)
                 work, queue, source, target = dbs

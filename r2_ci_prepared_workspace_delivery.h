@@ -59,9 +59,9 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
     sqlite3 *source=p->episodic,*work=p->work;const R2CIPreparedManifest *m=&p->manifest;
     R2CIPreparedAuxBinding binding={0},checked={0};R2CIDelivery old={0},next={0};R2CIChange event={0};
     R2CIThreadPage page={0},again={0};R2CIPreparedWorkGuard guard={0};
-    R2CIPreparedWorkStatus status=R2_CI_PREPARED_WORK_ERROR;int installed=0,cleanup=0;
+    R2CIPreparedWorkStatus status=R2_CI_PREPARED_WORK_ERROR;int installed=0,cleanup=0,work_attempted=0;
     R2CIPreparedAuxIntegrityProof proof_next={0};
-    if(r2_ci_prepared_aux_source_tx(source,m) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+    if(r2_ci_prepared_aux_source_tx(source,m) || r2_ci_prepared_aux_reserve(work,&work_attempted)!=SQLITE_OK ||
         r2_ci_prepared_workspace_write_begin_tx(p,quota,&binding)) goto done;
     old=next=binding.delivery;
     out->fault.stage=R2_CI_DELIVERY_FAULT_EVENT;out->fault.event=old.active;
@@ -93,10 +93,12 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
                     sqlite3_exec(work,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(work)) goto done;
                 out->thread_committed=1;status=R2_CI_PREPARED_WORK_RECOVERY_REQUIRED;
                 /* The first real commit owns a distinct version. A later
-                 * failure clears it; reopening authenticates any competing edit. */
+                 * failure after reservation clears it; a refused idle
+                 * reservation leaves it unchanged. Reopening authenticates
+                 * any competing edit. */
                 r2_ci_prepared_workspace_write_finish(p,&proof_next,1,0);
                 proof_next=(R2CIPreparedAuxIntegrityProof){0};
-                if(sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+                if(r2_ci_prepared_aux_reserve(work,&work_attempted)!=SQLITE_OK ||
                     r2_ci_prepared_workspace_write_begin_tx(p,quota,&checked) || !r2_ci_delivery_equal(&old,&checked.delivery) ||
                     r2_ci_prepared_work_page(work,&old,&event,&again,&out->fault) || again.count!=1 ||
                     again.next_after!=page.next_after || again.has_more!=page.has_more || !r2_ci_thread_equal(&thread,&again.items[0])) goto done;
@@ -121,7 +123,7 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=R2_CI_PREPARED_WORK_RECOVERY_REQUIRED;
-    r2_ci_prepared_workspace_write_finish(p,&proof_next,status==R2_CI_PREPARED_WORK_IDLE || status==R2_CI_PREPARED_WORK_PROGRESS,cleanup);
+    if(work_attempted || cleanup) r2_ci_prepared_workspace_write_finish(p,&proof_next,status==R2_CI_PREPARED_WORK_IDLE || status==R2_CI_PREPARED_WORK_PROGRESS,cleanup);
     if(status==R2_CI_PREPARED_WORK_IDLE || status==R2_CI_PREPARED_WORK_PROGRESS) out->fault=(R2CIDeliveryFault){0};
     return status;
 }

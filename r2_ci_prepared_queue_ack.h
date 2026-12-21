@@ -104,20 +104,32 @@ static inline R2CIPreparedAckResult r2_ci_prepared_formation_disposition_tx_owne
     if(owner && (owner->episodic!=source || owner->knowledge!=knowledge || owner->queue!=queue ||
         m!=&owner->manifest || proof!=&owner->cut_proof)) return R2_CI_PREPARED_ACK_FAILED;
     if(!m || !ack || offer<=0 || !r2_ci_prepared_delivery_connections(source,knowledge) || !queue || queue==source || queue==knowledge ||
-        !sqlite3_get_autocommit(queue) || sqlite3_next_stmt(queue,NULL) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) {
+        !sqlite3_get_autocommit(queue) || sqlite3_next_stmt(queue,NULL)) {
+        if(owner) owner->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_ACK_FAILED;
+    }
+    int reservation=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reservation!=SQLITE_OK) {
+        if(owner && r2_ci_prepared_reservation_blocked(source,knowledge,reservation) &&
+            sqlite3_txn_state(queue,"main")==SQLITE_TXN_NONE) return R2_CI_PREPARED_ACK_FAILED;
         if(owner) owner->queue_integrity=(R2CIPreparedAuxIntegrityProof){0};
         r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_ACK_FAILED;
     }
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAckGuard kg={0},qg={.queue=1};
     R2CIPreparedReadGuard sg={0};
     R2CIFormationOffer original={0},saved={0};
-    int si=0,ki=0,qi=0,committed=0,cleanup=0;
+    int si=0,ki=0,qi=0,committed=0,cleanup=0,queue_attempted=0,unchanged_cut=0;
     R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before) || sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        (owner?r2_ci_prepared_queue_write_begin_tx(owner):!r2_ci_prepared_queue_bound_tx(queue,m)) ||
+        r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before)) goto done;
+    reservation=r2_ci_prepared_aux_reserve(queue,&queue_attempted);
+    if(reservation!=SQLITE_OK) {
+        if(owner && !queue_attempted)
+            unchanged_cut=r2_ci_prepared_cut_proof_hit_tx(source,knowledge,m,proof,0,NULL);
+        goto done;
+    }
+    if((owner?r2_ci_prepared_queue_write_begin_tx(owner):!r2_ci_prepared_queue_bound_tx(queue,m)) ||
         r2_ci_formation_offer_read_tx(queue,offer,0,&original)!=1) goto done;
     if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
     si=1;
@@ -161,8 +173,9 @@ done:
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
-    if(owner) r2_ci_prepared_queue_write_finish(owner,&next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
-    if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(proof);
+    if(owner && (queue_attempted || cleanup)) r2_ci_prepared_queue_write_finish(owner,&next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
+    if(cleanup || (status<0 && (!unchanged_cut || r2_ci_prepared_cut_release_versions(proof))))
+        r2_ci_prepared_cut_proof_clear(proof);
     return status;
 }
 /* The owned scheduler reuses only its own queue integrity witness.

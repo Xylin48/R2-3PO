@@ -100,8 +100,16 @@ int main(int argc,char **argv)
         if(sqlite3_open_v2(paths[source?2:0],&busy,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK || exec(busy,"BEGIN IMMEDIATE;")) return 2;
         sqlite3_busy_timeout(source?p.episodic:p.work,0);
     }
+    R2CIPreparedAuxIntegrityProof prior_work=p.work_integrity;
+    int prior_cut=p.cut_proof.valid;
+    sqlite3_int64 prior_changes=sqlite3_total_changes64(p.work);
     int64_t receipt=!strcmp(f.mode,"missing-receipt")?999:1;
     int rc=r2_ci_prepared_reasoning_ack_current(&p,quota,(R2CIPreparedReasonAckKind)f.kind,receipt,ack,&f);
+    if(busy && (rc!=R2_CI_PREPARED_ACK_FAILED || f.called ||
+        p.work_integrity.valid!=prior_work.valid ||
+        (prior_work.valid && !r2_ci_prepared_cut_version_equal(&p.work_integrity.version,&prior_work.version)) ||
+        (prior_cut && !p.cut_proof.valid) ||
+        sqlite3_total_changes64(p.work)!=prior_changes)) return 2;
     if(busy && (exec(busy,"ROLLBACK;") || sqlite3_close(busy)!=SQLITE_OK)) return 2;
     if((!strcmp(f.mode,"deny") && p.work_integrity.valid) || !r2_ci_prepared_aux_connections(&p)) return 2;
     printf("%d:%d\n",rc,f.called);

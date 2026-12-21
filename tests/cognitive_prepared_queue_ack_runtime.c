@@ -99,6 +99,17 @@ int main(int argc,char **argv)
         status=r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx);
         if(status<0 || ctx.fks<1) return 2;
         int prior=ctx.fks,reusable=p.queue_integrity.valid;
+        R2CIPreparedAuxIntegrityProof prior_queue=p.queue_integrity;
+        int prior_cut=p.cut_proof.valid,called=ctx.called;
+        sqlite3_int64 prior_changes=sqlite3_total_changes64(q);
+        sqlite3 *busy=NULL;
+        if(sqlite3_open_v2(argv[4],&busy,SQLITE_OPEN_READWRITE,NULL)!=SQLITE_OK ||
+            exec(busy,"BEGIN IMMEDIATE;") || sqlite3_busy_timeout(q,0)!=SQLITE_OK) return 2;
+        if(r2_ci_prepared_formation_disposition_owned(&p,selected,ack,&ctx)!=R2_CI_PREPARED_ACK_FAILED ||
+            ctx.called!=called || p.queue_integrity.valid!=reusable ||
+            (reusable && !r2_ci_prepared_cut_version_equal(&p.queue_integrity.version,&prior_queue.version)) ||
+            (prior_cut && !p.cut_proof.valid) || sqlite3_total_changes64(q)!=prior_changes ||
+            exec(busy,"ROLLBACK;") || sqlite3_close(busy)!=SQLITE_OK) return 2;
         if(exec(q,"BEGIN IMMEDIATE;")) return 2;
         int resolved=r2_ci_prepared_fk_resolved_tx(q);
         if(exec(q,"ROLLBACK;")) return 2;

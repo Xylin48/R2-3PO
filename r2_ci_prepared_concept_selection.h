@@ -91,10 +91,11 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_begin(R2CIPrepa
     R2CIPreparedAuxIntegrityProof proof_next={0};
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
     R2CIConceptSelection selected={0};R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0;
+    int work_attempted=0,unchanged_cut=0;
     if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_current_proof_tx(source,index,&p->manifest,&p->cut_proof,&before) ||
-        sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_workspace_reserve_current(p,&work_attempted,&unchanged_cut)!=SQLITE_OK ||
         r2_ci_prepared_workspace_write_begin_tx(p,quota,&initial)) goto done;
     if(sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&sg)!=SQLITE_OK) goto done;
     si=1;
@@ -128,8 +129,9 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(index)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
-    r2_ci_prepared_workspace_write_finish(p,&proof_next,status>=0,cleanup);
-    if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+    if(work_attempted || cleanup) r2_ci_prepared_workspace_write_finish(p,&proof_next,status>=0,cleanup);
+    if(cleanup || (status<0 && (!unchanged_cut || r2_ci_prepared_cut_release_versions(&p->cut_proof))))
+        r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
     if(status==R2_CI_PREPARED_CONCEPT_PROGRESS) *out=selected;
     return status;

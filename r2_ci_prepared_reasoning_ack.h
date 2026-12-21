@@ -155,8 +155,9 @@ static inline R2CIPreparedAckResult r2_ci_prepared_reasoning_ack_current(R2CIPre
     R2CIPreparedAckGuard kg={0};R2CIPreparedReasonAckGuard wg={.kind=kind};
     R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,committed=0,cleanup=0,state_before=0,state_after=0;
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
+    int work_attempted=0,unchanged_cut=0;
     if(r2_ci_prepared_aux_source_tx(source,m) || sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_proof_tx(source,knowledge,m,&p->cut_proof,&before) || sqlite3_exec(work,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_current_proof_tx(source,knowledge,m,&p->cut_proof,&before) || r2_ci_prepared_workspace_reserve_current(p,&work_attempted,&unchanged_cut)!=SQLITE_OK ||
         r2_ci_prepared_workspace_write_begin_tx(p,quota,&binding) ||
         r2_ci_prepared_reason_ack_state_tx(work,kind,receipt,&state_before) ||
         (state_before!=1 && state_before!=2) ||
@@ -199,8 +200,9 @@ done:
     if(r2_ci_prepared_rollback_owned(work)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(knowledge)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
-    r2_ci_prepared_workspace_write_finish(p,&proof_next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
-    if(cleanup || status<0) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+    if(work_attempted || cleanup) r2_ci_prepared_workspace_write_finish(p,&proof_next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
+    if(cleanup || (status<0 && (!unchanged_cut || r2_ci_prepared_cut_release_versions(&p->cut_proof))))
+        r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
     return status;
 }
