@@ -55,30 +55,32 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
 
 /* Generate raw and metadata projections from the same native field list.
  * No stored length column, shadow payload or truncated native record. */
-#define R2_EVIDENCE_RAW_COLUMN(x) "," x
-#define R2_EVIDENCE_COST_COLUMN(x) \
-    "+CASE WHEN typeof(" x ") IN('text','blob') THEN octet_length(" x ")+1 ELSE 0 END"
-#define R2_EVIDENCE_MEMORY_COLUMNS(F) F("memory") F("category") F("created_at") F("updated_at")
+#define R2_EVIDENCE_RAW_COLUMN(a,t,c) "," a c
+#define R2_EVIDENCE_COST_COLUMN(a,t,c) \
+    "+CASE WHEN typeof(" a c ") IN('text','blob') THEN octet_length(" a c ")+1 ELSE 0 END"
+#define R2_EVIDENCE_STORAGE_COLUMN(a,t,c) ",typeof(" a c ")," a "_rowid_"
+#define R2_EVIDENCE_STORAGE_DESCRIPTOR(a,t,c) {t,c},
+#define R2_EVIDENCE_MEMORY_COLUMNS(F) F("","memories","memory") F("","memories","category") F("","memories","created_at") F("","memories","updated_at")
 #define R2_EVIDENCE_LOG_COLUMNS(F) \
-    F("e.utc_time") F("e.local_time") F("e.monotonic_ms") F("e.session_id") \
-    F("e.category") F("e.event_type") F("e.summary") F("e.details") F("e.source") \
-    F("e.related_event_id") F("e.memory_saved") F("c.id") F("c.user_text") \
-    F("c.assistant_text") F("p.user_text") F("p.assistant_text")
+    F("e.","r2_log_events","utc_time") F("e.","r2_log_events","local_time") F("e.","r2_log_events","monotonic_ms") F("e.","r2_log_events","session_id") \
+    F("e.","r2_log_events","category") F("e.","r2_log_events","event_type") F("e.","r2_log_events","summary") F("e.","r2_log_events","details") F("e.","r2_log_events","source") \
+    F("e.","r2_log_events","related_event_id") F("e.","r2_log_events","memory_saved") F("c.","r2_log_conversations","id") F("c.","r2_log_conversations","user_text") \
+    F("c.","r2_log_conversations","assistant_text") F("p.","r2_log_pending_conversations","user_text") F("p.","r2_log_pending_conversations","assistant_text")
 #define R2_EVIDENCE_DIARY_COLUMNS(F) \
-    F("d.entry") F("d.created_at") F("l.log_event_id") F("l.relationship") \
-    F("l.linked_at") F("l.memory_indexed") F("p.speech_count") F("t.result") F("m.diary_entry_id")
+    F("d.","diary_entries","entry") F("d.","diary_entries","created_at") F("l.","r2_diary_entry_links","log_event_id") F("l.","r2_diary_entry_links","relationship") \
+    F("l.","r2_diary_entry_links","linked_at") F("l.","r2_diary_entry_links","memory_indexed") F("p.","r2_diary_pending_reflections","speech_count") F("t.","r2_diary_pending_reflection_tool","result") F("m.","r2_diary_pending_mirrors","diary_entry_id")
 #define R2_EVIDENCE_VISUAL_COLUMNS(F) \
-    F("created_utc") F("source") F("image_path") F("model") F("prompt") F("description") \
-    F("width") F("height") F("frame_number") F("frame_timestamp") F("life_log_event_id")
+    F("","r2_visual_experiences","created_utc") F("","r2_visual_experiences","source") F("","r2_visual_experiences","image_path") F("","r2_visual_experiences","model") F("","r2_visual_experiences","prompt") F("","r2_visual_experiences","description") \
+    F("","r2_visual_experiences","width") F("","r2_visual_experiences","height") F("","r2_visual_experiences","frame_number") F("","r2_visual_experiences","frame_timestamp") F("","r2_visual_experiences","life_log_event_id")
 #define R2_EVIDENCE_SENSORY_COLUMNS(F) \
-    F("j.journal_kind") F("j.indexed_utc") F("d.diary_entry_id") F("d.linked_utc") F("r.diary_entry_id")
+    F("j.","r2_sensory_journal","journal_kind") F("j.","r2_sensory_journal","indexed_utc") F("d.","r2_sensory_journal_diary_links","diary_entry_id") F("d.","r2_sensory_journal_diary_links","linked_utc") F("r.","r2_sensory_journal_reflection_links","diary_entry_id")
 #define R2_EVIDENCE_LINK_COLUMNS(F) \
-    F("from_event_id") F("to_event_id") F("relationship") F("notes") F("created_utc")
+    F("","r2_log_links","from_event_id") F("","r2_log_links","to_event_id") F("","r2_log_links","relationship") F("","r2_log_links","notes") F("","r2_log_links","created_utc")
 #define R2_EVIDENCE_ACTIVITY_COLUMNS(F) \
-    F("a.activity_key") F("a.activity_name") F("a.started_utc") F("a.started_local") \
-    F("a.started_epoch") F("a.start_monotonic_ms") F("a.ended_utc") F("a.ended_local") \
-    F("a.ended_epoch") F("a.duration_ms") F("a.last_verified_state") F("a.stop_reason") \
-    F("a.start_event_id") F("a.end_event_id") F("a.status")
+    F("a.","r2_log_activity_sessions","activity_key") F("a.","r2_log_activity_sessions","activity_name") F("a.","r2_log_activity_sessions","started_utc") F("a.","r2_log_activity_sessions","started_local") \
+    F("a.","r2_log_activity_sessions","started_epoch") F("a.","r2_log_activity_sessions","start_monotonic_ms") F("a.","r2_log_activity_sessions","ended_utc") F("a.","r2_log_activity_sessions","ended_local") \
+    F("a.","r2_log_activity_sessions","ended_epoch") F("a.","r2_log_activity_sessions","duration_ms") F("a.","r2_log_activity_sessions","last_verified_state") F("a.","r2_log_activity_sessions","stop_reason") \
+    F("a.","r2_log_activity_sessions","start_event_id") F("a.","r2_log_activity_sessions","end_event_id") F("a.","r2_log_activity_sessions","status")
 /* Only compare the bounded event-type value for oversized reporting.
  * CASE is lazy; a huge malformed TEXT type must not be materialized
  * just to decide whether it spells the 17-byte conversation_turn tag. */
@@ -110,14 +112,53 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
 #define R2_EVIDENCE_SIMPLE_RANGE(table) \
     " FROM main." table " WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;"
 
-static inline int r2_evidence_queries_with_ids(R2EvidenceOwner owner,int turns_only,
-    const char **raw,const char **metadata,const char **identity,size_t *fields)
+typedef struct {const char *table,*column;} R2EvidenceStorageColumn;
+static const R2EvidenceStorageColumn r2_evidence_storage_memory[]={
+    R2_EVIDENCE_MEMORY_COLUMNS(R2_EVIDENCE_STORAGE_DESCRIPTOR)
+};
+_Static_assert(sizeof(r2_evidence_storage_memory)/sizeof(R2EvidenceStorageColumn)==R2_EVIDENCE_MEMORY_FIELDS,
+    "native storage projection width");
+static const R2EvidenceStorageColumn r2_evidence_storage_log[]={
+    R2_EVIDENCE_LOG_COLUMNS(R2_EVIDENCE_STORAGE_DESCRIPTOR)
+};
+_Static_assert(sizeof(r2_evidence_storage_log)/sizeof(R2EvidenceStorageColumn)==R2_EVIDENCE_LOG_FIELDS,
+    "native storage projection width");
+static const R2EvidenceStorageColumn r2_evidence_storage_diary[]={
+    R2_EVIDENCE_DIARY_COLUMNS(R2_EVIDENCE_STORAGE_DESCRIPTOR)
+};
+_Static_assert(sizeof(r2_evidence_storage_diary)/sizeof(R2EvidenceStorageColumn)==R2_EVIDENCE_DIARY_FIELDS,
+    "native storage projection width");
+static const R2EvidenceStorageColumn r2_evidence_storage_visual[]={
+    R2_EVIDENCE_VISUAL_COLUMNS(R2_EVIDENCE_STORAGE_DESCRIPTOR)
+};
+_Static_assert(sizeof(r2_evidence_storage_visual)/sizeof(R2EvidenceStorageColumn)==R2_EVIDENCE_VISUAL_FIELDS,
+    "native storage projection width");
+static const R2EvidenceStorageColumn r2_evidence_storage_sensory[]={
+    R2_EVIDENCE_SENSORY_COLUMNS(R2_EVIDENCE_STORAGE_DESCRIPTOR)
+};
+_Static_assert(sizeof(r2_evidence_storage_sensory)/sizeof(R2EvidenceStorageColumn)==R2_EVIDENCE_SENSORY_FIELDS,
+    "native storage projection width");
+static const R2EvidenceStorageColumn r2_evidence_storage_link[]={
+    R2_EVIDENCE_LINK_COLUMNS(R2_EVIDENCE_STORAGE_DESCRIPTOR)
+};
+_Static_assert(sizeof(r2_evidence_storage_link)/sizeof(R2EvidenceStorageColumn)==R2_EVIDENCE_LINK_FIELDS,
+    "native storage projection width");
+static const R2EvidenceStorageColumn r2_evidence_storage_activity[]={
+    R2_EVIDENCE_ACTIVITY_COLUMNS(R2_EVIDENCE_STORAGE_DESCRIPTOR) {NULL,NULL}
+};
+_Static_assert(sizeof(r2_evidence_storage_activity)/sizeof(R2EvidenceStorageColumn)==R2_EVIDENCE_ACTIVITY_FIELDS,
+    "native storage projection width");
+
+static inline int r2_evidence_queries_all(R2EvidenceOwner owner,int turns_only,
+    const char **raw,const char **metadata,const char **identity,const char **storage,const R2EvidenceStorageColumn **columns,size_t *fields)
 {
     switch(owner) {
     case R2_EVIDENCE_MEMORY:
         *raw="SELECT id" R2_EVIDENCE_MEMORY_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("memories");
         *metadata="SELECT id,0" R2_EVIDENCE_MEMORY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SIMPLE_RANGE("memories");
         if(identity) *identity="SELECT id" R2_EVIDENCE_SIMPLE_RANGE("memories");
+        if(storage) *storage="SELECT id" R2_EVIDENCE_MEMORY_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("memories");
+        if(columns) *columns=r2_evidence_storage_memory;
         *fields=R2_EVIDENCE_MEMORY_FIELDS;return 0;
     case R2_EVIDENCE_LIFE_LOG:
         *raw=turns_only?
@@ -134,26 +175,39 @@ static inline int r2_evidence_queries_with_ids(R2EvidenceOwner owner,int turns_o
             "SELECT e.id" R2_EVIDENCE_LOG_FROM R2_EVIDENCE_LOG_RANGE " AND "
             R2_EVIDENCE_LOG_TURN_FILTER("e.") R2_EVIDENCE_LOG_ORDER:
             "SELECT e.id" R2_EVIDENCE_LOG_FROM R2_EVIDENCE_LOG_RANGE R2_EVIDENCE_LOG_ORDER;
+        if(storage) *storage=turns_only?
+            "SELECT e.id" R2_EVIDENCE_LOG_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) R2_EVIDENCE_LOG_FROM
+            R2_EVIDENCE_LOG_RANGE " AND " R2_EVIDENCE_LOG_TURN_FILTER("e.") R2_EVIDENCE_LOG_ORDER:
+            "SELECT e.id" R2_EVIDENCE_LOG_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) R2_EVIDENCE_LOG_FROM R2_EVIDENCE_LOG_RANGE R2_EVIDENCE_LOG_ORDER;
+        if(columns) *columns=r2_evidence_storage_log;
         *fields=R2_EVIDENCE_LOG_FIELDS;return 0;
     case R2_EVIDENCE_DIARY:
         *raw="SELECT d.id" R2_EVIDENCE_DIARY_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_DIARY_FROM;
         *metadata="SELECT d.id,0" R2_EVIDENCE_DIARY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_DIARY_FROM;
         if(identity) *identity="SELECT d.id" R2_EVIDENCE_DIARY_FROM;
+        if(storage) *storage="SELECT d.id" R2_EVIDENCE_DIARY_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) R2_EVIDENCE_DIARY_FROM;
+        if(columns) *columns=r2_evidence_storage_diary;
         *fields=R2_EVIDENCE_DIARY_FIELDS;return 0;
     case R2_EVIDENCE_VISUAL:
         *raw="SELECT id" R2_EVIDENCE_VISUAL_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("r2_visual_experiences");
         *metadata="SELECT id,0" R2_EVIDENCE_VISUAL_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SIMPLE_RANGE("r2_visual_experiences");
         if(identity) *identity="SELECT id" R2_EVIDENCE_SIMPLE_RANGE("r2_visual_experiences");
+        if(storage) *storage="SELECT id" R2_EVIDENCE_VISUAL_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("r2_visual_experiences");
+        if(columns) *columns=r2_evidence_storage_visual;
         *fields=R2_EVIDENCE_VISUAL_FIELDS;return 0;
     case R2_EVIDENCE_SENSORY_INDEX:
         *raw="SELECT j.event_id" R2_EVIDENCE_SENSORY_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SENSORY_FROM;
         *metadata="SELECT j.event_id,0" R2_EVIDENCE_SENSORY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SENSORY_FROM;
         if(identity) *identity="SELECT j.event_id" R2_EVIDENCE_SENSORY_FROM;
+        if(storage) *storage="SELECT j.event_id" R2_EVIDENCE_SENSORY_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) R2_EVIDENCE_SENSORY_FROM;
+        if(columns) *columns=r2_evidence_storage_sensory;
         *fields=R2_EVIDENCE_SENSORY_FIELDS;return 0;
     case R2_EVIDENCE_LIFE_LINK:
         *raw="SELECT id" R2_EVIDENCE_LINK_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("r2_log_links");
         *metadata="SELECT id,0" R2_EVIDENCE_LINK_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SIMPLE_RANGE("r2_log_links");
         if(identity) *identity="SELECT id" R2_EVIDENCE_SIMPLE_RANGE("r2_log_links");
+        if(storage) *storage="SELECT id" R2_EVIDENCE_LINK_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("r2_log_links");
+        if(columns) *columns=r2_evidence_storage_link;
         *fields=R2_EVIDENCE_LINK_FIELDS;return 0;
     case R2_EVIDENCE_ACTIVITY:
         *raw="SELECT a.id" R2_EVIDENCE_ACTIVITY_COLUMNS(R2_EVIDENCE_RAW_COLUMN)
@@ -162,16 +216,23 @@ static inline int r2_evidence_queries_with_ids(R2EvidenceOwner owner,int turns_o
            and has no adapter-owned text or blob cost. */
         *metadata="SELECT a.id,0" R2_EVIDENCE_ACTIVITY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_ACTIVITY_FROM;
         if(identity) *identity="SELECT a.id" R2_EVIDENCE_ACTIVITY_FROM;
+        if(storage) *storage="SELECT a.id" R2_EVIDENCE_ACTIVITY_COLUMNS(R2_EVIDENCE_STORAGE_COLUMN) ",'integer',NULL" R2_EVIDENCE_ACTIVITY_FROM;
+        if(columns) *columns=r2_evidence_storage_activity;
         *fields=R2_EVIDENCE_ACTIVITY_FIELDS;return 0;
     default:return -1;
     }
 }
+static inline int r2_evidence_queries_with_ids(R2EvidenceOwner owner,int turns_only,
+    const char **raw,const char **metadata,const char **identity,size_t *fields)
+{return r2_evidence_queries_all(owner,turns_only,raw,metadata,identity,NULL,NULL,fields);}
 /* Keep the existing internal query selection interface. */
 static inline int r2_evidence_queries(R2EvidenceOwner owner,int turns_only,
     const char **raw,const char **metadata,size_t *fields)
 {return r2_evidence_queries_with_ids(owner,turns_only,raw,metadata,NULL,fields);}
 #undef R2_EVIDENCE_RAW_COLUMN
 #undef R2_EVIDENCE_COST_COLUMN
+#undef R2_EVIDENCE_STORAGE_COLUMN
+#undef R2_EVIDENCE_STORAGE_DESCRIPTOR
 #undef R2_EVIDENCE_MEMORY_COLUMNS
 #undef R2_EVIDENCE_LOG_COLUMNS
 #undef R2_EVIDENCE_DIARY_COLUMNS
@@ -200,14 +261,12 @@ static inline int r2_evidence_snapshot_isolated(sqlite3 *db)
     return isolated;
 }
 
-/* SQLite 3.43+ can obtain octet_length() of a stored TEXT/BLOB column
- * from record metadata without reading the value's overflow pages.
- * UTF-8 is required: a UTF-16 storage length is not the number of bytes
- * sqlite3_column_text() returns. Keep the original exact reader for
- * older libraries, other encodings and read-uncommitted connections. */
-static inline int r2_evidence_metadata_supported(sqlite3 *db)
+/* Both length-only readers require UTF-8 storage and an isolated
+ * snapshot: a UTF-16 storage length is not the UTF-8 byte count that
+ * sqlite3_column_text() returns. SQLite >=3.43 provides octet_length()
+ * directly; supported older rowid tables use incremental handles. */
+static inline int r2_evidence_utf8_isolated(sqlite3 *db)
 {
-    if(sqlite3_libversion_number()<3043000) return 0;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(db,"PRAGMA main.encoding;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -219,6 +278,10 @@ static inline int r2_evidence_metadata_supported(sqlite3 *db)
     if(!utf8) return 0;
     return r2_evidence_snapshot_isolated(db);
 }
+static inline int r2_evidence_metadata_supported(sqlite3 *db)
+{
+    return sqlite3_libversion_number()>=3043000?r2_evidence_utf8_isolated(db):0;
+}
 
 static inline int r2_evidence_bind_range(sqlite3_stmt *st,int64_t after,int64_t through,int limit)
 {
@@ -228,15 +291,122 @@ static inline int r2_evidence_bind_range(sqlite3_stmt *st,int64_t after,int64_t 
     return rc;
 }
 
+/* Older SQLite exposes an exact stored TEXT/BLOB byte length through
+ * the read-only incremental BLOB handle. Only use that path for ordinary
+ * main rowid tables with an unshadowed _rowid_ and ordinary stored
+ * columns. A view, virtual/generated column, WITHOUT ROWID table or
+ * unstored ALTER TABLE default retains the original compatible reader.
+ * No schema/data changes or per-connection SQL function registration.
+ * SQLITE_OMIT_INCRBLOB builds may compile out this optional path. */
+#define R2_EVIDENCE_STORAGE_UNSUPPORTED (-3)
+static inline int r2_evidence_storage_shape(sqlite3 *db,const R2EvidenceStorageColumn *columns,size_t fields)
+{
+    if(!columns || !fields || fields>R2_EVIDENCE_MAX_FIELDS || sqlite3_libversion_number()<3037000)
+        return 0;
+    /* Pin the actual main schema before authenticating the rowid
+       alias. A deferred BEGIN alone is not a read snapshot. */
+    sqlite3_stmt *pin=NULL;
+    int pinned=sqlite3_prepare_v2(db,"SELECT count(*) FROM main.sqlite_schema;",-1,&pin,NULL);
+    if(pinned==SQLITE_OK) pinned=sqlite3_step(pin);
+    if(pinned==SQLITE_ROW && sqlite3_column_type(pin,0)==SQLITE_INTEGER) pinned=sqlite3_step(pin);
+    if(sqlite3_finalize(pin)!=SQLITE_OK || pinned!=SQLITE_DONE ||
+        sqlite3_txn_state(db,"main")==SQLITE_TXN_NONE) return -1;
+    for(size_t i=0;i<fields;i++) {
+        const char *table=columns[i].table;
+        if(!table) continue;
+        int seen=0;
+        for(size_t j=0;j<i;j++) if(columns[j].table && !strcmp(table,columns[j].table)) seen=1;
+        if(seen) continue;
+        sqlite3_stmt *st=NULL;
+        int rc=sqlite3_prepare_v2(db,
+            "SELECT wr FROM pragma_table_list() WHERE schema='main' AND name=? COLLATE NOCASE AND type='table';",
+            -1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,table,-1,SQLITE_STATIC);
+        if(rc==SQLITE_OK) rc=sqlite3_step(st);
+        int ordinary=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER && !sqlite3_column_int(st,0);
+        if(rc==SQLITE_ROW) rc=sqlite3_step(st);
+        int end=sqlite3_finalize(st);
+        if(rc!=SQLITE_DONE || end!=SQLITE_OK)
+            return rc==SQLITE_ERROR && (end==SQLITE_OK || end==SQLITE_ERROR)?0:-1;
+        if(!ordinary) return 0;
+        st=NULL;rc=sqlite3_prepare_v2(db,"SELECT name,hidden FROM pragma_table_xinfo(?,'main');",-1,&st,NULL);
+        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,table,-1,SQLITE_STATIC);
+        unsigned found=0,want=0;
+        for(size_t j=i;j<fields;j++) if(columns[j].table && !strcmp(table,columns[j].table)) want|=1u<<j;
+        int usable=1;
+        if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
+            if(sqlite3_column_type(st,0)!=SQLITE_TEXT || sqlite3_column_type(st,1)!=SQLITE_INTEGER) {usable=0;break;}
+            const char *name=(const char *)sqlite3_column_text(st,0);
+            if(!name) {usable=0;break;}
+            /* Older incremental APIs address physical field positions.
+               Reject any generated/hidden column, not merely one of
+               our selected fields, and any shadow of the rowid alias. */
+            if(!sqlite3_stricmp(name,"_rowid_") || sqlite3_column_int(st,1)) {usable=0;break;}
+            for(size_t j=i;j<fields;j++)
+                if((want&(1u<<j)) && !sqlite3_stricmp(name,columns[j].column) && !sqlite3_column_int(st,1))
+                    found|=1u<<j;
+        }
+        end=sqlite3_finalize(st);
+        if(end!=SQLITE_OK || (rc!=SQLITE_DONE && rc!=SQLITE_ROW)) return -1;
+        if(!usable || found!=want) return 0;
+    }
+    return 1;
+}
+
+static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
+    const R2EvidenceStorageColumn *columns,size_t fields,R2EvidenceOwner owner,int64_t *out,int *turn)
+{
+#ifdef SQLITE_OMIT_INCRBLOB
+    (void)db;(void)st;(void)columns;(void)fields;(void)owner;(void)out;(void)turn;
+    return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+#else
+    int64_t total=0;*turn=0;
+    for(size_t i=0;i<fields;i++) {
+        int typecol=(int)(2*i+1),rowcol=typecol+1;
+        if(sqlite3_column_type(st,typecol)!=SQLITE_TEXT) return -1;
+        const char *kind=(const char *)sqlite3_column_text(st,typecol);
+        if(!kind) return -1;
+        int is_text=!strcmp(kind,"text"),is_blob=!strcmp(kind,"blob");
+        if(!is_text && !is_blob) {
+            if(strcmp(kind,"null") && strcmp(kind,"integer") && strcmp(kind,"real")) return -1;
+            continue;
+        }
+        if(!columns[i].table || !columns[i].column || sqlite3_column_type(st,rowcol)!=SQLITE_INTEGER)
+            return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+        sqlite3_blob *blob=NULL;
+        int rc=sqlite3_blob_open(db,"main",columns[i].table,columns[i].column,
+            sqlite3_column_int64(st,rowcol),0,&blob);
+        if(rc!=SQLITE_OK) {
+            /* A logical default absent from an old physical row has no
+               incremental handle. The raw reader remains authoritative. */
+            if(blob && sqlite3_blob_close(blob)!=SQLITE_OK) return -1;
+            return rc==SQLITE_ERROR?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;
+        }
+        int bytes=sqlite3_blob_bytes(blob);
+        if(bytes<0) rc=SQLITE_ERROR;
+        if(rc==SQLITE_OK && owner==R2_EVIDENCE_LIFE_LOG && i==R2_EVIDENCE_LOG_TYPE &&
+            is_text && bytes==17) {
+            char tag[17];
+            rc=sqlite3_blob_read(blob,tag,sizeof(tag),0);
+            if(rc==SQLITE_OK) *turn=!memcmp(tag,"conversation_turn",sizeof(tag));
+        }
+        int closed=sqlite3_blob_close(blob);
+        if(rc!=SQLITE_OK || closed!=SQLITE_OK) return -1;
+        total+=(int64_t)bytes+1;
+    }
+    *out=total;return 0;
+#endif
+}
+
 /* Metadata and payload SELECTs share the original owner's snapshot.
  * Examine only the bounded metadata page, then fetch exactly its
  * affordable prefix. No raw lookahead or oversized row is selected.
  * The exact native bytes, field types, duplicate identity rejection,
  * byte terminators and cursor/oversize distinction remain authoritative.
  * This bounds selected payload, not SQLite's entire page cache or VM. */
-static inline int r2_evidence_read_metadata_sqlite(sqlite3 *db,const char *raw_sql,const char *meta_sql,
-    R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,size_t budget,size_t fields,
-    R2EvidencePage *page,R2EvidencePayloadLimit *oversized)
+static inline int r2_evidence_read_metadata_mode_sqlite(sqlite3 *db,const char *raw_sql,const char *meta_sql,
+    const R2EvidenceStorageColumn *storage,R2EvidenceOwner owner,int64_t after,int64_t through,
+    size_t limit,size_t budget,size_t fields,R2EvidencePage *page,R2EvidencePayloadLimit *oversized)
 {
     /* An active parent SELECT (e.g. native cue observation) already pins
        main even in autocommit mode; do not release its transaction. */
@@ -246,22 +416,37 @@ static inline int r2_evidence_read_metadata_sqlite(sqlite3 *db,const char *raw_s
     int64_t ids[R2_EVIDENCE_MAX_PAGE],last=after;
     size_t costs[R2_EVIDENCE_MAX_PAGE],count=0,remaining=budget;
     R2EvidencePayloadLimit rejected={0};
-    int rc=sqlite3_prepare_v2(db,raw_sql,-1,&raw,NULL);
+    int rc=SQLITE_OK;
+    if(storage) {
+        int compatible=r2_evidence_utf8_isolated(db);
+        if(compatible!=1) {status=compatible==0?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;goto done;}
+        int shape=r2_evidence_storage_shape(db,storage,fields);
+        if(shape!=1) {status=shape==0?R2_EVIDENCE_STORAGE_UNSUPPORTED:-1;goto done;}
+    }
+    rc=sqlite3_prepare_v2(db,raw_sql,-1,&raw,NULL);
     if(rc!=SQLITE_OK || sqlite3_column_count(raw)!=(int)fields+1) goto done;
     rc=sqlite3_prepare_v2(db,meta_sql,-1,&meta,NULL);
-    if(rc!=SQLITE_OK || sqlite3_column_count(meta)!=3 ||
+    if(rc!=SQLITE_OK || sqlite3_column_count(meta)!=(storage?(int)(2*fields+1):3) ||
         r2_evidence_bind_range(meta,after,through,(int)limit+1)!=SQLITE_OK) goto done;
     while((rc=sqlite3_step(meta))==SQLITE_ROW) {
         int64_t id=sqlite3_column_int64(meta,0);
         if(sqlite3_column_type(meta,0)!=SQLITE_INTEGER || id<=last || id>through) goto done;
         if(count==limit) {more=1;break;}
-        int64_t cost=sqlite3_column_int64(meta,1);
-        if(sqlite3_column_type(meta,1)!=SQLITE_INTEGER || cost<0) goto done;
+        int64_t cost=0;int turn=0;
+        if(storage) {
+            int measured=r2_evidence_storage_cost(db,meta,storage,fields,owner,&cost,&turn);
+            if(measured) {status=measured;goto done;}
+        } else {
+            cost=sqlite3_column_int64(meta,1);
+            if(sqlite3_column_type(meta,1)!=SQLITE_INTEGER || cost<0) goto done;
+        }
         if((uint64_t)cost>(uint64_t)remaining) {
             if(!count) {
                 if(oversized && owner==R2_EVIDENCE_LIFE_LOG) {
-                    if(sqlite3_column_type(meta,2)!=SQLITE_INTEGER) goto done;
-                    int turn=sqlite3_column_int(meta,2);
+                    if(!storage) {
+                        if(sqlite3_column_type(meta,2)!=SQLITE_INTEGER) goto done;
+                        turn=sqlite3_column_int(meta,2);
+                    }
                     if(turn!=0 && turn!=1) goto done;
                     rejected=(R2EvidencePayloadLimit){.id=id,.conversation_turn=turn};
                 }
@@ -300,7 +485,9 @@ done:
     if(sqlite3_finalize(raw)!=SQLITE_OK) status=-1;
     if(sqlite3_finalize(meta)!=SQLITE_OK) status=-1;
     if(own) {
-        if((status==0 || status==R2_EVIDENCE_PAYLOAD_TOO_LARGE) &&
+        if(status==R2_EVIDENCE_STORAGE_UNSUPPORTED) {
+            if(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(db)) status=-1;
+        } else if((status==0 || status==R2_EVIDENCE_PAYLOAD_TOO_LARGE) &&
             sqlite3_exec(db,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(db)) {
             /* Successful read-only release. */
         } else {
@@ -313,7 +500,12 @@ done:
     return status;
 }
 
-/* Older SQLite and UTF-16 stores still require exact native payload
+static inline int r2_evidence_read_metadata_sqlite(sqlite3 *db,const char *raw_sql,const char *meta_sql,
+    R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,size_t budget,size_t fields,
+    R2EvidencePage *page,R2EvidencePayloadLimit *oversized)
+{return r2_evidence_read_metadata_mode_sqlite(db,raw_sql,meta_sql,NULL,owner,after,through,limit,budget,fields,page,oversized);}
+
+/* Older SQLite and UTF-16 stores may still require exact native payload
  * conversion for admitted rows. A full page needs only an identity
  * lookahead, however, not the next potentially enormous native value.
  * Replay the bounded identity prefix in the SAME pinned snapshot;
@@ -357,14 +549,25 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
         !limit || limit > R2_EVIDENCE_MAX_PAGE || (turns_only != 0 && turns_only != 1) ||
         (turns_only && owner != R2_EVIDENCE_LIFE_LOG)) return -1;
 
-    const char *sql=NULL,*metadata=NULL,*identity=NULL;size_t fields=0;
-    if(r2_evidence_queries_with_ids(owner,turns_only,&sql,&metadata,&identity,&fields) ||
+    const char *sql=NULL,*metadata=NULL,*identity=NULL,*storage_sql=NULL;size_t fields=0;
+    const R2EvidenceStorageColumn *storage=NULL;
+    if(r2_evidence_queries_all(owner,turns_only,&sql,&metadata,&identity,&storage_sql,&storage,&fields) ||
         fields>R2_EVIDENCE_MAX_FIELDS) return -1;
     int supported=r2_evidence_metadata_supported(connection);
     if(supported<0) return -1;
     if(supported) return r2_evidence_read_metadata_sqlite(connection,sql,metadata,owner,
         after_id,through_id,limit,payload_budget,fields,page,oversized);
 
+#ifndef SQLITE_OMIT_INCRBLOB
+    /* Older standard UTF-8 SQLite can avoid selected oversized payloads
+       using stored lengths, with exact rowid/column authentication.
+       Unknown shapes and unstored defaults retain original compatibility. */
+    if(sqlite3_libversion_number()<3043000 && sqlite3_libversion_number()>=3037000) {
+        int result=r2_evidence_read_metadata_mode_sqlite(connection,sql,storage_sql,storage,
+            owner,after_id,through_id,limit,payload_budget,fields,page,oversized);
+        if(result!=R2_EVIDENCE_STORAGE_UNSUPPORTED) return result;
+    }
+#endif
     /* Preserve exact output and cursor semantics on older libraries and
        encodings. With a pinned isolated snapshot, avoid raw lookahead
        even when byte-cost metadata is unavailable. A read-uncommitted

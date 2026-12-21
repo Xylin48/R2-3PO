@@ -19,7 +19,7 @@ static int change_between_reads(unsigned event,void *arg,void *stmt,void *unused
     (void)unused;
     Change *c=arg;
     const char *query=event==SQLITE_TRACE_STMT ? sqlite3_sql(stmt) : NULL;
-    if (!c->fired && query && strstr(query,"FROM main.memories") && !strstr(query,"octet_length(")) {
+    if (!c->fired && query && strstr(query,"FROM main.memories") && !strstr(query,"typeof(") && !strstr(query,"octet_length(")) {
         c->fired=1;
         sql(c->writer,"BEGIN IMMEDIATE; UPDATE main.r2_ci_store_identity SET generation=x'01010101010101010101010101010101';"
                       "UPDATE main.memories SET memory='after' WHERE id=1; COMMIT;");

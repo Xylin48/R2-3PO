@@ -41,7 +41,7 @@ static void turn_discovery(void)
     assert(sqlite3_total_changes(db)==writes && sqlite3_close(db)==SQLITE_OK);
 }
 
-typedef struct {const char *raw,*metadata,*identity;int raw_count,metadata_count,identity_count;char *expanded;} ProjectionTrace;
+typedef struct {const char *raw,*metadata,*identity,*storage;int raw_count,metadata_count,identity_count,storage_count;char *expanded;} ProjectionTrace;
 static int projection_trace(unsigned event,void *context,void *statement,void *unused)
 {
     (void)event;(void)unused;
@@ -51,6 +51,7 @@ static int projection_trace(unsigned event,void *context,void *statement,void *u
         ++t->raw_count;sqlite3_free(t->expanded);t->expanded=sqlite3_expanded_sql(st);
     }else if(query && !strcmp(query,t->metadata)) ++t->metadata_count;
     else if(query && t->identity && !strcmp(query,t->identity)) ++t->identity_count;
+    else if(query && t->storage && !strcmp(query,t->storage)) ++t->storage_count;
     return 0;
 }
 static void metadata_projection(void)
@@ -61,7 +62,8 @@ static void metadata_projection(void)
         "(2,CAST(zeroblob(16777216) AS TEXT),NULL,NULL,NULL),(3,'tail',NULL,NULL,NULL);");
     int supported=r2_evidence_metadata_supported(db);assert(supported>=0);
     ProjectionTrace trace={0};size_t fields=0;
-    assert(!r2_evidence_queries_with_ids(R2_EVIDENCE_MEMORY,0,&trace.raw,&trace.metadata,&trace.identity,&fields));
+    const R2EvidenceStorageColumn *storage=NULL;
+    assert(!r2_evidence_queries_all(R2_EVIDENCE_MEMORY,0,&trace.raw,&trace.metadata,&trace.identity,&trace.storage,&storage,&fields));
     assert(fields==R2_EVIDENCE_MEMORY_FIELDS);
     assert(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,projection_trace,&trace)==SQLITE_OK);
     R2EvidencePage p={0};
@@ -72,6 +74,9 @@ static void metadata_projection(void)
     if(supported){
         assert(trace.metadata_count==1 && trace.raw_count==1 && trace.expanded);
         assert(strstr(trace.expanded,"id>0 AND id<=1 ORDER BY id LIMIT 1;") && !trace.identity_count);
+    } else if(trace.storage_count) {
+        assert(trace.storage_count==1 && trace.raw_count==1 && !trace.metadata_count && !trace.identity_count &&
+            trace.expanded && strstr(trace.expanded,"id>0 AND id<=1 ORDER BY id LIMIT 1;"));
     } else {
         assert(trace.raw_count==1 && !trace.metadata_count && trace.identity_count==1 &&
             trace.expanded && strstr(trace.expanded,"id>0 AND id<=3 ORDER BY id LIMIT 1;"));
@@ -88,6 +93,22 @@ static void metadata_projection(void)
     if(supported)assert(trace.metadata_count==1 && trace.raw_count==1 &&
         strstr(trace.expanded,"id>0 AND id<=1 ORDER BY id LIMIT 1;"));
     r2_evidence_release(&p);
+#ifndef SQLITE_OMIT_INCRBLOB
+    /* Force the old UTF-8 stored-length path even on current SQLite. */
+    if(sqlite3_libversion_number()>=3037000) {
+        trace.raw_count=trace.storage_count=0;
+        assert(!r2_evidence_read_metadata_mode_sqlite(db,trace.raw,trace.storage,storage,
+            R2_EVIDENCE_MEMORY,0,3,3,8,fields,&p,NULL));
+        assert(p.count==1 && p.has_more && p.next_after_id==1 &&
+            p.records[0].fields[0].length==6 && p.records[0].fields[1].length==0 &&
+            trace.storage_count==1 && trace.raw_count==1 &&
+            strstr(trace.expanded,"id>0 AND id<=1 ORDER BY id LIMIT 1;"));
+        r2_evidence_release(&p);trace.raw_count=trace.storage_count=0;
+        assert(r2_evidence_read_metadata_mode_sqlite(db,trace.raw,trace.storage,storage,
+            R2_EVIDENCE_MEMORY,1,3,3,8,fields,&p,NULL)==R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!p.records && !trace.raw_count && trace.storage_count==1 && sqlite3_get_autocommit(db));
+    }
+#endif
     /* A parent SELECT already owns its snapshot even in autocommit. */
     sqlite3_stmt *parent=NULL;
     assert(sqlite3_prepare_v2(db,"SELECT id FROM memories ORDER BY id;",-1,&parent,NULL)==SQLITE_OK);
@@ -102,10 +123,10 @@ static void metadata_projection(void)
     /* Read-uncommitted mode deliberately retains the original
        single-statement raw lookahead; two reads may not be isolated. */
     sql(db,"PRAGMA read_uncommitted=ON;");
-    trace.raw_count=trace.metadata_count=trace.identity_count=0;
+    trace.raw_count=trace.metadata_count=trace.identity_count=trace.storage_count=0;
     assert(!r2_evidence_read_snapshot_budget_sqlite(db,R2_EVIDENCE_MEMORY,0,3,1,8,&p));
     assert(p.count==1 && p.has_more && trace.raw_count==1 && !trace.metadata_count &&
-        !trace.identity_count && trace.expanded && strstr(trace.expanded,"LIMIT 2;"));
+        !trace.identity_count && !trace.storage_count && trace.expanded && strstr(trace.expanded,"LIMIT 2;"));
     r2_evidence_release(&p);
     assert(sqlite3_trace_v2(db,0,NULL,NULL)==SQLITE_OK);sqlite3_free(trace.expanded);
     assert(sqlite3_close(db)==SQLITE_OK);
@@ -115,7 +136,10 @@ static void metadata_projection(void)
         "INSERT INTO memories VALUES(1,'a'||char(0)||char(128512),x'',NULL,NULL),"
         "(2,zeroblob(16777216),NULL,NULL,NULL);");
     assert(r2_evidence_metadata_supported(db)==0);
-    trace.raw_count=trace.metadata_count=trace.identity_count=0;trace.expanded=NULL;
+    assert(r2_evidence_read_metadata_mode_sqlite(db,trace.raw,trace.storage,storage,
+        R2_EVIDENCE_MEMORY,0,2,1,8,fields,&p,NULL)==R2_EVIDENCE_STORAGE_UNSUPPORTED);
+    assert(!p.records && sqlite3_get_autocommit(db));
+    trace.raw_count=trace.metadata_count=trace.identity_count=trace.storage_count=0;trace.expanded=NULL;
     assert(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,projection_trace,&trace)==SQLITE_OK);
     assert(!r2_evidence_read_snapshot_budget_sqlite(db,R2_EVIDENCE_MEMORY,0,2,1,8,&p));
     assert(p.count==1 && p.records[0].fields[0].length==6 && p.has_more);
@@ -138,7 +162,8 @@ static void metadata_join(void)
         "INSERT INTO r2_log_pending_conversations VALUES(1,'new','reply');");
     int supported=r2_evidence_metadata_supported(db);assert(supported>=0);
     ProjectionTrace trace={0};size_t fields=0;
-    assert(!r2_evidence_queries_with_ids(R2_EVIDENCE_LIFE_LOG,1,&trace.raw,&trace.metadata,&trace.identity,&fields));
+    const R2EvidenceStorageColumn *storage=NULL;
+    assert(!r2_evidence_queries_all(R2_EVIDENCE_LIFE_LOG,1,&trace.raw,&trace.metadata,&trace.identity,&trace.storage,&storage,&fields));
     assert(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,projection_trace,&trace)==SQLITE_OK);
     R2EvidencePage p={0};R2EvidencePayloadLimit large={0};
     assert(!r2_evidence_read_snapshot_budget_mode_sqlite(db,R2_EVIDENCE_LIFE_LOG,0,3,3,100,&p,&large,1));
@@ -152,6 +177,22 @@ static void metadata_join(void)
     assert(r2_evidence_read_snapshot_budget_mode_sqlite(db,R2_EVIDENCE_LIFE_LOG,1,3,3,100,&p,&large,1)==R2_EVIDENCE_PAYLOAD_TOO_LARGE);
     assert(large.id==2 && large.conversation_turn && !p.records);
     if(supported)assert(trace.metadata_count==1 && trace.raw_count==0);
+#ifndef SQLITE_OMIT_INCRBLOB
+    if(sqlite3_libversion_number()>=3037000) {
+        trace.raw_count=trace.storage_count=0;
+        assert(!r2_evidence_read_metadata_mode_sqlite(db,trace.raw,trace.storage,storage,
+            R2_EVIDENCE_LIFE_LOG,0,3,3,100,fields,&p,&large));
+        assert(p.count==1 && p.has_more && p.records[0].fields[R2_EVIDENCE_LOG_ARCHIVE_ID].integer==11 &&
+            p.records[0].fields[R2_EVIDENCE_LOG_ARCHIVE_USER].length==3 &&
+            p.records[0].fields[R2_EVIDENCE_LOG_PENDING_USER].length==3 &&
+            trace.raw_count==1 && trace.storage_count==1);
+        r2_evidence_release(&p);trace.raw_count=trace.storage_count=0;
+        assert(r2_evidence_read_metadata_mode_sqlite(db,trace.raw,trace.storage,storage,
+            R2_EVIDENCE_LIFE_LOG,1,3,3,100,fields,&p,&large)==R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!p.records && large.id==2 && large.conversation_turn &&
+            !trace.raw_count && trace.storage_count==1);
+    }
+#endif
     /* Duplicate joined identities remain malformed, even in lookahead. */
     sql(db,"INSERT INTO r2_log_conversations VALUES(12,1,'duplicate','reply');");
     assert(r2_evidence_read_snapshot_budget_mode_sqlite(db,R2_EVIDENCE_LIFE_LOG,0,3,1,100,&p,&large,1)==-1);
@@ -177,11 +218,51 @@ static void metadata_join(void)
     assert(sqlite3_close(db)==SQLITE_OK);
 }
 
+static void storage_shape_fallback(void)
+{
+#ifndef SQLITE_OMIT_INCRBLOB
+    if(sqlite3_libversion_number()<3037000) return;
+    sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
+    sql(db,"CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at,updated_at,_rowid_ INTEGER);"
+        "INSERT INTO memories VALUES(1,'exact','cat',NULL,NULL,999);");
+    const char *raw=NULL,*metadata=NULL,*storage_sql=NULL;
+    const R2EvidenceStorageColumn *storage=NULL;size_t fields=0;R2EvidencePage p={0};
+    assert(!r2_evidence_queries_all(R2_EVIDENCE_MEMORY,0,&raw,&metadata,NULL,&storage_sql,&storage,&fields));
+    assert(r2_evidence_read_metadata_mode_sqlite(db,raw,storage_sql,storage,
+        R2_EVIDENCE_MEMORY,0,1,1,16,fields,&p,NULL)==R2_EVIDENCE_STORAGE_UNSUPPORTED);
+    assert(!p.records && sqlite3_get_autocommit(db));
+    assert(!r2_evidence_read_snapshot_budget_sqlite(db,R2_EVIDENCE_MEMORY,0,1,1,16,&p));
+    assert(p.count==1 && p.records[0].fields[0].length==5);
+    r2_evidence_release(&p);sql(db,"DROP TABLE memories;"
+        "CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at,updated_at) WITHOUT ROWID;"
+        "INSERT INTO memories VALUES(1,'exact','cat',NULL,NULL);");
+    assert(r2_evidence_read_metadata_mode_sqlite(db,raw,storage_sql,storage,
+        R2_EVIDENCE_MEMORY,0,1,1,16,fields,&p,NULL)==R2_EVIDENCE_STORAGE_UNSUPPORTED);
+    assert(!p.records && sqlite3_get_autocommit(db));
+    assert(!r2_evidence_read_snapshot_budget_sqlite(db,R2_EVIDENCE_MEMORY,0,1,1,16,&p));
+    assert(p.count==1 && p.records[0].fields[0].length==5);
+    r2_evidence_release(&p);sql(db,"DROP TABLE memories;"
+        "CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at);"
+        "INSERT INTO memories VALUES(1,'exact','cat',NULL);"
+        "ALTER TABLE memories ADD COLUMN updated_at TEXT DEFAULT 'legacy';");
+    /* The SQL default is logically present but may have no physical
+       serial value in an older row. Never invent its stored length. */
+    assert(r2_evidence_read_metadata_mode_sqlite(db,raw,storage_sql,storage,
+        R2_EVIDENCE_MEMORY,0,1,1,32,fields,&p,NULL)==R2_EVIDENCE_STORAGE_UNSUPPORTED);
+    assert(!p.records && sqlite3_get_autocommit(db));
+    assert(!r2_evidence_read_snapshot_budget_sqlite(db,R2_EVIDENCE_MEMORY,0,1,1,32,&p));
+    assert(p.count==1 && p.records[0].fields[R2_EVIDENCE_MEMORY_UPDATED].length==6 &&
+        !memcmp(p.records[0].fields[R2_EVIDENCE_MEMORY_UPDATED].bytes,"legacy",6));
+    r2_evidence_release(&p);assert(sqlite3_close(db)==SQLITE_OK);
+#endif
+}
+
 int main(void)
 {
     turn_discovery();
     metadata_projection();
     metadata_join();
+    storage_shape_fallback();
     sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
     sql(db,"CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at,updated_at);"
         "INSERT INTO memories VALUES(1,'abc','x',NULL,NULL),(3,'d'||char(0)||'e',x'00ff',NULL,NULL),"
