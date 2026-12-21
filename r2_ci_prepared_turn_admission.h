@@ -48,8 +48,16 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
         goto done;
     }
     queue_attempted=1;
-    if(sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_queue_write_begin_tx(p) || sqlite3_set_authorizer(q,r2_ci_prepared_admit_authorize,&guard)!=SQLITE_OK) goto done;
+    int reservation=sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reservation!=SQLITE_OK) {
+        if(r2_ci_prepared_queue_reservation_blocked(q,reservation)) {
+            queue_attempted=0;
+            unchanged_cut=r2_ci_prepared_cut_proof_hit_tx(s,k,&p->manifest,&p->cut_proof,0,NULL);
+        }
+        goto done;
+    }
+    if(r2_ci_prepared_queue_write_begin_tx(p) ||
+        sqlite3_set_authorizer(q,r2_ci_prepared_admit_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
     sqlite3_int64 source_changes=sqlite3_total_changes64(s),knowledge_changes=sqlite3_total_changes64(k);
     int rc=r2_ci_job_enqueue_using_tx(q,r2_ci_queue_legacy_identity,NULL,&queue,&target,input,&job);

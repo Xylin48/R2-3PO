@@ -16,6 +16,65 @@ static int raw_write(R2CIPreparedSourceWriter *w,void *context)
     (void)context;
     return sqlite3_exec(w->db,"INSERT INTO ci_episode(anchor_ref,kind) VALUES(1,'conversation_turn');",NULL,NULL,NULL)==SQLITE_OK?0:-1;
 }
+/* A second writer reservation may fail without entering the queue.
+ * Exercise every affected owner with the exact source and job already
+ * present. The previous queue sample must not be refreshed or discarded. */
+static int same_aux_proof(const R2CIPreparedAuxIntegrityProof *a,const R2CIPreparedAuxIntegrityProof *b)
+{
+    return a->valid==b->valid && (!a->valid ||
+        (a->db==b->db && a->queue==b->queue && !memcmp(&a->manifest,&b->manifest,sizeof(a->manifest)) &&
+         r2_ci_prepared_cut_version_equal(&a->version,&b->version)));
+}
+static int count_reservation(unsigned mask,void *context,void *statement,void *unused)
+{
+    (void)unused;
+    if(mask==SQLITE_TRACE_STMT) {
+        const char *sql=sqlite3_sql((sqlite3_stmt*)statement);
+        if(sql && !strcmp(sql,"BEGIN IMMEDIATE;")) (*(int*)context)++;
+    }
+    return 0;
+}
+static int blocked_queue_cycle(R2CIPreparedConnections *p,const R2CIJob *job,const char *path)
+{
+    int64_t episode=0,admitted=0;
+    if(r2_ci_prepared_consolidation_ack(p,job,&episode)!=R2_CI_PREPARED_ACK_NO_RECEIPT || episode) return -1;
+    R2CIPreparedEvidence observed={.has_revision=1,.resolution=R2_CI_RESOLVED,.revision=job->input};
+    if(r2_ci_registry_read_tx(p->episodic,job->input.key.owner,&observed.owner)!=1) return -1;
+    R2CICoordinator c={0};R2EvidenceGeneration *tokens[]={&c.workspace,&c.queue,&c.target,&c.journal};
+    for(size_t i=0;i<4;i++) memcpy(tokens[i]->bytes,p->manifest.token[i],16);
+    memset(c.claim_owner.bytes,'k',16);
+    sqlite3 *other=NULL;int ok=sqlite3_open_v2(path,&other,SQLITE_OPEN_READWRITE,NULL)==SQLITE_OK &&
+        sqlite3_exec(other,"BEGIN IMMEDIATE;",NULL,NULL,NULL)==SQLITE_OK &&
+        sqlite3_busy_timeout(p->queue,0)==SQLITE_OK;
+    int reservations=0;
+    if(ok) ok=sqlite3_trace_v2(p->queue,SQLITE_TRACE_STMT,count_reservation,&reservations)==SQLITE_OK;
+    R2CIPreparedAuxIntegrityProof queue=p->queue_integrity,source=p->source_integrity;
+    R2CIPreparedCutProof cut=p->cut_proof;
+    sqlite3_int64 changes=sqlite3_total_changes64(p->queue);
+    if(ok) ok=r2_ci_prepared_turn_enqueue(p,&job->input,&admitted)==R2_CI_PREPARED_ACK_FAILED &&
+        !admitted && same_aux_proof(&queue,&p->queue_integrity) &&
+        p->cut_proof.valid==cut.valid && (!cut.valid ||
+        (p->cut_proof.head==cut.head && r2_ci_prepared_cut_same_cursor(&p->cut_proof.cursor,&cut.cursor) &&
+         r2_ci_prepared_cut_same_cursor(&p->cut_proof.target_cursor,&cut.target_cursor) &&
+         p->cut_proof.fk_checked==cut.fk_checked)) &&
+        r2_ci_prepared_aux_connections(p);
+    if(ok) ok=r2_ci_prepared_job_release(p,&c,job)==R2_CI_PREPARED_ACK_FAILED &&
+        same_aux_proof(&queue,&p->queue_integrity) && same_aux_proof(&source,&p->source_integrity) &&
+        r2_ci_prepared_aux_connections(p);
+    if(ok) ok=r2_ci_prepared_job_dispose(p,job,&observed,R2_CI_JOB_DEFERRED,NULL)==R2_CI_PREPARED_ACK_FAILED &&
+        same_aux_proof(&queue,&p->queue_integrity) && r2_ci_prepared_aux_connections(p);
+    if(ok) ok=r2_ci_prepared_consolidation_ack(p,job,&episode)==R2_CI_PREPARED_ACK_FAILED &&
+        !episode && same_aux_proof(&queue,&p->queue_integrity) && same_aux_proof(&source,&p->source_integrity) &&
+        r2_ci_prepared_aux_connections(p) && sqlite3_total_changes64(p->queue)==changes && reservations==4;
+    if(sqlite3_trace_v2(p->queue,0,NULL,NULL)!=SQLITE_OK) ok=0;
+    if(other) {
+        if(!sqlite3_get_autocommit(other) && sqlite3_exec(other,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) ok=0;
+        if(sqlite3_close(other)!=SQLITE_OK) ok=0;
+    }
+    if(ok) ok=r2_ci_prepared_consolidation_ack(p,job,&episode)==R2_CI_PREPARED_ACK_NO_RECEIPT &&
+        !episode && r2_ci_prepared_aux_connections(p) && sqlite3_total_changes64(p->queue)==changes;
+    return ok?0:-1;
+}
 int main(int argc,char **argv)
 {
     if(argc!=11) return 2;
@@ -37,7 +96,10 @@ int main(int argc,char **argv)
         if(!strcmp(mode,"project-deny")) sqlite3_commit_hook(p.knowledge,deny,NULL);
         if(!strcmp(mode,"publish-deny")) sqlite3_commit_hook(p.episodic,deny_third,&f);
         if(!strcmp(mode,"wrong-attempt")) job.attempt++;
-        if(!strcmp(mode,"source-only-refusal")) {
+        if(!strcmp(mode,"blocked-queue")) {
+            if(blocked_queue_cycle(&p,&job,paths[1])) return 2;
+            status=R2_CI_PREPARED_ACK_FAILED;
+        } else if(!strcmp(mode,"source-only-refusal")) {
             R2CIPreparedEvidence observed={.has_revision=1,.resolution=R2_CI_RESOLVED,.revision=job.input};
             if(r2_ci_registry_read_tx(p.episodic,job.input.key.owner,&observed.owner)!=1 ||
                 observed.owner.observation==INT64_MAX) return 2;

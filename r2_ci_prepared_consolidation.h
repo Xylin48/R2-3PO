@@ -126,7 +126,12 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_dispose(R2CIPreparedConne
         (replacement && (!observed->has_revision || !r2_ci_prepared_revision_equal(replacement,&observed->revision))) ||
         r2_ci_receipt_tx(source,&job->input,&episode)!=0) goto done;
     queue_attempted=1;
-    if(sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_write_begin_tx(p) ||
+    int reservation=sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reservation!=SQLITE_OK) {
+        if(r2_ci_prepared_queue_reservation_blocked(queue,reservation)) queue_attempted=0;
+        goto done;
+    }
+    if(r2_ci_prepared_queue_write_begin_tx(p) ||
         r2_ci_job_read_using_tx(queue,job->id,r2_ci_queue_legacy_identity,NULL,&actual)!=1 || !r2_ci_job_same_claim(job,&actual)) goto done;
     if(sqlite3_set_authorizer(queue,r2_ci_prepared_job_dispose_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;

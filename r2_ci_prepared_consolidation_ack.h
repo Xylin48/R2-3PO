@@ -42,12 +42,20 @@ static inline R2CIPreparedAckResult r2_ci_prepared_consolidation_ack(R2CIPrepare
         memcmp(expected->target.bytes,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16) ||
         sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_ACK_FAILED;
     sqlite3 *source=p->episodic,*queue=p->queue;R2CIJob actual={0},saved={0};int64_t episode=0,verified=0;
-    R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0,queue_attempted=0;
+    R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0,queue_attempted=0,source_unchanged=0;
     R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_source_integrity_tx(p)) goto done;
     queue_attempted=1;
-    if(sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_queue_write_begin_tx(p) ||
+    int reservation=sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reservation!=SQLITE_OK) {
+        if(r2_ci_prepared_queue_reservation_blocked(queue,reservation)) {
+            queue_attempted=0;
+            source_unchanged=r2_ci_prepared_source_integrity_unchanged_tx(p);
+        }
+        goto done;
+    }
+    if(r2_ci_prepared_queue_write_begin_tx(p) ||
         r2_ci_job_read_using_tx(queue,expected->id,r2_ci_queue_legacy_identity,NULL,&actual)!=1 ||
         !r2_ci_prepared_job_ack_identity(expected,&actual)) goto done;
     int found=r2_ci_receipt_tx(source,&actual.input,&episode);
@@ -76,7 +84,7 @@ done:
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
     if(queue_attempted || cleanup)
         r2_ci_prepared_queue_write_finish(p,&next,committed || status==R2_CI_PREPARED_ACK_NO_RECEIPT,cleanup);
-    if(cleanup || status<0) p->source_integrity=(R2CIPreparedAuxIntegrityProof){0};
+    if(cleanup || (status<0 && !source_unchanged)) p->source_integrity=(R2CIPreparedAuxIntegrityProof){0};
     if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=episode;
     return status;
 }

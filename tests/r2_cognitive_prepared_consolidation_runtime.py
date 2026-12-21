@@ -129,6 +129,7 @@ def run(binary, aux, formation):
             check("raw-write",1,-1)
             check("wrong-attempt",1,-1)
             check("source-only-refusal",1,-1)
+            check("blocked-queue",1,-1)
             assert state(1)==(2,1,None)
             check("queue-deny",1,4,2,pending=True,changed=1)
             assert state(1)==(2,1,None)

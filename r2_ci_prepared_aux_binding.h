@@ -172,6 +172,17 @@ static inline int r2_ci_prepared_queue_binding_proof_tx(sqlite3 *queue,const R2C
 }
 static inline int r2_ci_prepared_queue_binding_tx(sqlite3 *queue,const R2CIPreparedManifest *m)
 {return r2_ci_prepared_queue_binding_proof_tx(queue,m,NULL);}
+/* A refused second reservation is not a queue write attempt if SQLite
+ * reports lock contention and the exclusive queue handle never acquired
+ * a transaction. Do not resample an earlier queue witness in this case;
+ * the next pinned queue operation must independently authenticate it. */
+static inline int r2_ci_prepared_queue_reservation_blocked(sqlite3 *queue,int rc)
+{
+    int primary=rc&0xff;
+    return (primary==SQLITE_BUSY || primary==SQLITE_LOCKED) &&
+        sqlite3_get_autocommit(queue) && !sqlite3_next_stmt(queue,NULL) &&
+        sqlite3_txn_state(queue,"main")==SQLITE_TXN_NONE;
+}
 /* A guarded queue writer starts with independently clean FKs. The
  * existing callback-specific authorizer disallows transaction/configuration
  * changes and unapproved DML, with foreign_keys continuously enabled.
@@ -251,6 +262,19 @@ static inline int r2_ci_prepared_source_integrity_tx(R2CIPreparedConnections *p)
         r2_ci_prepared_cut_version_equal(&cut->version[0],&now))
         p->source_integrity=(R2CIPreparedAuxIntegrityProof){.db=p->episodic,.manifest=p->manifest,.version=now,.valid=1,.queue=2};
     return r2_ci_prepared_aux_integrity_mode_tx(p->episodic,&p->manifest,2,&p->source_integrity,1);
+}
+/* Source-only receipt callers have already authenticated this role in
+ * their writer. On a refused queue reservation, verify that exact sample
+ * before preserving it through clean rollback, without resampling it. */
+static inline int r2_ci_prepared_source_integrity_unchanged_tx(R2CIPreparedConnections *p)
+{
+    R2CIPreparedAuxIntegrityProof *proof=&p->source_integrity;
+    R2CIPreparedCutVersion now={0};
+    return proof->valid && proof->db==p->episodic && proof->queue==2 &&
+        !memcmp(&proof->manifest,&p->manifest,sizeof(p->manifest)) &&
+        sqlite3_txn_state(p->episodic,"main")==SQLITE_TXN_WRITE && !sqlite3_next_stmt(p->episodic,NULL) &&
+        !r2_ci_prepared_cut_version_tx(p->episodic,&now) &&
+        r2_ci_prepared_cut_version_equal(&proof->version,&now);
 }
 static inline int r2_ci_prepared_aux_connections(const R2CIPreparedConnections *p)
 {
