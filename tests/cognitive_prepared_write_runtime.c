@@ -38,11 +38,16 @@ static int retry_fixture(sqlite3 *source,sqlite3 *target,const R2CIPreparedManif
     R2CIPreparedCutProof proof={0};
     if(r2_ci_prepared_write_current_proof(source,target,m,&proof,operate,"probe")!=R2_CI_PREPARED_WRITE_COMMITTED) return -1;
     int reusable=proof.valid,scans=0;
+    /* Direct cold knowledge-write proof authenticates canonical rows,
+       not the source's complete FK set. No-op retry must retain that
+       limited proof without upgrading its FK witness. */
+    int fk=proof.fk_checked;
+    if(fk) return -1;
     if(sqlite3_trace_v2(target,SQLITE_TRACE_STMT,trace_prefix,&scans)!=SQLITE_OK) return -1;
     int ok=1;
     for(int i=0;i<2 && ok;i++)
         ok=r2_ci_prepared_write_current_proof(source,target,m,&proof,operate,"retry")==R2_CI_PREPARED_WRITE_FAILED &&
-            sqlite3_get_autocommit(source) && sqlite3_get_autocommit(target) && (!reusable || (proof.valid && !scans));
+            sqlite3_get_autocommit(source) && sqlite3_get_autocommit(target) && (!reusable || (proof.valid && proof.fk_checked==fk && !scans));
     if(sqlite3_trace_v2(target,0,NULL,NULL)!=SQLITE_OK || !ok) return -1;
     if(r2_ci_prepared_write_current_proof(source,target,m,&proof,operate,"retry-denied")!=R2_CI_PREPARED_WRITE_FAILED ||
         proof.valid ||

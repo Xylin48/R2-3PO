@@ -158,7 +158,10 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
         sqlite3_total_changes64(source)!=source_changes) goto done;
     if(rc) {
         unchanged_retry=rc==R2_CI_PREPARED_WRITE_CALLBACK_RETRY &&
-            r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,1,NULL);
+            /* Retaining an unchanged canonical proof does not create
+               an FK-clean witness. A cold proof keeps fk_checked=0,
+               so later operations requiring FKs still validate them. */
+            r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,0,NULL);
         goto done;
     }
     if(r2_ci_prepared_role_identity_tx(source,m,R2_CI_PREPARED_EPISODIC,&source_after) ||

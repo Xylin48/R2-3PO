@@ -28,12 +28,22 @@ static inline int r2_ci_prepared_inventory_native_record(sqlite3 *index,void *co
 {
     R2CIPreparedInventoryNative *c=context;
     int n=r2_ci_prepared_maint_observed_tx(index,&c->item.key,&c->witness);
-    if(n!=1) {c->semantic=n<0?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_RETRY;return -1;}
+    if(n!=1) {
+        c->semantic=n<0?R2_CI_INV_SWEEP_ERROR:R2_CI_INV_SWEEP_RETRY;
+        return n==0?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:-1;
+    }
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(c->manifest);
     sqlite3_int64 prior=sqlite3_total_changes64(index);
     c->semantic=r2_ci_inventory_native_record_owned_tx(index,&c->prior,&c->item,&c->observation,
         r2_ci_prepared_knowledge_bound_tx,c->manifest,&tokens,&c->next);
-    return c->semantic==R2_CI_INV_SWEEP_PROGRESS && sqlite3_total_changes64(index)-prior==2?0:-1;
+    sqlite3_int64 modified=sqlite3_total_changes64(index)-prior;
+    /* The original record owner returns RETRY before any writes when
+       the frozen pass or membership changed. Retain the exact cut only
+       through the guarded no-change rollback, not a generic failure. */
+    if(c->semantic==R2_CI_INV_SWEEP_RETRY && !modified)
+        return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;
+    if(c->semantic==R2_CI_INV_SWEEP_RETRY) c->semantic=R2_CI_INV_SWEEP_ERROR;
+    return c->semantic==R2_CI_INV_SWEEP_PROGRESS && modified==2?0:-1;
 }
 static inline R2CIPreparedMaintenanceStatus r2_ci_prepared_inventory_native_step(R2CIPreparedConnections *p,
     int64_t candidate,int64_t now,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
