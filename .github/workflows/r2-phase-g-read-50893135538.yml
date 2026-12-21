@@ -1,0 +1,43 @@
+name: R2 Phase G original G08 retained artifact readback
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-50893135538.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify exact original artifact and read native evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONOPTIMIZE: ""
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=6df85c75b1fe91f6be585b3fff005de946659739
+          pinned="$RUNNER_TEMP/r2-pinned-g08"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          test "$(git hash-object "$pinned/tests/r2_cognitive_mixed_adoption_matrix.py")" = 80e167ec098922da961f49fb27212f8691390e6c
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50893135538"
+          mkdir -p "$base/raw"
+          archive="$base/raw/original-full-review.zip"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17481652059/zip" > "$archive"
+          test "$(wc -c < "$archive")" -eq 5780546
+          printf '%s  %s\n' '3cebf9da543e7a006b00edf382ad3e15f329fa2a2f0fbf8ee531b881168bca9f' "$archive" | sha256sum -c -
+          unzip -tq "$archive"
+          PYTHONPATH="$pinned/tests" python3 -B "$base/read-retained.py" "$base/raw" original "$source" "$base/full-review-readback.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps(d,indent=2))' "$base/full-review-readback.json"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve exact G08 full-review artifact and independent readback'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d)==1; r=d["original-full-review"]; assert "readback_error" not in r and len(r["cases"])==3' "$base/full-review-readback.json"
