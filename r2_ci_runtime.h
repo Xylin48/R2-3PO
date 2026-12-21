@@ -95,18 +95,12 @@ static inline int r2_ci_runtime_queue_history(sqlite3 *index)
     return 0;
 }
 
-/* The scheduler establishes this additive identity witness only after
- * all three role initializers and recurrent bindings succeed. Earlier
- * installations without the table retain their original migration path.
- * A missing/malformed row in an existing witness is not a fresh set. */
-static inline int r2_ci_runtime_set_read(sqlite3 *index,R2CICoordinator *out)
+/* A caller that has already checked the catalog can read the required
+ * row directly. A missing or malformed witness still fails. */
+static inline int r2_ci_runtime_set_read_required(sqlite3 *index,R2CICoordinator *out)
 {
     if(!index || !out) return -1;
     *out=(R2CICoordinator){0};
-    int64_t exists=0;
-    if(r2_ci_scalar(index,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_runtime_set_v1' COLLATE NOCASE;",&exists)) return -1;
-    if(!exists) return 0;
-    if(exists!=1) return -1;
     sqlite3_stmt *st=NULL;
     int rc=sqlite3_prepare_v2(index,"SELECT id,workspace,queue,target,journal FROM main.ci_runtime_set_v1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -122,6 +116,19 @@ static inline int r2_ci_runtime_set_read(sqlite3 *index,R2CICoordinator *out)
     if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
     if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
     *out=result;return 1;
+}
+
+/* Earlier installations without the additive identity retain their
+ * migration path. A missing row in an existing witness is an error. */
+static inline int r2_ci_runtime_set_read(sqlite3 *index,R2CICoordinator *out)
+{
+    if(!index || !out) return -1;
+    *out=(R2CICoordinator){0};
+    int64_t exists=0;
+    if(r2_ci_scalar(index,"SELECT count(*) FROM main.sqlite_schema WHERE name='ci_runtime_set_v1' COLLATE NOCASE;",&exists)) return -1;
+    if(!exists) return 0;
+    if(exists!=1) return -1;
+    return r2_ci_runtime_set_read_required(index,out);
 }
 
 static inline int r2_ci_runtime_set_check(sqlite3 *work,sqlite3 *queue,sqlite3 *index)

@@ -158,6 +158,17 @@ def run(binary):
         record["catalogs"]["knowledge"] = catalog(target).hex()
         manifest.write_bytes((json.dumps(record, sort_keys=True) + "\n").encode("ascii"))
         check(1, 1)  # Even a matching catalog must contain the original guard.
+        target.execute("DROP TRIGGER ci_ref_insert_projection_only")
+        target.execute(guard("ci_ref", "INSERT"))
+        target.commit()
+        record["catalogs"]["knowledge"] = catalog(target).hex()
+        manifest.write_bytes((json.dumps(record, sort_keys=True) + "\n").encode("ascii"))
+        check(1)  # Same programs in a different sealed creation order.
+        target.execute("DROP TRIGGER ci_source_revision_update_projection_only")
+        target.commit()
+        record["catalogs"]["knowledge"] = catalog(target).hex()
+        manifest.write_bytes((json.dumps(record, sort_keys=True) + "\n").encode("ascii"))
+        check(1, 1)  # A resealed target still requires all nine programs.
         for db in dbs:
             db.close()
         print(f"prepared role identity: {checks}/{checks} passed")

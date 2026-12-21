@@ -148,23 +148,32 @@ static inline int r2_ci_prepared_scalar(sqlite3 *db,const char *sql,int64_t v)
 }
 static inline int r2_ci_prepared_mirror_programs(sqlite3 *db)
 {
-    static const char *const tables[]={"ci_ref","ci_owner_probe","ci_source_revision"};
-    static const char *const actions[]={"INSERT","UPDATE","DELETE"},*const lower[]={"insert","update","delete"};
-    for(size_t i=0;i<3;i++) for(size_t j=0;j<3;j++) {
-        char name[96],sql[512];
-        int a=snprintf(name,sizeof(name),"%s_%s_projection_only",tables[i],lower[j]);
-        int b=snprintf(sql,sizeof(sql),"CREATE TRIGGER %s BEFORE %s ON %s "
-            "WHEN r2_ci_apply_projection_v1() IS NOT 1 "
-            "BEGIN SELECT RAISE(ABORT,'canonical mirror belongs to projection'); END",name,actions[j],tables[i]);
-        if(a<0 || (size_t)a>=sizeof(name) || b<0 || (size_t)b>=sizeof(sql)) return -1;
-        sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,
-            "SELECT sql FROM main.sqlite_schema WHERE type='trigger' AND name=?;",-1,&st,NULL);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,name,-1,SQLITE_TRANSIENT);
-        if(rc==SQLITE_OK) rc=sqlite3_step(st);
-        int ok=rc==SQLITE_ROW && r2_ci_prepared_text(st,0,sql) && sqlite3_step(st)==SQLITE_DONE;
-        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+    /* These arrays follow binary name order. Check all nine programs in
+       one schema scan, independently of the externally sealed catalog. */
+    static const char *const tables[]={"ci_owner_probe","ci_ref","ci_source_revision"};
+    static const char *const actions[]={"DELETE","INSERT","UPDATE"},*const lower[]={"delete","insert","update"};
+    char names[9][96];
+    for(size_t i=0;i<9;i++) {
+        int n=snprintf(names[i],sizeof(names[i]),"%s_%s_projection_only",tables[i/3],lower[i%3]);
+        if(n<0 || (size_t)n>=sizeof(names[i])) return -1;
     }
-    return 0;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' "
+        "AND name IN(?1,?2,?3,?4,?5,?6,?7,?8,?9) ORDER BY name COLLATE BINARY;",-1,&st,NULL);
+    for(size_t i=0;rc==SQLITE_OK && i<9;i++)
+        rc=sqlite3_bind_text(st,(int)i+1,names[i],-1,SQLITE_STATIC);
+    int ok=rc==SQLITE_OK;
+    for(size_t i=0;ok && i<9;i++) {
+        char sql[512];
+        int n=snprintf(sql,sizeof(sql),"CREATE TRIGGER %s BEFORE %s ON %s "
+            "WHEN r2_ci_apply_projection_v1() IS NOT 1 "
+            "BEGIN SELECT RAISE(ABORT,'canonical mirror belongs to projection'); END",
+            names[i],actions[i%3],tables[i/3]);
+        ok=n>=0 && (size_t)n<sizeof(sql) && sqlite3_step(st)==SQLITE_ROW &&
+            r2_ci_prepared_text(st,0,names[i]) && r2_ci_prepared_text(st,1,sql);
+    }
+    if(ok) ok=sqlite3_step(st)==SQLITE_DONE;
+    return sqlite3_finalize(st)==SQLITE_OK && ok?0:-1;
 }
 static inline int r2_ci_prepared_tokens(sqlite3 *db,const char *sql,const R2CIPreparedManifest *m,
     size_t first,size_t count)

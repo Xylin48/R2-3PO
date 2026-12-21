@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 
 from r2_cognitive_single_file import (
-    PREFIX, ROLES, audit, compare_dependencies, from_snapshot,
+    PREFIX, ROLES, audit, compare_dependencies, from_snapshot, physical_catalog_digest,
 )
 from r2_cognitive_topology_inventory import schema_catalog
 from r2_cognitive_topology_report import verified_topology_catalog
@@ -66,6 +66,25 @@ def run_prepared(root: Path, prepare: Path, probe: Path, *, env, timeout):
     if audit.verify_snapshot_manifest(snapshot)["manifest_sha256"] != assembly["source_manifest_sha256"]:
         raise ValueError("assembly report does not name the verified source")
     run_probe(root, probe, candidate, assembly, ["--exercise"], env, timeout)
+    # A matching external seal must not bypass ambiguity in the original
+    # runtime-set object lookup. SQLite lets a trigger share a table name.
+    ambiguous = root / "ambiguous-runtime-set.db"
+    with (closing(sqlite3.connect(candidate.resolve().as_uri() + "?mode=ro", uri=True)) as original,
+          closing(sqlite3.connect(ambiguous)) as clone, clone):
+        original.backup(clone)
+        clone.execute("CREATE TRIGGER CI_RUNTIME_SET_V1 AFTER INSERT ON ci_runtime_set_v1 BEGIN SELECT 1; END;")
+        assert clone.execute("SELECT count(*) FROM main.sqlite_schema "
+                             "WHERE name='ci_runtime_set_v1' COLLATE NOCASE").fetchone() == (2,)
+        catalog = physical_catalog_digest(clone)
+        clone.execute("UPDATE r2_ci_layout_source_v1 SET catalog=?", (catalog,))
+    try:
+        run_probe(root, probe, ambiguous, {**assembly, "physical_catalog_sha256": catalog.hex()},
+                  [], env, timeout)
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 1:
+            raise
+    else:
+        raise AssertionError("resealed ambiguous runtime-set identity was accepted")
     # Do not mutate the assembled original fixture. Each journal mode
     # receives its own independently assembled, bound disk owner.
     seal = audit.verify_snapshot_manifest(snapshot)

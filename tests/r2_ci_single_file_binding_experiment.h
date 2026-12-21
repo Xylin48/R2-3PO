@@ -18,6 +18,7 @@ typedef struct {
 static inline int r2_ci_single_file_catalog_hash(sqlite3 *db,unsigned char out[32])
 {
     static const char tag[]="R2-CI-layout-catalog-v1";
+    static const char runtime_set[]="ci_runtime_set_v1";
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();
     if(!ctx) return -1;
     int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
@@ -26,6 +27,7 @@ static inline int r2_ci_single_file_catalog_hash(sqlite3 *db,unsigned char out[3
     int rc=ok?sqlite3_prepare_v2(db,
         "SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
         "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;",-1,&st,NULL):SQLITE_ERROR;
+    size_t runtime_set_count=0;
     if(rc==SQLITE_OK) while((rc=sqlite3_step(st))==SQLITE_ROW) {
         for(int i=0;ok && i<4;i++) {
             if(sqlite3_column_type(st,i)!=SQLITE_TEXT) {ok=0;break;}
@@ -36,11 +38,13 @@ static inline int r2_ci_single_file_catalog_hash(sqlite3 *db,unsigned char out[3
             for(int j=7;j>=0;j--) {length[j]=(unsigned char)value;value>>=8;}
             ok=p && n>=0 && EVP_DigestUpdate(ctx,length,sizeof(length))==1 &&
                 EVP_DigestUpdate(ctx,p,(size_t)n)==1;
+            if(ok && i==1 && n==(int)sizeof(runtime_set)-1 &&
+                !sqlite3_stricmp((const char *)p,runtime_set)) runtime_set_count++;
         }
         if(!ok) break;
     }
     unsigned int bytes=0;
-    ok=sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE &&
+    ok=sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE && runtime_set_count==1 &&
         EVP_DigestFinal_ex(ctx,out,&bytes)==1 && bytes==32;
     EVP_MD_CTX_free(ctx);
     return ok?0:-1;
@@ -118,7 +122,7 @@ static inline int r2_ci_single_file_binding_tx(sqlite3 *db,const R2CISingleFileE
         !r2_ci_queue_token_row(db,&binding.queue,&qtarget) &&
         !r2_ci_consolidation_token_row(db,&binding.target) &&
         !r2_ci_delivery_token(db,&binding.journal) &&
-        r2_ci_runtime_set_read(db,&witness)==1;
+        r2_ci_runtime_set_read_required(db,&witness)==1;
     if(ok) {
         binding.workspace=w.store;
         ok=r2_ci_coordinator_same(&binding,&witness) &&
