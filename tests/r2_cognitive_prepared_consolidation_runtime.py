@@ -149,6 +149,8 @@ def run(binary, aux, formation):
             check("normal",4,2,2)
             assert state(4)==(4,1,None)
             assert queue.execute("SELECT revision,digest,state FROM ci_job WHERE native_id=18 AND id<>4").fetchone()==(2,fingerprint(18,(*fields[:14],"corrected",fields[15])),1)
+            check("stale-admission",4,-1)
+            assert state(4)==(4,1,None)
             native.execute("DELETE FROM r2_log_pending_conversations WHERE event_id=21")
             check("normal",5,1,2)
             assert state(5)==(3,1,None)

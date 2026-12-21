@@ -1,7 +1,7 @@
 #define _GNU_SOURCE
 #include <stdlib.h>
 #include "r2_evidence_identity_sqlite.h"
-#include "r2_ci_prepared_consolidation.h"
+#include "r2_ci_prepared_turn_admission.h"
 typedef struct {R2CIPreparedConnections *p;sqlite3 *native;int reads,invalid,commits;} Fixture;
 static int reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t through,size_t limit,R2EvidenceScopedPage *out)
 {
@@ -51,6 +51,19 @@ int main(int argc,char **argv)
                 prior.valid!=p.queue_integrity.valid ||
                 (prior.valid && (!r2_ci_prepared_cut_version_equal(&prior.version,&p.queue_integrity.version) ||
                     prior.db!=p.queue_integrity.db))) return 2;
+        } else if(!strcmp(mode,"stale-admission")) {
+            int had_cut=p.cut_proof.valid,had_queue=p.queue_integrity.valid;
+            int64_t admitted=0;sqlite3_int64 changes=sqlite3_total_changes64(p.queue);
+            status=r2_ci_prepared_turn_enqueue(&p,&job.input,&admitted);
+            if(status!=R2_CI_PREPARED_ACK_FAILED || admitted || sqlite3_total_changes64(p.queue)!=changes ||
+                p.cut_proof.valid!=had_cut || p.queue_integrity.valid!=had_queue) return 2;
+            R2CIRevision fork={0};
+            if(r2_ci_revision_read_tx(p.episodic,&job.input.key,&fork)!=1 ||
+                fork.revision<=job.input.revision) return 2;
+            fork.digest[0]^=1;
+            if(r2_ci_prepared_turn_enqueue(&p,&fork,&admitted)!=R2_CI_PREPARED_ACK_FAILED ||
+                admitted || sqlite3_total_changes64(p.queue)!=changes ||
+                p.cut_proof.valid || p.queue_integrity.valid!=had_queue) return 2;
         } else status=r2_ci_prepared_consolidation_process(&p,&job,reader,&f,atoi(argv[10]),&episode);
     }
     if(f.invalid || !r2_ci_prepared_aux_connections(&p) || !sqlite3_get_autocommit(db) || sqlite3_next_stmt(db,NULL) || (status!=0 && episode)) return 2;

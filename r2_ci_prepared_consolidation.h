@@ -17,6 +17,19 @@ typedef struct {
     const R2EvidenceScopedPage *payload;
     int64_t episode;
 } R2CIPreparedTurnPublication;
+/* 1 current, 0 independently verified newer content, -1 incompatible
+ * receipt or failed read. The source reservation pins both registry
+ * and revision while the caller decides whether any write is allowed. */
+static inline int r2_ci_prepared_turn_observation_tx(sqlite3 *db,const R2CIRevision *input)
+{
+    if(!r2_ci_job_input_valid(input)) return -1;
+    R2CIRevision latest={0};
+    if(r2_ci_revision_read_tx(db,&input->key,&latest)!=1) return -1;
+    if(r2_ci_revision_matches(input,&latest) && latest.observation>=input->observation)
+        return r2_ci_registry_dependency_tx(db,input)==R2_CI_RESOLVED?1:-1;
+    return latest.revision>input->revision && r2_ci_revision_continues(input,&latest) &&
+        r2_ci_registry_dependency_tx(db,&latest)==R2_CI_RESOLVED?0:-1;
+}
 /* Preserve the exact original operation key and canonical episode/member
  * rules. The episode+receipt is one authoritative commit. If ingestion
  * allocates a new reference, its capture group commits with that receipt;
@@ -25,17 +38,16 @@ static inline int r2_ci_prepared_turn_publish(R2CIPreparedSourceWriter *w,void *
 {
     R2CIPreparedTurnPublication *c=context;
     if(!w || !c || !c->input || !c->observed) return -1;
-    sqlite3 *db=w->db;R2CIRevision latest={0};
+    sqlite3 *db=w->db;
     c->episode=0;unsigned char digest[32];
     if(!c->payload || c->payload->page.count!=1 || !c->payload->page.records ||
         memcmp(c->payload->generation.bytes,c->input->key.generation.bytes,16) ||
         r2_ci_digest_record(&c->input->key,c->payload->page.records,digest) || memcmp(digest,c->observed->digest,32)) return -1;
     if(w->turn_write || w->denied || !r2_ci_prepared_episodic_bound_tx(db,c->manifest) ||
         !r2_ci_job_input_valid(c->input) || !r2_ci_revision_matches(c->input,c->observed) ||
-        c->observed->observation<c->input->observation ||
-        r2_ci_registry_dependency_tx(db,c->observed)!=R2_CI_RESOLVED ||
-        r2_ci_revision_read_tx(db,&c->input->key,&latest)!=1 || latest.observation<c->observed->observation ||
-        !r2_ci_revision_matches(c->observed,&latest)) return -1;
+        c->observed->observation<c->input->observation) return -1;
+    int current=r2_ci_prepared_turn_observation_tx(db,c->observed);
+    if(current!=1) return current==0?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:-1;
     int64_t episode=0;int rc=r2_ci_receipt_tx(db,c->input,&episode);
     if(rc<0) return -1;
     if(!rc) {

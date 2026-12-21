@@ -33,16 +33,22 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
     *out=0;
     if(!r2_ci_job_input_valid(input) || !r2_ci_prepared_aux_connections(p) ||
         sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_ACK_FAILED;
-    sqlite3 *s=p->episodic,*k=p->knowledge,*q=p->queue;R2CIPreparedCursor cut={0},again={0};R2CIRevision latest={0};
+    sqlite3 *s=p->episodic,*k=p->knowledge,*q=p->queue;R2CIPreparedCursor cut={0},again={0};
     R2EvidenceGeneration queue={0},target={0};memcpy(queue.bytes,p->manifest.token[R2_CI_PREPARED_QUEUE_TOKEN],16);
     memcpy(target.bytes,p->manifest.token[R2_CI_PREPARED_TARGET_TOKEN],16);
     R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;int64_t job=0;R2CIJob verified={0};
     R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
+    int queue_attempted=0,unchanged_cut=0;
     if(sqlite3_exec(k,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&cut) ||
-        r2_ci_prepared_aux_source_tx(s,&p->manifest) || r2_ci_registry_dependency_tx(s,input)!=R2_CI_RESOLVED ||
-        r2_ci_revision_read_tx(s,&input->key,&latest)!=1 || latest.observation<input->observation ||
-        !r2_ci_revision_matches(input,&latest) || sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_aux_source_tx(s,&p->manifest)) goto done;
+    int current=r2_ci_prepared_turn_observation_tx(s,input);
+    if(current!=1) {
+        unchanged_cut=current==0 && r2_ci_prepared_cut_proof_hit_tx(s,k,&p->manifest,&p->cut_proof,0,NULL);
+        goto done;
+    }
+    queue_attempted=1;
+    if(sqlite3_exec(q,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
         r2_ci_prepared_queue_write_begin_tx(p) || sqlite3_set_authorizer(q,r2_ci_prepared_admit_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
     sqlite3_int64 source_changes=sqlite3_total_changes64(s),knowledge_changes=sqlite3_total_changes64(k);
@@ -64,8 +70,9 @@ done:
     if(r2_ci_prepared_rollback_owned(k)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(s)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
-    r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
-    if(cleanup || !committed) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+    if(queue_attempted || cleanup) r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
+    if(cleanup || (!committed && (!unchanged_cut || r2_ci_prepared_cut_release_versions(&p->cut_proof))))
+        r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=job;
     return status;
 }
@@ -91,15 +98,14 @@ static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *
         R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     *out=result;return R2_CI_TURN_OK;
 }
-/* The caller holds the exact authoritative and queue snapshots. */
-static inline int r2_ci_prepared_turn_job_current_tx(sqlite3 *source,sqlite3 *queue,const R2CITurnBridge *admission)
+/* Same tri-state as the source observation check, after the exact
+ * admitted queue identity and input have been read under both owners. */
+static inline int r2_ci_prepared_turn_job_check_tx(sqlite3 *source,sqlite3 *queue,const R2CITurnBridge *admission)
 {
-    R2CIJob job={0};R2CIRevision latest={0};
-    return admission && admission->job>0 && r2_ci_job_read_using_tx(queue,admission->job,r2_ci_queue_legacy_identity,NULL,&job)==1 &&
-        r2_ci_revision_matches(&admission->receipt,&job.input) && job.input.observation<=admission->receipt.observation &&
-        r2_ci_registry_dependency_tx(source,&admission->receipt)==R2_CI_RESOLVED &&
-        r2_ci_revision_read_tx(source,&admission->receipt.key,&latest)==1 && latest.observation>=admission->receipt.observation &&
-        r2_ci_revision_matches(&admission->receipt,&latest);
+    R2CIJob job={0};
+    if(!admission || admission->job<=0 || r2_ci_job_read_using_tx(queue,admission->job,r2_ci_queue_legacy_identity,NULL,&job)!=1 ||
+        !r2_ci_revision_matches(&admission->receipt,&job.input) || job.input.observation>admission->receipt.observation) return -1;
+    return r2_ci_prepared_turn_observation_tx(source,&admission->receipt);
 }
 /* Retain the original queue-bound scan, rather than a second coverage
  * ledger. Queue identity and any admitted job are pinned in a read
@@ -120,7 +126,10 @@ static inline int r2_ci_prepared_scan_write_tx(R2CIPreparedSourceWriter *w,void 
         !sqlite3_get_autocommit(q) || sqlite3_exec(q,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->queue_owned=1;
     if(r2_ci_prepared_queue_binding_proof_tx(q,&c->p->manifest,&c->p->queue_integrity)) return -1;
-    if(!c->begin && c->observation.visited_turn && !r2_ci_prepared_turn_job_current_tx(db,q,&c->admission)) return -1;
+    if(!c->begin && c->observation.visited_turn) {
+        int current=r2_ci_prepared_turn_job_check_tx(db,q,&c->admission);
+        if(current!=1) return current==0?R2_CI_PREPARED_WRITE_CALLBACK_RETRY:-1;
+    }
     w->scan_write=1;
     int rc=c->begin?r2_ci_turn_scan_begin_range_using_tx(db,&c->scan.generation,c->scan.after,c->scan.through,
         &c->queue,r2_ci_prepared_episodic_bound_tx,&c->p->manifest,&c->created):
