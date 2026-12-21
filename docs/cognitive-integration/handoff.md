@@ -628,3 +628,30 @@ Executed a separate focused C diagnostic with GCC -std=c11 -Wall -Wextra -Werror
 Reviewed upstream SQLite src/utf.c at version-3.37.2 (blob 5f27babdfce79a0ad571447d2d6796812cbbdb9f) and version-3.46.1 (blob 216864f5c779486f56e7af63ea3fe1c1d72ef4a5). Both reviewed UTF-16 to UTF-8 loops discard an incomplete final byte, consume one code unit or a surrogate-related pair and append UTF-8 bytes; prior completed scalar output is not revisited. Both SQLITE_REPLACE_INVALID_UTF branches and the alternative surrogate path need consideration. The full conversion allocates up to twice the even native byte length plus a terminator before the loop, explaining prior measured conversion allocation. This suggests a conservative stored-length rejection bound and/or stopping after a provably over-budget completed prefix, provided the exact supported native conversion path and its error behavior are established. Do not infer universal malformed-text parity from a single build, one tested prefix or two upstream tags; the public invalid-UTF contract (https://sqlite.org/invalidutf.html) explicitly does not guarantee transformed invalid text. Leading BOM, odd physical length, boundary-spanning surrogates, embedded NUL, later invalid data, conversion limits/error behavior, exact turn tag, accepted records, unsupported libraries and snapshot cleanup need explicit treatment before changing admission. Preserve SQLite exact accepted bytes and original unsupported fallback unless an equivalent bounded decision is demonstrated or creator explicitly approves a compatibility change.
 
 No production source change or unpublished repair draft. Source repair ledger remains 27/28 (96.43%), C021 sole active; formal acceptance 9/11 unchanged. Execution authorization already granted. Next operation in Work mode: finish the required historical reading/build-input reconciliation, get the exact checkout and original workspace headers into a disposable executable environment, run original native capacity/budget fixtures and opt-in observation mode, then implement and measure a proven-compatible bounded refusal where possible. Do not treat this diagnostic as C021 closure. Preserve native owner lock, accepted evidence, exact cursor/duplicate/oversize parity, compatibility and the permanent book. Complete original applicable measurements and reconcile remaining G08/G11 requirements separately. No main merge or physical deployment.
+
+
+### C021 — exact original build recipe reconciliation (2026-12-21)
+
+Verified live HEAD `dcdd854f8235725fd256194fd3178f059bfe96b2`. Latest production implementation `001aae73117bd80cc8e01a976b2f0b744d0928d1`. Found and read original `native_capacity_case()` in `tests/r2_cognitive_prepared_host_runtime.py:545–581`: the actual original owner build uses the capacity fixture plus Log.c, C11, -Wall -Wextra -Werror -O1, function/data sections, --gc-sections, sqlite3_open_v2/step/exec wrappers and -lsqlite3 -lcrypto -lm -pthread; optional original sanitizer flags are -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie. No replacement owner or new acceptance requirement is necessary.
+
+For opt-in C021, derive the same original build with these additions only: R2_C021_OBSERVATION, R2_ROOT and R2_WORKSPACE both ".", R2_HOME "./R2", R2_DIARY_DIR "./R2_Diary", R2_DIARY_DATABASE "c021-owner.db", both pthread mutex wrappers, and the existing fixture parameters. Example (set candidate and output to actual absolute paths; output must be a new private directory outside the checkout):
+
+```sh
+candidate=$(git rev-parse --show-toplevel)
+out=$(mktemp -d)
+mkdir "$out/R2" "$out/R2_Diary"
+cc -std=c11 -Wall -Wextra -Werror -O1 -ffunction-sections -fdata-sections -I "$candidate" \
+  '-DR2_ROOT="."' '-DR2_HOME="./R2"' '-DR2_WORKSPACE="."' \
+  '-DR2_DIARY_DIR="./R2_Diary"' '-DR2_DIARY_DATABASE="c021-owner.db"' \
+  -DR2_C021_OBSERVATION '-DR2_C021_ENCODING="UTF-16le"' \
+  -DR2_C021_MIB=64 -DR2_C021_AMBIGUOUS=1 \
+  "$candidate/tests/log_conversation_capacity_runtime.c" "$candidate/Log.c" \
+  -Wl,--gc-sections -Wl,--wrap=sqlite3_open_v2 -Wl,--wrap=sqlite3_step \
+  -Wl,--wrap=sqlite3_exec -Wl,--wrap=pthread_mutex_lock \
+  -Wl,--wrap=pthread_mutex_unlock -o "$out/c021" -lsqlite3 -lcrypto -lm -pthread \
+  >"$out/compile.log" 2>&1
+# Run only if the build succeeded. Preserve exit status and raw DBs/logs.
+(cd "$out" && ./c021 > observation.log 2>&1)
+```
+
+This command is a source-derived recipe, not a successful build. Independently check original detached header availability and all private path definitions before running. Use fresh directories for every parameter combination and preserve failed trials. No new diagnostic was executed in this continuation. Actual local `git ls-remote --heads https://github.com/Xylin48/R2-3PO.git phase-g/migration-resource-evaluation-2026-12-13` exited 128 with "Could not resolve host: github.com"; current conversation has no attached files and local /mnt/data contains no checkout. Full original owner execution and fresh historical reading remain incomplete. Creator authorization remains granted. Do not repeat isolated diagnostics just to report progress; complete the original owner fixture in an executable checkout and repair concrete defects. No production source change, no unpublished repair draft, ledger remains 27/28, C021 active; formal acceptance 9/11 unchanged. Permanent book unchanged.
