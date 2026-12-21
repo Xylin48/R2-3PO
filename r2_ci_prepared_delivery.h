@@ -315,7 +315,7 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next_proof(sqlite3 *
                 retained.phase=1;
                 retained.checked_span_width=checked_width;
             } else r2_ci_prepared_cut_proof_clear(&retained);
-        }
+        } else retained.tail_images_checked=1;
         if(retained.valid) retained.fk_checked=1;
     } else r2_ci_prepared_cut_proof_clear(&retained);
     if(sqlite3_exec(source,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(source)) status=R2_CI_PREPARED_DELIVERY_ACKED;

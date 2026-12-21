@@ -290,21 +290,26 @@ static inline int r2_ci_job_owner_tx(sqlite3 *db,int64_t id,int64_t attempt,
 
 /* A production claim records the already-held native core lock's
  * identity inside the claim transaction. Standalone claims stay unmarked. */
-static inline int r2_ci_job_claim_using_tx(sqlite3 *db,R2CIQueueIdentityReader identity,const void *context,int64_t id,
+static inline int r2_ci_job_claim_checked_using_tx(sqlite3 *db,R2CIQueueIdentityReader identity,const void *context,int64_t id,
     const R2EvidenceGeneration *queue,const R2EvidenceGeneration *target,
-    R2CIJobState expected,const R2EvidenceGeneration *owner,R2CIJob *out)
+    R2CIJobState expected,const R2EvidenceGeneration *owner,R2CIJob *out,int *selection_changed)
 {
+    if(selection_changed) *selection_changed=0;
     if (!out) return -1;
     *out=(R2CIJob){0};
     if (!db || !identity || id<=0 || (owner && !r2_evidence_generation_valid(owner)) ||
         ((queue || target) && (!r2_evidence_generation_valid(queue) || !r2_evidence_generation_valid(target))) ||
         sqlite3_get_autocommit(db) || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return -1;
     R2CIJob old={0};
-    int ok=r2_ci_job_read_using_tx(db,id,identity,context,&old)==1 && old.attempt<INT64_MAX &&
-        (old.state==R2_CI_JOB_PENDING || old.state==R2_CI_JOB_DEFERRED) &&
-        (!expected || old.state==expected) &&
-        (!queue || (!memcmp(old.queue.bytes,queue->bytes,16) &&
-                    !memcmp(old.target.bytes,target->bytes,16)));
+    if(r2_ci_job_read_using_tx(db,id,identity,context,&old)!=1 || old.attempt==INT64_MAX ||
+        (queue && (memcmp(old.queue.bytes,queue->bytes,16) || memcmp(old.target.bytes,target->bytes,16)))) return -1;
+    if(expected && old.state!=expected) {
+        /* The same bound queue supplied a valid row in a different
+           state. No mutation has been attempted by this owner. */
+        if(selection_changed) *selection_changed=1;
+        return -1;
+    }
+    int ok=old.state==R2_CI_JOB_PENDING || old.state==R2_CI_JOB_DEFERRED;
     sqlite3_stmt *st=NULL;int rc=ok?sqlite3_prepare_v2(db,"UPDATE main.ci_job SET state=2,attempt=attempt+1 WHERE id=?1 AND state IN(1,3);",-1,&st,NULL):SQLITE_ERROR;
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,id);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
@@ -318,6 +323,12 @@ static inline int r2_ci_job_claim_using_tx(sqlite3 *db,R2CIQueueIdentityReader i
         j.input.observation==old.input.observation;
     if(!ok) return -1;
     *out=j;return 0;
+}
+static inline int r2_ci_job_claim_using_tx(sqlite3 *db,R2CIQueueIdentityReader identity,const void *context,int64_t id,
+    const R2EvidenceGeneration *queue,const R2EvidenceGeneration *target,
+    R2CIJobState expected,const R2EvidenceGeneration *owner,R2CIJob *out)
+{
+    return r2_ci_job_claim_checked_using_tx(db,identity,context,id,queue,target,expected,owner,out,NULL);
 }
 
 static inline int r2_ci_job_claim_owned(sqlite3 *db,int64_t id,

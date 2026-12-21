@@ -53,7 +53,10 @@ static inline int r2_ci_prepared_feed_write_tx(R2CIPreparedSourceWriter *w,void 
         w->scan_write=1;
         int found=r2_ci_prepared_gap_key_tx(db,m,c->owner,c->bounds,&c->cursor,&feed,&key);
         w->scan_write=0;
-        if(found!=1 || feed!=c->selected_feed || !r2_evidence_key_equal(&key,&c->admission.receipt.key) ||
+        /* Native read and admission occurred outside this snapshot. A
+           valid changed selection cannot authorize the old repair. */
+        if(!found || (found==1 && feed!=c->selected_feed)) return R2_CI_PREPARED_WRITE_CALLBACK_RETRY;
+        if(found!=1 || !r2_evidence_key_equal(&key,&c->admission.receipt.key) ||
             !r2_ci_prepared_turn_job_current_tx(db,q,&c->admission)) return -1;
         w->scan_write=4;
         c->result=r2_ci_turn_gap_save_using_tx(db,c->owner,&c->cursor,&key,c->admission.job,r2_ci_prepared_episodic_bound_tx,m);

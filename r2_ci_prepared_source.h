@@ -257,14 +257,23 @@ static inline int r2_ci_prepared_stage_meta_tx(sqlite3 *db,int operation,int64_t
 /* The caller owns the source write transaction and must roll back on -1.
  * This routine publishes no transaction and performs no native I/O. */
 static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIPreparedManifest *m,
-    R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out,R2CIPreparedStageWitness *witness)
+    R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out,
+    const R2CIPreparedCursor *authenticated,R2CIPreparedStageWitness *witness)
 {
     if(witness) *witness=(R2CIPreparedStageWitness){0};
     if(!out) return -1;
     *out=(R2CIPreparedGroup){0};
     R2CIPreparedCursor cursor={0},verify={0};int64_t head=0,last=0;
-    if(!db || !m || !write || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || sqlite3_next_stmt(db,NULL) ||
-        r2_ci_prepared_source_cursor_tx(db,m,&cursor,&head) || cursor.after!=head || head==INT64_MAX) return -1;
+    if(!db || !m || !write || sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || sqlite3_next_stmt(db,NULL)) return -1;
+    if(authenticated) {
+        /* The writer just authenticated this source and target in the
+           same pinned transactions. Recheck the role and exact head
+           before staging, without rehashing the previous group. */
+        if(r2_ci_prepared_role_identity_tx(db,m,R2_CI_PREPARED_EPISODIC,&cursor) ||
+            r2_ci_prepared_group_head_tx(db,&head) ||
+            !r2_ci_prepared_cursor_equal(&cursor,authenticated)) return -1;
+    } else if(r2_ci_prepared_source_cursor_tx(db,m,&cursor,&head)) return -1;
+    if(cursor.after!=head || head==INT64_MAX) return -1;
     int64_t first=head+1;int metadata_only=1,rc=0;
     if(r2_ci_prepared_stage_meta_tx(db,0,first,NULL,&metadata_only) ||
         !r2_ci_prepared_open_group_tx(db,first)) return -1;
@@ -307,7 +316,7 @@ static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIP
 }
 static inline int r2_ci_prepared_stage_group_tx(sqlite3 *db,const R2CIPreparedManifest *m,
     R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out)
-{return r2_ci_prepared_stage_group_observed_tx(db,m,write,context,out,NULL);}
+{return r2_ci_prepared_stage_group_observed_tx(db,m,write,context,out,NULL,NULL);}
 /* Source writer first; target writer is only a rollback-only constraint
  * preview held through source commit. Publication/ACK remains independent.
  * Comparing all canonical rows also rejects uncaptured source mutations. */
@@ -328,13 +337,17 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
        the preview. Otherwise the original independent delivery checks
        are still necessary before publishing an owned pending proof. */
     reusable=proof && proof->valid && proof->fk_checked;
-    if(reusable && r2_ci_prepared_prior_images_tx(source,target,m,&cut)) reusable=0;
-    if(reusable) start=*proof;
+    if(reusable && !proof->tail_images_checked && r2_ci_prepared_prior_images_tx(source,target,m,&cut)) reusable=0;
+    if(reusable) {
+        start=*proof;
+        start.tail_images_checked=1;
+    }
     r2_ci_prepared_cut_proof_clear(proof);
     if(sqlite3_set_authorizer(target,r2_ci_prepared_read_authorize,&target_guard)!=SQLITE_OK) goto done;
     target_guard_installed=1;
     sqlite3_int64 target_changes=sqlite3_total_changes64(target);
-    int rc=r2_ci_prepared_stage_group_observed_tx(source,m,write,context,&group,reusable?&stage:NULL);
+    int rc=r2_ci_prepared_stage_group_observed_tx(source,m,write,context,&group,
+        reusable?&cut:NULL,reusable?&stage:NULL);
     if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {guard_cleanup=1;goto done;}
     target_guard_installed=0;
     if(target_guard.denied || sqlite3_next_stmt(target,NULL) ||
@@ -396,6 +409,7 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
         r2_ci_prepared_cursor_equal(&cut,&next.cursor) && r2_ci_prepared_cursor_equal(&cut,&next.target_cursor) &&
         (rc?group.first==cut.after+1 && group.last==next.head:next.head==cut.after)) {
         next.fk_checked=1;next.phase=rc?1:0;next.pending=group;
+        next.tail_images_checked=local_only;
         next.direct_preview=preview_tracing && direct && !preview_trace.uncertain && !preview_trace.indirect;
         next.canonical_preview=bounded;
     } else r2_ci_prepared_cut_proof_clear(&next);

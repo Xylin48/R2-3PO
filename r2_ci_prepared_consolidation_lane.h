@@ -78,7 +78,8 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_claim(R2CIPreparedConnect
     int64_t id,R2CIJobState expected,R2CIJob *out)
 {
     if(!out) return R2_CI_PREPARED_ACK_FAILED;
-    *out=(R2CIJob){0};R2CIJob job={0};R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;
+    *out=(R2CIJob){0};R2CIJob job={0};R2CIPreparedJobAckGuard guard={0};
+    int installed=0,committed=0,cleanup=0,selection_changed=0,unchanged=0;
     R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(id<=0 || (expected!=R2_CI_JOB_PENDING && expected!=R2_CI_JOB_DEFERRED) ||
@@ -87,9 +88,18 @@ static inline R2CIPreparedAckResult r2_ci_prepared_job_claim(R2CIPreparedConnect
     sqlite3 *q=p->queue;
     if(r2_ci_prepared_queue_write_begin_tx(p) || sqlite3_set_authorizer(q,r2_ci_prepared_job_claim_authorize,&guard)!=SQLITE_OK) goto done;
     installed=1;
-    int rc=r2_ci_job_claim_using_tx(q,r2_ci_queue_legacy_identity,NULL,id,&c->queue,&c->target,expected,&c->claim_owner,&job);
+    int rc=r2_ci_job_claim_checked_using_tx(q,r2_ci_queue_legacy_identity,NULL,id,&c->queue,&c->target,
+        expected,&c->claim_owner,&job,&selection_changed);
     if(sqlite3_set_authorizer(q,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     installed=0;
+    if(selection_changed && rc && !guard.denied && !sqlite3_next_stmt(q,NULL) &&
+        sqlite3_txn_state(q,"main")==SQLITE_TXN_WRITE && p->queue_integrity.valid) {
+        R2CIPreparedCutVersion observed={0};
+        if(!r2_ci_prepared_cut_version_tx(q,&observed) &&
+            r2_ci_prepared_cut_version_equal(&p->queue_integrity.version,&observed)) {
+            next=p->queue_integrity;unchanged=1;
+        }
+    }
     if(rc || guard.denied || sqlite3_next_stmt(q,NULL) || r2_ci_prepared_queue_write_end_tx(p,&next) ||
         r2_ci_job_owner_tx(q,id,job.attempt,&c->claim_owner,0)!=1 ||
         sqlite3_exec(q,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(q)) goto done;
@@ -98,7 +108,7 @@ done:
     if(installed && sqlite3_set_authorizer(q,NULL,NULL)!=SQLITE_OK) cleanup=1;
     if(r2_ci_prepared_rollback_owned(q)) cleanup=1;
     if(cleanup) status=committed?R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_ACK_CLEANUP_FAILED;
-    r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
+    r2_ci_prepared_queue_write_finish(p,&next,committed || unchanged,cleanup);
     if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=job;
     return status;
 }

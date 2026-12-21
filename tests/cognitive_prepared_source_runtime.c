@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include "r2_ci_prepared_open.h"
 typedef struct {const char *mode;const R2CIPreparedManifest *m;sqlite3 *target;} Fixture;
-typedef struct {unsigned rows,prefix,fk;} ProofTrace;
+typedef struct {unsigned rows,prefix,fk,tail;} ProofTrace;
 static int trace_reads(unsigned mask,void *context,void *stmt,void *detail)
 {
     (void)detail;ProofTrace *t=context;
@@ -10,6 +10,7 @@ static int trace_reads(unsigned mask,void *context,void *stmt,void *detail)
     for(size_t i=0;i<3;i++) if(!strcmp(sql,r2_ci_prepared_rows[i])) t->rows++;
     if(!strcmp(sql,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;")) t->prefix++;
     if(!strcmp(sql,"PRAGMA main.foreign_key_check;")) t->fk++;
+    if(!strcmp(sql,"SELECT first FROM main.r2_ci_projection_group_v1 WHERE last=?;")) t->tail++;
     return 0;
 }
 static int reject_commit(void *context) {(void)context;return 1;}
@@ -131,6 +132,16 @@ static int owned_cycle(sqlite3 *a,sqlite3 *b,const R2CIPreparedManifest *m,
     if(r2_ci_prepared_ack_next_proof(a,b,m,&proof,out)!=R2_CI_PREPARED_DELIVERY_ACKED ||
         group.first!=out->first || group.last!=out->last || memcmp(group.digest,out->digest,32) ||
         (owned && (!proof.valid || proof.phase || !trace_zero(&x,&y)))) goto done;
+    /* The exact ACK has already verified this group's final images.
+       Repeated local-only writes at the same cut need no tail walk. */
+    f.mode="identity";
+    for(int i=0;owned && i<2;i++) {
+        x=(ProofTrace){0};y=(ProofTrace){0};
+        R2CIPreparedGroup local={0};
+        if(!proof.tail_images_checked ||
+            r2_ci_prepared_write_source_proof(a,b,m,&proof,mutate,&f,&local)!=R2_CI_PREPARED_SOURCE_NO_GROUP ||
+            local.first || local.last || !proof.valid || proof.phase || x.tail || y.tail || !trace_zero(&x,&y)) goto done;
+    }
     status=R2_CI_PREPARED_DELIVERY_ACKED;
 done:
     if(sqlite3_trace_v2(a,0,NULL,NULL)!=SQLITE_OK || sqlite3_trace_v2(b,0,NULL,NULL)!=SQLITE_OK) return -99;
