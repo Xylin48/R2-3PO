@@ -208,7 +208,7 @@ static void metadata_join(void)
         "CREATE TABLE r2_log_conversations(id INTEGER PRIMARY KEY,event_id,user_text,assistant_text);"
         "CREATE TABLE r2_log_pending_conversations(event_id PRIMARY KEY,user_text,assistant_text);"
         "INSERT INTO r2_log_events(id,event_type) VALUES(1,'conversation_turn'),(2,'conversation_turn');"
-        "INSERT INTO r2_log_conversations VALUES(11,1,'one','answer'),(12,1,'duplicate','reply');");
+        "INSERT INTO r2_log_conversations VALUES(11,1,'one'||char(0),'answer'),(12,1,'duplicate','reply');");
     trace.raw_count=trace.metadata_count=trace.identity_count=0;trace.expanded=NULL;
     assert(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,projection_trace,&trace)==SQLITE_OK);
     assert(r2_evidence_read_snapshot_budget_mode_sqlite(db,R2_EVIDENCE_LIFE_LOG,0,2,1,100,&p,&large,1)==-1);
@@ -218,7 +218,7 @@ static void metadata_join(void)
     assert(sqlite3_close(db)==SQLITE_OK);
 }
 
-static void utf16_ascii_projection(void)
+static void utf16_projection(void)
 {
 #ifndef SQLITE_OMIT_INCRBLOB
     if(sqlite3_libversion_number()<3037000) return;
@@ -231,7 +231,9 @@ static void utf16_ascii_projection(void)
             "CREATE TABLE r2_log_pending_conversations(event_id INTEGER PRIMARY KEY,user_text,assistant_text);"
             "INSERT INTO r2_log_events(id,event_type,details) VALUES"
             "(1,'conversation_turn','ok'),"
-            "(2,'conversation_turn',replace(hex(zeroblob(4097)),'0','a'));");
+            "(2,'conversation_turn',replace(hex(zeroblob(4097)),'0','a')),"
+            "(3,'conversation_turn',replace(hex(zeroblob(1023)),'0','a')||'a'||char(128512,233,30028)),"
+            "(4,'conversation_turn',replace(hex(zeroblob(1024)),'0','a')||char(0));");
         ProjectionTrace trace={0};size_t fields=0;
         const R2EvidenceStorageColumn *storage=NULL;
         assert(!r2_evidence_queries_all(R2_EVIDENCE_LIFE_LOG,0,&trace.raw,&trace.metadata,
@@ -251,6 +253,25 @@ static void utf16_ascii_projection(void)
         assert(page.count==1 && page.records[0].id==2 && page.records[0].fields[7].length==8194 &&
             !page.has_more && trace.storage_count==1 && trace.raw_count==1 && !oversized.id);
         r2_evidence_release(&page);
+        /* A supplementary code point uses four bytes. Its two UTF-16
+           units can cross the 4 KiB read boundary. BMP text contributes
+           two and three bytes independently of native byte order. */
+        trace.raw_count=trace.storage_count=0;
+        assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,2,3,1,2074,&page,&oversized)==
+            R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!page.records && oversized.id==3 && oversized.conversation_turn &&
+            trace.storage_count==1 && !trace.raw_count);
+        trace.raw_count=trace.storage_count=0;
+        assert(!r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,2,3,1,2075,&page,&oversized));
+        assert(page.count==1 && page.records[0].fields[7].length==2056 &&
+            !memcmp(page.records[0].fields[7].bytes+2047,"\xf0\x9f\x98\x80\xc3\xa9\xe7\x95\x8c",9) &&
+            trace.storage_count==1 && trace.raw_count==1 && !oversized.id);
+        r2_evidence_release(&page);
+        trace.raw_count=trace.storage_count=0;
+        assert(r2_evidence_read_snapshot_budget_detail_sqlite(db,R2_EVIDENCE_LIFE_LOG,3,4,1,100,&page,&oversized)==
+            R2_EVIDENCE_PAYLOAD_TOO_LARGE);
+        assert(!page.records && oversized.id==4 && oversized.conversation_turn &&
+            trace.storage_count==1 && trace.raw_count==1 && sqlite3_get_autocommit(db));
         assert(sqlite3_trace_v2(db,0,NULL,NULL)==SQLITE_OK);sqlite3_free(trace.expanded);
         assert(sqlite3_close(db)==SQLITE_OK);
     }
@@ -301,7 +322,7 @@ int main(void)
     turn_discovery();
     metadata_projection();
     metadata_join();
-    utf16_ascii_projection();
+    utf16_projection();
     storage_shape_fallback();
     sqlite3 *db=NULL;assert(sqlite3_open(":memory:",&db)==SQLITE_OK);
     sql(db,"CREATE TABLE memories(id INTEGER PRIMARY KEY,memory,category,created_at,updated_at);"

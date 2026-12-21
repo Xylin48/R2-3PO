@@ -2,6 +2,7 @@
 #define R2_EVIDENCE_SQLITE_H
 
 #include "r2_evidence.h"
+#include <limits.h>
 #include <sqlite3.h>
 #include <string.h>
 
@@ -363,27 +364,41 @@ static inline int r2_evidence_storage_shape(sqlite3 *db,const R2EvidenceStorageC
 }
 
 #ifndef SQLITE_OMIT_INCRBLOB
-/* A complete non-NUL ASCII value has one UTF-8 byte per UTF-16 code
- * unit. Validate the entire value in fixed-size reads before using that
- * exact cost. Other values go back through SQLite's original converter. */
-static inline int r2_evidence_utf16_ascii_cost(sqlite3_blob *blob,int bytes,int little_endian,
+/* Measure well-formed UTF-16 without producing a second payload.
+ * Keep ambiguous legacy values on SQLite's original converter and
+ * validate the entire value before using its cost, even if over budget. */
+static inline int r2_evidence_utf16_cost(sqlite3_blob *blob,int bytes,int little_endian,
     int compare_turn,int *length,int *turn)
 {
     if(bytes%2) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
     static const char tag[]="conversation_turn";
     int matches=compare_turn && bytes==2*((int)sizeof(tag)-1);
+    unsigned high_surrogate=0;
+    int64_t utf8_bytes=0;
     unsigned char buf[4096];
     for(int offset=0;offset<bytes;) {
         int take=bytes-offset<(int)sizeof(buf)?bytes-offset:(int)sizeof(buf);
         if(sqlite3_blob_read(blob,buf,take,offset)!=SQLITE_OK) return -1;
         for(int i=0;i<take;i+=2) {
-            unsigned char low=buf[i+(little_endian?0:1)],high=buf[i+(little_endian?1:0)];
-            if(high || !low || low>127) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
-            if(matches && low!=(unsigned char)tag[(offset+i)/2]) matches=0;
+            unsigned scalar=buf[i+(little_endian?0:1)] | ((unsigned)buf[i+(little_endian?1:0)]<<8);
+            if(matches && scalar!=(unsigned char)tag[(offset+i)/2]) matches=0;
+            if(high_surrogate) {
+                if(scalar<0xdc00 || scalar>0xdfff) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+                scalar=0x10000+((high_surrogate-0xd800)<<10)+(scalar-0xdc00);
+                high_surrogate=0;
+            } else if(scalar>=0xd800 && scalar<=0xdfff) {
+                if(scalar>=0xdc00) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+                high_surrogate=scalar;
+                continue;
+            }
+            if(!scalar || scalar==0xfeff || (scalar>=0xfdd0 && scalar<=0xfdef) ||
+                (scalar&0xffff)>=0xfffe) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+            utf8_bytes+=scalar<0x80?1:scalar<0x800?2:scalar<0x10000?3:4;
         }
         offset+=take;
     }
-    *length=bytes/2;
+    if(high_surrogate || utf8_bytes>INT_MAX) return R2_EVIDENCE_STORAGE_UNSUPPORTED;
+    *length=(int)utf8_bytes;
     if(compare_turn) *turn=matches;
     return 0;
 }
@@ -422,7 +437,7 @@ static inline int r2_evidence_storage_cost(sqlite3 *db,sqlite3_stmt *st,
         int compare_turn=owner==R2_EVIDENCE_LIFE_LOG && i==R2_EVIDENCE_LOG_TYPE && is_text;
         if(bytes<0) measured=-1;
         else if(is_text && encoding!=R2_EVIDENCE_ENCODING_UTF8) {
-            measured=r2_evidence_utf16_ascii_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
+            measured=r2_evidence_utf16_cost(blob,bytes,encoding==R2_EVIDENCE_ENCODING_UTF16LE,
                 compare_turn,&length,turn);
         } else if(compare_turn && bytes==17) {
             char tag[17];
@@ -602,9 +617,10 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
 
 #ifndef SQLITE_OMIT_INCRBLOB
     /* The incremental reader uses exact stored lengths for UTF-8 and
-       BLOBs. For UTF-16 ASCII it verifies every code unit without asking
-       SQLite for the selected field's converted content. Other text,
-       unknown shapes and unstored defaults keep the original reader. */
+       BLOBs. For supported UTF-16 text it verifies each code point
+       without asking SQLite for the selected field's converted content.
+       Ambiguous values, unknown shapes and unstored defaults use the
+       original reader. */
     if(sqlite3_libversion_number()>=3037000) {
         int result=r2_evidence_read_metadata_mode_sqlite(connection,sql,storage_sql,storage,
             owner,after_id,through_id,limit,payload_budget,fields,page,oversized);
