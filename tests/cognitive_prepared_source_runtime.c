@@ -69,6 +69,11 @@ static int owned_cycle(sqlite3 *a,sqlite3 *b,const R2CIPreparedManifest *m,
     R2CIPreparedCutProof proof={0};R2CIPreparedGroup group={0};
     if(r2_ci_prepared_open_state_proof_checked(a,b,m,1,&proof)!=R2_CI_PREPARED_OPEN_CURRENT) return -99;
     int owned=proof.valid && proof.fk_checked;
+    int fk_status=0;
+#ifdef SQLITE_DBSTATUS_DEFERRED_FKS
+    int pending=0,high=0;
+    fk_status=sqlite3_db_status(b,SQLITE_DBSTATUS_DEFERRED_FKS,&pending,&high,0)==SQLITE_OK && !pending;
+#endif
     ProofTrace x={0},y={0};Fixture f={.m=m,.target=b};
     if(sqlite3_trace_v2(a,SQLITE_TRACE_STMT,trace_reads,&x)!=SQLITE_OK ||
         sqlite3_trace_v2(b,SQLITE_TRACE_STMT,trace_reads,&y)!=SQLITE_OK) return -99;
@@ -132,9 +137,12 @@ static int owned_cycle(sqlite3 *a,sqlite3 *b,const R2CIPreparedManifest *m,
     x=(ProofTrace){0};y=(ProofTrace){0};
     if(r2_ci_prepared_project_next_proof(a,b,m,&proof,out)!=R2_CI_PREPARED_DELIVERY_APPLIED ||
         group.first!=out->first || group.last!=out->last || memcmp(group.digest,out->digest,32)) goto done;
+    /* A local trigger still requires complete canonical comparison.
+       With an authenticated clean prefix and SQLite's FK status witness,
+       applying that trigger does not require a second full FK scan. */
     if(owned && (!proof.valid || proof.phase!=2 || proof.checked_span_width==side_effect || y.prefix ||
         (!side_effect && (x.overlap || !x.checked_width)) ||
-        (side_effect?(!x.rows || !y.rows || !y.fk):!trace_zero(&x,&y)))) goto done;
+        (side_effect?(!x.rows || !y.rows || (!!y.fk)==fk_status):!trace_zero(&x,&y)))) goto done;
     x=(ProofTrace){0};y=(ProofTrace){0};
     if(r2_ci_prepared_ack_next_proof(a,b,m,&proof,out)!=R2_CI_PREPARED_DELIVERY_ACKED ||
         group.first!=out->first || group.last!=out->last || memcmp(group.digest,out->digest,32) ||

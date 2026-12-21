@@ -90,6 +90,7 @@ def run(binary):
                     assert db.execute("SELECT id,native_id FROM ci_ref ORDER BY id").fetchall() == refs
                     assert db.execute("SELECT observation FROM ci_owner_probe").fetchone() == (obs,)
                     assert db.execute("SELECT observation FROM ci_source_revision").fetchone() == (obs,)
+                    assert db.execute("PRAGMA foreign_key_check").fetchall() == []
                     db.execute("BEGIN IMMEDIATE")
                     db.rollback()
                 assert source.execute("SELECT observation FROM ci_test_source_audit").fetchall() == [(n,) for n in range(2,src_obs+1)]

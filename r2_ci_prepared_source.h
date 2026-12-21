@@ -447,5 +447,5 @@ done:
 }
 static inline R2CIPreparedSourceResult r2_ci_prepared_write_source(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,R2CIPreparedSourceWrite write,void *context,R2CIPreparedGroup *out)
-{return r2_ci_prepared_write_source_proof(source,target,m,NULL,write,context);}
+{return r2_ci_prepared_write_source_proof(source,target,m,NULL,write,context,out);}
 #endif
