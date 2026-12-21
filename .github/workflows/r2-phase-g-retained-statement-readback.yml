@@ -1,4 +1,4 @@
-name: Profile both retained split-layout review checkpoints
+name: Compare repaired split-layout statements on the same retained cuts
 on:
   push:
     branches: [phase-g/acceptance-8719]
@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 6df85c75b1fe91f6be585b3fff005de946659739
+          ref: 3b6c83d29b5de7fb0e76f0e14d8d405b0f966d90
           persist-credentials: false
       - name: Attribute original SQLite work to statement templates
         env:
