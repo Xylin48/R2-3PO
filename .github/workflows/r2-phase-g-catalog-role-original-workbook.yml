@@ -1,0 +1,78 @@
+name: R2 Phase G original adoption and V40 profile after verified combined catalog role scans
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-catalog-role-original-workbook.yml]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        case: [full-review, full-review-san, deferred-review, deferred-review-san, sqlite-profile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      WORKLOAD: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 6458a349d68221e70a30a3d90fddd97bf094db42
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Select the disposable evidence directory
+        run: printf 'R2_EVIDENCE_DIR=%s\n' "$RUNNER_TEMP/r2-phase-g-evidence" >> "$GITHUB_ENV"
+      - name: Run the original workbook workload
+        shell: bash
+        run: |
+          mkdir -p "$R2_EVIDENCE_DIR/run"
+          candidate=$(git rev-parse HEAD)
+          test "$candidate" = 6458a349d68221e70a30a3d90fddd97bf094db42
+          test "$(git hash-object r2_ci_prepared_cut.h)" = d988a45b18b4ffe19224f0ae979b71cb6d0adf40
+          test "$(git hash-object r2_ci_prepared_delivery.h)" = fee3b072d0744910465163ce1e03403c3546646d
+          test "$(git hash-object r2_ci_prepared_open.h)" = 51b18893888ecf9676afd47dea2b02a5ad44a6b0
+          test "$(git hash-object r2_ci_prepared_source.h)" = ed15e0ab849512da45cece0bcbecc6a3a7dece41
+          test "$(git hash-object r2_evidence_sqlite.h)" = 31ef795c341ffeddd6585af6b769554fb3382a56
+          test "$(git hash-object r2_ci_prepared_role.h)" = 572801b42acb9395d0fe5dffcb1b52c5e17b0c2f
+          test "$(git hash-object tests/r2_cognitive_prepared_role_runtime.py)" = abc7858a1ff457e7aeb01f14129ea7257c75fce0
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          git cat-file -e d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc^{commit}
+          printf '%s\n' "$candidate" > "$R2_EVIDENCE_DIR/candidate"
+          python3 --version
+          cc --version
+          pkg-config --modversion sqlite3 libpulse libpulse-simple libcurl json-c openssl
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          result="$R2_EVIDENCE_DIR/run"
+          sanitize=()
+          if [[ "$WORKLOAD" == *-san ]]; then sanitize=(--sanitize); fi
+          v40=(--layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180)
+          case "$WORKLOAD" in
+            full-review|full-review-san|deferred-review|deferred-review-san) workload=(tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --scenario "${WORKLOAD%-san}" "${sanitize[@]}" --output-dir "$result") ;;
+            sqlite-profile) workload=(tests/r2_cognitive_reproducible_workload.py --candidate "$candidate" -- "${v40[@]}" --repeat 1 --drain-observer endpoints --sqlite-profile --output-dir "$result") ;;
+          esac
+          set +e
+          python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          exit "$status"
+      - name: Package evidence from the private fixture
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d "$R2_EVIDENCE_DIR" ]]; then
+            XZ_OPT=-1 tar --exclude=run/old --exclude=run/new --exclude=run/candidate --exclude=run/baseline -cJf "$RUNNER_TEMP/phase-g-$WORKLOAD.tar.xz" -C "$R2_EVIDENCE_DIR" .
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-g-${{ matrix.case }}
+          path: ${{ runner.temp }}/phase-g-${{ matrix.case }}.tar.xz
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 30
