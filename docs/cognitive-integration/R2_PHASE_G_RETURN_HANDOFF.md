@@ -2,6 +2,10 @@
 
 Branch `phase-g/migration-resource-evaluation-2026-12-13` in `Xylin48/R2-3PO`. Latest verified implementation and branch head before this documentation checkpoint `c7e4cd8ee694e4801b75fce8443e7c6543a7a49f`. Starting head `e8148298f94ae360adb8fb56d1d7212c9e01e7db`. No unpublished draft. Actual ledger **26/28 source-resolved (92.86%)**, E001 and C021 remain open.
 
+## Latest source trace
+
+Verified entry HEAD `7beecb280c9265e083221f9927fc6c93efce0d5a`. Extended decision and result replay use indexed exact receipt/checkpoint reads, the sealed stage cursor and at most three decision source slots. The per-thread pending ownership predicate is the next concrete lead: its knowledge and extended branches walk the global pending sets before checking the thread. That cost is bounded by the pending backlog, with terminal history excluded. Reversing the join can instead walk the thread's retained history. Trace the original state transitions and guarded workspace authorizers before selecting a per-thread index or changing ownership. No source edits or draft in this checkpoint. Latest implementation and ledger accounting are unchanged.
+
 ## Resume here
 
 - **E001:** The stage cursor trace is complete at source level. Durable verification reads one frame per unit, and the sealed freshness path uses the verified cursor row, indexed terminal extent, epoch and exact frame identity. Trace downstream extended result/decision and workspace/knowledge boundary callbacks for recurring history-dependent work outside those stage helpers. Check other ordinary bound mutation paths for an unguarded owner call that invalidates its reusable proof. Keep cold, changed-version and uncertain checks, exact role/job/receipt identities, independent transactions, and original G04.3/G11.7–10/G11.13 scope.
