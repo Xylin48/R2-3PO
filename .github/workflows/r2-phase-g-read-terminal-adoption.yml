@@ -1,4 +1,4 @@
-name: Read back retained terminal Phase G owner state
+name: Verify retained Phase G SQLite profiler counters
 on:
   push:
     branches: [phase-g/evidence-8720]
@@ -8,25 +8,20 @@ permissions:
 jobs:
   readback:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v5
-      - name: Verify exact native and model receipts from original archives
+      - name: Recompute stopped log profile counters
         shell: bash
         run: |
           base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/terminal-adoption-2026-12-21"
-          cd "$base/raw"
-          sha256sum -c archive-sha256.txt
-          cd "$GITHUB_WORKSPACE"
-          for item in streamed:c0b4578364ae60ccd98a5adc648f55e01fe32f55 typed:875c8cc506a9cfb9b5b1f3b48259f6e1ea55dbf6; do
-            name=${item%:*}
-            revision=${item#*:}
-            pinned="$RUNNER_TEMP/r2-readback-$name"
-            git fetch --depth=1 origin "$revision"
-            git worktree add --detach "$pinned" "$revision"
-            PYTHONPATH="$pinned/tests" python3 -B "$base/read-retained.py" "$base/raw" "$name" "$revision" "$base/$name-readback.json"
-          done
+          pinned="$RUNNER_TEMP/r2-profile-readback"
+          revision="875c8cc506a9cfb9b5b1f3b48259f6e1ea55dbf6"
+          git fetch --depth=1 origin "$revision"
+          git worktree add --detach "$pinned" "$revision"
+          PYTHONPATH="$pinned/tests" python3 -B "$base/read-retained.py" "$base/raw" typed-sqlite "$revision" "$base/profile-readback.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); (p,)=r.values(); assert len(p["layouts"])==3' "$base/profile-readback.json"
           test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
-          git add "$base/streamed-readback.json" "$base/typed-readback.json"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Bind terminal Phase G receipts to retained native owner and model bytes'
+          git add "$base/profile-readback.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Recompute successor SQLite profile totals from exact retained restart logs'
           git push origin HEAD:refs/heads/phase-g/evidence-8720

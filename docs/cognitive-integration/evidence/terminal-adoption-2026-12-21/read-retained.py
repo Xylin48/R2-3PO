@@ -57,9 +57,24 @@ def inspect(archive, root, revision):
                       acceptance_errors=report["acceptance_errors"], execution=body.get("execution"),
                       comparison=body.get("comparison"), layouts=[])
         for trial in body.get("results", []):
-            keys=("physical_layout","enabled","progress","closed_projection","sqlite_profile",
-                  "metrics","live_drain","scheduler")
-            result["layouts"].append({key:trial[key] for key in keys if key in trial})
+            layout = trial["physical_layout"]
+            observer = trial["drain_observer"]
+            name = f"{layout}-{observer}" if trial["enabled"] else "disabled"
+            if not trial["enabled"]:
+                continue
+            (restart_log,) = [path for path in root.rglob("restart.log") if path.parent.name == name]
+            from r2_cognitive_sqlite_profile import summarize_sqlite_profiles
+            profiles = summarize_sqlite_profiles(restart_log.read_text(errors="replace"), True)
+            assert profiles == trial["sqlite_profiles"]
+            derived = [role for role in profiles if role.startswith("derived-")]
+            assert derived and all(profiles[role]["profile_totals"] is not None for role in derived)
+            keys = ("vm_steps", "statements", "fullscan_steps", "elapsed_ns")
+            totals = {key:sum(profiles[role]["profile_totals"][key] for role in derived) for key in keys}
+            result["layouts"].append({"physical_layout":layout, "restart_log_sha256":digest(restart_log),
+                "derived_totals":totals, "profiles":profiles, "scheduler":trial["scheduler"],
+                "progress":trial.get("progress"), "closed_projection":trial.get("closed_projection"),
+                "drained":trial["live_drain"]["complete_at_last_sample"]})
+        assert len(result["layouts"]) == 3
         return result
     (journal,) = list(root.rglob("matrix.jsonl"))
     records = [json.loads(line) for line in journal.read_text().splitlines()]
