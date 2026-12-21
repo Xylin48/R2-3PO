@@ -159,12 +159,17 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next_proof(sqlit
 {
     if(!out) return R2_CI_PREPARED_DELIVERY_FAILED;
     *out=(R2CIPreparedGroup){0};
-    if(!m || !r2_ci_prepared_delivery_connections(source,target) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_DELIVERY_FAILED;
+    if(!m || !r2_ci_prepared_delivery_connections(source,target)) return R2_CI_PREPARED_DELIVERY_FAILED;
+    sqlite3_int64 source_start=sqlite3_total_changes64(source),target_start=sqlite3_total_changes64(target);
+    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_DELIVERY_FAILED;
     R2CIPreparedGroup g={0};R2CIPreparedCursor a={0},b={0},verify={0};int64_t head=0;
     R2CIPreparedDeliveryResult status=R2_CI_PREPARED_DELIVERY_FAILED;
     R2CIPreparedCutProof retained={0};int owned=0;
-    if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    int blocked=0,reserved=sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        blocked=r2_ci_prepared_second_reservation_blocked(source,target,reserved,source_start,target_start);
+        goto done;
+    }
     owned=r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,1);
     int next=1;
     if(owned) {a=proof->cursor;b=proof->target_cursor;head=proof->head;g=proof->pending;}
@@ -249,7 +254,7 @@ done:
     status=r2_ci_prepared_delivery_finish(source,target,status,&g,out);
     if(proof && status==R2_CI_PREPARED_DELIVERY_APPLIED && retained.valid &&
         !r2_ci_prepared_cut_release_versions(&retained)) *proof=retained;
-    else r2_ci_prepared_cut_proof_clear(proof);
+    else if(!blocked || status!=R2_CI_PREPARED_DELIVERY_FAILED) r2_ci_prepared_cut_proof_clear(proof);
     return status;
 }
 static inline R2CIPreparedDeliveryResult r2_ci_prepared_project_next(sqlite3 *source,sqlite3 *target,

@@ -122,6 +122,7 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
         sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL)) {
         r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_WRITE_FAILED;
     }
+    sqlite3_int64 source_start=sqlite3_total_changes64(source),target_start=sqlite3_total_changes64(target);
     int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
     if(reserved!=SQLITE_OK) {
         if(!r2_ci_prepared_reservation_blocked(source,target,reserved)) r2_ci_prepared_cut_proof_clear(proof);
@@ -129,9 +130,13 @@ static inline R2CIPreparedWriteResult r2_ci_prepared_write_current_proof(sqlite3
     }
     R2CIPreparedCursor before={0},source_after={0},target_after={0};
     R2CIPreparedWriteGuard g={0};R2CIPreparedReadGuard source_read={0};
-    int installed=0,source_guard=0,committed=0,cleanup=0,unchanged_retry=0;
-    if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_proof_tx(source,target,m,proof,&before) || r2_ci_prepared_write_guard_load(target,&g)) goto done;
+    int installed=0,source_guard=0,committed=0,cleanup=0,unchanged_retry=0,blocked=0;
+    reserved=sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        blocked=r2_ci_prepared_second_reservation_blocked(source,target,reserved,source_start,target_start);
+        goto done;
+    }
+    if(r2_ci_prepared_current_proof_tx(source,target,m,proof,&before) || r2_ci_prepared_write_guard_load(target,&g)) goto done;
     /* A clean authenticated starting snapshot plus enabled SQLite FK
        enforcement preserves that invariant through the guarded write.
        Deferred constraints still have to pass the actual COMMIT. Without
@@ -199,7 +204,7 @@ done:
     r2_ci_prepared_write_guard_free(&g);
     if(r2_ci_prepared_rollback_owned(target)) cleanup=1;
     if(r2_ci_prepared_rollback_owned(source)) cleanup=1;
-    if(cleanup || (!committed && (!unchanged_retry || r2_ci_prepared_cut_release_versions(proof))))
+    if(cleanup || (!committed && !blocked && (!unchanged_retry || r2_ci_prepared_cut_release_versions(proof))))
         r2_ci_prepared_cut_proof_clear(proof);
     if(committed) return cleanup?R2_CI_PREPARED_WRITE_COMMITTED_RELEASE_FAILED:R2_CI_PREPARED_WRITE_COMMITTED;
     return cleanup?R2_CI_PREPARED_WRITE_CLEANUP_FAILED:R2_CI_PREPARED_WRITE_FAILED;

@@ -335,14 +335,20 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
 {
     if(!out) return R2_CI_PREPARED_SOURCE_FAILED;
     *out=(R2CIPreparedGroup){0};
-    if(!m || !write || !r2_ci_prepared_delivery_connections(source,target) ||
-        sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_SOURCE_FAILED;
+    if(!m || !write || !r2_ci_prepared_delivery_connections(source,target)) return R2_CI_PREPARED_SOURCE_FAILED;
+    sqlite3_int64 source_start=sqlite3_total_changes64(source),target_start=sqlite3_total_changes64(target);
+    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_SOURCE_FAILED;
     R2CIPreparedCursor cut={0},verified={0};R2CIPreparedGroup group={0};int committed=0,reusable=0,rollback_retry=0;
     R2CIPreparedReadGuard target_guard={0};int target_guard_installed=0,guard_cleanup=0;
     R2CIPreparedStageWitness stage={0};R2CIPreparedCutProof start={0},next={0};
     R2CIPreparedProjectionTrace preview_trace={0};
     R2CIPreparedSourceResult status=R2_CI_PREPARED_SOURCE_FAILED;
-    if(sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(source,target,m,proof,&cut)) goto done;
+    int blocked=0,reserved=sqlite3_exec(target,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        blocked=r2_ci_prepared_second_reservation_blocked(source,target,reserved,source_start,target_start);
+        goto done;
+    }
+    if(r2_ci_prepared_current_proof_tx(source,target,m,proof,&cut)) goto done;
     /* A retained clean starting target can be restored by rolling back
        the preview. Otherwise the original independent delivery checks
        are still necessary before publishing an owned pending proof. */
@@ -435,7 +441,7 @@ done:
     if(proof && (committed || rollback_retry) && !a && !b && !guard_cleanup &&
         next.valid && !r2_ci_prepared_cut_release_versions(&next))
         *proof=next;
-    else r2_ci_prepared_cut_proof_clear(proof);}
+    else if(!blocked || a || b || guard_cleanup) r2_ci_prepared_cut_proof_clear(proof);}
     if(committed) *out=group;
     return status;
 }

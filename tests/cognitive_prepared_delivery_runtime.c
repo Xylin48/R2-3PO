@@ -34,6 +34,29 @@ static int blocked_reservation(sqlite3 *source,sqlite3 *target,const R2CIPrepare
     if(other && sqlite3_close(other)!=SQLITE_OK) ok=0;
     return ok;
 }
+static int reject_source_if_called(R2CIPreparedSourceWriter *w,void *context)
+{(void)w;(*(int *)context)++;return -1;}
+static int blocked_target_reservation(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof)
+{
+    sqlite3 *other=NULL;R2CIPreparedGroup out={0};
+    R2CIPreparedCutProof prior=*proof;
+    int called=0;
+    int ok=sqlite3_open_v2(sqlite3_db_filename(target,"main"),&other,SQLITE_OPEN_READWRITE,NULL)==SQLITE_OK &&
+        sqlite3_exec(other,"BEGIN IMMEDIATE;",NULL,NULL,NULL)==SQLITE_OK &&
+        sqlite3_busy_timeout(target,0)==SQLITE_OK &&
+        r2_ci_prepared_write_current_proof(source,target,m,proof,reject_if_called,&called)==R2_CI_PREPARED_WRITE_FAILED &&
+        r2_ci_prepared_write_source_proof(source,target,m,proof,reject_source_if_called,&called,&out)==R2_CI_PREPARED_SOURCE_FAILED &&
+        !out.first && !out.last &&
+        r2_ci_prepared_project_next_proof(source,target,m,proof,&out)==R2_CI_PREPARED_DELIVERY_FAILED &&
+        !out.first && !out.last && !called && proof->valid &&
+        proof->phase==prior.phase && proof->fk_checked==prior.fk_checked &&
+        r2_ci_prepared_cut_version_equal(&proof->version[0],&prior.version[0]) &&
+        r2_ci_prepared_cut_version_equal(&proof->version[1],&prior.version[1]) &&
+        r2_ci_prepared_delivery_connections(source,target);
+    if(other && r2_ci_prepared_rollback_owned(other)) ok=0;
+    if(other && sqlite3_close(other)!=SQLITE_OK) ok=0;
+    return ok;
+}
 static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,int replay,const char *target_path,R2CIPreparedGroup *out)
 {
     R2CIPreparedCutProof proof={0};Trace scans={0};int rc=-99,fk_status=0;
@@ -64,7 +87,8 @@ static int owned_backlog(sqlite3 *source,sqlite3 *target,const R2CIPreparedManif
     if(r2_ci_prepared_open_state_proof_checked(source,target,m,1,&proof)!=initial || scans.prefix!=1 || !scans.fk) goto done;
     int reusable=proof.valid;
     if(reusable && (proof.phase!=(replay?2:1) || proof.pending.last>=proof.head || !proof.checked_span_width || proof.direct_preview || proof.canonical_preview)) goto done;
-    if(reusable && !blocked_reservation(source,target,m,&proof)) goto done;
+    if(reusable && (!blocked_reservation(source,target,m,&proof) ||
+        !blocked_target_reservation(source,target,m,&proof))) goto done;
     if(sqlite3_trace_v2(source,SQLITE_TRACE_STMT,trace_prefix,&scans)!=SQLITE_OK) goto done;
     scans=(Trace){0};
     for(int i=replay;i<4;i++) {

@@ -16,6 +16,19 @@ static inline int r2_ci_prepared_reservation_blocked(sqlite3 *source,sqlite3 *ta
         sqlite3_txn_state(source,"main")==SQLITE_TXN_NONE &&
         sqlite3_txn_state(target,"main")==SQLITE_TXN_NONE;
 }
+/* No owner SQL has run between these two reservations. Preserve an old
+ * witness only after clean release, never certify a new cut here. The
+ * next actual pinned operation must authenticate both versions. */
+static inline int r2_ci_prepared_second_reservation_blocked(sqlite3 *source,sqlite3 *target,int rc,
+    sqlite3_int64 source_changes,sqlite3_int64 target_changes)
+{
+    int primary=rc&0xff;
+    return (primary==SQLITE_BUSY || primary==SQLITE_LOCKED) &&
+        !sqlite3_get_autocommit(source) && sqlite3_txn_state(source,"main")==SQLITE_TXN_WRITE &&
+        sqlite3_get_autocommit(target) && sqlite3_txn_state(target,"main")==SQLITE_TXN_NONE &&
+        !sqlite3_next_stmt(source,NULL) && !sqlite3_next_stmt(target,NULL) &&
+        sqlite3_total_changes64(source)==source_changes && sqlite3_total_changes64(target)==target_changes;
+}
 
 /* Canonical schema and row digests match the detached Python projection.
  * This validates a current cut, never supplies a missing group or ACK.
