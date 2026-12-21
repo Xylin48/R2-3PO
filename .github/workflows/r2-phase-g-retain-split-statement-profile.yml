@@ -1,0 +1,41 @@
+name: Preserve matched split-layout statement profiles
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-split-statement-profile.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact original statement profile ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          stage="$RUNNER_TEMP/r2-matched-statement-profile"
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/split-statement-comparison-2026-12-21/raw"
+          mkdir -p "$stage" "$dest"
+          cd "$stage"
+          while read -r file id digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file.zip"
+            printf '%s  %s\n' "$digest" "$file.zip" | sha256sum -c -
+            unzip -tq "$file.zip"
+            cp "$file.zip" "$dest/"
+          done <<'ARTIFACTS'
+          before-one-file-statement-profile 17478376254 3b3dd611136393c8e5046d1c81869c5bab9360700fde11add121131fef4ca875
+          before-four-file-statement-profile 17478352559 d32214e657fb061094e719ac3163ecfa4b1a006a256f617278b45eedca38ad43
+          after-one-file-statement-profile 17478613451 ce63aa9c1dae63ac913f05c171d576a81c9e2326f19185c66a7a6da4e30ab85f
+          after-four-file-statement-profile 17477568341 14a8273da4da897f22e5f5ad03a3a72140fbe654636d93488e3fd9ced46a143f
+          ARTIFACTS
+          sha256sum ./*.zip > "$dest/archive-sha256.txt"
+          cd "$GITHUB_WORKSPACE"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve exact matched split-layout statement profile ZIPs'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin "phase-g/evidence-8720"
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
