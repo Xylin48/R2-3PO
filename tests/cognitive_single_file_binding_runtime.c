@@ -402,6 +402,51 @@ static int deny_reasoning_operation(void *context,int action,const char *table,c
 }
 
 
+/* Count the exact original sealed-catalog statement. The plan must
+ * still authenticate the full selection, but cannot rescan that same
+ * immutable catalog at every nested reader in a single read snapshot. */
+static int trace_reasoning_catalog(unsigned mask,void *context,void *statement,void *unused)
+{
+    (void)unused;
+    const char *sql=mask==SQLITE_TRACE_STMT?sqlite3_sql(statement):NULL;
+    if(sql && !strcmp(sql,"SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
+            "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;"))
+        (*(unsigned *)context)++;
+    return 0;
+}
+
+static int exercise_reasoning_read_plan(const R2CISingleSelection *v,const R2CIThread *original)
+{
+    sqlite3 *db=v->db;
+    R2CIReasoningInput plan={0};R2CIThread thread={0};
+    unsigned scans=0;
+    sqlite3_int64 changes=sqlite3_total_changes64(db);
+    if(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,trace_reasoning_catalog,&scans)!=SQLITE_OK) return -1;
+    R2CIConceptContinuation observed={0};
+    int rc=r2_ci_single_file_reasoning_preflight(db,&v->expected,original->id,original->version,&observed);
+    int ok=rc==1 && scans==1 && r2_ci_thread_equal(&observed.thread,original) &&
+        sqlite3_get_autocommit(db) && sqlite3_total_changes64(db)==changes;
+    scans=0;
+    if(ok && sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK) {
+        rc=r2_ci_single_file_reasoning_plan_tx(v,&thread,&plan);
+        ok=rc==0 && scans==1 && r2_ci_thread_equal(&thread,original) &&
+            plan.thread==original->id && plan.version==original->version &&
+            sqlite3_txn_state(db,"main")==SQLITE_TXN_READ && sqlite3_total_changes64(db)==changes;
+        if(r2_ci_finish(db,ok)) ok=0;
+    } else ok=0;
+    /* A second read transaction cannot reuse the earlier proof. A bad
+       externally supplied catalog must fail before returning a plan. */
+    R2CISingleSelection wrong=*v;wrong.expected.catalog[0]^=1;
+    scans=0;
+    if(ok && sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK) {
+        rc=r2_ci_single_file_reasoning_plan_tx(&wrong,&thread,&plan);
+        ok=rc==-1 && scans==1 && !plan.thread && !thread.id;
+        if(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_OK) ok=0;
+    } else ok=0;
+    if(sqlite3_trace_v2(db,0,NULL,NULL)!=SQLITE_OK) ok=0;
+    return ok && sqlite3_get_autocommit(db) && sqlite3_total_changes64(db)==changes?0:-1;
+}
+
 /* Drive the actual input encoder and response parser, rather than
  * inventing a decision from the selected registry rows. */
 static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,const R2CIThread *original,
@@ -415,6 +460,7 @@ static int exercise_selected_reasoning_publish(const R2CISingleSelection *v,cons
     R2CIThread current={0};R2CIConceptContinuation continuation={0};
     R2CISingleFileExpected wrong=v->expected;wrong.catalog[0]^=1;
     int changes=sqlite3_total_changes(db);
+    if(exercise_reasoning_read_plan(v,original)) goto done;
     if(r2_ci_single_file_reasoning_preflight(db,&wrong,original->id,original->version,&continuation)!=-1 ||
         continuation.thread.id || !sqlite3_get_autocommit(db) ||
         r2_ci_single_file_reasoning_preflight(db,&v->expected,original->id,original->version+1,&continuation)!=0 ||
