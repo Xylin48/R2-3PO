@@ -110,13 +110,14 @@ static inline int r2_evidence_copy_field(sqlite3_stmt *st, int column,
 #define R2_EVIDENCE_SIMPLE_RANGE(table) \
     " FROM main." table " WHERE id>?1 AND id<=?2 ORDER BY id LIMIT ?3;"
 
-static inline int r2_evidence_queries(R2EvidenceOwner owner,int turns_only,
-    const char **raw,const char **metadata,size_t *fields)
+static inline int r2_evidence_queries_with_ids(R2EvidenceOwner owner,int turns_only,
+    const char **raw,const char **metadata,const char **identity,size_t *fields)
 {
     switch(owner) {
     case R2_EVIDENCE_MEMORY:
         *raw="SELECT id" R2_EVIDENCE_MEMORY_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("memories");
         *metadata="SELECT id,0" R2_EVIDENCE_MEMORY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SIMPLE_RANGE("memories");
+        if(identity) *identity="SELECT id" R2_EVIDENCE_SIMPLE_RANGE("memories");
         *fields=R2_EVIDENCE_MEMORY_FIELDS;return 0;
     case R2_EVIDENCE_LIFE_LOG:
         *raw=turns_only?
@@ -129,22 +130,30 @@ static inline int r2_evidence_queries(R2EvidenceOwner owner,int turns_only,
             R2_EVIDENCE_LOG_FROM R2_EVIDENCE_LOG_RANGE " AND " R2_EVIDENCE_LOG_TURN_FILTER("e.") R2_EVIDENCE_LOG_ORDER:
             "SELECT e.id,0" R2_EVIDENCE_LOG_COLUMNS(R2_EVIDENCE_COST_COLUMN) R2_EVIDENCE_LOG_TURN_METADATA
             R2_EVIDENCE_LOG_FROM R2_EVIDENCE_LOG_RANGE R2_EVIDENCE_LOG_ORDER;
+        if(identity) *identity=turns_only?
+            "SELECT e.id" R2_EVIDENCE_LOG_FROM R2_EVIDENCE_LOG_RANGE " AND "
+            R2_EVIDENCE_LOG_TURN_FILTER("e.") R2_EVIDENCE_LOG_ORDER:
+            "SELECT e.id" R2_EVIDENCE_LOG_FROM R2_EVIDENCE_LOG_RANGE R2_EVIDENCE_LOG_ORDER;
         *fields=R2_EVIDENCE_LOG_FIELDS;return 0;
     case R2_EVIDENCE_DIARY:
         *raw="SELECT d.id" R2_EVIDENCE_DIARY_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_DIARY_FROM;
         *metadata="SELECT d.id,0" R2_EVIDENCE_DIARY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_DIARY_FROM;
+        if(identity) *identity="SELECT d.id" R2_EVIDENCE_DIARY_FROM;
         *fields=R2_EVIDENCE_DIARY_FIELDS;return 0;
     case R2_EVIDENCE_VISUAL:
         *raw="SELECT id" R2_EVIDENCE_VISUAL_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("r2_visual_experiences");
         *metadata="SELECT id,0" R2_EVIDENCE_VISUAL_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SIMPLE_RANGE("r2_visual_experiences");
+        if(identity) *identity="SELECT id" R2_EVIDENCE_SIMPLE_RANGE("r2_visual_experiences");
         *fields=R2_EVIDENCE_VISUAL_FIELDS;return 0;
     case R2_EVIDENCE_SENSORY_INDEX:
         *raw="SELECT j.event_id" R2_EVIDENCE_SENSORY_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SENSORY_FROM;
         *metadata="SELECT j.event_id,0" R2_EVIDENCE_SENSORY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SENSORY_FROM;
+        if(identity) *identity="SELECT j.event_id" R2_EVIDENCE_SENSORY_FROM;
         *fields=R2_EVIDENCE_SENSORY_FIELDS;return 0;
     case R2_EVIDENCE_LIFE_LINK:
         *raw="SELECT id" R2_EVIDENCE_LINK_COLUMNS(R2_EVIDENCE_RAW_COLUMN) R2_EVIDENCE_SIMPLE_RANGE("r2_log_links");
         *metadata="SELECT id,0" R2_EVIDENCE_LINK_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_SIMPLE_RANGE("r2_log_links");
+        if(identity) *identity="SELECT id" R2_EVIDENCE_SIMPLE_RANGE("r2_log_links");
         *fields=R2_EVIDENCE_LINK_FIELDS;return 0;
     case R2_EVIDENCE_ACTIVITY:
         *raw="SELECT a.id" R2_EVIDENCE_ACTIVITY_COLUMNS(R2_EVIDENCE_RAW_COLUMN)
@@ -152,10 +161,15 @@ static inline int r2_evidence_queries(R2EvidenceOwner owner,int turns_only,
         /* The additional boundary expression is always integer/NULL,
            and has no adapter-owned text or blob cost. */
         *metadata="SELECT a.id,0" R2_EVIDENCE_ACTIVITY_COLUMNS(R2_EVIDENCE_COST_COLUMN) ",0" R2_EVIDENCE_ACTIVITY_FROM;
+        if(identity) *identity="SELECT a.id" R2_EVIDENCE_ACTIVITY_FROM;
         *fields=R2_EVIDENCE_ACTIVITY_FIELDS;return 0;
     default:return -1;
     }
 }
+/* Keep the existing internal query selection interface. */
+static inline int r2_evidence_queries(R2EvidenceOwner owner,int turns_only,
+    const char **raw,const char **metadata,size_t *fields)
+{return r2_evidence_queries_with_ids(owner,turns_only,raw,metadata,NULL,fields);}
 #undef R2_EVIDENCE_RAW_COLUMN
 #undef R2_EVIDENCE_COST_COLUMN
 #undef R2_EVIDENCE_MEMORY_COLUMNS
@@ -175,6 +189,17 @@ static inline int r2_evidence_queries(R2EvidenceOwner owner,int turns_only,
 #undef R2_EVIDENCE_ACTIVITY_BOUNDARIES
 #undef R2_EVIDENCE_SIMPLE_RANGE
 
+static inline int r2_evidence_snapshot_isolated(sqlite3 *db)
+{
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"PRAGMA read_uncommitted;",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int isolated=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+        sqlite3_column_int(st,0)==0;
+    if(rc==SQLITE_ROW) rc=sqlite3_step(st);
+    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    return isolated;
+}
+
 /* SQLite 3.43+ can obtain octet_length() of a stored TEXT/BLOB column
  * from record metadata without reading the value's overflow pages.
  * UTF-8 is required: a UTF-16 storage length is not the number of bytes
@@ -192,13 +217,7 @@ static inline int r2_evidence_metadata_supported(sqlite3 *db)
     if(encoding) rc=sqlite3_step(st);else rc=SQLITE_ERROR;
     if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
     if(!utf8) return 0;
-    st=NULL;rc=sqlite3_prepare_v2(db,"PRAGMA read_uncommitted;",-1,&st,NULL);
-    if(rc==SQLITE_OK) rc=sqlite3_step(st);
-    int isolated=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
-        sqlite3_column_int(st,0)==0;
-    if(rc==SQLITE_ROW) rc=sqlite3_step(st);
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
-    return isolated;
+    return r2_evidence_snapshot_isolated(db);
 }
 
 static inline int r2_evidence_bind_range(sqlite3_stmt *st,int64_t after,int64_t through,int limit)
@@ -294,6 +313,35 @@ done:
     return status;
 }
 
+/* Older SQLite and UTF-16 stores still require exact native payload
+ * conversion for admitted rows. A full page needs only an identity
+ * lookahead, however, not the next potentially enormous native value.
+ * Replay the bounded identity prefix in the SAME pinned snapshot;
+ * preserve duplicate joined-ID detection (including the lookahead)
+ * rather than skipping duplicate IDs with a fresh after_id cursor. */
+static inline int r2_evidence_identity_lookahead_sqlite(sqlite3 *db,const char *ids,
+    int64_t after,int64_t through,size_t limit,R2EvidencePage *page)
+{
+    if(!page || page->count!=limit || !ids) return -1;
+    sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,ids,-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=r2_evidence_bind_range(st,after,through,(int)limit+1);
+    int ok=rc==SQLITE_OK && sqlite3_column_count(st)==1;
+    for(size_t i=0;ok && i<limit;i++) {
+        rc=sqlite3_step(st);
+        ok=rc==SQLITE_ROW && sqlite3_column_type(st,0)==SQLITE_INTEGER &&
+            sqlite3_column_int64(st,0)==page->records[i].id;
+    }
+    if(ok) {
+        rc=sqlite3_step(st);
+        if(rc==SQLITE_ROW) {
+            int64_t id=sqlite3_column_int64(st,0);
+            ok=sqlite3_column_type(st,0)==SQLITE_INTEGER && id>page->next_after_id && id<=through;
+            if(ok) {page->has_more=1;rc=sqlite3_step(st);}
+        }
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && ok && rc==SQLITE_DONE?0:-1;
+}
+
 /* Internal: caller owns the statement or an explicitly opened read transaction.
  * Return -2 if the first complete record cannot fit, -1 for other errors.
  * A later oversized row is deferred to the next page, never truncated. */
@@ -309,20 +357,30 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
         !limit || limit > R2_EVIDENCE_MAX_PAGE || (turns_only != 0 && turns_only != 1) ||
         (turns_only && owner != R2_EVIDENCE_LIFE_LOG)) return -1;
 
-    const char *sql=NULL,*metadata=NULL;size_t fields=0;
-    if(r2_evidence_queries(owner,turns_only,&sql,&metadata,&fields) || fields>R2_EVIDENCE_MAX_FIELDS) return -1;
+    const char *sql=NULL,*metadata=NULL,*identity=NULL;size_t fields=0;
+    if(r2_evidence_queries_with_ids(owner,turns_only,&sql,&metadata,&identity,&fields) ||
+        fields>R2_EVIDENCE_MAX_FIELDS) return -1;
     int supported=r2_evidence_metadata_supported(connection);
     if(supported<0) return -1;
     if(supported) return r2_evidence_read_metadata_sqlite(connection,sql,metadata,owner,
         after_id,through_id,limit,payload_budget,fields,page,oversized);
 
-    /* Compatibility reader: exact output and cursor semantics, with the
-       original SQLite-owned materialization cost on unsupported builds. */
+    /* Preserve exact output and cursor semantics on older libraries and
+       encodings. With a pinned isolated snapshot, avoid raw lookahead
+       even when byte-cost metadata is unavailable. A read-uncommitted
+       connection retains the original single-statement reader. */
+    int isolated=r2_evidence_snapshot_isolated(connection);
+    if(isolated<0) return -1;
+    int own=isolated && sqlite3_get_autocommit(connection) &&
+        sqlite3_txn_state(connection,"main")==SQLITE_TXN_NONE;
+    if(own && sqlite3_exec(connection,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2EvidencePayloadLimit rejected={0};
+    int status=-1;
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(connection, sql, -1, &st, NULL);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 1, after_id);
     if (rc == SQLITE_OK) rc = sqlite3_bind_int64(st, 2, through_id);
-    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, (int)limit + 1);
+    if (rc == SQLITE_OK) rc = sqlite3_bind_int(st, 3, (int)limit + (isolated?0:1));
     if (rc == SQLITE_OK && sqlite3_column_count(st) != (int)fields + 1)
         rc = SQLITE_ERROR;
     if (rc != SQLITE_OK) goto fail;
@@ -357,7 +415,6 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
             *record = (R2EvidenceRecord){0};
             --page->count;
             if (!page->count) {
-                R2EvidencePayloadLimit rejected = {0};
                 if (oversized && owner == R2_EVIDENCE_LIFE_LOG) {
                     int column = R2_EVIDENCE_LOG_TYPE + 1;
                     int type = sqlite3_column_type(st, column);
@@ -369,11 +426,8 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
                         sqlite3_column_bytes(st, column) == (int)sizeof(turn) - 1 &&
                         !memcmp(kind, turn, sizeof(turn) - 1);
                 }
-                int finished = sqlite3_finalize(st);
-                r2_evidence_release(page);
-                if (finished != SQLITE_OK) return -1;
-                if (oversized) *oversized = rejected;
-                return R2_EVIDENCE_PAYLOAD_TOO_LARGE;
+                status=R2_EVIDENCE_PAYLOAD_TOO_LARGE;
+                goto finish;
             }
             page->has_more = 1;
             rc = SQLITE_DONE;
@@ -383,15 +437,26 @@ static inline int r2_evidence_read_snapshot_budget_mode_sqlite(sqlite3 *connecti
         page->next_after_id = id;
     }
     if (rc != SQLITE_DONE) goto fail;
-    if (sqlite3_finalize(st) != SQLITE_OK) {
-        st = NULL;
-        goto fail;
-    }
-    return 0;
+    status=0;
+    goto finish;
 fail:
-    sqlite3_finalize(st);
-    r2_evidence_release(page);
-    return -1;
+    status=-1;
+finish:
+    if(sqlite3_finalize(st)!=SQLITE_OK) status=-1;
+    if(!status && isolated && page->count==limit && !page->has_more &&
+        r2_evidence_identity_lookahead_sqlite(connection,identity,after_id,through_id,limit,page)) status=-1;
+    if(own) {
+        if((status==0 || status==R2_EVIDENCE_PAYLOAD_TOO_LARGE) &&
+            sqlite3_exec(connection,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(connection)) {
+            /* Successful read-only release. */
+        } else {
+            if(!sqlite3_get_autocommit(connection)) (void)sqlite3_exec(connection,"ROLLBACK;",NULL,NULL,NULL);
+            status=-1;
+        }
+    }
+    if(status) r2_evidence_release(page);
+    if(status==R2_EVIDENCE_PAYLOAD_TOO_LARGE && oversized) *oversized=rejected;
+    return status;
 }
 
 static inline int r2_evidence_read_snapshot_budget_detail_sqlite(sqlite3 *connection,
