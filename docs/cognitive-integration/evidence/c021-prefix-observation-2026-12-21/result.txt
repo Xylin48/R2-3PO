@@ -1,0 +1,3 @@
+sqlite=3.46.1 source=2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1
+UTF-16be cases=65536 storage_different=0 prefix_different=0
+UTF-16le cases=65536 storage_different=0 prefix_different=0
