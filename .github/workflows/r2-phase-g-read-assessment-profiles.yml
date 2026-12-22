@@ -47,8 +47,9 @@ jobs:
               with zipfile.ZipFile(archive) as z:
                   assert z.testzip() is None
                   log=z.read("resume.log")
-                  before=json.loads(z.read("before.json"))
-                  after=json.loads(z.read("after.json"))
+                  # The original workflow wrote a literal backslash-n after each JSON document.
+                  before=json.loads(z.read("before.json").removesuffix(b"\\n"))
+                  after=json.loads(z.read("after.json").removesuffix(b"\\n"))
                   diff=z.read("instrumentation.diff")
                   assert diff.count(b"diff --git ")==1 and b"r2_sqlite_profile.h" in diff
                   assert "[R2-3PO shut down.]" in log.decode()
