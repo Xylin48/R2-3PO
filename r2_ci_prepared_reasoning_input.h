@@ -80,16 +80,17 @@ typedef struct {
     int final,cleanup;
     R2CIPreparedReasonInputStatus status;
 } R2CIPreparedReasoningPlan;
-static inline int r2_ci_prepared_reasoning_plan_tx(R2CIPreparedReasoningPlan *c,const R2CIPreparedKnowledgeReadCut *cut)
+static inline int r2_ci_prepared_reasoning_plan_using_tx(R2CIPreparedReasoningPlan *c,
+    R2CIIndexBinding layout,const void *expected)
 {
     R2CIPreparedConnections *p=c->p;const R2CIConceptSelection *s=c->s;
     R2CIReasoningInput *v=c->input;sqlite3 *work=p->work,*index=p->knowledge;
-    R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_current_using_tx(p,s,r2_ci_prepared_knowledge_read_bound,cut);
+    R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_current_using_tx(p,s,layout,expected);
     if(rc!=R2_CI_PREPARED_CONCEPT_PROGRESS) {c->status=r2_ci_prepared_reason_input_status(rc);return rc<0?-1:1;}
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
     R2CIConceptReview current={0};
     R2CIConceptRefreshResult result=r2_ci_concept_refresh_finish_owned_tx(index,&s->refresh,
-        r2_ci_prepared_knowledge_read_bound,cut,&tokens,&current);
+        layout,expected,&tokens,&current);
     if(result==R2_CI_CONCEPT_REFRESH_ERROR) return -1;
     if(result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(&current,&s->review)) {
         c->status=R2_CI_PREPARED_REASON_INPUT_RETRY;return 1;
@@ -107,7 +108,7 @@ static inline int r2_ci_prepared_reasoning_plan_tx(R2CIPreparedReasoningPlan *c,
         (cumulative.start && cumulative.done==cumulative.total &&
          r2_ci_synthesis_plan_tx(work,s,&cumulative,&synthesis)<0)) return -1;
     n=r2_ci_extended_attention_owned_tx(work,index,s->thread,s->version,&current,0,
-        r2_ci_prepared_knowledge_read_bound,cut,&attention);
+        layout,expected,&attention);
     if(n<0) return -1;
     if(n==R2_CI_EXT_PROGRESS_PENDING || !r2_ci_extended_attention_same(&attention,&s->extended)) {
         c->status=R2_CI_PREPARED_REASON_INPUT_RETRY;return 1;
@@ -135,7 +136,7 @@ static inline int r2_ci_prepared_reasoning_plan_tx(R2CIPreparedReasoningPlan *c,
         !s->refresh.sources.comparison_older && v->endpoint_slots[0] && v->endpoint_slots[1] &&
         v->endpoint_slots[0]!=v->endpoint_slots[1] && r2_ci_meta_basis_state(&current.review)!=R2_CI_ORIGIN_CURRENT;
     if(r2_ci_adoption_named_using_tx(index,&current,&v->adoption,R2_CI_MANIFEST_NAMES_LEGACY,
-        r2_ci_prepared_knowledge_read_bound,cut,&tokens)<0) return -1;
+        layout,expected,&tokens)<0) return -1;
     v->adopt_allowed=v->adoption.state!=R2_CI_ADOPTION_CURRENT &&
         r2_ci_meta_learning_eligibility(&current.review)==R2_CI_LEARN_ELIGIBLE &&
         r2_ci_knowledge_complete_input(&s->refresh.sources,considered,v->count);
@@ -153,19 +154,23 @@ static inline int r2_ci_prepared_reasoning_plan_tx(R2CIPreparedReasoningPlan *c,
         R2CICoordinator binding=r2_ci_prepared_extended_binding(&p->manifest);
         unsigned char placement[32];r2_ci_prepared_selection_placement(&p->manifest,placement);
         n=r2_ci_extended_offer_owned_tx(work,index,&binding,s->thread,s->version,&current,
-            r2_ci_prepared_knowledge_read_bound,cut,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&v->extended_offer);
+            layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&v->extended_offer);
         if(n<0) return -1;
         v->extended_adopt_allowed=n;
     }
     c->status=R2_CI_PREPARED_REASON_INPUT_READY;return 0;
 }
+/* The save owner may write the workspace and must retain the original
+ * complete role checks. Only the read callback receives the scoped cut. */
+static inline int r2_ci_prepared_reasoning_plan_tx(R2CIPreparedReasoningPlan *c)
+{return r2_ci_prepared_reasoning_plan_using_tx(c,r2_ci_prepared_knowledge_bound_tx,&c->p->manifest);}
 static inline int r2_ci_prepared_reasoning_plan_read(sqlite3 *index,void *context,const R2CIPreparedKnowledgeReadCut *cut)
 {
     R2CIPreparedReasoningPlan *c=context;R2CIPreparedConnections *p=c->p;
     if(index!=p->knowledge || sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     R2CIPreparedAuxBinding binding={0};int n=-1;
     if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding))
-        n=r2_ci_prepared_reasoning_plan_tx(c,cut);
+        n=r2_ci_prepared_reasoning_plan_using_tx(c,r2_ci_prepared_knowledge_read_bound,cut);
     if(r2_ci_prepared_rollback_owned(p->work)) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};c->cleanup=1;return -1;}
     return n;
 }
