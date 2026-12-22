@@ -1,0 +1,430 @@
+{
+  "candidate-0": {
+    "attempts": {
+      "formation": 18,
+      "reasoning": 16
+    },
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        363,
+        4185
+      ],
+      "job_states": {
+        "1": 31,
+        "5": 383
+      }
+    },
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "diagnostic_status": "stopped",
+    "gaps_ms": [
+      8182,
+      8137,
+      8019,
+      8046,
+      8069,
+      8045,
+      8105,
+      8183,
+      8075,
+      8106,
+      8144,
+      8067,
+      8086,
+      8079,
+      8080
+    ],
+    "lanes": {
+      "1": 345,
+      "2": 345,
+      "3": 345,
+      "4": 345,
+      "5": 345,
+      "6": 345,
+      "7": 345,
+      "8": 345,
+      "9": 345,
+      "10": 345,
+      "11": 345,
+      "12": 344,
+      "14": 344,
+      "15": 344,
+      "16": 344,
+      "17": 69,
+      "18": 558
+    },
+    "median_gap_ms": 8080,
+    "median_ready_ms": 2977,
+    "native_conversation_rows": 4230,
+    "ready_ms": [
+      4937,
+      3623,
+      3596,
+      3380,
+      2948,
+      2924,
+      2985,
+      2888,
+      2840,
+      2842,
+      2934,
+      3076,
+      3008,
+      2977,
+      2956
+    ],
+    "sanitize": false,
+    "source": "21fb0461a32ca807c67fda6e0627370c236daa82",
+    "stopped_counts": {
+      "ci_extended_assessment": 15,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0
+    },
+    "transcript_records": 171
+  },
+  "candidate-1": {
+    "attempts": {
+      "formation": 26,
+      "reasoning": 7
+    },
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 9,
+          "admitted": 30,
+          "historical_acknowledged": 9,
+          "historical_admitted": 30,
+          "historical_only": 0,
+          "historical_published": 9,
+          "observed_current": 30,
+          "published": 9,
+          "remaining": 25,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 9,
+          "admitted": 29,
+          "historical_acknowledged": 9,
+          "historical_admitted": 29,
+          "historical_only": 0,
+          "historical_published": 9,
+          "observed_current": 29,
+          "published": 9,
+          "remaining": 25,
+          "total": 34
+        }
+      },
+      "feed": [
+        46,
+        4185
+      ],
+      "job_states": {
+        "1": 54,
+        "5": 59
+      }
+    },
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "diagnostic_status": "stopped",
+    "gaps_ms": [
+      12256,
+      25467,
+      16595,
+      20549,
+      21162,
+      16230
+    ],
+    "lanes": {
+      "1": 30,
+      "2": 29,
+      "3": 29,
+      "4": 29,
+      "5": 29,
+      "6": 29,
+      "7": 29,
+      "8": 29,
+      "9": 29,
+      "10": 29,
+      "11": 29,
+      "12": 29,
+      "14": 29,
+      "15": 29,
+      "16": 29,
+      "17": 59,
+      "18": 248
+    },
+    "median_gap_ms": 18572.0,
+    "median_ready_ms": 15701.5,
+    "native_conversation_rows": 4230,
+    "ready_ms": [
+      10696,
+      24277,
+      13065,
+      18393,
+      18133,
+      13270
+    ],
+    "sanitize": true,
+    "source": "21fb0461a32ca807c67fda6e0627370c236daa82",
+    "stopped_counts": {
+      "ci_extended_assessment": 7,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0
+    },
+    "transcript_records": 169
+  },
+  "control-0": {
+    "attempts": {
+      "formation": 20,
+      "reasoning": 14
+    },
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        393,
+        4185
+      ],
+      "job_states": {
+        "1": 33,
+        "5": 411
+      }
+    },
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "diagnostic_status": "stopped",
+    "gaps_ms": [
+      12307,
+      8113,
+      8038,
+      8182,
+      8078,
+      8211,
+      8090,
+      8130,
+      8136,
+      8087,
+      8100,
+      8112,
+      8165
+    ],
+    "lanes": {
+      "1": 374,
+      "2": 374,
+      "3": 374,
+      "4": 374,
+      "5": 374,
+      "6": 374,
+      "7": 374,
+      "8": 374,
+      "9": 374,
+      "10": 374,
+      "11": 373,
+      "12": 373,
+      "14": 373,
+      "15": 373,
+      "16": 373,
+      "17": 68,
+      "18": 515
+    },
+    "median_gap_ms": 8113,
+    "median_ready_ms": 6265,
+    "native_conversation_rows": 4230,
+    "ready_ms": [
+      9551,
+      6583,
+      6235,
+      6365,
+      6198,
+      6160,
+      6165,
+      6169,
+      6269,
+      6265,
+      6255,
+      6313,
+      6285
+    ],
+    "sanitize": false,
+    "source": "f834f382134c349008e367ad8ebef859e733a174",
+    "stopped_counts": {
+      "ci_extended_assessment": 14,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0
+    },
+    "transcript_records": 171
+  },
+  "control-1": {
+    "attempts": {
+      "formation": 30,
+      "reasoning": 2
+    },
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 18,
+          "admitted": 34,
+          "historical_acknowledged": 18,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 18,
+          "observed_current": 34,
+          "published": 18,
+          "remaining": 16,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 17,
+          "admitted": 34,
+          "historical_acknowledged": 17,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 17,
+          "observed_current": 34,
+          "published": 17,
+          "remaining": 17,
+          "total": 34
+        }
+      },
+      "feed": [
+        64,
+        4185
+      ],
+      "job_states": {
+        "1": 40,
+        "5": 82
+      }
+    },
+    "checkpoints": [
+      2,
+      3
+    ],
+    "diagnostic_status": "stopped",
+    "gaps_ms": [
+      42623
+    ],
+    "lanes": {
+      "1": 48,
+      "2": 47,
+      "3": 47,
+      "4": 47,
+      "5": 47,
+      "6": 47,
+      "7": 47,
+      "8": 47,
+      "9": 47,
+      "10": 47,
+      "11": 47,
+      "12": 47,
+      "14": 47,
+      "15": 47,
+      "16": 47,
+      "17": 68,
+      "18": 87
+    },
+    "median_gap_ms": 42623,
+    "median_ready_ms": 41378,
+    "native_conversation_rows": 4230,
+    "ready_ms": [
+      41378
+    ],
+    "sanitize": true,
+    "source": "f834f382134c349008e367ad8ebef859e733a174",
+    "stopped_counts": {
+      "ci_extended_assessment": 2,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0
+    },
+    "transcript_records": 169
+  }
+}

@@ -1,0 +1,107 @@
+diff --git a/tests/cognitive_single_file_binding_runtime.c b/tests/cognitive_single_file_binding_runtime.c
+index a7863128..edfa3a97 100644
+--- a/tests/cognitive_single_file_binding_runtime.c
++++ b/tests/cognitive_single_file_binding_runtime.c
+@@ -765,6 +765,54 @@ static int exercise_selected_feedback(sqlite3 *db,const R2CISingleFileExpected *
+     return sqlite3_total_changes(reader->source)==source_changes?0:-1;
+ }
+ 
++static sqlite3 *exercise_private_copy(sqlite3 *source);
++static int verify_source_interleave(sqlite3 *db,const R2CISingleFileExpected *expected,
++    const R2EvidenceGeneration *generation,const R2CIThread *thread,R2CIGapReader *reader)
++{
++    sqlite3 *copy=exercise_private_copy(db);
++    if(!copy) return -1;
++    R2CIGapReader native=*reader;native.derived=copy;
++    R2CISingleScheduler scheduler={0};R2CISingleSelection v={0};
++    R2CISingleSchedulerReport report={0};
++    int ok=!r2_ci_single_file_scheduler_init(&scheduler,copy,expected,generation) &&
++        r2_ci_single_file_selection_begin(copy,expected,thread->id,thread->version,&v)==R2_CI_CONCEPT_REFRESH_PROGRESS &&
++        v.selection.refresh.sources.count==2;
++    scheduler.host_recent=1;
++    if(ok) ok=!r2_ci_single_file_scheduler_step_select(&scheduler,&v,1,gap_reader,NULL,NULL,&native,0,1,NULL,NULL,&report) &&
++        report.lane==R2_CI_SINGLE_LANE_MAINTENANCE && report.status!=R2_CI_RECURRENT_BLOCKED &&
++        report.status!=R2_CI_RECURRENT_YIELDED && scheduler.host_source_due &&
++        scheduler.next==R2_CI_SINGLE_LANE_ATTENTION && !v.selection.refresh.next;
++    int reads=native.reads;
++    if(ok) ok=!r2_ci_single_file_scheduler_step_select(&scheduler,&v,1,gap_reader,NULL,NULL,&native,0,1,
++        exercise_yield,NULL,&report) && report.status==R2_CI_RECURRENT_YIELDED &&
++        scheduler.host_source_due && scheduler.next==R2_CI_SINGLE_LANE_ATTENTION &&
++        native.reads==reads && !v.selection.refresh.next;
++    if(ok) {
++        scheduler.expected.catalog[0]^=1;
++        int n=r2_ci_single_file_scheduler_step_select(&scheduler,&v,1,gap_reader,NULL,NULL,&native,0,1,NULL,NULL,&report);
++        scheduler.expected.catalog[0]^=1;
++        ok=n==-1 && scheduler.host_source_due && scheduler.next==R2_CI_SINGLE_LANE_ATTENTION &&
++            native.reads==reads && !v.selection.refresh.next;
++    }
++    if(ok) ok=!r2_ci_single_file_scheduler_step_select(&scheduler,&v,1,gap_reader,NULL,NULL,&native,0,1,NULL,NULL,&report) &&
++        report.lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE && report.status==R2_CI_RECURRENT_PROGRESS &&
++        v.selection.refresh.next==1 && !scheduler.host_source_due &&
++        scheduler.next==R2_CI_SINGLE_LANE_ATTENTION && native.reads>reads && sqlite3_get_autocommit(copy);
++    if(ok) ok=!r2_ci_single_file_scheduler_step_select(&scheduler,&v,1,gap_reader,NULL,NULL,&native,0,1,NULL,NULL,&report) &&
++        report.lane==R2_CI_SINGLE_LANE_ATTENTION && report.status!=R2_CI_RECURRENT_BLOCKED &&
++        scheduler.next==R2_CI_SINGLE_LANE_PROSPECTIVE && v.selection.refresh.next==1 && scheduler.host_source_due;
++    if(ok) ok=!r2_ci_single_file_scheduler_step_select(&scheduler,&v,1,gap_reader,NULL,NULL,&native,0,1,NULL,NULL,&report) &&
++        report.lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE && report.status==R2_CI_RECURRENT_PROGRESS &&
++        v.selection.refresh.next==2 && !scheduler.host_source_due &&
++        scheduler.next==R2_CI_SINGLE_LANE_PROSPECTIVE && sqlite3_get_autocommit(copy);
++    if(ok) ok=!r2_ci_single_file_scheduler_step_select(&scheduler,&v,1,gap_reader,NULL,NULL,&native,0,1,NULL,NULL,&report) &&
++        report.lane==R2_CI_SINGLE_LANE_PROSPECTIVE && !scheduler.host_source_due;
++    if(sqlite3_close(copy)!=SQLITE_OK) ok=0;
++    if(ok) puts("PASS source interleave earned visit, foreground yield, wrong binding, preserved ordinary rotation");
++    else fputs("FAIL source interleave private-copy invariant\n",stderr);
++    return ok?0:-1;
++}
++
+ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *expected,
+     const R2EvidenceGeneration *generation,R2CIGapReader *reader)
+ {
+@@ -787,6 +835,7 @@ static int exercise_selected_payload(sqlite3 *db,const R2CISingleFileExpected *e
+     if(ok) ok=r2_ci_concept_review_using_tx(db,candidate,&review,r2_ci_single_file_index_layout,expected)==1 &&
+         !r2_ci_thread_save_tx(db,&thread) && !r2_ci_concept_checkpoint_insert_tx(db,&thread,&review);
+     if(r2_ci_single_file_finish_write(db,expected,ok)) return -1;
++    if(verify_source_interleave(db,expected,generation,&thread,reader)) return -1;
+     R2CISingleSelection v={0};
+     int64_t jobs=0,after=0;
+     if(r2_ci_scalar(db,"SELECT count(*) FROM main.ci_job;",&jobs) ||
+@@ -1337,11 +1386,38 @@ static int exercise_operations(sqlite3 **connection,const R2CISingleFileExpected
+     return ok?0:-1;
+ }
+ 
++/* Independent refusal probe in a private copy. The first scoped
++ * identity must equal the full externally expected binding. Any
++ * changed token or physical catalog must be refused; the old
++ * witness must not be usable after transaction release. */
++static int verify_owned_prefix_refusal(sqlite3 *db,const R2CISingleFileExpected *expected)
++{
++    R2CISingleOwnedPrefix cut={0};
++    R2EvidenceGeneration queue={0},target={0};
++    int ok=!r2_ci_single_file_begin_prefix(db,expected,&cut) &&
++        !r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target) &&
++        !memcmp(queue.bytes,expected->lineage.queue.bytes,16) &&
++        !memcmp(target.bytes,expected->lineage.target.bytes,16);
++    if(ok) ok=sqlite3_exec(db,"UPDATE main.ci_queue_meta SET token=randomblob(16) WHERE id=1;",NULL,NULL,NULL)==SQLITE_OK &&
++        r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target)!=0;
++    if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
++    if(ok) ok=!r2_ci_single_file_owned_prefix_layout(db,&cut) &&
++        !r2_ci_single_file_begin_prefix(db,expected,&cut) &&
++        sqlite3_exec(db,"CREATE TABLE main.r2_prefix_fault_probe(id INTEGER);",NULL,NULL,NULL)==SQLITE_OK &&
++        !r2_ci_single_file_owned_prefix_layout(db,&cut);
++    if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
++    R2CICoordinator actual={0};
++    if(ok) ok=!r2_ci_single_file_binding_snapshot(db,expected,&actual,NULL);
++    if(ok) fprintf(stderr,"PASS owned-prefix changed token, catalog and released transaction refusal\n");
++    return ok?0:-1;
++}
++
+ static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
+ {
+     sqlite3 *db=exercise_private_copy(source);
+     if(!db) return -1;
+-    int result=exercise_operations(&db,expected);
++    int result=verify_owned_prefix_refusal(db,expected);
++    if(!result) result=exercise_operations(&db,expected);
+     return sqlite3_close(db)==SQLITE_OK?result:-1;
+ }
+ 
