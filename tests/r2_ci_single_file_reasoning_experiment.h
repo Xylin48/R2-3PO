@@ -171,6 +171,27 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_gaps_current(const R
 /* Host cadence reads continuation metadata before collecting input.
  * A stale or pending thread is idle, not an attempted reasoning unit.
  * Full selection/receipt validation remains in reasoning_plan_tx. */
+/* Private, stack-scoped proof for the read-only reasoning calls below.
+ * The owner establishes full logical identity (and, for a plan, exact
+ * selection) in its pinned main read transaction before constructing
+ * this value. Nested readers do not own transactions, publish caches,
+ * or call a native reader. They can reuse that same observed cut;
+ * all individual token, evidence, review and plan checks remain.
+ * Never carry this value across a commit, native callback or write.
+ * Existing write callers keep the original full binding predicates. */
+typedef struct {
+    sqlite3 *db;
+    sqlite3_int64 changes;
+} R2CISingleReasoningRead;
+
+static inline int r2_ci_single_file_reasoning_read_bound(sqlite3 *db,const void *context)
+{
+    const R2CISingleReasoningRead *cut=context;
+    return cut && db && db==cut->db && !sqlite3_get_autocommit(db) &&
+        sqlite3_txn_state(db,"main")==SQLITE_TXN_READ &&
+        sqlite3_total_changes64(db)==cut->changes;
+}
+
 static inline int r2_ci_single_file_reasoning_preflight(sqlite3 *db,
     const R2CISingleFileExpected *expected,int64_t thread,int64_t version,R2CIConceptContinuation *out)
 {
@@ -187,7 +208,13 @@ static inline int r2_ci_single_file_reasoning_preflight(sqlite3 *db,
         if(pending) n=pending<0?-1:0;
     }
     if(n==1) {
-        n=r2_ci_concept_review_using_tx(db,v.saved.candidate,&v.current,r2_ci_single_file_index_layout,expected);
+        R2CISingleReasoningRead cut={db,sqlite3_total_changes64(db)};
+        if(!r2_ci_single_file_reasoning_read_bound(db,&cut)) n=-1;
+        else {
+            n=r2_ci_concept_review_using_tx(db,v.saved.candidate,&v.current,
+                r2_ci_single_file_reasoning_read_bound,&cut);
+            if(!r2_ci_single_file_reasoning_read_bound(db,&cut)) n=-1;
+        }
         if(n==1) r2_ci_concept_continuation_observed(&v,n);
     }
     if(r2_ci_finish(db,n>=0)) return -1;
@@ -202,9 +229,13 @@ static inline int r2_ci_single_file_reasoning_plan_tx(const R2CISingleSelection 
     if(!v || !v->db || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return -1;
     sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;
     R2CIConceptReview current={0};
-    if(r2_ci_single_file_selection_current_tx(db,v)!=R2_CI_CONCEPT_REFRESH_PROGRESS ||
-        r2_ci_decision_thread_pending_query(db,s->thread)!=0 ||
-        r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,r2_ci_single_file_selection_layout,v,&current)!=
+    if(r2_ci_single_file_selection_current_tx(db,v)!=R2_CI_CONCEPT_REFRESH_PROGRESS) return -1;
+    R2CISingleReasoningRead cut={db,sqlite3_total_changes64(db)};
+    int read_only=r2_ci_single_file_reasoning_read_bound(db,&cut);
+    R2CIIndexBinding layout=read_only?r2_ci_single_file_reasoning_read_bound:r2_ci_single_file_selection_layout;
+    const void *binding=read_only?(const void *)&cut:(const void *)v;
+    if(r2_ci_decision_thread_pending_query(db,s->thread)!=0 ||
+        r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,layout,binding,&current)!=
             R2_CI_CONCEPT_REFRESH_COMPLETE ||
         !r2_ci_concept_same(&current,&s->review) ||
         r2_ci_thread_load_tx(db,s->thread,t)!=1 || t->version!=s->version ||
@@ -215,11 +246,12 @@ static inline int r2_ci_single_file_reasoning_plan_tx(const R2CISingleSelection 
     if(p.cumulative.start && p.cumulative.done==p.cumulative.total &&
         r2_ci_synthesis_plan_tx(db,s,&p.cumulative,&p.synthesis)<0) return -1;
     int n=r2_ci_extended_attention_shared_tx(db,s->thread,s->version,&current,0,
-        r2_ci_single_file_selection_layout,v,&p.extended);
+        layout,binding,&p.extended);
     if((n!=0 && n!=1) || !r2_ci_extended_attention_same(&p.extended,&s->extended)) return -1;
     if(n==1 && !p.extended.next.ref && !p.extended.progress.gaps && !p.extended.progress.deferred &&
         r2_ci_extended_synthesis_plan_tx(db,&p.extended.progress,s->version,&p.extended_synthesis)!=1)
         return -1;
+    if(read_only && !r2_ci_single_file_reasoning_read_bound(db,&cut)) return -1;
     *out=p;return 0;
 }
 
