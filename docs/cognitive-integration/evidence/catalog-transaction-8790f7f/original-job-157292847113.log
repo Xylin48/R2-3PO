@@ -1,0 +1,713 @@
+﻿2026-12-22T02:13:11.0504425Z Current runner version: '2.338.2'
+2026-12-22T02:13:11.0522745Z ##[group]Runner Image Provisioner
+2026-12-22T02:13:11.0523351Z Hosted Compute Agent
+2026-12-22T02:13:11.0523731Z Version: 20261111.635
+2026-12-22T02:13:11.0524097Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-22T02:13:11.0524572Z Build Date: 2026-11-11T01:49:01Z
+2026-12-22T02:13:11.0524987Z Worker ID: {7d2513e1-f2fb-4b87-a274-9b8c3b25e7a8}
+2026-12-22T02:13:11.0525419Z Region: centralus
+2026-12-22T02:13:11.0525802Z Cloud: Azure
+2026-12-22T02:13:11.0526143Z ##[endgroup]
+2026-12-22T02:13:11.0527302Z ##[group]Operating System
+2026-12-22T02:13:11.0527661Z Ubuntu
+2026-12-22T02:13:11.0528005Z 24.04.5
+2026-12-22T02:13:11.0528366Z LTS
+2026-12-22T02:13:11.0528678Z ##[endgroup]
+2026-12-22T02:13:11.0529034Z ##[group]Runner Image
+2026-12-22T02:13:11.0529379Z Image: ubuntu-24.04
+2026-12-22T02:13:11.0529957Z Version: 20261129.29.1
+2026-12-22T02:13:11.0530789Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-22T02:13:11.0531657Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-22T02:13:11.0532197Z ##[endgroup]
+2026-12-22T02:13:11.0532960Z ##[group]GITHUB_TOKEN Permissions
+2026-12-22T02:13:11.0534337Z Actions: read
+2026-12-22T02:13:11.0534660Z Contents: read
+2026-12-22T02:13:11.0535081Z Metadata: read
+2026-12-22T02:13:11.0535415Z ##[endgroup]
+2026-12-22T02:13:11.0536864Z Secret source: Actions
+2026-12-22T02:13:11.0537389Z Cache mode: write
+2026-12-22T02:13:11.0537983Z Prepare workflow directory
+2026-12-22T02:13:11.0751324Z Prepare all required actions
+2026-12-22T02:13:11.0804967Z Getting action download info
+2026-12-22T02:13:11.5126990Z Download action repository 'actions/checkout@v5' (SHA:fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09)
+2026-12-22T02:13:11.5955276Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-22T02:13:11.8161020Z Complete job name: profile (four-file)
+2026-12-22T02:13:11.8679664Z ##[group]Run actions/checkout@v5
+2026-12-22T02:13:11.8680127Z with:
+2026-12-22T02:13:11.8680407Z   ref: 8790f7f91cd9bec67e5f7e87846119905ad12771
+2026-12-22T02:13:11.8680756Z   persist-credentials: false
+2026-12-22T02:13:11.8681049Z   repository: Xylin48/R2-3PO
+2026-12-22T02:13:11.8683121Z   token: ***
+2026-12-22T02:13:11.8683365Z   ssh-strict: true
+2026-12-22T02:13:11.8683614Z   ssh-user: git
+2026-12-22T02:13:11.8683859Z   clean: true
+2026-12-22T02:13:11.8684117Z   sparse-checkout-cone-mode: true
+2026-12-22T02:13:11.8684419Z   fetch-depth: 1
+2026-12-22T02:13:11.8684671Z   fetch-tags: false
+2026-12-22T02:13:11.8684931Z   show-progress: true
+2026-12-22T02:13:11.8685188Z   lfs: false
+2026-12-22T02:13:11.8685425Z   submodules: false
+2026-12-22T02:13:11.8685682Z   set-safe-directory: true
+2026-12-22T02:13:11.8685974Z   allow-unsafe-pr-checkout: false
+2026-12-22T02:13:11.8686348Z ##[endgroup]
+2026-12-22T02:13:12.0790378Z Syncing repository: Xylin48/R2-3PO
+2026-12-22T02:13:12.0791855Z ##[group]Getting Git version info
+2026-12-22T02:13:12.0792400Z Working directory is '/home/runner/work/R2-3PO/R2-3PO'
+2026-12-22T02:13:12.0793206Z [command]/usr/bin/git version
+2026-12-22T02:13:12.0881331Z git version 2.56.1
+2026-12-22T02:13:12.0897085Z ##[endgroup]
+2026-12-22T02:13:12.0908030Z Temporarily overriding HOME='/home/runner/work/_temp/f3230e2c-0a24-44d5-8a04-4853e688462d' before making global git config changes
+2026-12-22T02:13:12.0909770Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-22T02:13:12.0913500Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/R2-3PO/R2-3PO
+2026-12-22T02:13:12.0966035Z Deleting the contents of '/home/runner/work/R2-3PO/R2-3PO'
+2026-12-22T02:13:12.0972448Z ##[group]Initializing the repository
+2026-12-22T02:13:12.0976120Z [command]/usr/bin/git init /home/runner/work/R2-3PO/R2-3PO
+2026-12-22T02:13:12.1119103Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-22T02:13:12.1121492Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-22T02:13:12.1122634Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-22T02:13:12.1123518Z hint: call:
+2026-12-22T02:13:12.1124047Z hint:
+2026-12-22T02:13:12.1124674Z hint: 	git config --global init.defaultBranch <name>
+2026-12-22T02:13:12.1125680Z hint:
+2026-12-22T02:13:12.1126379Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-22T02:13:12.1127423Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-22T02:13:12.1128301Z hint:
+2026-12-22T02:13:12.1128814Z hint: 	git branch -m <name>
+2026-12-22T02:13:12.1129384Z hint:
+2026-12-22T02:13:12.1130241Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-22T02:13:12.1135092Z Initialized empty Git repository in /home/runner/work/R2-3PO/R2-3PO/.git/
+2026-12-22T02:13:12.1156558Z [command]/usr/bin/git remote add origin https://github.com/Xylin48/R2-3PO
+2026-12-22T02:13:12.1232827Z ##[endgroup]
+2026-12-22T02:13:12.1233755Z ##[group]Disabling automatic garbage collection
+2026-12-22T02:13:12.1234765Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-22T02:13:12.1272147Z ##[endgroup]
+2026-12-22T02:13:12.1273167Z ##[group]Setting up auth
+2026-12-22T02:13:12.1278049Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-22T02:13:12.1312035Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-22T02:13:12.1637738Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-22T02:13:12.1673049Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-22T02:13:12.1855003Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-22T02:13:12.1889195Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-22T02:13:12.2072518Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-22T02:13:12.2111492Z ##[endgroup]
+2026-12-22T02:13:12.2112077Z ##[group]Fetching the repository
+2026-12-22T02:13:12.2119610Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin 8790f7f91cd9bec67e5f7e87846119905ad12771
+2026-12-22T02:13:26.4687080Z From https://github.com/Xylin48/R2-3PO
+2026-12-22T02:13:26.4687671Z  * branch            8790f7f91cd9bec67e5f7e87846119905ad12771 -> FETCH_HEAD
+2026-12-22T02:13:26.4691100Z ##[endgroup]
+2026-12-22T02:13:26.4691591Z ##[group]Determining the checkout info
+2026-12-22T02:13:26.4692867Z ##[endgroup]
+2026-12-22T02:13:26.4698070Z [command]/usr/bin/git sparse-checkout disable
+2026-12-22T02:13:26.4757838Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-22T02:13:26.4790985Z ##[group]Checking out the ref
+2026-12-22T02:13:26.4793974Z [command]/usr/bin/git checkout --progress --force 8790f7f91cd9bec67e5f7e87846119905ad12771
+2026-12-22T02:13:27.0382199Z Note: switching to '8790f7f91cd9bec67e5f7e87846119905ad12771'.
+2026-12-22T02:13:27.0382593Z 
+2026-12-22T02:13:27.0382722Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-22T02:13:27.0382997Z changes and commit them, and you can discard any commits you make in this
+2026-12-22T02:13:27.0383289Z state without impacting any branches by switching back to a branch.
+2026-12-22T02:13:27.0383569Z 
+2026-12-22T02:13:27.0383723Z If you want to create a new branch to retain commits you create, you may
+2026-12-22T02:13:27.0383968Z do so (now or later) by using -c with the switch command. Example:
+2026-12-22T02:13:27.0384141Z 
+2026-12-22T02:13:27.0384636Z   git switch -c <new-branch-name>
+2026-12-22T02:13:27.0384748Z 
+2026-12-22T02:13:27.0384815Z Or undo this operation with:
+2026-12-22T02:13:27.0384907Z 
+2026-12-22T02:13:27.0384961Z   git switch -
+2026-12-22T02:13:27.0388881Z 
+2026-12-22T02:13:27.0389567Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-22T02:13:27.0389863Z 
+2026-12-22T02:13:27.0390121Z HEAD is now at 8790f7f Promote verified source-writer role proof and retain original native cut evidence
+2026-12-22T02:13:27.0503463Z ##[endgroup]
+2026-12-22T02:13:27.0551413Z [command]/usr/bin/git log -1 --format=%H
+2026-12-22T02:13:27.0579744Z 8790f7f91cd9bec67e5f7e87846119905ad12771
+2026-12-22T02:13:27.0587729Z ##[group]Removing auth
+2026-12-22T02:13:27.0590805Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-22T02:13:27.0628303Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-22T02:13:27.0810425Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-22T02:13:27.0838110Z http.https://github.com/.extraheader
+2026-12-22T02:13:27.0843025Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-22T02:13:27.0875809Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-22T02:13:27.1054262Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-22T02:13:27.1085520Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-22T02:13:27.1260402Z ##[endgroup]
+2026-12-22T02:13:27.1427120Z ##[group]Run sudo apt-get update -qq
+2026-12-22T02:13:27.1427660Z [36;1msudo apt-get update -qq[0m
+2026-12-22T02:13:27.1428018Z [36;1msudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev[0m
+2026-12-22T02:13:27.1428395Z [36;1mtest "$(git rev-parse HEAD)" = 8790f7f91cd9bec67e5f7e87846119905ad12771[0m
+2026-12-22T02:13:27.1428699Z [36;1mtest "$(git hash-object r2_ci_prepared_role.h)" = 572801b42acb9395d0fe5dffcb1b52c5e17b0c2f[0m
+2026-12-22T02:13:27.1429023Z [36;1mtest "$(git hash-object r2_ci_prepared_read.h)" = 36fd7f02ffedf3445723fb763d7a609c6cfb1716[0m
+2026-12-22T02:13:27.1429396Z [36;1mtest "$(git hash-object tests/r2_ci_single_file_reasoning_experiment.h)" = 4cbffdbbd43aa133dc55ba2a593f9c3c08a67ffd[0m
+2026-12-22T02:13:27.1430083Z [36;1mtest "$(git hash-object r2_ci_prepared_source.h)" = dd7140bed5db9a8a07d8064ec964f18ce664fc39[0m
+2026-12-22T02:13:27.1430443Z [36;1mtest "$(git hash-object r2_ci_prepared_evidence.h)" = 35bf99b73f7f6139b51c5c9089037f41a2c99b32[0m
+2026-12-22T02:13:27.1430785Z [36;1mtest "$(git hash-object r2_ci_prepared_consolidation.h)" = 680f08816d2dbf62e9de26eb395f25593e1109c2[0m
+2026-12-22T02:13:27.1431067Z [36;1mstage="$RUNNER_TEMP/r2-catalog-transaction"[0m
+2026-12-22T02:13:27.1431251Z [36;1mmkdir -p "$stage/resume-core"[0m
+2026-12-22T02:13:27.1431404Z [36;1mcd "$stage"[0m
+2026-12-22T02:13:27.1431618Z [36;1mgh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17499391414/zip" > original.zip[0m
+2026-12-22T02:13:27.1431991Z [36;1mprintf '%s  %s\n' e3cc17c30026804165a6cc486ba240b5d133a480bf470cde56ef4606901868d6 original.zip | sha256sum -c -[0m
+2026-12-22T02:13:27.1432282Z [36;1munzip -q original.zip[0m
+2026-12-22T02:13:27.1432445Z [36;1mtar -xf phase-g-full-review.tar.xz[0m
+2026-12-22T02:13:27.1432634Z [36;1mexport PYTHONPATH="$GITHUB_WORKSPACE/tests"[0m
+2026-12-22T02:13:27.1432812Z [36;1mpython3 -B - <<'PY'[0m
+2026-12-22T02:13:27.1432960Z [36;1mfrom pathlib import Path[0m
+2026-12-22T02:13:27.1433137Z [36;1mimport os, json, sqlite3, shutil, subprocess, time[0m
+2026-12-22T02:13:27.1433512Z [36;1mfrom r2_cognitive_compatibility import ro, await_condition[0m
+2026-12-22T02:13:27.1433736Z [36;1mfrom r2_cognitive_host_review import review_choice[0m
+2026-12-22T02:13:27.1433947Z [36;1mfrom r2_cognitive_mixed_extended import semantic_path[0m
+2026-12-22T02:13:27.1434193Z [36;1mfrom r2_cognitive_layout_fixture import activate_environment, layout_flags[0m
+2026-12-22T02:13:27.1434446Z [36;1mimport r2_offline_conversation_integration as fixture[0m
+2026-12-22T02:13:27.1434676Z [36;1mlayout=os.environ['R2_DIAGNOSTIC_LAYOUT'][0m
+2026-12-22T02:13:27.1434865Z [36;1massert layout in ('four-file','one-file')[0m
+2026-12-22T02:13:27.1435030Z [36;1mroot=Path.cwd()[0m
+2026-12-22T02:13:27.1435168Z [36;1mbase=root/'resume-core'[0m
+2026-12-22T02:13:27.1435367Z [36;1mheader=Path(os.environ['GITHUB_WORKSPACE'])/'r2_sqlite_profile.h'[0m
+2026-12-22T02:13:27.1435576Z [36;1msource=header.read_text()[0m
+2026-12-22T02:13:27.1435784Z [36;1m# Count exact catalog scans grouped by observed explicit transaction.[0m
+2026-12-22T02:13:27.1436060Z [36;1m# Read-only interval evidence is deliberately observational, not a new[0m
+2026-12-22T02:13:27.1436320Z [36;1m# authentication witness. No production SQL or pacing is changed.[0m
+2026-12-22T02:13:27.1436543Z [36;1mfields='typedef struct {\n    sqlite3 *db;'[0m
+2026-12-22T02:13:27.1436717Z [36;1massert source.count(fields)==1[0m
+2026-12-22T02:13:27.1436902Z [36;1msource=source.replace(fields,'''typedef struct {[0m
+2026-12-22T02:13:27.1437103Z [36;1m    uint64_t scans,vm,repeat_scans,repeat_vm;[0m
+2026-12-22T02:13:27.1437330Z [36;1m    uint64_t completed,with_scans,multiple,read_only_multiple,max_scans;[0m
+2026-12-22T02:13:27.1437547Z [36;1m} R2CatalogDiagnostic;[0m
+2026-12-22T02:13:27.1437692Z [36;1mtypedef struct {[0m
+2026-12-22T02:13:27.1437837Z [36;1m    R2CatalogDiagnostic catalog[2];[0m
+2026-12-22T02:13:27.1438123Z [36;1m    uint64_t tx_scans,tx_vm;[0m
+2026-12-22T02:13:27.1438282Z [36;1m    int tx_kind,tx_seen,tx_nonreadonly;[0m
+2026-12-22T02:13:27.1438455Z [36;1m    sqlite3_int64 last_changes;[0m
+2026-12-22T02:13:27.1438606Z [36;1m    int interval_scan;[0m
+2026-12-22T02:13:27.1438748Z [36;1m    sqlite3 *db;''',1)[0m
+2026-12-22T02:13:27.1438921Z [36;1mmarker='static inline int r2_sqlite_profile_callback('[0m
+2026-12-22T02:13:27.1439111Z [36;1massert source.count(marker)==1[0m
+2026-12-22T02:13:27.1439400Z [36;1msource=source.replace(marker,'''static inline void r2_catalog_diagnostic(R2SQLiteProfile *p,sqlite3_stmt *st,int vm)[0m
+2026-12-22T02:13:27.1439856Z [36;1m{[0m
+2026-12-22T02:13:27.1439982Z [36;1m    const char *sql=sqlite3_sql(st);[0m
+2026-12-22T02:13:27.1440142Z [36;1m    if(!sql) return;[0m
+2026-12-22T02:13:27.1440301Z [36;1m    int open=!sqlite3_get_autocommit(p->db);[0m
+2026-12-22T02:13:27.1440491Z [36;1m    int state=sqlite3_txn_state(p->db,"main");[0m
+2026-12-22T02:13:27.1440662Z [36;1m    if(!open) {[0m
+2026-12-22T02:13:27.1440795Z [36;1m        if(p->tx_seen) {[0m
+2026-12-22T02:13:27.1440972Z [36;1m            R2CatalogDiagnostic *d=&p->catalog[p->tx_kind];[0m
+2026-12-22T02:13:27.1441156Z [36;1m            d->completed++;[0m
+2026-12-22T02:13:27.1441317Z [36;1m            if(p->tx_scans) d->with_scans++;[0m
+2026-12-22T02:13:27.1441481Z [36;1m            if(p->tx_scans>1) {[0m
+2026-12-22T02:13:27.1441650Z [36;1m                d->multiple++;[0m
+2026-12-22T02:13:27.1441858Z [36;1m                if(!p->tx_nonreadonly) d->read_only_multiple++;[0m
+2026-12-22T02:13:27.1442039Z [36;1m            }[0m
+2026-12-22T02:13:27.1442206Z [36;1m            if(p->tx_scans>d->max_scans) d->max_scans=p->tx_scans;[0m
+2026-12-22T02:13:27.1442384Z [36;1m        }[0m
+2026-12-22T02:13:27.1442554Z [36;1m        p->tx_seen=p->tx_kind=p->tx_nonreadonly=p->interval_scan=0;[0m
+2026-12-22T02:13:27.1442757Z [36;1m        p->tx_scans=p->tx_vm=0;[0m
+2026-12-22T02:13:27.1442908Z [36;1m        return;[0m
+2026-12-22T02:13:27.1443036Z [36;1m    }[0m
+2026-12-22T02:13:27.1443157Z [36;1m    if(!p->tx_seen) {[0m
+2026-12-22T02:13:27.1443417Z [36;1m        p->tx_seen=1;[0m
+2026-12-22T02:13:27.1443583Z [36;1m        p->last_changes=sqlite3_total_changes64(p->db);[0m
+2026-12-22T02:13:27.1443755Z [36;1m    }[0m
+2026-12-22T02:13:27.1443891Z [36;1m    if(state==SQLITE_TXN_WRITE) p->tx_kind=1;[0m
+2026-12-22T02:13:27.1444093Z [36;1m    sqlite3_int64 changes=sqlite3_total_changes64(p->db);[0m
+2026-12-22T02:13:27.1444315Z [36;1m    if(changes!=p->last_changes) p->interval_scan=0;[0m
+2026-12-22T02:13:27.1444495Z [36;1m    p->last_changes=changes;[0m
+2026-12-22T02:13:27.1444656Z [36;1m    if(!sqlite3_stmt_readonly(st) &&[0m
+2026-12-22T02:13:27.1444846Z [36;1m        strncmp(sql,"BEGIN",5) && strncmp(sql,"begin",5)) {[0m
+2026-12-22T02:13:27.1445048Z [36;1m        p->tx_nonreadonly=1;p->interval_scan=0;[0m
+2026-12-22T02:13:27.1445211Z [36;1m    }[0m
+2026-12-22T02:13:27.1445382Z [36;1m    if(!strncmp(sql,"PRAGMA ",7) && strchr(sql,'=')) p->interval_scan=0;[0m
+2026-12-22T02:13:27.1445740Z [36;1m    if(strcmp(sql,"SELECT type,name,tbl_name,sql FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;")) return;[0m
+2026-12-22T02:13:27.1446092Z [36;1m    if(state!=SQLITE_TXN_READ && state!=SQLITE_TXN_WRITE) return;[0m
+2026-12-22T02:13:27.1446338Z [36;1m    R2CatalogDiagnostic *d=&p->catalog[state==SQLITE_TXN_WRITE];[0m
+2026-12-22T02:13:27.1446545Z [36;1m    d->scans++;d->vm+=(uint64_t)vm;[0m
+2026-12-22T02:13:27.1446715Z [36;1m    p->tx_scans++;p->tx_vm+=(uint64_t)vm;[0m
+2026-12-22T02:13:27.1446928Z [36;1m    if(p->interval_scan) {d->repeat_scans++;d->repeat_vm+=(uint64_t)vm;}[0m
+2026-12-22T02:13:27.1447136Z [36;1m    p->interval_scan=1;[0m
+2026-12-22T02:13:27.1447272Z [36;1m}[0m
+2026-12-22T02:13:27.1447380Z [36;1m[0m
+2026-12-22T02:13:27.1447491Z [36;1m'''+marker,1)[0m
+2026-12-22T02:13:27.1447625Z [36;1mpoint='    v->statements++;'[0m
+2026-12-22T02:13:27.1447880Z [36;1massert source.count(point)==1[0m
+2026-12-22T02:13:27.1448112Z [36;1msource=source.replace(point,'    if(vm>=0) r2_catalog_diagnostic(p,st,vm);\n'+point,1)[0m
+2026-12-22T02:13:27.1448379Z [36;1mpoint='    if(!r2_sqlite_profile_finish(p,&v)) return;'[0m
+2026-12-22T02:13:27.1448567Z [36;1massert source.count(point)==1[0m
+2026-12-22T02:13:27.1448791Z [36;1msource=source.replace(point,'''    if(p->requested && !strncmp(role,"derived-",8))[0m
+2026-12-22T02:13:27.1449018Z [36;1m        for(int i=0;i<2;i++) {[0m
+2026-12-22T02:13:27.1449195Z [36;1m            const R2CatalogDiagnostic *d=&p->catalog[i];[0m
+2026-12-22T02:13:27.1449859Z [36;1m            fprintf(stderr,"[R2 catalog transaction] role=%s kind=%s scans=%llu vm=%llu repeat_scans=%llu repeat_vm=%llu completed=%llu with_scans=%llu multiple=%llu read_only_multiple=%llu max_scans=%llu open=%d\\n",[0m
+2026-12-22T02:13:27.1450298Z [36;1m                role,i?"write":"read",[0m
+2026-12-22T02:13:27.1450506Z [36;1m                (unsigned long long)d->scans,(unsigned long long)d->vm,[0m
+2026-12-22T02:13:27.1450765Z [36;1m                (unsigned long long)d->repeat_scans,(unsigned long long)d->repeat_vm,[0m
+2026-12-22T02:13:27.1451040Z [36;1m                (unsigned long long)d->completed,(unsigned long long)d->with_scans,[0m
+2026-12-22T02:13:27.1451322Z [36;1m                (unsigned long long)d->multiple,(unsigned long long)d->read_only_multiple,[0m
+2026-12-22T02:13:27.1451575Z [36;1m                (unsigned long long)d->max_scans,p->tx_seen);[0m
+2026-12-22T02:13:27.1451749Z [36;1m        }[0m
+2026-12-22T02:13:27.1451871Z [36;1m'''+point,1)[0m
+2026-12-22T02:13:27.1452003Z [36;1mheader.write_text(source)[0m
+2026-12-22T02:13:27.1452213Z [36;1msubprocess.run(['git','diff','--','r2_sqlite_profile.h'],cwd=header.parent,[0m
+2026-12-22T02:13:27.1452575Z [36;1m               stdout=(base/'instrumentation.diff').open('w'),check=True)[0m
+2026-12-22T02:13:27.1509010Z [36;1mtry:[0m
+2026-12-22T02:13:27.1509388Z [36;1m    binary=fixture.compile_core(base,accelerate_reflection=False,accelerate_cognitive_model=True,[0m
+2026-12-22T02:13:27.1510163Z [36;1m                                **layout_flags(layout))[0m
+2026-12-22T02:13:27.1510470Z [36;1mfinally:[0m
+2026-12-22T02:13:27.1510866Z [36;1m    subprocess.run(['git','restore','--','r2_sqlite_profile.h'],cwd=header.parent,check=True)[0m
+2026-12-22T02:13:27.1511288Z [36;1mcase=root/'run/run/full-review'/layout[0m
+2026-12-22T02:13:27.1511548Z [36;1mworkspace=base/'workspace'[0m
+2026-12-22T02:13:27.1511815Z [36;1mworkspace.rmdir()[0m
+2026-12-22T02:13:27.1512064Z [36;1mshutil.copytree(case/'workspace',workspace)[0m
+2026-12-22T02:13:27.1512324Z [36;1mdef threads():[0m
+2026-12-22T02:13:27.1512594Z [36;1m    with ro(semantic_path(workspace,'workspace',layout)) as db:[0m
+2026-12-22T02:13:27.1512986Z [36;1m        return db.execute('SELECT id,version FROM ci_thread').fetchall()[0m
+2026-12-22T02:13:27.1513327Z [36;1mdef durable():[0m
+2026-12-22T02:13:27.1513540Z [36;1m    state={}[0m
+2026-12-22T02:13:27.1514249Z [36;1m    for role,tables in (('workspace',('ci_concept_reasoning','ci_extended_assessment','ci_extended_synthesis','ci_extended_deferred_v1','ci_extended_decision_v1')),('knowledge',('ci_extended_result_v1','ci_extended_delivery_source_v1'))):[0m
+2026-12-22T02:13:27.1515102Z [36;1m        with ro(semantic_path(workspace,role,layout)) as db:[0m
+2026-12-22T02:13:27.1515500Z [36;1m            assert db.execute("PRAGMA quick_check(1)").fetchall()==[("ok",)][0m
+2026-12-22T02:13:27.1515997Z [36;1m            state.update({t:db.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in tables})[0m
+2026-12-22T02:13:27.1516402Z [36;1m    if layout=="four-file":[0m
+2026-12-22T02:13:27.1516729Z [36;1m        from r2_cognitive_layout_fixture import projection_receipt[0m
+2026-12-22T02:13:27.1517186Z [36;1m        state["projection"]=projection_receipt(workspace,verify_current_rows=True)[0m
+2026-12-22T02:13:27.1517565Z [36;1m    state["threads"]=threads()[0m
+2026-12-22T02:13:27.1517982Z [36;1m    return state[0m
+2026-12-22T02:13:27.1518311Z [36;1mcommon=json.loads((case.parent.parent/'common-6/common.json').read_text())[0m
+2026-12-22T02:13:27.1518713Z [36;1mseed_base=common['bootstrap']['native_base'][0m
+2026-12-22T02:13:27.1519074Z [36;1mwith ro(semantic_path(workspace,'knowledge',layout)) as db:[0m
+2026-12-22T02:13:27.1519753Z [36;1m    candidate,=db.execute('SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL').fetchall()[0m
+2026-12-22T02:13:27.1520196Z [36;1mbefore=durable()[0m
+2026-12-22T02:13:27.1520464Z [36;1massert before['ci_extended_assessment']==(45 if layout=='four-file' else 53) and before['ci_extended_synthesis']==0[0m
+2026-12-22T02:13:27.1520834Z [36;1mprint('initial threads',threads(),'candidate',candidate,'native base',seed_base,flush=True)[0m
+2026-12-22T02:13:27.1521131Z [36;1m(base/'before.json').write_text(json.dumps(before,indent=2)+'\n')[0m
+2026-12-22T02:13:27.1521349Z [36;1mwith fixture.LocalOllama.lock:[0m
+2026-12-22T02:13:27.1521638Z [36;1m    fixture.LocalOllama.compatibility_reasoning=lambda payload: review_choice(payload,candidate[0],seed_base)[0m
+2026-12-22T02:13:27.1521954Z [36;1m    fixture.LocalOllama.reflection_no_action=True[0m
+2026-12-22T02:13:27.1522141Z [36;1mserver, thread=fixture.serve()[0m
+2026-12-22T02:13:27.1522293Z [36;1mtry:[0m
+2026-12-22T02:13:27.1522582Z [36;1m    env=activate_environment(fixture.runtime_environment(workspace,f'http://127.0.0.1:{server.server_port}',8192),layout)[0m
+2026-12-22T02:13:27.1522878Z [36;1m    env['R2_SQLITE_PROFILE']='1'[0m
+2026-12-22T02:13:27.1523035Z [36;1m    log=base/'resume.log'[0m
+2026-12-22T02:13:27.1523190Z [36;1m    with log.open('w') as output:[0m
+2026-12-22T02:13:27.1523510Z [36;1m        process=subprocess.Popen([binary],cwd=workspace,env=env,stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,text=True)[0m
+2026-12-22T02:13:27.1523823Z [36;1m        try:[0m
+2026-12-22T02:13:27.1524027Z [36;1m            await_condition(process,log,lambda:'R2-3PO ONLINE' in log.read_text(),90)[0m
+2026-12-22T02:13:27.1524254Z [36;1m            time.sleep(65)[0m
+2026-12-22T02:13:27.1524522Z [36;1m            process.stdin.write('exit\n')[0m
+2026-12-22T02:13:27.1524693Z [36;1m            process.stdin.flush()[0m
+2026-12-22T02:13:27.1524909Z [36;1m            assert process.wait(70)==0 and '[R2-3PO shut down.]' in log.read_text()[0m
+2026-12-22T02:13:27.1525122Z [36;1m        finally:[0m
+2026-12-22T02:13:27.1525266Z [36;1m            if process.poll() is None:[0m
+2026-12-22T02:13:27.1525429Z [36;1m                process.kill()[0m
+2026-12-22T02:13:27.1525580Z [36;1m                process.wait()[0m
+2026-12-22T02:13:27.1525735Z [36;1m            process.stdin.close()[0m
+2026-12-22T02:13:27.1525911Z [36;1m    print('final threads',threads(),flush=True)[0m
+2026-12-22T02:13:27.1526134Z [36;1m    (base/'after.json').write_text(json.dumps(durable(),indent=2)+'\n')[0m
+2026-12-22T02:13:27.1526452Z [36;1m    profiles=[line for line in log.read_text().splitlines() if line.startswith('[R2 catalog transaction]')][0m
+2026-12-22T02:13:27.1526720Z [36;1m    assert profiles[0m
+2026-12-22T02:13:27.1526864Z [36;1m    print('\n'.join(profiles))[0m
+2026-12-22T02:13:27.1527010Z [36;1mfinally:[0m
+2026-12-22T02:13:27.1527135Z [36;1m    server.shutdown()[0m
+2026-12-22T02:13:27.1527283Z [36;1m    server.server_close()[0m
+2026-12-22T02:13:27.1527431Z [36;1m    thread.join(3)[0m
+2026-12-22T02:13:27.1527563Z [36;1mPY[0m
+2026-12-22T02:13:27.1565666Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-22T02:13:27.1565861Z env:
+2026-12-22T02:13:27.1567235Z   GH_TOKEN: ***
+2026-12-22T02:13:27.1567371Z   R2_DIAGNOSTIC_LAYOUT: four-file
+2026-12-22T02:13:27.1567521Z   R2_TEST_COGNITIVE: 1
+2026-12-22T02:13:27.1567651Z   R2_SQLITE_PROFILE: 1
+2026-12-22T02:13:27.1567778Z ##[endgroup]
+2026-12-22T02:13:32.6167866Z (Reading database ... 
+2026-12-22T02:13:32.6168090Z (Reading database ... 5%
+2026-12-22T02:13:32.6168455Z (Reading database ... 10%
+2026-12-22T02:13:32.6168603Z (Reading database ... 15%
+2026-12-22T02:13:32.6168734Z (Reading database ... 20%
+2026-12-22T02:13:32.6169027Z (Reading database ... 25%
+2026-12-22T02:13:32.6169324Z (Reading database ... 30%
+2026-12-22T02:13:32.6169669Z (Reading database ... 35%
+2026-12-22T02:13:32.6169851Z (Reading database ... 40%
+2026-12-22T02:13:32.6170038Z (Reading database ... 45%
+2026-12-22T02:13:32.6170431Z (Reading database ... 50%
+2026-12-22T02:13:32.6214641Z (Reading database ... 55%
+2026-12-22T02:13:32.7301605Z (Reading database ... 60%
+2026-12-22T02:13:32.8646687Z (Reading database ... 65%
+2026-12-22T02:13:33.0223708Z (Reading database ... 70%
+2026-12-22T02:13:33.1708132Z (Reading database ... 75%
+2026-12-22T02:13:33.2825424Z (Reading database ... 80%
+2026-12-22T02:13:33.3755143Z (Reading database ... 85%
+2026-12-22T02:13:33.4332878Z (Reading database ... 90%
+2026-12-22T02:13:33.4924154Z (Reading database ... 95%
+2026-12-22T02:13:33.4924342Z (Reading database ... 100%
+2026-12-22T02:13:33.4924570Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:33.4958804Z Preparing to unpack .../bsdutils_1%3a2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:33.5137293Z Unpacking bsdutils (1:2.39.3-9ubuntu6.7) over (1:2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:33.5579103Z Setting up bsdutils (1:2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:33.5831414Z (Reading database ... 
+2026-12-22T02:13:33.5831861Z (Reading database ... 5%
+2026-12-22T02:13:33.5832060Z (Reading database ... 10%
+2026-12-22T02:13:33.5832261Z (Reading database ... 15%
+2026-12-22T02:13:33.5832855Z (Reading database ... 20%
+2026-12-22T02:13:33.5833229Z (Reading database ... 25%
+2026-12-22T02:13:33.5833605Z (Reading database ... 30%
+2026-12-22T02:13:33.5833965Z (Reading database ... 35%
+2026-12-22T02:13:33.5834341Z (Reading database ... 40%
+2026-12-22T02:13:33.5834671Z (Reading database ... 45%
+2026-12-22T02:13:33.5834992Z (Reading database ... 50%
+2026-12-22T02:13:33.5848172Z (Reading database ... 55%
+2026-12-22T02:13:33.5870549Z (Reading database ... 60%
+2026-12-22T02:13:33.5888375Z (Reading database ... 65%
+2026-12-22T02:13:33.5907930Z (Reading database ... 70%
+2026-12-22T02:13:33.5920714Z (Reading database ... 75%
+2026-12-22T02:13:33.6022440Z (Reading database ... 80%
+2026-12-22T02:13:33.6124188Z (Reading database ... 85%
+2026-12-22T02:13:33.6183562Z (Reading database ... 90%
+2026-12-22T02:13:33.6410775Z (Reading database ... 95%
+2026-12-22T02:13:33.6410999Z (Reading database ... 100%
+2026-12-22T02:13:33.6411214Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:33.6448727Z Preparing to unpack .../util-linux_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:33.6648317Z Unpacking util-linux (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:34.1939431Z Setting up util-linux (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:34.8733837Z fstrim.service is a disabled or a static unit not running, not starting it.
+2026-12-22T02:13:34.9148504Z (Reading database ... 
+2026-12-22T02:13:34.9148916Z (Reading database ... 5%
+2026-12-22T02:13:34.9149199Z (Reading database ... 10%
+2026-12-22T02:13:34.9149415Z (Reading database ... 15%
+2026-12-22T02:13:34.9149705Z (Reading database ... 20%
+2026-12-22T02:13:34.9149930Z (Reading database ... 25%
+2026-12-22T02:13:34.9150110Z (Reading database ... 30%
+2026-12-22T02:13:34.9150291Z (Reading database ... 35%
+2026-12-22T02:13:34.9153610Z (Reading database ... 40%
+2026-12-22T02:13:34.9153987Z (Reading database ... 45%
+2026-12-22T02:13:34.9154299Z (Reading database ... 50%
+2026-12-22T02:13:34.9164425Z (Reading database ... 55%
+2026-12-22T02:13:34.9184884Z (Reading database ... 60%
+2026-12-22T02:13:34.9202096Z (Reading database ... 65%
+2026-12-22T02:13:34.9219595Z (Reading database ... 70%
+2026-12-22T02:13:34.9231471Z (Reading database ... 75%
+2026-12-22T02:13:34.9325833Z (Reading database ... 80%
+2026-12-22T02:13:34.9420685Z (Reading database ... 85%
+2026-12-22T02:13:34.9477568Z (Reading database ... 90%
+2026-12-22T02:13:34.9661882Z (Reading database ... 95%
+2026-12-22T02:13:34.9662111Z (Reading database ... 100%
+2026-12-22T02:13:34.9662405Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:34.9696585Z Preparing to unpack .../mount_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:34.9718000Z Unpacking mount (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.0095851Z Preparing to unpack .../libsmartcols1_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:35.0122735Z Unpacking libsmartcols1:amd64 (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.0462544Z Setting up libsmartcols1:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:35.0783231Z (Reading database ... 
+2026-12-22T02:13:35.0783501Z (Reading database ... 5%
+2026-12-22T02:13:35.0783718Z (Reading database ... 10%
+2026-12-22T02:13:35.0783867Z (Reading database ... 15%
+2026-12-22T02:13:35.0784000Z (Reading database ... 20%
+2026-12-22T02:13:35.0784129Z (Reading database ... 25%
+2026-12-22T02:13:35.0784257Z (Reading database ... 30%
+2026-12-22T02:13:35.0784422Z (Reading database ... 35%
+2026-12-22T02:13:35.0784548Z (Reading database ... 40%
+2026-12-22T02:13:35.0784688Z (Reading database ... 45%
+2026-12-22T02:13:35.0784819Z (Reading database ... 50%
+2026-12-22T02:13:35.0792209Z (Reading database ... 55%
+2026-12-22T02:13:35.0812723Z (Reading database ... 60%
+2026-12-22T02:13:35.0829658Z (Reading database ... 65%
+2026-12-22T02:13:35.0847209Z (Reading database ... 70%
+2026-12-22T02:13:35.0859657Z (Reading database ... 75%
+2026-12-22T02:13:35.0956579Z (Reading database ... 80%
+2026-12-22T02:13:35.1054923Z (Reading database ... 85%
+2026-12-22T02:13:35.1113718Z (Reading database ... 90%
+2026-12-22T02:13:35.1299882Z (Reading database ... 95%
+2026-12-22T02:13:35.1300108Z (Reading database ... 100%
+2026-12-22T02:13:35.1300411Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:35.1335224Z Preparing to unpack .../libuuid1_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:35.1357566Z Unpacking libuuid1:amd64 (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.1725684Z Setting up libuuid1:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:35.1971025Z (Reading database ... 
+2026-12-22T02:13:35.1971358Z (Reading database ... 5%
+2026-12-22T02:13:35.1971608Z (Reading database ... 10%
+2026-12-22T02:13:35.1971846Z (Reading database ... 15%
+2026-12-22T02:13:35.1972087Z (Reading database ... 20%
+2026-12-22T02:13:35.1972319Z (Reading database ... 25%
+2026-12-22T02:13:35.1972548Z (Reading database ... 30%
+2026-12-22T02:13:35.1972785Z (Reading database ... 35%
+2026-12-22T02:13:35.1973015Z (Reading database ... 40%
+2026-12-22T02:13:35.1973334Z (Reading database ... 45%
+2026-12-22T02:13:35.1973563Z (Reading database ... 50%
+2026-12-22T02:13:35.1980593Z (Reading database ... 55%
+2026-12-22T02:13:35.2003873Z (Reading database ... 60%
+2026-12-22T02:13:35.2022233Z (Reading database ... 65%
+2026-12-22T02:13:35.2041429Z (Reading database ... 70%
+2026-12-22T02:13:35.2054239Z (Reading database ... 75%
+2026-12-22T02:13:35.2157220Z (Reading database ... 80%
+2026-12-22T02:13:35.2259945Z (Reading database ... 85%
+2026-12-22T02:13:35.2321638Z (Reading database ... 90%
+2026-12-22T02:13:35.2537773Z (Reading database ... 95%
+2026-12-22T02:13:35.2538050Z (Reading database ... 100%
+2026-12-22T02:13:35.2538339Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:35.2576192Z Preparing to unpack .../uuid-runtime_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:35.2664804Z Unpacking uuid-runtime (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.3046019Z Preparing to unpack .../libblkid1_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:35.3065814Z Unpacking libblkid1:amd64 (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.3407222Z Setting up libblkid1:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:35.3657767Z (Reading database ... 
+2026-12-22T02:13:35.3658322Z (Reading database ... 5%
+2026-12-22T02:13:35.3658621Z (Reading database ... 10%
+2026-12-22T02:13:35.3659087Z (Reading database ... 15%
+2026-12-22T02:13:35.3659282Z (Reading database ... 20%
+2026-12-22T02:13:35.3659602Z (Reading database ... 25%
+2026-12-22T02:13:35.3659749Z (Reading database ... 30%
+2026-12-22T02:13:35.3659875Z (Reading database ... 35%
+2026-12-22T02:13:35.3660003Z (Reading database ... 40%
+2026-12-22T02:13:35.3660127Z (Reading database ... 45%
+2026-12-22T02:13:35.3660252Z (Reading database ... 50%
+2026-12-22T02:13:35.3666002Z (Reading database ... 55%
+2026-12-22T02:13:35.3686437Z (Reading database ... 60%
+2026-12-22T02:13:35.3703852Z (Reading database ... 65%
+2026-12-22T02:13:35.3721278Z (Reading database ... 70%
+2026-12-22T02:13:35.3733243Z (Reading database ... 75%
+2026-12-22T02:13:35.3827777Z (Reading database ... 80%
+2026-12-22T02:13:35.3922885Z (Reading database ... 85%
+2026-12-22T02:13:35.3978812Z (Reading database ... 90%
+2026-12-22T02:13:35.4166206Z (Reading database ... 95%
+2026-12-22T02:13:35.4166377Z (Reading database ... 100%
+2026-12-22T02:13:35.4166593Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:35.4200546Z Preparing to unpack .../libmount1_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:35.4226042Z Unpacking libmount1:amd64 (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.4562124Z Setting up libmount1:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:35.4800643Z (Reading database ... 
+2026-12-22T02:13:35.4801226Z (Reading database ... 5%
+2026-12-22T02:13:35.4801635Z (Reading database ... 10%
+2026-12-22T02:13:35.4801807Z (Reading database ... 15%
+2026-12-22T02:13:35.4801942Z (Reading database ... 20%
+2026-12-22T02:13:35.4802070Z (Reading database ... 25%
+2026-12-22T02:13:35.4802199Z (Reading database ... 30%
+2026-12-22T02:13:35.4802325Z (Reading database ... 35%
+2026-12-22T02:13:35.4802451Z (Reading database ... 40%
+2026-12-22T02:13:35.4802577Z (Reading database ... 45%
+2026-12-22T02:13:35.4802703Z (Reading database ... 50%
+2026-12-22T02:13:35.4808618Z (Reading database ... 55%
+2026-12-22T02:13:35.4829959Z (Reading database ... 60%
+2026-12-22T02:13:35.4846624Z (Reading database ... 65%
+2026-12-22T02:13:35.4865005Z (Reading database ... 70%
+2026-12-22T02:13:35.4877490Z (Reading database ... 75%
+2026-12-22T02:13:35.4986690Z (Reading database ... 80%
+2026-12-22T02:13:35.5096372Z (Reading database ... 85%
+2026-12-22T02:13:35.5171139Z (Reading database ... 90%
+2026-12-22T02:13:35.5381491Z (Reading database ... 95%
+2026-12-22T02:13:35.5381647Z (Reading database ... 100%
+2026-12-22T02:13:35.5381847Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:35.5417682Z Preparing to unpack .../libssl-dev_3.0.13-0ubuntu3.18_amd64.deb ...
+2026-12-22T02:13:35.5462465Z Unpacking libssl-dev:amd64 (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.16) ...
+2026-12-22T02:13:35.6797301Z Preparing to unpack .../libssl3t64_3.0.13-0ubuntu3.18_amd64.deb ...
+2026-12-22T02:13:35.6815910Z Unpacking libssl3t64:amd64 (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.16) ...
+2026-12-22T02:13:35.7649942Z Setting up libssl3t64:amd64 (3.0.13-0ubuntu3.18) ...
+2026-12-22T02:13:35.7891355Z (Reading database ... 
+2026-12-22T02:13:35.7891616Z (Reading database ... 5%
+2026-12-22T02:13:35.7891832Z (Reading database ... 10%
+2026-12-22T02:13:35.7891966Z (Reading database ... 15%
+2026-12-22T02:13:35.7892096Z (Reading database ... 20%
+2026-12-22T02:13:35.7892223Z (Reading database ... 25%
+2026-12-22T02:13:35.7892351Z (Reading database ... 30%
+2026-12-22T02:13:35.7892475Z (Reading database ... 35%
+2026-12-22T02:13:35.7892603Z (Reading database ... 40%
+2026-12-22T02:13:35.7892729Z (Reading database ... 45%
+2026-12-22T02:13:35.7892854Z (Reading database ... 50%
+2026-12-22T02:13:35.7899324Z (Reading database ... 55%
+2026-12-22T02:13:35.7918703Z (Reading database ... 60%
+2026-12-22T02:13:35.7934632Z (Reading database ... 65%
+2026-12-22T02:13:35.7951979Z (Reading database ... 70%
+2026-12-22T02:13:35.7963389Z (Reading database ... 75%
+2026-12-22T02:13:35.8059315Z (Reading database ... 80%
+2026-12-22T02:13:35.8155900Z (Reading database ... 85%
+2026-12-22T02:13:35.8214966Z (Reading database ... 90%
+2026-12-22T02:13:35.8395987Z (Reading database ... 95%
+2026-12-22T02:13:35.8396223Z (Reading database ... 100%
+2026-12-22T02:13:35.8396510Z (Reading database ... 217194 files and directories currently installed.)
+2026-12-22T02:13:35.8430832Z Preparing to unpack .../00-eject_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:35.8451671Z Unpacking eject (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.8947877Z Preparing to unpack .../01-libfdisk1_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:35.8965812Z Unpacking libfdisk1:amd64 (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:35.9282888Z Preparing to unpack .../02-libsqlite3-dev_3.45.1-1ubuntu2.12_amd64.deb ...
+2026-12-22T02:13:35.9298560Z Unpacking libsqlite3-dev:amd64 (3.45.1-1ubuntu2.12) over (3.45.1-1ubuntu2.11) ...
+2026-12-22T02:13:35.9760110Z Preparing to unpack .../03-sqlite3_3.45.1-1ubuntu2.12_amd64.deb ...
+2026-12-22T02:13:35.9776280Z Unpacking sqlite3 (3.45.1-1ubuntu2.12) over (3.45.1-1ubuntu2.11) ...
+2026-12-22T02:13:36.0104714Z Preparing to unpack .../04-libsqlite3-0_3.45.1-1ubuntu2.12_amd64.deb ...
+2026-12-22T02:13:36.0123324Z Unpacking libsqlite3-0:amd64 (3.45.1-1ubuntu2.12) over (3.45.1-1ubuntu2.11) ...
+2026-12-22T02:13:36.0724659Z Preparing to unpack .../05-openssl_3.0.13-0ubuntu3.18_amd64.deb ...
+2026-12-22T02:13:36.0741220Z Unpacking openssl (3.0.13-0ubuntu3.18) over (3.0.13-0ubuntu3.16) ...
+2026-12-22T02:13:36.1631531Z Preparing to unpack .../06-bsdextrautils_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:36.1680714Z Unpacking bsdextrautils (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:36.1935399Z Selecting previously unselected package build-essential.
+2026-12-22T02:13:36.2043718Z Preparing to unpack .../07-build-essential_12.10ubuntu1_amd64.deb ...
+2026-12-22T02:13:36.2105876Z Unpacking build-essential (12.10ubuntu1) ...
+2026-12-22T02:13:36.2390211Z Preparing to unpack .../08-curl_8.5.0-2ubuntu10.17_amd64.deb ...
+2026-12-22T02:13:36.2413638Z Unpacking curl (8.5.0-2ubuntu10.17) over (8.5.0-2ubuntu10.16) ...
+2026-12-22T02:13:36.2737650Z Preparing to unpack .../09-libcurl4t64_8.5.0-2ubuntu10.17_amd64.deb ...
+2026-12-22T02:13:36.2758227Z Unpacking libcurl4t64:amd64 (8.5.0-2ubuntu10.17) over (8.5.0-2ubuntu10.16) ...
+2026-12-22T02:13:36.3077003Z Preparing to unpack .../10-fdisk_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:36.3093830Z Unpacking fdisk (2.39.3-9ubuntu6.7) over (2.39.3-9ubuntu6.6) ...
+2026-12-22T02:13:36.3327894Z Selecting previously unselected package libasyncns0:amd64.
+2026-12-22T02:13:36.3431913Z Preparing to unpack .../11-libasyncns0_0.8-6build4_amd64.deb ...
+2026-12-22T02:13:36.3437981Z Unpacking libasyncns0:amd64 (0.8-6build4) ...
+2026-12-22T02:13:36.3810876Z Preparing to unpack .../12-libcurl3t64-gnutls_8.5.0-2ubuntu10.17_amd64.deb ...
+2026-12-22T02:13:36.3831365Z Unpacking libcurl3t64-gnutls:amd64 (8.5.0-2ubuntu10.17) over (8.5.0-2ubuntu10.16) ...
+2026-12-22T02:13:36.4052533Z Selecting previously unselected package libcurl4-openssl-dev:amd64.
+2026-12-22T02:13:36.4155043Z Preparing to unpack .../13-libcurl4-openssl-dev_8.5.0-2ubuntu10.17_amd64.deb ...
+2026-12-22T02:13:36.4161371Z Unpacking libcurl4-openssl-dev:amd64 (8.5.0-2ubuntu10.17) ...
+2026-12-22T02:13:36.4435619Z Selecting previously unselected package libflac12t64:amd64.
+2026-12-22T02:13:36.4538049Z Preparing to unpack .../14-libflac12t64_1.4.3+ds-2.1ubuntu2_amd64.deb ...
+2026-12-22T02:13:36.4544467Z Unpacking libflac12t64:amd64 (1.4.3+ds-2.1ubuntu2) ...
+2026-12-22T02:13:36.4744151Z Selecting previously unselected package libgirepository-2.0-0:amd64.
+2026-12-22T02:13:36.4846748Z Preparing to unpack .../15-libgirepository-2.0-0_2.80.0-6ubuntu3.10_amd64.deb ...
+2026-12-22T02:13:36.4853234Z Unpacking libgirepository-2.0-0:amd64 (2.80.0-6ubuntu3.10) ...
+2026-12-22T02:13:36.5042392Z Selecting previously unselected package libglib2.0-dev-bin.
+2026-12-22T02:13:36.5144035Z Preparing to unpack .../16-libglib2.0-dev-bin_2.80.0-6ubuntu3.10_amd64.deb ...
+2026-12-22T02:13:36.5286438Z Unpacking libglib2.0-dev-bin (2.80.0-6ubuntu3.10) ...
+2026-12-22T02:13:36.5514589Z Selecting previously unselected package uuid-dev:amd64.
+2026-12-22T02:13:36.5618164Z Preparing to unpack .../17-uuid-dev_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:36.5624499Z Unpacking uuid-dev:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:36.5860040Z Selecting previously unselected package libblkid-dev:amd64.
+2026-12-22T02:13:36.5965552Z Preparing to unpack .../18-libblkid-dev_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:36.5971533Z Unpacking libblkid-dev:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:36.6182533Z Selecting previously unselected package libsepol-dev:amd64.
+2026-12-22T02:13:36.6286967Z Preparing to unpack .../19-libsepol-dev_3.5-2build1_amd64.deb ...
+2026-12-22T02:13:36.6292947Z Unpacking libsepol-dev:amd64 (3.5-2build1) ...
+2026-12-22T02:13:36.6551396Z Selecting previously unselected package libselinux1-dev:amd64.
+2026-12-22T02:13:36.6656919Z Preparing to unpack .../20-libselinux1-dev_3.5-2ubuntu2.1_amd64.deb ...
+2026-12-22T02:13:36.6663756Z Unpacking libselinux1-dev:amd64 (3.5-2ubuntu2.1) ...
+2026-12-22T02:13:36.7123949Z Selecting previously unselected package libmount-dev:amd64.
+2026-12-22T02:13:36.7229614Z Preparing to unpack .../21-libmount-dev_2.39.3-9ubuntu6.7_amd64.deb ...
+2026-12-22T02:13:36.7235327Z Unpacking libmount-dev:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:36.7422756Z Selecting previously unselected package libglib2.0-dev:amd64.
+2026-12-22T02:13:36.7528436Z Preparing to unpack .../22-libglib2.0-dev_2.80.0-6ubuntu3.10_amd64.deb ...
+2026-12-22T02:13:36.7535119Z Unpacking libglib2.0-dev:amd64 (2.80.0-6ubuntu3.10) ...
+2026-12-22T02:13:36.8584973Z Selecting previously unselected package libmp3lame0:amd64.
+2026-12-22T02:13:36.8692755Z Preparing to unpack .../23-libmp3lame0_3.100-6build1_amd64.deb ...
+2026-12-22T02:13:36.8699019Z Unpacking libmp3lame0:amd64 (3.100-6build1) ...
+2026-12-22T02:13:36.8901046Z Selecting previously unselected package libmpg123-0t64:amd64.
+2026-12-22T02:13:36.9007614Z Preparing to unpack .../24-libmpg123-0t64_1.32.5-1ubuntu1.1_amd64.deb ...
+2026-12-22T02:13:36.9014131Z Unpacking libmpg123-0t64:amd64 (1.32.5-1ubuntu1.1) ...
+2026-12-22T02:13:36.9217511Z Selecting previously unselected package libopus0:amd64.
+2026-12-22T02:13:36.9321016Z Preparing to unpack .../25-libopus0_1.4-1build1_amd64.deb ...
+2026-12-22T02:13:36.9327293Z Unpacking libopus0:amd64 (1.4-1build1) ...
+2026-12-22T02:13:36.9527822Z Selecting previously unselected package libvorbisenc2:amd64.
+2026-12-22T02:13:36.9631700Z Preparing to unpack .../26-libvorbisenc2_1.3.7-1build3_amd64.deb ...
+2026-12-22T02:13:36.9638246Z Unpacking libvorbisenc2:amd64 (1.3.7-1build3) ...
+2026-12-22T02:13:36.9842918Z Selecting previously unselected package libsndfile1:amd64.
+2026-12-22T02:13:36.9946150Z Preparing to unpack .../27-libsndfile1_1.2.2-1ubuntu5.24.04.3_amd64.deb ...
+2026-12-22T02:13:36.9952920Z Unpacking libsndfile1:amd64 (1.2.2-1ubuntu5.24.04.3) ...
+2026-12-22T02:13:37.0307058Z Selecting previously unselected package libpulse0:amd64.
+2026-12-22T02:13:37.0410660Z Preparing to unpack .../28-libpulse0_1%3a16.1+dfsg1-2ubuntu10.1_amd64.deb ...
+2026-12-22T02:13:37.0472828Z Unpacking libpulse0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-22T02:13:37.0694343Z Selecting previously unselected package libpulse-mainloop-glib0:amd64.
+2026-12-22T02:13:37.0799900Z Preparing to unpack .../29-libpulse-mainloop-glib0_1%3a16.1+dfsg1-2ubuntu10.1_amd64.deb ...
+2026-12-22T02:13:37.0806034Z Unpacking libpulse-mainloop-glib0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-22T02:13:37.0989297Z Selecting previously unselected package libpulse-dev:amd64.
+2026-12-22T02:13:37.1094874Z Preparing to unpack .../30-libpulse-dev_1%3a16.1+dfsg1-2ubuntu10.1_amd64.deb ...
+2026-12-22T02:13:37.1101707Z Unpacking libpulse-dev:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-22T02:13:37.1333878Z Selecting previously unselected package libjson-c-dev:amd64.
+2026-12-22T02:13:37.1436673Z Preparing to unpack .../31-libjson-c-dev_0.17-1build1_amd64.deb ...
+2026-12-22T02:13:37.1442782Z Unpacking libjson-c-dev:amd64 (0.17-1build1) ...
+2026-12-22T02:13:37.2035420Z Setting up libglib2.0-dev-bin (2.80.0-6ubuntu3.10) ...
+2026-12-22T02:13:37.2974314Z Setting up bsdextrautils (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.2992926Z Setting up libcurl4t64:amd64 (8.5.0-2ubuntu10.17) ...
+2026-12-22T02:13:37.3009595Z Setting up libgirepository-2.0-0:amd64 (2.80.0-6ubuntu3.10) ...
+2026-12-22T02:13:37.3024902Z Setting up libjson-c-dev:amd64 (0.17-1build1) ...
+2026-12-22T02:13:37.3041034Z Setting up libsqlite3-0:amd64 (3.45.1-1ubuntu2.12) ...
+2026-12-22T02:13:37.3056195Z Setting up libcurl3t64-gnutls:amd64 (8.5.0-2ubuntu10.17) ...
+2026-12-22T02:13:37.3070461Z Setting up libmpg123-0t64:amd64 (1.32.5-1ubuntu1.1) ...
+2026-12-22T02:13:37.3086728Z Setting up eject (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.3102883Z Setting up libsqlite3-dev:amd64 (3.45.1-1ubuntu2.12) ...
+2026-12-22T02:13:37.3118003Z Setting up libcurl4-openssl-dev:amd64 (8.5.0-2ubuntu10.17) ...
+2026-12-22T02:13:37.3133571Z Setting up uuid-dev:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.3148897Z Setting up libopus0:amd64 (1.4-1build1) ...
+2026-12-22T02:13:37.3164252Z Setting up libssl-dev:amd64 (3.0.13-0ubuntu3.18) ...
+2026-12-22T02:13:37.3179316Z Setting up libsepol-dev:amd64 (3.5-2build1) ...
+2026-12-22T02:13:37.3195318Z Setting up libfdisk1:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.3210951Z Setting up mount (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.3441202Z Setting up uuid-runtime (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.8260341Z uuidd.service is a disabled or a static unit not running, not starting it.
+2026-12-22T02:13:37.8386231Z Setting up libasyncns0:amd64 (0.8-6build4) ...
+2026-12-22T02:13:37.8403112Z Setting up build-essential (12.10ubuntu1) ...
+2026-12-22T02:13:37.8419136Z Setting up libflac12t64:amd64 (1.4.3+ds-2.1ubuntu2) ...
+2026-12-22T02:13:37.8434045Z Setting up curl (8.5.0-2ubuntu10.17) ...
+2026-12-22T02:13:37.8449441Z Setting up openssl (3.0.13-0ubuntu3.18) ...
+2026-12-22T02:13:37.8483169Z Setting up sqlite3 (3.45.1-1ubuntu2.12) ...
+2026-12-22T02:13:37.8605206Z Setting up libmp3lame0:amd64 (3.100-6build1) ...
+2026-12-22T02:13:37.8622830Z Setting up libvorbisenc2:amd64 (1.3.7-1build3) ...
+2026-12-22T02:13:37.8639986Z Setting up libblkid-dev:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.8656127Z Setting up libselinux1-dev:amd64 (3.5-2ubuntu2.1) ...
+2026-12-22T02:13:37.8672522Z Setting up fdisk (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.8693492Z Setting up libsndfile1:amd64 (1.2.2-1ubuntu5.24.04.3) ...
+2026-12-22T02:13:37.8710202Z Setting up libmount-dev:amd64 (2.39.3-9ubuntu6.7) ...
+2026-12-22T02:13:37.8726886Z Setting up libpulse0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-22T02:13:37.8784386Z Setting up libglib2.0-dev:amd64 (2.80.0-6ubuntu3.10) ...
+2026-12-22T02:13:37.8801687Z Setting up libpulse-mainloop-glib0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-22T02:13:37.8833143Z Processing triggers for libc-bin (2.39-0ubuntu8.12) ...
+2026-12-22T02:13:38.0537339Z Processing triggers for man-db (2.12.0-4build2) ...
+2026-12-22T02:13:38.0558657Z Not building database; man-db/auto-update is not 'true'.
+2026-12-22T02:13:38.0569847Z Processing triggers for libglib2.0-0t64:amd64 (2.80.0-6ubuntu3.10) ...
+2026-12-22T02:13:38.0645406Z Setting up libpulse-dev:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+2026-12-22T02:13:38.4585250Z 
+2026-12-22T02:13:38.4585692Z Running kernel seems to be up-to-date.
+2026-12-22T02:13:38.4585855Z 
+2026-12-22T02:13:38.4585915Z Restarting services...
+2026-12-22T02:13:38.5163389Z  /etc/needrestart/restart.d/systemd-manager
+2026-12-22T02:13:38.7201759Z  systemctl restart packagekit.service php8.3-fpm.service polkit.service rsyslog.service systemd-journald.service systemd-networkd.service systemd-resolved.service systemd-udevd.service udisks2.service
+2026-12-22T02:13:38.8999696Z 
+2026-12-22T02:13:38.9000536Z Service restarts being deferred:
+2026-12-22T02:13:38.9001103Z  systemctl restart ModemManager.service
+2026-12-22T02:13:38.9001616Z  systemctl restart getty@tty1.service
+2026-12-22T02:13:38.9010372Z  systemctl restart hosted-compute-agent.service
+2026-12-22T02:13:38.9010781Z  systemctl restart serial-getty@ttyS0.service
+2026-12-22T02:13:38.9011214Z  systemctl restart systemd-logind.service
+2026-12-22T02:13:38.9011606Z  systemctl restart walinuxagent.service
+2026-12-22T02:13:38.9011901Z 
+2026-12-22T02:13:38.9012124Z No containers need to be restarted.
+2026-12-22T02:13:38.9012406Z 
+2026-12-22T02:13:38.9012720Z User sessions running outdated binaries:
+2026-12-22T02:13:38.9013006Z  runner @ user manager service: systemd[987]
+2026-12-22T02:13:38.9085697Z 
+2026-12-22T02:13:38.9120181Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-22T02:13:40.6088634Z original.zip: OK
+2026-12-22T02:13:54.1850120Z initial threads [(1, 46)] candidate (1,) native base 18
+2026-12-22T02:15:01.2560681Z final threads [(1, 50)]
+2026-12-22T02:15:01.4114563Z [R2 catalog transaction] role=derived-workspace kind=read scans=0 vm=0 repeat_scans=0 repeat_vm=0 completed=1278 with_scans=0 multiple=0 read_only_multiple=0 max_scans=0 open=0
+2026-12-22T02:15:01.4115558Z [R2 catalog transaction] role=derived-workspace kind=write scans=0 vm=0 repeat_scans=0 repeat_vm=0 completed=243 with_scans=0 multiple=0 read_only_multiple=0 max_scans=0 open=0
+2026-12-22T02:15:01.4116484Z [R2 catalog transaction] role=derived-queue kind=read scans=0 vm=0 repeat_scans=0 repeat_vm=0 completed=1507 with_scans=0 multiple=0 read_only_multiple=0 max_scans=0 open=0
+2026-12-22T02:15:01.4117362Z [R2 catalog transaction] role=derived-queue kind=write scans=0 vm=0 repeat_scans=0 repeat_vm=0 completed=628 with_scans=0 multiple=0 read_only_multiple=0 max_scans=0 open=0
+2026-12-22T02:15:01.4118316Z [R2 catalog transaction] role=derived-episodic kind=read scans=1344 vm=1146432 repeat_scans=0 repeat_vm=0 completed=1344 with_scans=1344 multiple=0 read_only_multiple=0 max_scans=1 open=0
+2026-12-22T02:15:01.4119339Z [R2 catalog transaction] role=derived-episodic kind=write scans=21646 vm=18464038 repeat_scans=8432 repeat_vm=7192496 completed=11310 with_scans=11310 multiple=3642 read_only_multiple=2018 max_scans=8 open=0
+2026-12-22T02:15:01.4120551Z [R2 catalog transaction] role=derived-knowledge kind=read scans=11375 vm=29848000 repeat_scans=2549 repeat_vm=6688576 completed=8826 with_scans=8826 multiple=1663 read_only_multiple=1663 max_scans=29 open=0
+2026-12-22T02:15:01.4122027Z [R2 catalog transaction] role=derived-knowledge kind=write scans=6947 vm=18228928 repeat_scans=3587 repeat_vm=9412288 completed=1784 with_scans=1784 multiple=1784 read_only_multiple=208 max_scans=8 open=0
+2026-12-22T02:15:01.4341275Z ##[group]Run actions/upload-artifact@v4
+2026-12-22T02:15:01.4341453Z with:
+2026-12-22T02:15:01.4341600Z   name: r2-four-file-catalog-transaction-profile
+2026-12-22T02:15:01.4342194Z   path: /home/runner/work/_temp/r2-adoption-resume/resume-core/resume.log
+/home/runner/work/_temp/r2-adoption-resume/resume-core/instrumentation.diff
+/home/runner/work/_temp/r2-adoption-resume/resume-core/before.json
+/home/runner/work/_temp/r2-adoption-resume/resume-core/after.json
+
+2026-12-22T02:15:01.4342755Z   if-no-files-found: warn
+2026-12-22T02:15:01.4342890Z   compression-level: 6
+2026-12-22T02:15:01.4343033Z   overwrite: false
+2026-12-22T02:15:01.4343157Z   include-hidden-files: false
+2026-12-22T02:15:01.4343295Z ##[endgroup]
+2026-12-22T02:15:01.5470563Z (node:3596) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-22T02:15:01.5471203Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-22T02:15:01.5504174Z Multiple search paths detected. Calculating the least common ancestor of all paths
+2026-12-22T02:15:01.5511319Z The least common ancestor is /home/runner/work/_temp/r2-adoption-resume/resume-core. This will be the root directory of the artifact
+2026-12-22T02:15:01.5528356Z ##[warning]No files were found with the provided path: /home/runner/work/_temp/r2-adoption-resume/resume-core/resume.log
+/home/runner/work/_temp/r2-adoption-resume/resume-core/instrumentation.diff
+/home/runner/work/_temp/r2-adoption-resume/resume-core/before.json
+/home/runner/work/_temp/r2-adoption-resume/resume-core/after.json. No artifacts will be uploaded.
+2026-12-22T02:15:01.5777915Z Post job cleanup.
+2026-12-22T02:15:01.6384163Z [command]/usr/bin/git version
+2026-12-22T02:15:01.6411974Z git version 2.56.1
+2026-12-22T02:15:01.6435472Z Temporarily overriding HOME='/home/runner/work/_temp/55e21eb8-5552-417c-b408-259873875667' before making global git config changes
+2026-12-22T02:15:01.6436255Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-22T02:15:01.6439183Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/R2-3PO/R2-3PO
+2026-12-22T02:15:01.6477532Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-22T02:15:01.6535798Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-22T02:15:01.6803275Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-22T02:15:01.6830104Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-22T02:15:01.7051792Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-22T02:15:01.7091367Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-22T02:15:01.7427045Z Cleaning up orphan processes
+2026-12-22T02:15:01.7711566Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
