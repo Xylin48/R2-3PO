@@ -293,7 +293,15 @@ int main(void)
     assert(r2_ci_receipt_read(idx,&original.receipt,&old_episode)==1 &&
         r2_ci_receipt_read(idx,&corrected,&new_episode)==1 &&
         old_episode==new_episode && new_episode==feedback.episode);
-    int64_t replay=0;assert(!r2_ci_job_enqueue(queue,&corrected,&replay) && replay==feedback_job &&
+    /* The first failed admission left an older observation of the same
+       content revision. Refuse it; replay the authenticated admitted cut. */
+    int64_t replay=0,queue_changes=sqlite3_total_changes64(queue);
+    assert(feedback.input.observation>corrected.observation &&
+        r2_ci_job_enqueue(queue,&corrected,&replay)==-1 && !replay &&
+        sqlite3_total_changes64(queue)==queue_changes &&
+        scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);
+    assert(!r2_ci_job_enqueue(queue,&feedback.input,&replay) && replay==feedback_job &&
+        sqlite3_total_changes64(queue)==queue_changes &&
         scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);
     R2EvidenceScopedPage payload={0};
     assert(r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,2,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_COMPLETE);
