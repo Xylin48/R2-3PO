@@ -1,0 +1,34 @@
+{
+  "errors_match": true,
+  "original_errors": [
+    "driver did not report a passing workload",
+    "driver execution receipt is incomplete"
+  ],
+  "projection": [
+    {
+      "actual": {
+        "ack_digest": "072002097953cf464acdbede02b48294880b418539cded941e5eb0c5b1d80d42",
+        "acknowledged": 2649,
+        "applied": 2649,
+        "applied_digest": "072002097953cf464acdbede02b48294880b418539cded941e5eb0c5b1d80d42",
+        "current_rows_verified": true,
+        "head": 2649
+      },
+      "equal": false,
+      "reported": {
+        "ack_digest": "072002097953cf464acdbede02b48294880b418539cded941e5eb0c5b1d80d42",
+        "acknowledged": 2649,
+        "applied": 2649,
+        "applied_digest": "072002097953cf464acdbede02b48294880b418539cded941e5eb0c5b1d80d42",
+        "current": true,
+        "current_rows_verified": true,
+        "head": 2649
+      }
+    }
+  ],
+  "recomputed_errors": [
+    "driver did not report a passing workload",
+    "driver execution receipt is incomplete"
+  ],
+  "source": "8790f7f91cd9bec67e5f7e87846119905ad12771"
+}
