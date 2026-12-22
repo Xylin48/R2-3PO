@@ -415,6 +415,72 @@ static int trace_reasoning_catalog(unsigned mask,void *context,void *statement,v
     return 0;
 }
 
+/* Independent original multi-snapshot selection oracle, no claim. */
+static int original_job_select(sqlite3 *db,const R2CISingleFileExpected *expected,
+    R2CICoordinator *c,int64_t *out,R2CIJobState *out_state)
+{
+    int64_t id=0;
+    int selected=0,replay=c->replay_first;
+    R2CIJobState state=R2_CI_JOB_PENDING;
+    if(c->retry_deferred) {
+        if(c->deferred_wait) c->deferred_wait--;
+        else {
+            c->deferred_wait=R2_CI_DEFERRED_INTERVAL-1;
+            selected=r2_ci_single_file_job_next(db,expected,R2_CI_JOB_DEFERRED,
+                &c->deferred_after,&c->deferred_through,&id);
+            if(selected>0) {state=R2_CI_JOB_DEFERRED;replay=0;}
+        }
+    }
+    if(!selected) c->replay_first=!replay;
+    for(int visit=0;!selected && visit<2;visit++) {
+        selected=replay?r2_ci_single_file_job_next(db,expected,R2_CI_JOB_CLAIMED,
+            &c->claimed_after,&c->claimed_through,&id):
+            r2_ci_single_file_job_next(db,expected,R2_CI_JOB_PENDING,
+                &c->pending_after,&c->pending_through,&id);
+        if(selected) break;
+        replay=!replay;
+    }
+
+    *out=selected>0?id:0;
+    *out_state=selected>0?(replay?R2_CI_JOB_CLAIMED:state):0;
+    return selected;
+}
+
+static int same_visit_cursors(const R2CICoordinator *a,const R2CICoordinator *b)
+{
+    return a->replay_first==b->replay_first && a->deferred_wait==b->deferred_wait &&
+        a->pending_after==b->pending_after && a->pending_through==b->pending_through &&
+        a->claimed_after==b->claimed_after && a->claimed_through==b->claimed_through &&
+        a->deferred_after==b->deferred_after && a->deferred_through==b->deferred_through;
+}
+
+static int exercise_grouped_job_selection(sqlite3 *db,const R2CISingleFileExpected *expected)
+{
+    sqlite3_int64 changes=sqlite3_total_changes64(db);
+    for(int retry=0;retry<=1;retry++) for(int replay=0;replay<=1;replay++) {
+        R2CICoordinator a=expected->lineage,b=a;
+        a.retry_deferred=b.retry_deferred=retry;
+        a.replay_first=b.replay_first=replay;
+        for(int i=0;i<2*R2_CI_DEFERRED_INTERVAL+2;i++) {
+            int64_t id=0,old_id=0;R2CIJobState state=0,old_state=0;
+            int n=original_job_select(db,expected,&a,&old_id,&old_state);
+            unsigned scans=0;
+            if(n<0 || sqlite3_trace_v2(db,SQLITE_TRACE_STMT,trace_reasoning_catalog,&scans)!=SQLITE_OK) return -1;
+            int grouped=r2_ci_single_file_job_select(db,expected,&b,&id,&state);
+            if(sqlite3_trace_v2(db,0,NULL,NULL)!=SQLITE_OK || grouped!=n || id!=old_id ||
+                state!=old_state || scans!=1 || !same_visit_cursors(&a,&b) ||
+                !sqlite3_get_autocommit(db) || sqlite3_total_changes64(db)!=changes) return -1;
+        }
+    }
+    R2CICoordinator c=expected->lineage,prior=c;
+    R2CISingleFileExpected wrong=*expected;wrong.catalog[0]^=1;
+    int64_t id=17;R2CIJobState state=R2_CI_JOB_CLAIMED;
+    if(r2_ci_single_file_job_select(db,&wrong,&c,&id,&state)!=-1 || id || state ||
+        !same_visit_cursors(&c,&prior) || !sqlite3_get_autocommit(db) ||
+        sqlite3_total_changes64(db)!=changes) return -1;
+    return 0;
+}
+
 static int exercise_reasoning_read_plan(const R2CISingleSelection *v,const R2CIThread *original)
 {
     sqlite3 *db=v->db;
@@ -1197,6 +1263,7 @@ static int exercise_operations(sqlite3 **connection,const R2CISingleFileExpected
         R2CISingleFileExpected wrong=*expected;wrong.lineage.queue.bytes[0]^=1;
         ok=!r2_ci_single_file_job_enqueue(db,expected,&input,&id) && id>0 &&
             !r2_ci_single_file_job_enqueue(db,expected,&input,&again) && again==id &&
+            !exercise_grouped_job_selection(db,expected) &&
             r2_ci_single_file_job_claim(db,&wrong,id,R2_CI_JOB_PENDING,&owner,&first)==-1 &&
             !first.id && sqlite3_get_autocommit(db) &&
             r2_ci_single_file_job_read(db,expected,id,&current)==1 &&
@@ -1206,8 +1273,9 @@ static int exercise_operations(sqlite3 **connection,const R2CISingleFileExpected
             r2_ci_single_file_job_defer(db,expected,&first,&other)==1 &&
             r2_ci_single_file_job_read(db,expected,id,&current)==1 && r2_ci_job_same_claim(&first,&current) &&
             !r2_ci_single_file_job_defer(db,expected,&first,&owner) &&
+            !exercise_grouped_job_selection(db,expected) &&
             !r2_ci_single_file_job_claim(db,expected,id,R2_CI_JOB_DEFERRED,&other,&second) &&
-            second.attempt==2 && r2_ci_single_file_job_defer(db,expected,&first,&owner)==-1 &&
+            second.attempt==2 && !exercise_grouped_job_selection(db,expected) && r2_ci_single_file_job_defer(db,expected,&first,&owner)==-1 &&
             r2_ci_single_file_job_read(db,expected,id,&current)==1 && r2_ci_job_same_claim(&second,&current) &&
             r2_ci_single_file_stage_transfer(db,expected,INT64_MAX,INT64_MAX,&receipt)==R2_CI_SINGLE_TRANSFER_IDLE &&
             !receipt && sqlite3_get_autocommit(db);
