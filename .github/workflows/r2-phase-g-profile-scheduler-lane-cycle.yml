@@ -1,0 +1,302 @@
+name: Trace original one-file scheduler lane cycle
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-profile-scheduler-lane-cycle.yml]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          persist-credentials: false
+      - name: Install exact native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential pkg-config libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Archive exact source and instrument only one-file reasoning path
+        env:
+          R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-reasoning-profile
+        run: |
+          set -euo pipefail
+          mkdir -p "$R2_EVIDENCE_DIR/candidate"
+          git archive HEAD | tar -x -C "$R2_EVIDENCE_DIR/candidate"
+          cd "$R2_EVIDENCE_DIR/candidate"
+          test "$(git hash-object tests/r2_ci_single_file_selection_experiment.h)" = 1cf1b452a56f90cfe6aca525b5d0e56cb637d304
+          test "$(git hash-object tests/r2_ci_single_file_reasoning_experiment.h)" = fd8e407ba4c94ff197f5013a2fed41d7880c1d4f
+          test "$(git hash-object tests/r2_ci_single_host_experiment.h)" = 5ecb7a59f2afa80a7eafbe241710b669d7547e34
+          cp tests/r2_ci_single_file_selection_experiment.h "$R2_EVIDENCE_DIR/original-selection.h"
+          cp tests/r2_ci_single_file_reasoning_experiment.h "$R2_EVIDENCE_DIR/original-reasoning.h"
+          cp tests/r2_ci_single_host_experiment.h "$R2_EVIDENCE_DIR/original-host.h"
+          python3 - <<'PY'
+          from pathlib import Path
+          nl=chr(10)
+          sel=Path("tests/r2_ci_single_file_selection_experiment.h")
+          s=sel.read_text()
+          anchor='#include "r2_ci_concept_selection.h"'+nl
+          helper=anchor+nl.join([
+              "#include <time.h>",
+              "static inline uint64_t r2_ci_single_diag_ns(void)",
+              "{",
+              "    struct timespec ts={0};",
+              "    if(clock_gettime(CLOCK_MONOTONIC,&ts)) return 0;",
+              "    return (uint64_t)ts.tv_sec*1000000000ULL+(uint64_t)ts.tv_nsec;",
+              "}",
+              ""
+          ])
+          if s.count(anchor)!=1: raise SystemExit("selection include anchor")
+          s=s.replace(anchor,helper)
+          old=nl.join([
+              "static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,",
+              "    size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)",
+              "{",
+              "    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;",
+              "    *out=(R2EvidenceScopedPage){0};",
+              "    if(!v || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read)",
+              "        return R2_CI_CONCEPT_REFRESH_ERROR;",
+              "    R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);",
+              "    if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) return n;",
+              "    const R2CIConceptSelection *s=&v->selection;",
+              "    n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,",
+              "        r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,1,out);",
+              "    R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);",
+              "    if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}",
+              "    return n;",
+              "}"
+          ])
+          new=nl.join([
+              "static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,",
+              "    size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)",
+              "{",
+              "    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;",
+              "    *out=(R2EvidenceScopedPage){0};",
+              "    if(!v || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read)",
+              "        return R2_CI_CONCEPT_REFRESH_ERROR;",
+              "    uint64_t p0=r2_ci_single_diag_ns();",
+              "    R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);",
+              "    uint64_t p1=r2_ci_single_diag_ns();",
+              "    if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) {",
+              "        fprintf(stderr,\"DIAG_SELECTION_PAYLOAD position=%zu pre_ms=%.3f inner_ms=0 post_ms=0 result=%d\",position,(double)(p1-p0)/1000000.0,n);",
+              "        fputc(10,stderr);",
+              "        return n;",
+              "    }",
+              "    const R2CIConceptSelection *s=&v->selection;",
+              "    n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,",
+              "        r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,1,out);",
+              "    uint64_t p2=r2_ci_single_diag_ns();",
+              "    R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);",
+              "    uint64_t p3=r2_ci_single_diag_ns();",
+              "    fprintf(stderr,\"DIAG_SELECTION_PAYLOAD position=%zu pre_ms=%.3f inner_ms=%.3f post_ms=%.3f result=%d current=%d\",",
+              "        position,(double)(p1-p0)/1000000.0,(double)(p2-p1)/1000000.0,",
+              "        (double)(p3-p2)/1000000.0,n,current);",
+              "    fputc(10,stderr);",
+              "    if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}",
+              "    return n;",
+              "}"
+          ])
+          if s.count(old)!=1: raise SystemExit("selection payload anchor")
+          sel.write_text(s.replace(old,new))
+          p=Path("tests/r2_ci_single_file_reasoning_experiment.h")
+          s=p.read_text()
+          anchor=nl.join([
+              "    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;",
+              "    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,\"BEGIN;\",NULL,NULL,NULL)!=SQLITE_OK) return -1;"
+          ])
+          replacement=nl.join([
+              "    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;",
+              "    uint64_t d0=r2_ci_single_diag_ns();",
+              "    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,\"BEGIN;\",NULL,NULL,NULL)!=SQLITE_OK) return -1;"
+          ])
+          if s.count(anchor)!=1: raise SystemExit("reasoning start anchor")
+          s=s.replace(anchor,replacement)
+          a=nl.join([
+              "    if(r2_ci_finish(db,ok)) return -1;",
+              "    int n=r2_ci_reasoning_collect(s,r2_ci_single_file_reasoning_payload,r2_ci_single_file_reasoning_gap,",
+              "        v,read,source,yield,yield_ctx,&in);",
+              "    if(n!=1) return n;"
+          ])
+          b=nl.join([
+              "    if(r2_ci_finish(db,ok)) return -1;",
+              "    uint64_t d1=r2_ci_single_diag_ns();",
+              "    int n=r2_ci_reasoning_collect(s,r2_ci_single_file_reasoning_payload,r2_ci_single_file_reasoning_gap,",
+              "        v,read,source,yield,yield_ctx,&in);",
+              "    uint64_t d2=r2_ci_single_diag_ns();",
+              "    if(n!=1) return n;"
+          ])
+          if s.count(a)!=1: raise SystemExit("reasoning collect anchor")
+          s=s.replace(a,b)
+          a=nl.join([
+              "    if(r2_ci_finish(db,ok)) goto fail;",
+              "    if(r2_ci_reasoning_input_json(&in,s,&t)) goto fail;",
+              "    *out=in;return 1;"
+          ])
+          b=nl.join([
+              "    if(r2_ci_finish(db,ok)) goto fail;",
+              "    uint64_t d3=r2_ci_single_diag_ns();",
+              "    if(r2_ci_reasoning_input_json(&in,s,&t)) goto fail;",
+              "    uint64_t d4=r2_ci_single_diag_ns();",
+              "    fprintf(stderr,\"DIAG_REASONING_INPUT version=%\" PRId64 \" count=%zu slot=%zu synthesis_count=%zu plan_before_ms=%.3f collect_ms=%.3f plan_after_ms=%.3f json_ms=%.3f\",",
+              "        t.version,in.count,in.extended_slot,in.extended_synthesis.count,",
+              "        (double)(d1-d0)/1000000.0,(double)(d2-d1)/1000000.0,",
+              "        (double)(d3-d2)/1000000.0,(double)(d4-d3)/1000000.0);",
+              "    fputc(10,stderr);",
+              "    *out=in;return 1;"
+          ])
+          if s.count(a)!=1: raise SystemExit("reasoning end anchor")
+          p.write_text(s.replace(a,b))
+          host=Path("tests/r2_ci_single_host_experiment.h")
+          hs=host.read_text()
+          old=nl.join([
+              "    if(!v->selection.thread || v->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {",
+              "        pthread_mutex_unlock(&single_host_lock);return 0;",
+              "    }"
+          ])
+          new=nl.join([
+              "    if(!v->selection.thread || v->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) {",
+              "        fprintf(stderr,\"DIAG_REASONING_SKIP now=%\" PRIu64 \" reason=no_selection thread=%\" PRId64 \" result=%d extended=%u next=%d\",now,v->selection.thread,v->selection.result,h->extended_slices_left,h->scheduler.next); fputc(10,stderr);",
+              "        pthread_mutex_unlock(&single_host_lock);return 0;",
+              "    }"
+          ])
+          if hs.count(old)!=1: raise SystemExit("host reasoning skip anchor")
+          hs=hs.replace(old,new)
+          old=nl.join([
+              "    R2CIConceptContinuation continuation={0};",
+              "    if(r2_ci_single_file_reasoning_preflight(h->db,&h->expected,v->selection.thread,",
+              "        v->selection.version,&continuation)!=1) goto idle_release;"
+          ])
+          new=nl.join([
+              "    R2CIConceptContinuation continuation={0};",
+              "    int diag_preflight=r2_ci_single_file_reasoning_preflight(h->db,&h->expected,v->selection.thread,",
+              "        v->selection.version,&continuation);",
+              "    if(diag_preflight!=1) { fprintf(stderr,\"DIAG_REASONING_SKIP now=%\" PRIu64 \" reason=preflight rc=%d thread=%\" PRId64 \" version=%\" PRId64 \" extended=%u next=%d\",now,diag_preflight,v->selection.thread,v->selection.version,h->extended_slices_left,h->scheduler.next); fputc(10,stderr); goto idle_release; }"
+          ])
+          if hs.count(old)!=1: raise SystemExit("host preflight anchor")
+          hs=hs.replace(old,new)
+          old=nl.join([
+              "    if(!h->maintenance_due) {",
+              "        int first=h->formation_first;",
+              "        int used=first?r2_single_host_formation_tick(h,now):r2_single_host_reasoning_tick(h,now);",
+              "        if(!used) {",
+              "            first=!first;",
+              "            used=first?r2_single_host_formation_tick(h,now):r2_single_host_reasoning_tick(h,now);",
+              "        }",
+              "        /* Rotate after the lane that actually consumed the opportunity,",
+              "         * including a successful fallback, as in the original scheduler. */",
+              "        if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!first;}",
+              "    }"
+          ])
+          new=nl.join([
+              "    if(!h->maintenance_due) {",
+              "        fprintf(stderr,\"DIAG_OPTIONAL_BEGIN now=%\" PRIu64 \" first=%d due=%d selected=%\" PRId64 \" result=%d extended=%u next=%d last=%\" PRIu64 \" attempts=%\" PRIu64,now,h->formation_first,h->maintenance_due,h->selected.selection.thread,h->selected.selection.result,h->extended_slices_left,h->scheduler.next,h->last_attempt,h->model_attempts); fputc(10,stderr);",
+              "        int first=h->formation_first;",
+              "        int used=first?r2_single_host_formation_tick(h,now):r2_single_host_reasoning_tick(h,now);",
+              "        fprintf(stderr,\"DIAG_OPTIONAL_PRIMARY now=%\" PRIu64 \" lane=%s first=%d used=%d selected=%\" PRId64 \" result=%d extended=%u next=%d last=%\" PRIu64,now,first?\"formation\":\"reasoning\",first,used,h->selected.selection.thread,h->selected.selection.result,h->extended_slices_left,h->scheduler.next,h->last_attempt); fputc(10,stderr);",
+              "        if(!used) {",
+              "            first=!first;",
+              "            used=first?r2_single_host_formation_tick(h,now):r2_single_host_reasoning_tick(h,now);",
+              "            fprintf(stderr,\"DIAG_OPTIONAL_FALLBACK now=%\" PRIu64 \" lane=%s first=%d used=%d selected=%\" PRId64 \" result=%d extended=%u next=%d last=%\" PRIu64,now,first?\"formation\":\"reasoning\",first,used,h->selected.selection.thread,h->selected.selection.result,h->extended_slices_left,h->scheduler.next,h->last_attempt); fputc(10,stderr);",
+              "        }",
+              "        if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!first;}",
+              "        fprintf(stderr,\"DIAG_OPTIONAL_END now=%\" PRIu64 \" first=%d used=%d formation_first=%d due=%d selected=%\" PRId64 \" result=%d extended=%u next=%d last=%\" PRIu64,now,first,used,h->formation_first,h->maintenance_due,h->selected.selection.thread,h->selected.selection.result,h->extended_slices_left,h->scheduler.next,h->last_attempt); fputc(10,stderr);",
+              "    }"
+          ])
+          if hs.count(old)!=1: raise SystemExit("host optional anchor")
+          hs=hs.replace(old,new)
+          old=nl.join([
+              "        s->next=r2_ci_single_file_host_next(s->next,h->reasoning,h->selected.selection.thread!=0);",
+              "        s->recurrent.pair_maintenance=r2_single_host_backlog_locked(h);",
+              "        int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,"
+          ])
+          new=nl.join([
+              "        s->next=r2_ci_single_file_host_next(s->next,h->reasoning,h->selected.selection.thread!=0);",
+              "        int diag_before_lane=s->next;",
+              "        s->recurrent.pair_maintenance=r2_single_host_backlog_locked(h);",
+              "        int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,"
+          ])
+          if hs.count(old)!=1: raise SystemExit("host lane start anchor")
+          hs=hs.replace(old,new)
+          old=nl.join([
+              "            r2_ci_owner_reader,r2_cognitive_turn_discovery,r2_cognitive_scheduler_bounds,NULL,",
+              "            (int64_t)wall,1,r2_cognitive_scheduler_yield,NULL,&report);"
+          ])
+          new=old+nl+"        fprintf(stderr,\"DIAG_LANE now=%\" PRIu64 \" before=%d lane=%d status=%d rc=%d next=%d selected=%\" PRId64 \" result=%d extended=%u\",now,diag_before_lane,report.lane,report.status,rc,s->next,h->selected.selection.thread,h->selected.selection.result,h->extended_slices_left); fputc(10,stderr);"
+          if hs.count(old)!=1: raise SystemExit("host lane end anchor")
+          hs=hs.replace(old,new)
+          host.write_text(hs)
+          PY
+          diff -u "$R2_EVIDENCE_DIR/original-selection.h" tests/r2_ci_single_file_selection_experiment.h > "$R2_EVIDENCE_DIR/selection.patch" || test $? -eq 1
+          diff -u "$R2_EVIDENCE_DIR/original-reasoning.h" tests/r2_ci_single_file_reasoning_experiment.h > "$R2_EVIDENCE_DIR/reasoning.patch" || test $? -eq 1
+          diff -u "$R2_EVIDENCE_DIR/original-host.h" tests/r2_ci_single_host_experiment.h > "$R2_EVIDENCE_DIR/host.patch" || test $? -eq 1
+          cat "$R2_EVIDENCE_DIR/selection.patch" "$R2_EVIDENCE_DIR/reasoning.patch" "$R2_EVIDENCE_DIR/host.patch" > "$R2_EVIDENCE_DIR/instrumentation.patch"
+          test -s "$R2_EVIDENCE_DIR/instrumentation.patch"
+          echo e3739646f352bcc2ccbe68b3906ad0e0e325ea3f > "$R2_EVIDENCE_DIR/source-revision"
+      - name: Run the original one-file full-review workload for diagnostic profiling only
+        env:
+          R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-reasoning-profile
+          PYTHONPATH: ${{ runner.temp }}/r2-reasoning-profile/candidate/tests
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$R2_EVIDENCE_DIR/run"
+          mkdir -p "$base"
+          cat > "$R2_EVIDENCE_DIR/profile.py" <<'PY'
+          from pathlib import Path
+          from types import SimpleNamespace
+          import json, traceback
+          import r2_cognitive_mixed_adoption_matrix as m
+          base=Path(__import__('os').environ['R2_EVIDENCE_DIR'])/'run'
+          assert m.fixture.REPO.parent==base.parent and base.is_dir() and not any(base.iterdir())
+          args=SimpleNamespace(scenario='full-review',boundary=6,installed_native=True,correct_before_publication=False,
+              feedback_revision=True,source_fault=None,defer_review=False,crowd_recall=True,
+              history=4096,turns=32,interval=.5,wait_seconds=120)
+          server=thread=None
+          outcome={'source':'e3739646f352bcc2ccbe68b3906ad0e0e325ea3f','scenario':'full-review',
+              'layout':'one-file','history':4096,'turns':32,'interval':.5,'diagnostic_wait_seconds':120,
+              'acceptance':False,'original_acceptance_deadline_seconds':900}
+          try:
+              server,thread=m.fixture.serve()
+              url=f'http://127.0.0.1:{server.server_port}'
+              common=m.prepare_common(base/'common-6',url,6,False)
+              m.verify_common(common)
+              trial_root=base/'full-review'/'one-file'
+              trial_root.parent.mkdir(parents=True,exist_ok=True)
+              trial=m.run_trial(trial_root,common,'one-file',url,args,False)
+              outcome.update({'status':'completed','trial':trial})
+          except BaseException as e:
+              outcome.update({'status':'stopped','error_type':type(e).__name__,'error':str(e),
+                  'traceback':traceback.format_exc()})
+              traceback.print_exc()
+          finally:
+              try:
+                  if server is not None:
+                      server.shutdown();server.server_close()
+                  if thread is not None: thread.join(timeout=3)
+              finally:
+                  try:
+                      if 'common' in locals(): m.verify_common(common)
+                  except BaseException as e:
+                      outcome['common_verification_error']=repr(e)
+              (base/'full-review'/'one-file').mkdir(parents=True,exist_ok=True)
+              (base/'full-review'/'one-file'/'profile-outcome.json').write_text(json.dumps(outcome,indent=2,default=str))
+          PY
+          cd "$R2_EVIDENCE_DIR/candidate"
+          set +e
+          python3 -B "$R2_EVIDENCE_DIR/profile.py" > "$R2_EVIDENCE_DIR/profile.log" 2>&1
+          status=$?
+          cat "$R2_EVIDENCE_DIR/profile.log"
+          echo "$status" > "$R2_EVIDENCE_DIR/profile-exit-status"
+          rm -rf "$R2_EVIDENCE_DIR/candidate"
+          exit 0
+      - name: Retain diagnostic profile and original workspace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scheduler-lane-cycle-e373-120s
+          if-no-files-found: error
+          path: ${{ runner.temp }}/r2-reasoning-profile
