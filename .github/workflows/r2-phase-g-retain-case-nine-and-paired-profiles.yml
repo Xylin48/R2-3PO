@@ -1,0 +1,107 @@
+name: Retain paired scheduler profiles and isolated semantic case-nine archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-case-nine-and-paired-profiles.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate original archives and exact recorded predicates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/paired-interleave-and-case-nine-51136973377"
+          mkdir -p "$dest/raw"
+          : > "$dest/archive-manifest.txt"
+          while read -r name id size digest revision; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$dest/raw/$name.zip"
+            test "$(wc -c < "$dest/raw/$name.zip")" -eq "$size"
+            printf '%s  %s\n' "$digest" "$dest/raw/$name.zip" | sha256sum -c -
+            unzip -tq "$dest/raw/$name.zip"
+            test "$(unzip -p "$dest/raw/$name.zip" source-revision)" = "$revision"
+            case "$name" in
+              repair-*) grep -aF 'DIAG_SEAL ordinal12_rc=-1' <(unzip -p "$dest/raw/$name.zip" fixtures.log)
+                        test "$(unzip -p "$dest/raw/$name.zip" fixture-exit-status)" != 0;;
+              baseline-*) grep -aF 'SELECT checked FROM ci_extended_root_cursor_v1 WHERE lane=1;' <(unzip -p "$dest/raw/$name.zip" fixtures.log)
+                          test "$(unzip -p "$dest/raw/$name.zip" fixture-exit-status)" != 0;;
+            esac
+            printf '%s %s %s %s %s\n' "$name" "$id" "$size" "$digest" "$revision" >> "$dest/archive-manifest.txt"
+          done <<'ARTIFACTS'
+          paired-control 17580199888 3393880 ab7316d27f1b45ab5b566ceabbb032f3ab1d704cd93a6abab2bbf7986349bd68 e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          paired-candidate 17580867398 3385004 8797228a2d9bc139e67421644cc37425aed3d0d3f75bf13984b01968600cf1a9 f834f382134c349008e367ad8ebef859e733a174
+          baseline-ordinary 17579279429 631567 4b99bf49ec0d160a39b95a0a1d41e391059b757dff8cdc4561236e073e48622a 8790f7f91cd9bec67e5f7e87846119905ad12771
+          baseline-sanitized 17579787556 1344091 5741492495091f1669435d703464a406a0d8ec603eebac5216cdf94e0fcc5dda 8790f7f91cd9bec67e5f7e87846119905ad12771
+          repair-ordinary 17581450550 634459 6d4660b953284e605a6ea85fde4eab1e59acb60b8c0b0cbc3839ba4c1faddbb6 306d2725f3f6f9ed03667a62575e5e892167f175
+          repair-sanitized 17580756877 1347674 8b5463e7a79a617c6110a85b6bd5c486a0df6bb9a4859760816a5477d4e0c726 306d2725f3f6f9ed03667a62575e5e892167f175
+          ARTIFACTS
+          test "$(wc -l < "$dest/archive-manifest.txt")" -eq 6
+          python3 - "$dest" <<'PY'
+          import collections, hashlib, json, pathlib, re, sqlite3, statistics, sys, tempfile, zipfile
+          dest=pathlib.Path(sys.argv[1])
+          result={}
+          for row in (dest/'archive-manifest.txt').read_text().splitlines():
+              name,artifact,size,digest,revision=row.split()
+              if not name.startswith('paired-'): continue
+              with zipfile.ZipFile(dest/'raw'/f'{name}.zip') as z, tempfile.TemporaryDirectory() as temp:
+                  assert z.testzip() is None
+                  log=z.read('run/full-review/one-file/phase-1.log').decode()
+                  outcome=json.loads(z.read('run/full-review/one-file/profile-outcome.json'))
+                  assert outcome['source']==revision and not outcome['acceptance'] and outcome['status']=='stopped'
+                  assert outcome['original_acceptance_deadline_seconds']==900
+                  assert outcome['diagnostic_wait_seconds']==120 and outcome['history']==4096 and outcome['turns']==32 and outcome['interval']==.5
+                  commits=[int(v) for v in re.findall(r'Concept thread \d+ checkpoint (\d+) committed',log)]
+                  begins=[list(map(int,m)) for m in re.findall(r'DIAG_OPTIONAL_BEGIN now=(\d+) first=(\d+) due=(\d+) selected=(\d+) result=(-?\d+) extended=(\d+) next=(\d+) last=(\d+) attempts=(\d+)',log)]
+                  attempts=[(int(a),b) for a,b,c in re.findall(r'DIAG_OPTIONAL_(?:PRIMARY|FALLBACK) now=(\d+) lane=(\w+) first=\d+ used=1 selected=\d+ result=-?\d+ extended=\d+ next=\d+ last=(\d+)',log) if a==c]
+                  reasoning=[t for t,lane in attempts if lane=='reasoning']
+                  gaps=[b-a for a,b in zip(reasoning,reasoning[1:])]
+                  ready=[next(x[0]-a for x in begins if a<x[0]<=b and x[3] and x[4]==1) for a,b in zip(reasoning,reasoning[1:])]
+                  lanes=collections.Counter(re.findall(r'DIAG_LANE .*? lane=(\d+)',log))
+                  tick_gaps=[b[0]-a[0] for a,b in zip(begins,begins[1:])]
+                  base='run/full-review/one-file/workspace/'
+                  for n in z.namelist():
+                      if n.startswith(base) and ('roles.db' in n or 'r2_memory.db' in n): z.extract(n,temp)
+                  from contextlib import closing
+                  with closing(sqlite3.connect('file:'+temp+'/'+base+'cognitive-single/roles.db?mode=ro',uri=True)) as db, closing(sqlite3.connect('file:'+temp+'/'+base+'R2/r2_memory.db?mode=ro',uri=True)) as native:
+                      assert db.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+                      assert db.execute('PRAGMA foreign_key_check').fetchall()==[]
+                      counts={t:db.execute('SELECT count(*) FROM '+t).fetchone()[0] for t in ('ci_concept_checkpoint','ci_extended_assessment','ci_extended_synthesis','ci_extended_decision_v1','ci_extended_result_v1','ci_formation_offer','ci_formation_result')}
+                      assert counts['ci_extended_assessment']==len(commits)
+                      native_events=native.execute('SELECT count(*) FROM r2_log_events').fetchone()[0]
+                      pending=native.execute('SELECT count(*) FROM r2_log_pending_conversations').fetchone()[0]
+                      cohorts={}
+                      for label,pattern in [('foreground','Mixed adoption fixture pass % turn %'),('appended','Mixed workload appended observation %')]:
+                          ids=[r[0] for r in native.execute('SELECT event_id FROM r2_log_conversations WHERE user_text LIKE ?',(pattern,))]
+                          assert len(ids)==34 and len(set(ids))==34
+                          qs=','.join('?' for _ in ids)
+                          ack=db.execute('SELECT count(DISTINCT native_id) FROM ci_job WHERE owner=2 AND state=5 AND native_id IN ('+qs+')',ids).fetchone()[0]
+                          published=db.execute('SELECT count(DISTINCT native_id) FROM ci_turn_receipt WHERE owner=2 AND native_id IN ('+qs+')',ids).fetchone()[0]
+                          assert ack==published==34
+                          cohorts[label]={'native':len(ids),'acknowledged':ack,'published':published}
+                      states=dict(db.execute('SELECT state,count(*) FROM ci_job GROUP BY state'))
+                  result[name]={'artifact':int(artifact),'sha256':digest,'revision':revision,'diagnostic_only':True,
+                      'window_seconds':120,'checkpoints':commits,'attempts':dict(collections.Counter(l for _,l in attempts)),
+                      'lanes':dict(lanes),'optional_begins':len(begins),'reasoning_gaps_ms':gaps,'selection_ready_ms':ready,
+                      'median_tick_ms':statistics.median(tick_gaps),'median_reasoning_ms':statistics.median(gaps),
+                      'median_ready_ms':statistics.median(ready),'database_counts':counts,'native_events':native_events,
+                      'pending_native':pending,'job_states':states,'cohorts':cohorts}
+          c=result['paired-control']; n=result['paired-candidate']
+          assert c['checkpoints']==list(range(2,11)) and n['checkpoints']==list(range(2,16))
+          assert c['lanes']['18']==348 and c['lanes']['1']==479 and n['lanes']['18']==514 and n['lanes']['1']==413
+          assert c['attempts']=={'formation':25,'reasoning':9} and n['attempts']=={'formation':19,'reasoning':14}
+          assert c['median_ready_ms']==9231 and n['median_ready_ms']==5651 and c['median_reasoning_ms']==12242 and n['median_reasoning_ms']==8130
+          assert c['native_events']==n['native_events']==4272 and c['pending_native']==n['pending_native']==0
+          (dest/'readback.json').write_text(json.dumps(result,indent=2)+chr(10))
+          print(json.dumps(result,indent=2))
+          PY
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact paired source interleave and case-nine archives with readback'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
