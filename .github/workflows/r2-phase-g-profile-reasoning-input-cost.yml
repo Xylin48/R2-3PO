@@ -138,14 +138,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base="$R2_EVIDENCE_DIR/candidate/run"
+          base="$R2_EVIDENCE_DIR/run"
           mkdir -p "$base"
           cat > "$R2_EVIDENCE_DIR/profile.py" <<'PY'
           from pathlib import Path
           from types import SimpleNamespace
           import json, traceback
           import r2_cognitive_mixed_adoption_matrix as m
-          base=Path(__import__('os').environ['R2_EVIDENCE_DIR'])/'candidate'/'run'
+          base=Path(__import__('os').environ['R2_EVIDENCE_DIR'])/'run'
           assert m.fixture.REPO.parent==base.parent and base.is_dir() and not any(base.iterdir())
           boundary=6
           args=SimpleNamespace(boundary=6,installed_native=True,correct_before_publication=False,
