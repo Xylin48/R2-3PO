@@ -101,6 +101,25 @@ static inline int r2_ci_prepared_delivery_state_tx(sqlite3 *source,sqlite3 *targ
     if(next && !r2_ci_prepared_cursor_equal(a,b) && !r2_ci_prepared_cursor_group(b,g)) return -1;
     return next;
 }
+/* Open's read-only owner just authenticated both role cursors in the
+ * same snapshots. Recheck the source tail, target history and selected
+ * group exactly as the original delivery predicate; do not rescan
+ * the unchanged sealed physical catalogs. */
+static inline int r2_ci_prepared_delivery_state_readonly_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,const R2CIPreparedCutProof *sampled,
+    R2CIPreparedCursor *a,R2CIPreparedCursor *b,int64_t *head,R2CIPreparedGroup *g)
+{
+    if(!sampled || !sampled->valid || !m || sampled->source!=source || sampled->target!=target ||
+        memcmp(&sampled->manifest,m,sizeof(*m)) ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_get_autocommit(target)) return -1;
+    *a=sampled->cursor;*b=sampled->target_cursor;
+    if(r2_ci_prepared_source_tail_authenticated_tx(source,m,a,head,0) || *head!=sampled->head ||
+        r2_ci_prepared_target_history_authenticated_tx(source,target,m,b)) return -1;
+    int next=r2_ci_prepared_group_next_tx(source,m,a->after,g);
+    if(next<0 || (!next && (a->after!=*head || !r2_ci_prepared_cursor_equal(a,b)))) return -1;
+    if(next && !r2_ci_prepared_cursor_equal(a,b) && !r2_ci_prepared_cursor_group(b,g)) return -1;
+    return next;
+}
 static inline R2CIPreparedDeliveryResult r2_ci_prepared_delivery_finish(sqlite3 *source,sqlite3 *target,
     R2CIPreparedDeliveryResult status,const R2CIPreparedGroup *g,R2CIPreparedGroup *out)
 {

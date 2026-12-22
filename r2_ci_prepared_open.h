@@ -131,7 +131,8 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
         state=R2_CI_PREPARED_OPEN_REPLAY;retained_pending=1;goto done;
     }
     if(proof) (void)r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&sampled);
-    int next=r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
+    int next=sampled.valid?r2_ci_prepared_delivery_state_readonly_tx(source,target,m,&sampled,&a,&b,&head,&g):
+        r2_ci_prepared_delivery_state_tx(source,target,m,&a,&b,&head,&g);
     if(next<0 || !r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target) ||
         (full_history && r2_ci_prepared_history_tx(source,m,head))) goto done;
     if(!next) {
@@ -144,7 +145,7 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
          * require the sealed seed at zero, as current_tx does. */
         if(r2_ci_prepared_current_rows_tx(source,target,m,a.after)) {
             state=R2_CI_PREPARED_OPEN_CURRENT;
-            r2_ci_prepared_cut_proof_record_tx(source,target,m,proof,&sampled,&a,1);
+            r2_ci_prepared_cut_record_readonly_tx(source,target,m,proof,&sampled,&a,1);
             if(proof && proof->valid) proof->checked_span_width=full_history;
         }
     } else if(r2_ci_prepared_cursor_group(&b,&g)) {
