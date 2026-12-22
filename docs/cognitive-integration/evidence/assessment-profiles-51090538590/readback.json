@@ -1,0 +1,223 @@
+{
+  "cases": {
+    "277254c2e08a27c657b24a028d36021c8256c004": {
+      "after": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 35,
+        "ci_extended_assessment": 35,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            36
+          ]
+        ]
+      },
+      "archive_sha256": "76e52fdf954e16603e3f4fef80cc9892b01a4958f0a87e7a6842876c76bb6674",
+      "assessments_completed": 8,
+      "before": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 27,
+        "ci_extended_assessment": 27,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            28
+          ]
+        ]
+      },
+      "catalog_calls": 42244,
+      "catalog_fullscan_steps": 17489016,
+      "catalog_sqlite_ns": 16865000000,
+      "catalog_vm_steps": 250675896,
+      "instrumentation_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+      "log_sha256": "0351d32790e9bf40a1a2c082455741c2d5b44c889d6f32f0825f00544f2caaf6",
+      "scheduler": "[R2 Single Scheduler] units=4947 progress=1298 blocked=0 yielded=0 optional=8 model_attempts=8 work_ms=30342 foreground_reads=0 foreground_offers=0 recent=69 recent_offers=68 slices=1004 fast_slices=996 foreground_skips=0"
+    },
+    "780fe385c2a23206a5143a5c8ae2280ae6de7a9d": {
+      "after": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 35,
+        "ci_extended_assessment": 35,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            36
+          ]
+        ]
+      },
+      "archive_sha256": "392bfcf5a98500ca88d6b1ef6c149e554cd37a1d32b8b7f3eebaae932f82f6b0",
+      "assessments_completed": 8,
+      "before": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 27,
+        "ci_extended_assessment": 27,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            28
+          ]
+        ]
+      },
+      "catalog_calls": 41205,
+      "catalog_fullscan_steps": 17058870,
+      "catalog_sqlite_ns": 16619000000,
+      "catalog_vm_steps": 244510470,
+      "instrumentation_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+      "log_sha256": "f3f9c6833a4bb1e07bf0a78d8d8761b08d1191f796b1f144ef3c5d9de73b16d1",
+      "scheduler": "[R2 Single Scheduler] units=4739 progress=1252 blocked=0 yielded=0 optional=8 model_attempts=8 work_ms=30354 foreground_reads=0 foreground_offers=0 recent=69 recent_offers=68 slices=965 fast_slices=956 foreground_skips=0"
+    },
+    "807508a574834dde267ed849d8d1ddb7fc6fc1ad": {
+      "after": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 32,
+        "ci_extended_assessment": 32,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            33
+          ]
+        ]
+      },
+      "archive_sha256": "300d5e66a13e6cedddf668d51ebe24fe5a3d9903c6d71fc21f6bc7220f8888d1",
+      "assessments_completed": 5,
+      "before": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 27,
+        "ci_extended_assessment": 27,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            28
+          ]
+        ]
+      },
+      "catalog_calls": 28930,
+      "catalog_fullscan_steps": 11977020,
+      "catalog_sqlite_ns": 8634000000,
+      "catalog_vm_steps": 171670620,
+      "instrumentation_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+      "log_sha256": "50052b823aaefd0270164a2790cd06d8caacf33a2dccbeccd65e080d1fcec07e",
+      "scheduler": "[R2 Single Scheduler] units=3072 progress=887 blocked=0 yielded=0 optional=5 model_attempts=5 work_ms=31023 foreground_reads=0 foreground_offers=0 recent=69 recent_offers=68 slices=658 fast_slices=648 foreground_skips=0"
+    },
+    "8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5": {
+      "after": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 35,
+        "ci_extended_assessment": 35,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            36
+          ]
+        ]
+      },
+      "archive_sha256": "5c2c8e023a1c4115490042c36ef958aafbcd7ad41d842e1eaa209b1a6374ff82",
+      "assessments_completed": 8,
+      "before": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 27,
+        "ci_extended_assessment": 27,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            28
+          ]
+        ]
+      },
+      "catalog_calls": 39136,
+      "catalog_fullscan_steps": 16202304,
+      "catalog_sqlite_ns": 15211000000,
+      "catalog_vm_steps": 232233024,
+      "instrumentation_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+      "log_sha256": "2b73ca47ca9a12adf59b689f77f83171dcf5c99708aaa13ee526105cd1a20d83",
+      "scheduler": "[R2 Single Scheduler] units=4707 progress=1245 blocked=0 yielded=0 optional=8 model_attempts=8 work_ms=30354 foreground_reads=0 foreground_offers=0 recent=69 recent_offers=68 slices=964 fast_slices=963 foreground_skips=0"
+    }
+  },
+  "original_cut_run": 50964993297,
+  "profile_runs": [
+    51090538590,
+    51091905019
+  ],
+  "sampling_seconds": 150,
+  "scope": "same-cut diagnostic; no acceptance credit"
+}

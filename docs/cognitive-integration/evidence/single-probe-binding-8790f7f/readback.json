@@ -1,0 +1,19 @@
+{
+  "cases": {
+    "ordinary": {
+      "archive_sha256": "d13ee638f9f3fdcf5a9fb3c84c2492b72fc001252d74b23c9fc0eae7df5bbb76",
+      "fixture_sha256": "88107e2f392490ad8d2e64b6a1080b05b0a3287bb0c1f5fd63b16fb7e4c196b7",
+      "host_sha256": "cef8baea02895ec126dd2722f01b82e3ae952fda075b088565b5a7577651d749",
+      "refusal": "changed token and catalog, transaction released, original binding restored"
+    },
+    "sanitizer": {
+      "archive_sha256": "95437e28c88d358e21567fea5768824d963a39ac5a338c7bc158f87e4e39a5a2",
+      "fixture_sha256": "b76f0974a8dddc7f5f76e08ee8001427f2bf10bc4d194b9b11e1855737e37636",
+      "host_sha256": "38b260296e6ec209a50d384158c49bb4c8f459109733ac7a74d2cc2d2d860485",
+      "refusal": "changed token and catalog, transaction released, original binding restored"
+    }
+  },
+  "run": 51091905019,
+  "scope": "original scoped fixture and added refusal checks; no new full-workload credit",
+  "source": "8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5"
+}
