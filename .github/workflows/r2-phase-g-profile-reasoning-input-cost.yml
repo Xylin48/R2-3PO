@@ -32,7 +32,8 @@ jobs:
           from pathlib import Path
           sel=Path("tests/r2_ci_single_file_selection_experiment.h")
           s=sel.read_text()
-          anchor='#include "r2_ci_concept_selection.h"\n'
+          anchor='#include "r2_ci_concept_selection.h"
+'
           helper=anchor+'''
           #include <time.h>
           static inline uint64_t r2_ci_single_diag_ns(void)
@@ -44,91 +45,171 @@ jobs:
           '''
           if s.count(anchor)!=1: raise SystemExit("selection include anchor")
           s=s.replace(anchor,helper)
-          old='''static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,
-              size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
-          {
-              if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
-              *out=(R2EvidenceScopedPage){0};
-              if(!v || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read)
-                  return R2_CI_CONCEPT_REFRESH_ERROR;
-              R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
-              if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) return n;
-              const R2CIConceptSelection *s=&v->selection;
-              n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,
-                  r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,1,out);
-              R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
-              if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
-              return n;
-          }'''
-          new='''static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,
-              size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
-          {
-              if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
-              *out=(R2EvidenceScopedPage){0};
-              if(!v || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read)
-                  return R2_CI_CONCEPT_REFRESH_ERROR;
-              uint64_t p0=r2_ci_single_diag_ns();
-              R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
-              uint64_t p1=r2_ci_single_diag_ns();
-              if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) {
-                  fprintf(stderr,"DIAG_SELECTION_PAYLOAD position=%zu pre_ms=%.3f inner_ms=0 post_ms=0 result=%d\\n",
-                      position,(double)(p1-p0)/1000000.0,n);
-                  return n;
-              }
-              const R2CIConceptSelection *s=&v->selection;
-              n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,
-                  r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,1,out);
-              uint64_t p2=r2_ci_single_diag_ns();
-              R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
-              uint64_t p3=r2_ci_single_diag_ns();
-              fprintf(stderr,"DIAG_SELECTION_PAYLOAD position=%zu pre_ms=%.3f inner_ms=%.3f post_ms=%.3f result=%d current=%d\\n",
-                  position,(double)(p1-p0)/1000000.0,(double)(p2-p1)/1000000.0,
-                  (double)(p3-p2)/1000000.0,n,current);
-              if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
-              return n;
-          }'''
+          old = (
+              "static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,
+"
+              "    size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
+"
+              "{
+"
+              "    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+"
+              "    *out=(R2EvidenceScopedPage){0};
+"
+              "    if(!v || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read)
+"
+              "        return R2_CI_CONCEPT_REFRESH_ERROR;
+"
+              "    R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
+"
+              "    if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) return n;
+"
+              "    const R2CIConceptSelection *s=&v->selection;
+"
+              "    n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,
+"
+              "        r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,1,out);
+"
+              "    R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
+"
+              "    if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
+"
+              "    return n;
+"
+              "}"
+          )
+          new = (
+              "static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const R2CISingleSelection *v,
+"
+              "    size_t position,R2CISourceReader read,void *source,R2EvidenceScopedPage *out)
+"
+              "{
+"
+              "    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+"
+              "    *out=(R2EvidenceScopedPage){0};
+"
+              "    if(!v || v->selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !read)
+"
+              "        return R2_CI_CONCEPT_REFRESH_ERROR;
+"
+              "    uint64_t p0=r2_ci_single_diag_ns();
+"
+              "    R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
+"
+              "    uint64_t p1=r2_ci_single_diag_ns();
+"
+              "    if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) {
+"
+              "        fprintf(stderr,\"DIAG_SELECTION_PAYLOAD position=%zu pre_ms=%.3f inner_ms=0 post_ms=0 result=%d\\n\",
+"
+              "            position,(double)(p1-p0)/1000000.0,n);
+"
+              "        return n;
+"
+              "    }
+"
+              "    const R2CIConceptSelection *s=&v->selection;
+"
+              "    n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,
+"
+              "        r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,1,out);
+"
+              "    uint64_t p2=r2_ci_single_diag_ns();
+"
+              "    R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
+"
+              "    uint64_t p3=r2_ci_single_diag_ns();
+"
+              "    fprintf(stderr,\"DIAG_SELECTION_PAYLOAD position=%zu pre_ms=%.3f inner_ms=%.3f post_ms=%.3f result=%d current=%d\\n\",
+"
+              "        position,(double)(p1-p0)/1000000.0,(double)(p2-p1)/1000000.0,
+"
+              "        (double)(p3-p2)/1000000.0,n,current);
+"
+              "    if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
+"
+              "    return n;
+"
+              "}"
+          )
           if s.count(old)!=1: raise SystemExit("selection payload anchor")
           sel.write_text(s.replace(old,new))
           p=Path("tests/r2_ci_single_file_reasoning_experiment.h")
           s=p.read_text()
-          anchor='''    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;
-    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;'''
-          replacement='''    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;
-    uint64_t d0=r2_ci_single_diag_ns();
-    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;'''
+          anchor = (
+              "    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;
+"
+              "    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,\"BEGIN;\",NULL,NULL,NULL)!=SQLITE_OK) return -1;"
+          )
+          replacement = (
+              "    sqlite3 *db=v->db;const R2CIConceptSelection *s=&v->selection;
+"
+              "    uint64_t d0=r2_ci_single_diag_ns();
+"
+              "    if(!sqlite3_get_autocommit(db) || sqlite3_exec(db,\"BEGIN;\",NULL,NULL,NULL)!=SQLITE_OK) return -1;"
+          )
           if s.count(anchor)!=1: raise SystemExit("reasoning start anchor")
           s=s.replace(anchor,replacement)
-          a='''    if(r2_ci_finish(db,ok)) return -1;
-    int n=r2_ci_reasoning_collect(s,r2_ci_single_file_reasoning_payload,r2_ci_single_file_reasoning_gap,
-        v,read,source,yield,yield_ctx,&in);
-    if(n!=1) return n;'''
-          b='''    if(r2_ci_finish(db,ok)) return -1;
-    uint64_t d1=r2_ci_single_diag_ns();
-    int n=r2_ci_reasoning_collect(s,r2_ci_single_file_reasoning_payload,r2_ci_single_file_reasoning_gap,
-        v,read,source,yield,yield_ctx,&in);
-    uint64_t d2=r2_ci_single_diag_ns();
-    if(n!=1) return n;'''
+          a = (
+              "    if(r2_ci_finish(db,ok)) return -1;
+"
+              "    int n=r2_ci_reasoning_collect(s,r2_ci_single_file_reasoning_payload,r2_ci_single_file_reasoning_gap,
+"
+              "        v,read,source,yield,yield_ctx,&in);
+"
+              "    if(n!=1) return n;"
+          )
+          b = (
+              "    if(r2_ci_finish(db,ok)) return -1;
+"
+              "    uint64_t d1=r2_ci_single_diag_ns();
+"
+              "    int n=r2_ci_reasoning_collect(s,r2_ci_single_file_reasoning_payload,r2_ci_single_file_reasoning_gap,
+"
+              "        v,read,source,yield,yield_ctx,&in);
+"
+              "    uint64_t d2=r2_ci_single_diag_ns();
+"
+              "    if(n!=1) return n;"
+          )
           if s.count(a)!=1: raise SystemExit("reasoning collect anchor")
           s=s.replace(a,b)
-          a='''    if(r2_ci_finish(db,ok)) goto fail;
-    if(r2_ci_reasoning_input_json(&in,s,&t)) goto fail;
-    *out=in;return 1;'''
-          b='''    if(r2_ci_finish(db,ok)) goto fail;
-    uint64_t d3=r2_ci_single_diag_ns();
-    if(r2_ci_reasoning_input_json(&in,s,&t)) goto fail;
-    uint64_t d4=r2_ci_single_diag_ns();
-    fprintf(stderr,"DIAG_REASONING_INPUT version=%" PRId64 " count=%zu slot=%zu synthesis_count=%zu "
-        "plan_before_ms=%.3f collect_ms=%.3f plan_after_ms=%.3f json_ms=%.3f\\n",
-        t.version,in.count,in.extended_slot,in.extended_synthesis.count,
-        (double)(d1-d0)/1000000.0,(double)(d2-d1)/1000000.0,
-        (double)(d3-d2)/1000000.0,(double)(d4-d3)/1000000.0);
-    *out=in;return 1;'''
+          a = (
+              "    if(r2_ci_finish(db,ok)) goto fail;
+"
+              "    if(r2_ci_reasoning_input_json(&in,s,&t)) goto fail;
+"
+              "    *out=in;return 1;"
+          )
+          b = (
+              "    if(r2_ci_finish(db,ok)) goto fail;
+"
+              "    uint64_t d3=r2_ci_single_diag_ns();
+"
+              "    if(r2_ci_reasoning_input_json(&in,s,&t)) goto fail;
+"
+              "    uint64_t d4=r2_ci_single_diag_ns();
+"
+              "    fprintf(stderr,\"DIAG_REASONING_INPUT version=%\" PRId64 \" count=%zu slot=%zu synthesis_count=%zu \"
+"
+              "        \"plan_before_ms=%.3f collect_ms=%.3f plan_after_ms=%.3f json_ms=%.3f\\n\",
+"
+              "        t.version,in.count,in.extended_slot,in.extended_synthesis.count,
+"
+              "        (double)(d1-d0)/1000000.0,(double)(d2-d1)/1000000.0,
+"
+              "        (double)(d3-d2)/1000000.0,(double)(d4-d3)/1000000.0);
+"
+              "    *out=in;return 1;"
+          )
           if s.count(a)!=1: raise SystemExit("reasoning end anchor")
           p.write_text(s.replace(a,b))
           PY
           git diff -- tests/r2_ci_single_file_selection_experiment.h tests/r2_ci_single_file_reasoning_experiment.h > "$R2_EVIDENCE_DIR/instrumentation.patch"
           test -s "$R2_EVIDENCE_DIR/instrumentation.patch"
-          printf '%s\\n' e3739646f352bcc2ccbe68b3906ad0e0e325ea3f > "$R2_EVIDENCE_DIR/source-revision"
+          printf '%s
+' e3739646f352bcc2ccbe68b3906ad0e0e325ea3f > "$R2_EVIDENCE_DIR/source-revision"
       - name: Run the original one-file full-review workload for diagnostic profiling only
         env:
           R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-reasoning-profile
@@ -147,7 +228,6 @@ jobs:
           import r2_cognitive_mixed_adoption_matrix as m
           base=Path(__import__('os').environ['R2_EVIDENCE_DIR'])/'run'
           assert m.fixture.REPO.parent==base.parent and base.is_dir() and not any(base.iterdir())
-          boundary=6
           args=SimpleNamespace(boundary=6,installed_native=True,correct_before_publication=False,
               feedback_revision=True,source_fault=None,defer_review=False,crowd_recall=True,
               history=4096,turns=32,interval=.5,wait_seconds=180)
@@ -158,7 +238,7 @@ jobs:
           try:
               server,thread=m.fixture.serve()
               url=f'http://127.0.0.1:{server.server_port}'
-              common=m.prepare_common(base/'common-6',url,boundary,False)
+              common=m.prepare_common(base/'common-6',url,6,False)
               m.verify_common(common)
               trial_root=base/'full-review'/'one-file'
               trial_root.parent.mkdir(parents=True,exist_ok=True)
@@ -178,14 +258,17 @@ jobs:
                       if 'common' in locals(): m.verify_common(common)
                   except BaseException as e:
                       outcome['common_verification_error']=repr(e)
-              (base/'profile-outcome.json').parent.mkdir(parents=True,exist_ok=True)
-              (base/'profile-outcome.json').write_text(json.dumps(outcome,indent=2,default=str)+'\\n')
+              (base/'full-review'/'one-file').mkdir(parents=True,exist_ok=True)
+              (base/'full-review'/'one-file'/'profile-outcome.json').write_text(json.dumps(outcome,indent=2,default=str)+'
+')
           PY
           cd "$R2_EVIDENCE_DIR/candidate"
           set +e
           python3 -B "$R2_EVIDENCE_DIR/profile.py" 2>&1 | tee "$R2_EVIDENCE_DIR/profile.log"
           status=${PIPESTATUS[0]}
-          printf '%s\\n' "$status" > "$R2_EVIDENCE_DIR/profile-exit-status"
+          printf '%s
+' "$status" > "$R2_EVIDENCE_DIR/profile-exit-status"
+          rm -rf "$R2_EVIDENCE_DIR/candidate"
           exit 0
       - name: Retain diagnostic profile and original workspace
         if: always()
