@@ -1,0 +1,176 @@
+name: Compare single-file predecision read prefix without replacing caller authorizers
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-single-predecision-prefix-experiment.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [original, scoped]
+        sanitize: [0, 1]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 8790f7f91cd9bec67e5f7e87846119905ad12771
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Compare original single-file owner assertions and exact catalog scans
+        env:
+          R2_TEST_COGNITIVE: "1"
+          R2_TEST_SANITIZERS: ${{ matrix.sanitize }}
+          R2_PROOF_VARIANT: ${{ matrix.variant }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 8790f7f91cd9bec67e5f7e87846119905ad12771
+          test "$(git hash-object tests/r2_ci_single_file_manifest_experiment.h)" = 5b993653334f658143e557fe3d2be5fe1a86a3b2
+          test "$(git hash-object tests/r2_ci_single_file_binding_experiment.h)" = d125da550801c6a6eefd6df70883c21634fd9d23
+          test "$(git hash-object tests/cognitive_single_file_binding_runtime.c)" = a7863128924f6881a4066287fd3f4c16c124cae5
+          stage="$RUNNER_TEMP/r2-single-predecision"
+          mkdir -p "$stage/fixtures" "$stage/host"
+          git rev-parse HEAD > "$stage/source-revision"
+          printf '%s\n' "$R2_PROOF_VARIANT" > "$stage/variant"
+          export R2_PREDECISION_TRACE="$stage/owner-scans.tsv"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os
+          def once(s,old,new):
+              assert s.count(old)==1,old
+              return s.replace(old,new,1)
+          if os.environ["R2_PROOF_VARIANT"]=="scoped":
+              p=Path("tests/r2_ci_single_file_manifest_experiment.h")
+              s=p.read_text()
+              point="/* Explicit detached audit of a completed reasoning chain."
+              s=once(s,point,"""/* Experiment: the two owners below authenticate the complete
+           * binding before entering their own write transaction's read prefix.
+           * No native callback, schema write or transaction control occurs in
+           * that prefix. Retain full predicates after any observed mutation.
+           * In particular do not replace a caller's SQLite authorizer.
+           * This is not a durable or cross-transaction catalog cache. */
+          typedef struct {
+              sqlite3 *db;
+              const R2CISingleFileExpected *expected;
+              sqlite3_int64 changes;
+              int64_t schema;
+          } R2CISinglePredecisionPrefix;
+
+          static inline int r2_ci_single_file_predecision_prefix(sqlite3 *db,const void *context)
+          {
+              const R2CISinglePredecisionPrefix *cut=context;
+              if(!cut || !cut->expected || !db || db!=cut->db || sqlite3_get_autocommit(db) ||
+                  sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return 0;
+              int64_t schema=0;
+              if(r2_ci_scalar(db,"PRAGMA main.schema_version;",&schema)) return 0;
+              if(schema==cut->schema && sqlite3_total_changes64(db)==cut->changes) return 1;
+              return r2_ci_single_file_current_tx(db,cut->expected);
+          }
+
+          """+point)
+              s=once(s,"    int unit=0;\n    R2CIExtendedAuditResult n=", """    R2CISinglePredecisionPrefix cut={db,expected,sqlite3_total_changes64(db),0};
+              if(r2_ci_scalar(db,"PRAGMA main.schema_version;",&cut.schema)) {
+                  (void)r2_ci_single_file_finish_write(db,expected,0);
+                  return R2_CI_EXT_AUDIT_ERROR;
+              }
+              int unit=0;
+              R2CIExtendedAuditResult n=""")
+              s=once(s,"thread,version,r2_ci_single_file_index_layout,expected,&unit);","thread,version,r2_ci_single_file_predecision_prefix,&cut,&unit);")
+              s=once(s,"    R2CIExtendedManifestExport e={0};","""    R2CISinglePredecisionPrefix cut={db,expected,sqlite3_total_changes64(db),0};
+              if(r2_ci_scalar(db,"PRAGMA main.schema_version;",&cut.schema)) {
+                  (void)r2_ci_single_file_finish_write(db,expected,0);
+                  return -1;
+              }
+              R2CIExtendedManifestExport e={0};""")
+              s=once(s,"        r2_ci_single_file_index_layout,expected,&e);","        r2_ci_single_file_predecision_prefix,&cut,&e);")
+              # Leave the explicit post-mutation export and finish_write
+              # completely unchanged. Only the first read prefix is scoped.
+              p.write_text(s)
+          p=Path("tests/cognitive_single_file_binding_runtime.c")
+          s=p.read_text()
+          start=s.index("static int exercise_shared_manifest(")
+          end=s.index("static int exercise_extended_pending(",start)
+          part=s[start:end].replace("r2_ci_single_file_audit_step(","diagnostic_audit_step(").replace("r2_ci_single_file_stage_build(","diagnostic_stage_build(")
+          wrappers="""static int diagnostic_scan_record(const char *op,int status,int advanced,unsigned scans)
+          {
+              const char *path=getenv("R2_PREDECISION_TRACE");
+              if(!path) return 0;
+              FILE *f=fopen(path,"a");
+              if(!f) return -1;
+              int ok=fprintf(f,"%s\\t%d\\t%d\\t%u\\n",op,status,advanced,scans)>0;
+              return fclose(f)==0 && ok?0:-1;
+          }
+          static R2CIExtendedAuditResult diagnostic_audit_step(sqlite3 *db,const R2CISingleFileExpected *e,
+              int64_t thread,int64_t version,int *advanced)
+          {
+              unsigned scans=0;
+              if(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,trace_reasoning_catalog,&scans)!=SQLITE_OK) return R2_CI_EXT_AUDIT_ERROR;
+              R2CIExtendedAuditResult n=r2_ci_single_file_audit_step(db,e,thread,version,advanced);
+              if(sqlite3_trace_v2(db,0,NULL,NULL)!=SQLITE_OK ||
+                  diagnostic_scan_record("audit",n,*advanced,scans)) return R2_CI_EXT_AUDIT_ERROR;
+              return n;
+          }
+          static int diagnostic_stage_build(sqlite3 *db,const R2CISingleFileExpected *e,
+              int64_t thread,int64_t version,unsigned char id[32])
+          {
+              unsigned scans=0;
+              if(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,trace_reasoning_catalog,&scans)!=SQLITE_OK) return -1;
+              int n=r2_ci_single_file_stage_build(db,e,thread,version,id);
+              if(sqlite3_trace_v2(db,0,NULL,NULL)!=SQLITE_OK ||
+                  diagnostic_scan_record("stage",n,0,scans)) return -1;
+              return n;
+          }
+
+          """
+          s=s[:start]+wrappers+part+s[end:]
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- tests/r2_ci_single_file_manifest_experiment.h > "$stage/experimental-source.diff"
+          git diff -- tests/cognitive_single_file_binding_runtime.c > "$stage/trace-only.diff"
+          git hash-object tests/r2_ci_single_file_manifest_experiment.h > "$stage/experimental-source-blob"
+          flags=()
+          if [[ "$R2_TEST_SANITIZERS" == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          CC='cc -D_GNU_SOURCE' python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_single_file_binding_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          fixture_status=${PIPESTATUS[0]}
+          printf '%s\n' "$fixture_status" > "$stage/fixture-exit-status"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          export R2_REGRESSION_HOST_BUILD="$stage/host"
+          python3 -B - <<'PY' 2>&1 | tee "$stage/host-build.log"
+          import os,hashlib
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          binary=compile_core(Path(os.environ['R2_REGRESSION_HOST_BUILD']),accelerate_reflection=False,single_layout=True)
+          print('STRICT SINGLE HOST BUILD',hashlib.sha256(binary.read_bytes()).hexdigest(),flush=True)
+          PY
+          host_status=${PIPESTATUS[0]}
+          printf '%s\n' "$host_status" > "$stage/host-build-exit-status"
+          test "$fixture_status" = 0 && test "$host_status" = 0 && test -s "$R2_PREDECISION_TRACE"
+      - name: Preserve exact single-file comparison receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: single-predecision-proof-${{ matrix.variant }}-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/r2-single-predecision/source-revision
+            ${{ runner.temp }}/r2-single-predecision/variant
+            ${{ runner.temp }}/r2-single-predecision/experimental-source.diff
+            ${{ runner.temp }}/r2-single-predecision/experimental-source-blob
+            ${{ runner.temp }}/r2-single-predecision/trace-only.diff
+            ${{ runner.temp }}/r2-single-predecision/owner-scans.tsv
+            ${{ runner.temp }}/r2-single-predecision/fixtures.log
+            ${{ runner.temp }}/r2-single-predecision/fixture-exit-status
+            ${{ runner.temp }}/r2-single-predecision/host-build.log
+            ${{ runner.temp }}/r2-single-predecision/host-build-exit-status
+            ${{ runner.temp }}/r2-single-predecision/fixtures
