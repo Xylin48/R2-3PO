@@ -1,0 +1,3521 @@
+{
+  "ordinary": {
+    "actual_adoption_state": 0,
+    "applied_state": 2,
+    "artifact_sha256": "ac076d77f902575f5434d9c396da70ac88a08ab08b6cef6e86c81274b9a6a9c8",
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        2089,
+        4185
+      ],
+      "job_states": {
+        "1": 33,
+        "5": 2107
+      }
+    },
+    "binary_sha256": "3b53f433634e8138516a3bfe9921706ebfce351ef3c11c27bee1006b312ad9bd",
+    "console_sha256": "8474bb0d66337f4cbe16814540515e0e8113e4441adb6311f0ca97e4c97116d3",
+    "database_tables": [
+      "ci_association",
+      "ci_basis_reaffirmation",
+      "ci_candidate",
+      "ci_candidate_cue",
+      "ci_candidate_evidence",
+      "ci_change",
+      "ci_change_meta",
+      "ci_concept_checkpoint",
+      "ci_concept_comparison_receipt",
+      "ci_concept_knowledge_intent",
+      "ci_concept_reasoning",
+      "ci_concept_reasoning_source",
+      "ci_concept_rotation_gap",
+      "ci_concept_rotation_receipt",
+      "ci_consolidation_meta",
+      "ci_cue_event",
+      "ci_cue_reconcile_candidate",
+      "ci_cue_reconcile_state",
+      "ci_cumulative_assessment",
+      "ci_cumulative_session",
+      "ci_cumulative_step",
+      "ci_cumulative_synthesis",
+      "ci_cumulative_synthesis_source",
+      "ci_delivery",
+      "ci_episode",
+      "ci_extended_assessment",
+      "ci_extended_audit_cursor",
+      "ci_extended_decision_v1",
+      "ci_extended_deferral_seal_v1",
+      "ci_extended_deferred_v1",
+      "ci_extended_delivery_epoch_v1",
+      "ci_extended_delivery_proof_v1",
+      "ci_extended_delivery_source_v1",
+      "ci_extended_gap",
+      "ci_extended_gap_cursor_v1",
+      "ci_extended_gap_epoch_v1",
+      "ci_extended_progress_cache_v1",
+      "ci_extended_progress_rebuild_v1",
+      "ci_extended_rank_cursor_v1",
+      "ci_extended_result_v1",
+      "ci_extended_retry_v1",
+      "ci_extended_review_edge_v1",
+      "ci_extended_root_cursor_v1",
+      "ci_extended_root_epoch_v1",
+      "ci_extended_session",
+      "ci_extended_synthesis",
+      "ci_formation_offer",
+      "ci_formation_result",
+      "ci_history_candidate_epoch",
+      "ci_history_completed",
+      "ci_history_epoch",
+      "ci_history_epoch_barrier",
+      "ci_history_focus",
+      "ci_history_reduction",
+      "ci_history_rotation_pass",
+      "ci_history_rotation_root",
+      "ci_history_scan",
+      "ci_inventory_extra_epoch",
+      "ci_inventory_membership_epoch",
+      "ci_inventory_native_pass",
+      "ci_inventory_native_source",
+      "ci_inventory_pass",
+      "ci_inventory_source",
+      "ci_job",
+      "ci_job_claim_owner",
+      "ci_knowledge_result",
+      "ci_knowledge_result_source",
+      "ci_member",
+      "ci_owner_probe",
+      "ci_queue_meta",
+      "ci_ref",
+      "ci_relation",
+      "ci_revision_epoch_checked",
+      "ci_revision_epoch_pending",
+      "ci_runtime_set_v1",
+      "ci_source_revision",
+      "ci_thread",
+      "ci_thread_dep",
+      "ci_trigger",
+      "ci_turn_feed",
+      "ci_turn_gap_progress",
+      "ci_turn_receipt",
+      "ci_turn_scan",
+      "ci_turn_scan_gap",
+      "ci_turn_scan_queue",
+      "ci_workspace_item",
+      "ci_workspace_meta",
+      "r2_ci_layout_roles_v1",
+      "r2_ci_layout_source_v1",
+      "r2i_ci_cumulative_manifest",
+      "r2i_ci_cumulative_manifest_identity",
+      "r2i_ci_cumulative_manifest_page",
+      "r2i_ci_cumulative_manifest_source",
+      "r2i_ci_extended_audit_epoch",
+      "r2i_ci_extended_frame_v1",
+      "r2i_ci_extended_manifest_v1",
+      "r2i_ci_extended_stage_epoch_v1",
+      "r2i_ci_extended_verify_v1",
+      "r2w_ci_cumulative_manifest",
+      "r2w_ci_cumulative_manifest_identity",
+      "r2w_ci_cumulative_manifest_page",
+      "r2w_ci_cumulative_manifest_source",
+      "r2w_ci_extended_audit_epoch",
+      "r2w_ci_extended_frame_v1",
+      "r2w_ci_extended_manifest_v1",
+      "r2w_ci_extended_stage_epoch_v1",
+      "r2w_ci_extended_verify_v1",
+      "sqlite_sequence"
+    ],
+    "decision_states": [],
+    "exit_status": 1,
+    "failure_summary": [
+      "Runtime condition failed (exit=None):"
+    ],
+    "failure_type": "AssertionError",
+    "inner_sha256": "a13e1c79f55c798480ca8a550f4cd89b84e314b598804437617d09990764da3c",
+    "logs": {
+      "phase-0.log": {
+        "first": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.58"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.58"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.58"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ]
+        ],
+        "last": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.58"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.58"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.58"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            84,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.58"
+          ],
+          [
+            99,
+            "[R2 Single Scheduler] units=19 progress=10 blocked=0 yielded=0 optional=1 model_attempts=1 work_ms=228 foreground_reads=2 foreground_offers=2 recent=3 recent_offers=3 slices=5 fast_slices=5 foreground_skips=0"
+          ],
+          [
+            100,
+            "[R2 Scheduler Lane] layout=one-file lane=0 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            101,
+            "[R2 Scheduler Lane] layout=one-file lane=1 attempts=2 progress=2 blocked=0 yielded=0"
+          ],
+          [
+            102,
+            "[R2 Scheduler Lane] layout=one-file lane=2 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            103,
+            "[R2 Scheduler Lane] layout=one-file lane=3 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            104,
+            "[R2 Scheduler Lane] layout=one-file lane=4 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            105,
+            "[R2 Scheduler Lane] layout=one-file lane=5 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            106,
+            "[R2 Scheduler Lane] layout=one-file lane=6 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            107,
+            "[R2 Scheduler Lane] layout=one-file lane=7 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            108,
+            "[R2 Scheduler Lane] layout=one-file lane=8 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            109,
+            "[R2 Scheduler Lane] layout=one-file lane=9 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            110,
+            "[R2 Scheduler Lane] layout=one-file lane=10 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            111,
+            "[R2 Scheduler Lane] layout=one-file lane=11 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            112,
+            "[R2 Scheduler Lane] layout=one-file lane=12 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            113,
+            "[R2 Scheduler Lane] layout=one-file lane=13 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            114,
+            "[R2 Scheduler Lane] layout=one-file lane=14 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            115,
+            "[R2 Scheduler Lane] layout=one-file lane=15 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            116,
+            "[R2 Scheduler Lane] layout=one-file lane=16 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            117,
+            "[R2 Scheduler Lane] layout=one-file lane=17 attempts=3 progress=3 blocked=0 yielded=0"
+          ],
+          [
+            118,
+            "[R2 Scheduler Lane] layout=one-file lane=18 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            119,
+            "[R2 Scheduler Optional] layout=one-file lane=formation visits=5 consumed=1 preparation_progress=0 model_attempts=1 accepted=1"
+          ],
+          [
+            120,
+            "[R2 Scheduler Formation Capacity] layout=one-file context_deferrals=0"
+          ],
+          [
+            121,
+            "[R2 Scheduler Optional] layout=one-file lane=reasoning visits=4 consumed=0 preparation_progress=0 model_attempts=0 accepted=0"
+          ],
+          [
+            122,
+            "[R2 Scheduler Probes] layout=one-file recent_idle=0 gap_idle=0 resume_empty=0 projection_idle=0 reasoning_projection_idle=0 knowledge_fallback=0 extended_fallback=0 discovery_fallback=0"
+          ]
+        ],
+        "lines": 128,
+        "sha256": "4669a9deb4b23b86169f400e86a32f9349a878137ce7229482a19ea96db047df",
+        "trace_tags": {
+          "R2_D": 2
+        }
+      },
+      "phase-1.log": {
+        "first": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.64"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.64"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.64"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ]
+        ],
+        "last": [
+          [
+            703,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            704,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            707,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            714,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            715,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            729,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            730,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            733,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            740,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            741,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            759,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            760,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            763,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            770,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            771,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            785,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            786,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            789,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            796,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            797,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            811,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            812,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            815,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            822,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            823,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            837,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            838,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            841,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            848,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            849,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            863,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            864,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            867,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            874,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            875,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ]
+        ],
+        "lines": 1236,
+        "sha256": "a974c91a6a5e24157697b7a2ec9623e4ba5ede6b6f5ac7e47feac5c52d38364b",
+        "trace_tags": {
+          "R2_D": 2
+        }
+      }
+    },
+    "native_events": 4230,
+    "native_generation": "c1cdf727cf635ecb61d7cfd30e0303f2",
+    "original_phase_one_predicate": "adoption_state == APPLIED and no appended or foreground backlog",
+    "owner_columns": {
+      "ci_concept_reasoning": [
+        "id",
+        "thread",
+        "version",
+        "wait",
+        "note",
+        "polarity",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "quote_offset",
+        "quote_length",
+        "status"
+      ],
+      "ci_extended_assessment": [
+        "thread",
+        "start_version",
+        "ordinal",
+        "ref",
+        "receipt",
+        "slot",
+        "version",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "kind",
+        "note",
+        "prior",
+        "chain"
+      ],
+      "ci_extended_decision_v1": [
+        "workspace",
+        "receipt",
+        "manifest",
+        "seal",
+        "note",
+        "operation",
+        "state"
+      ],
+      "ci_extended_deferred_v1": [
+        "thread",
+        "fence",
+        "review",
+        "ref",
+        "ordinal",
+        "version",
+        "receipt",
+        "slot",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "note",
+        "seal_required"
+      ],
+      "ci_extended_delivery_source_v1": [
+        "manifest",
+        "position",
+        "observation",
+        "revision",
+        "digest"
+      ],
+      "ci_extended_result_v1": [
+        "id",
+        "candidate",
+        "workspace",
+        "receipt",
+        "thread",
+        "version",
+        "manifest",
+        "seal",
+        "operation",
+        "note",
+        "slots"
+      ],
+      "ci_extended_synthesis": [
+        "thread",
+        "start_version",
+        "receipt",
+        "version",
+        "from_count",
+        "through_count",
+        "prior_receipt",
+        "prior",
+        "assessment_before",
+        "assessment_after",
+        "chain",
+        "note"
+      ]
+    },
+    "revision": "8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5",
+    "seed_events": 54,
+    "stage_time": {
+      "initial_process/foreground_answer": {
+        "first_ns": 296090180,
+        "last_ns": 390081217,
+        "requests": 2
+      },
+      "initial_process/formation": {
+        "first_ns": 1221170934,
+        "last_ns": 1221170934,
+        "requests": 1
+      },
+      "initial_process/other": {
+        "first_ns": 302133826,
+        "last_ns": 397259901,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 233613747,
+        "last_ns": 335171627,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 47526307435,
+        "last_ns": 918942953310,
+        "requests": 58
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 3464902554,
+        "last_ns": 20908160485,
+        "requests": 32
+      },
+      "restart_process/formation": {
+        "first_ns": 4388196462,
+        "last_ns": 169728424387,
+        "requests": 33
+      },
+      "restart_process/other": {
+        "first_ns": 3470652041,
+        "last_ns": 904425145077,
+        "requests": 65
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 3409068377,
+        "last_ns": 20885952320,
+        "requests": 32
+      }
+    },
+    "stopped_counts": {
+      "ci_concept_reasoning": 58,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 5
+    },
+    "transcript_fields": [
+      "ordinal",
+      "phase",
+      "request",
+      "request_elapsed_ns",
+      "response",
+      "stage"
+    ],
+    "transcript_records": 229,
+    "transcript_sha256": "6d7f1a5401a8ff118b923b39cbe88ba7b180178155484f8f3d6aafd5a2e3538c",
+    "transport": {
+      "path": "model-transcript.json",
+      "phases": {
+        "initial_process": {
+          "by_model": {
+            "llama3.1:8b": 9
+          },
+          "by_stage": {
+            "concept_reasoning": 0,
+            "foreground_answer": 2,
+            "formation": 1,
+            "other": 4,
+            "retrieval_planner": 2
+          },
+          "observed_response_text_bytes": 273,
+          "output_tokens": null,
+          "prompt_tokens": null,
+          "request_text_bytes": 48626,
+          "requests": 9,
+          "responses_not_observed": 0,
+          "responses_observed": 9
+        },
+        "restart_process": {
+          "by_model": {
+            "llama3.1:8b": 220
+          },
+          "by_stage": {
+            "concept_reasoning": 58,
+            "foreground_answer": 32,
+            "formation": 33,
+            "other": 65,
+            "retrieval_planner": 32
+          },
+          "observed_response_text_bytes": 15137,
+          "output_tokens": null,
+          "prompt_tokens": null,
+          "request_text_bytes": 1277454,
+          "requests": 220,
+          "responses_not_observed": 0,
+          "responses_observed": 220
+        }
+      },
+      "reasoning_offers": {
+        "phases": {
+          "initial_process": {
+            "comparison_pending_offers": 0,
+            "decoded": 0,
+            "distinct_candidate_numbers": 0,
+            "extended_offers": 0,
+            "inventory_incomplete_offers": 0,
+            "inventory_offers": 0,
+            "max_deferred_roots": null,
+            "max_included_slots": null,
+            "max_synthesis_page_rows": null,
+            "max_unassessed_roots": null,
+            "max_unresolved_roots": null,
+            "max_unvisited_roots": null,
+            "native_sweep_not_validated_offers": 0,
+            "requests": 0,
+            "responses_observed": 0,
+            "unavailable": 0
+          },
+          "initialization": {
+            "comparison_pending_offers": 0,
+            "decoded": 0,
+            "distinct_candidate_numbers": 0,
+            "extended_offers": 0,
+            "inventory_incomplete_offers": 0,
+            "inventory_offers": 0,
+            "max_deferred_roots": null,
+            "max_included_slots": null,
+            "max_synthesis_page_rows": null,
+            "max_unassessed_roots": null,
+            "max_unresolved_roots": null,
+            "max_unvisited_roots": null,
+            "native_sweep_not_validated_offers": 0,
+            "requests": 0,
+            "responses_observed": 0,
+            "unavailable": 0
+          },
+          "restart_process": {
+            "comparison_pending_offers": 0,
+            "decoded": 58,
+            "distinct_candidate_numbers": 1,
+            "extended_offers": 58,
+            "inventory_incomplete_offers": 0,
+            "inventory_offers": 58,
+            "max_deferred_roots": 0,
+            "max_included_slots": 3,
+            "max_synthesis_page_rows": 2,
+            "max_unassessed_roots": 53,
+            "max_unresolved_roots": 0,
+            "max_unvisited_roots": 53,
+            "native_sweep_not_validated_offers": 2,
+            "requests": 58,
+            "responses_observed": 58,
+            "unavailable": 0
+          }
+        },
+        "rows": [
+          {
+            "elapsed_ns": 47526307435,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 0,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 19,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 53,
+                "unvisited": 53,
+                "visited": 0
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": null,
+                "native_attempted": null,
+                "native_current": null,
+                "native_validated": false,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 147,
+            "phase": "restart_process",
+            "request_sha256": "e074d5fc4d29257b47679bf0a525ed21f058c6b17e615942cb42bc1735da7285",
+            "request_text_bytes": 7185,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 67923502443,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 1,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 20,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 52,
+                "unvisited": 52,
+                "visited": 1
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": null,
+                "native_attempted": null,
+                "native_current": null,
+                "native_validated": false,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 152,
+            "phase": "restart_process",
+            "request_sha256": "1dd817b3899104afd7837c40c1581aa2dab8b7a88da4d8e50e0a2c20f1a01146",
+            "request_text_bytes": 7200,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 84095768437,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 2,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 21,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 51,
+                "unvisited": 51,
+                "visited": 2
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 156,
+            "phase": "restart_process",
+            "request_sha256": "55e4231e2410aa95fa93360fbc47cb0067e21b0de73ab4f00031afcf7f867696",
+            "request_text_bytes": 7436,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 100289273080,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 3,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 22,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 50,
+                "unvisited": 50,
+                "visited": 3
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 160,
+            "phase": "restart_process",
+            "request_sha256": "505e43368d591088b59c6596600c6344f463ca65916d6976c265e4586b0dd064",
+            "request_text_bytes": 7436,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 116737598606,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 4,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 23,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 49,
+                "unvisited": 49,
+                "visited": 4
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 164,
+            "phase": "restart_process",
+            "request_sha256": "515f1b255ca0e5726826e4e0e96af32e40e31e76962339f63362ca852a75230e",
+            "request_text_bytes": 7436,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 133085217593,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 5,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 24,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 48,
+                "unvisited": 48,
+                "visited": 5
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 168,
+            "phase": "restart_process",
+            "request_sha256": "965b1fdb0a2e336e92a743078dc6ed599a38bb4decbaa036f320184eed8c08eb",
+            "request_text_bytes": 7436,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 149603676537,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 6,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 25,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 47,
+                "unvisited": 47,
+                "visited": 6
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 172,
+            "phase": "restart_process",
+            "request_sha256": "2862ba00ad8a8a0c4a35c68088a37934cd37e02e928d6fd2bc7424b76df5a057",
+            "request_text_bytes": 7436,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 165752727329,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 7,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 26,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 46,
+                "unvisited": 46,
+                "visited": 7
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 176,
+            "phase": "restart_process",
+            "request_sha256": "81db4ccf17dbeeb164a9e6fd83d5c0fa66a5cf77fe27aa8a5306beccd75360f2",
+            "request_text_bytes": 7436,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 181317405877,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 8,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 27,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 45,
+                "unvisited": 45,
+                "visited": 8
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 178,
+            "phase": "restart_process",
+            "request_sha256": "c4f887045ae764376b70da2e5d1108bad71b3166a32c5ff2583ff8447eb212f0",
+            "request_text_bytes": 7436,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 196930894057,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 9,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 28,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 44,
+                "unvisited": 44,
+                "visited": 9
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 179,
+            "phase": "restart_process",
+            "request_sha256": "b673ba57eb6b317b3426af992a4a943e4efc266666f6a648aeaad3d584733239",
+            "request_text_bytes": 7437,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 212590480852,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 10,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 29,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 43,
+                "unvisited": 43,
+                "visited": 10
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 180,
+            "phase": "restart_process",
+            "request_sha256": "599a95cefcc00fe36d1a738bf2622a20a8dccc7f1c2ebd6a353671ab6647efd3",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 227879164240,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 11,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 30,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 42,
+                "unvisited": 42,
+                "visited": 11
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 181,
+            "phase": "restart_process",
+            "request_sha256": "b0ba4c3debf87c32ff0083bcac7b37dbf5503a091a4f9fc0a3e7e6a32ffdd164",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 243144546029,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 12,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 31,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 41,
+                "unvisited": 41,
+                "visited": 12
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 182,
+            "phase": "restart_process",
+            "request_sha256": "fb24ae9e3945dd26bd3d7e143bb4f16edc5ed56705dfebcc7a4a155b14550159",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 258730737429,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 13,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 32,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 40,
+                "unvisited": 40,
+                "visited": 13
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 183,
+            "phase": "restart_process",
+            "request_sha256": "bdc37c0ac9fca7d29fefde7e8d73ab4c84e6d0705c810869b6bdc1682b83a1f6",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 274439383245,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 14,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 33,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 39,
+                "unvisited": 39,
+                "visited": 14
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 184,
+            "phase": "restart_process",
+            "request_sha256": "540e4ec88c4280a05fc174eeefa9a522939f8111c1c878fa6375567631d6a603",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 290038181563,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 15,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 34,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 38,
+                "unvisited": 38,
+                "visited": 15
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 185,
+            "phase": "restart_process",
+            "request_sha256": "7b28086f7c0f6300f515abafe1447fc09fe7c36ffe7792c275a027ad38263e89",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 305560717297,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 16,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 35,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 37,
+                "unvisited": 37,
+                "visited": 16
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 186,
+            "phase": "restart_process",
+            "request_sha256": "d817dc6157108ed82f4245fe98a7656a2c5a702ab42f4a32c9c2f6c2885cfa0b",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 320992813059,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 17,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 36,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 36,
+                "unvisited": 36,
+                "visited": 17
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 187,
+            "phase": "restart_process",
+            "request_sha256": "fa51207bbd9635692f867366f77229ddd02a0072ccbfbaf0da09ff47800b6c0c",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 336269336283,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 18,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 37,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 35,
+                "unvisited": 35,
+                "visited": 18
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 188,
+            "phase": "restart_process",
+            "request_sha256": "59971eb3bed730505b71aa25dbd57f33d85145b3e27ddfcade7ca4a47a754b03",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 351600821518,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 19,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 38,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 34,
+                "unvisited": 34,
+                "visited": 19
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 189,
+            "phase": "restart_process",
+            "request_sha256": "5cc452ad5c9f8acbc7f9a25f39e1321abf77781cda119697d1b32842f07065d7",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 366996852139,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 20,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 39,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 33,
+                "unvisited": 33,
+                "visited": 20
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 35
+            },
+            "ordinal": 190,
+            "phase": "restart_process",
+            "request_sha256": "d224c429c4cb7054b03b9d2695b9b74f33920a7ed056910fc8e9ec0d84f00267",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 382159369875,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 21,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 40,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 32,
+                "unvisited": 32,
+                "visited": 21
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 191,
+            "phase": "restart_process",
+            "request_sha256": "643cad93f901e46d22e99fe7a89604f5a44b87a8618f491ae2864e155709173c",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 397436834788,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 22,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 41,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 31,
+                "unvisited": 31,
+                "visited": 22
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 192,
+            "phase": "restart_process",
+            "request_sha256": "25d7dde3e0cd3d5d4c6c5b552984eb70413121e89b1bc91bc98d3cc3e980ac9a",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 412478417235,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 23,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 42,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 30,
+                "unvisited": 30,
+                "visited": 23
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 193,
+            "phase": "restart_process",
+            "request_sha256": "25d17753bb5cba15e58a0ca13cf330f50f645eae8b96970e1061368ca544c86c",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 427517343818,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 24,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 43,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 29,
+                "unvisited": 29,
+                "visited": 24
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 194,
+            "phase": "restart_process",
+            "request_sha256": "a7b9f7391abb4eee50a97b71653bca129f5f7fd4f758fa057183eb2f092c22f2",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 442719935516,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 25,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 44,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 28,
+                "unvisited": 28,
+                "visited": 25
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 195,
+            "phase": "restart_process",
+            "request_sha256": "31b7d7b0c90733624913255cbace112fcb9b4b5009add4ad5a98ab57e5be3a92",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 457820607114,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 26,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 45,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 27,
+                "unvisited": 27,
+                "visited": 26
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 196,
+            "phase": "restart_process",
+            "request_sha256": "a8c1656069a8f745594e2880e29e68614abf6d22d158860002e5f67314ccd0b2",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 472856410588,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 27,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 46,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 26,
+                "unvisited": 26,
+                "visited": 27
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 197,
+            "phase": "restart_process",
+            "request_sha256": "3993b0f2288b5b7dfafbb58c3d7336ad5b935496650a30b869e4b49d79d9e012",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 487961729477,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 28,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 47,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 25,
+                "unvisited": 25,
+                "visited": 28
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 198,
+            "phase": "restart_process",
+            "request_sha256": "947abf71b313002ae371e44f21552740804cc9df59ddcf33f331b39e62e752e9",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 503229903419,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 29,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 48,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 24,
+                "unvisited": 24,
+                "visited": 29
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 199,
+            "phase": "restart_process",
+            "request_sha256": "96a69c2a55f983d0ccdcdbc18299f246a32b5432a657504e53c4d9b09605c4f4",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 518459450371,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 30,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 49,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 23,
+                "unvisited": 23,
+                "visited": 30
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 200,
+            "phase": "restart_process",
+            "request_sha256": "f03f676bd25b1e107e3df4627ea548ea94ce837d8ecbb2106ebab5660db771b5",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 533407754367,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 31,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 50,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 22,
+                "unvisited": 22,
+                "visited": 31
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 201,
+            "phase": "restart_process",
+            "request_sha256": "1f8ca1045ab98f7803931bd0cdeb014d6005aa8ee08fe6a0a2149bf6404ae40b",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 548287829279,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 32,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 51,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 21,
+                "unvisited": 21,
+                "visited": 32
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 202,
+            "phase": "restart_process",
+            "request_sha256": "382a077c89355ddd68424204f8a34affdea06ec0263fba345ea18d3a9bd28b60",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 563313052242,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 33,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 52,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 20,
+                "unvisited": 20,
+                "visited": 33
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 203,
+            "phase": "restart_process",
+            "request_sha256": "96f0e1f5a801496a442411bcb4fd2d35fdb8e55b3841086f0d66ae51515631ac",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 578221684957,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 34,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 53,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 19,
+                "unvisited": 19,
+                "visited": 34
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 204,
+            "phase": "restart_process",
+            "request_sha256": "90e4e7edb0e0bd8807e5d647444497a805d03d026e0949f6ccb030b359f92375",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 593119228610,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 35,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 54,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 18,
+                "unvisited": 18,
+                "visited": 35
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 205,
+            "phase": "restart_process",
+            "request_sha256": "eaa104afc57c29d18ad3ab78f129821fecf85e7603b67f124ba2e7770c8fd0de",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 607877823311,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 36,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 55,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 17,
+                "unvisited": 17,
+                "visited": 36
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 206,
+            "phase": "restart_process",
+            "request_sha256": "38a096851052973f6b2eb5033df03690222853db34ec537a5c6024c6476005c4",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 622668050851,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 37,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 56,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 16,
+                "unvisited": 16,
+                "visited": 37
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 207,
+            "phase": "restart_process",
+            "request_sha256": "204eda64d524ebb23c5764f5ceafd25c65e52de8aaa47b0a781185bdfb456355",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 637528498087,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 38,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 57,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 15,
+                "unvisited": 15,
+                "visited": 38
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 208,
+            "phase": "restart_process",
+            "request_sha256": "91595bfd77ff7f548741365cbee4586c2825c738550079d4ebeb2009f8e319fb",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 652382415358,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 39,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 58,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 14,
+                "unvisited": 14,
+                "visited": 39
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 209,
+            "phase": "restart_process",
+            "request_sha256": "33a8dd06d529fe011b5e6d2b9f864099b4cb93d2a339ec5a51afaf2add258941",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 667273990974,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 40,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 59,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 13,
+                "unvisited": 13,
+                "visited": 40
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 210,
+            "phase": "restart_process",
+            "request_sha256": "cace647262a953d12be8bc6fa4fd52a56f49e053fcdb43239508e6408478a886",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 682035786233,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 41,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 60,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 12,
+                "unvisited": 12,
+                "visited": 41
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 211,
+            "phase": "restart_process",
+            "request_sha256": "57c4a2cd3c008b3f8598c9840df47a5a0ee486806eb93a0df464db593c1dff96",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 696825655516,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 42,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 61,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 11,
+                "unvisited": 11,
+                "visited": 42
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 212,
+            "phase": "restart_process",
+            "request_sha256": "ad40a2317fc8de798d4fa5fd74f1bb7469434674fde9bcbd2cd1156427187c76",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 711701260552,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 43,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 62,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 10,
+                "unvisited": 10,
+                "visited": 43
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 213,
+            "phase": "restart_process",
+            "request_sha256": "db03edec979d3b5f08cfc89331448386ac95319a49b94b38558e7d772e74a8fa",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 726526178046,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 44,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 63,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 9,
+                "unvisited": 9,
+                "visited": 44
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 214,
+            "phase": "restart_process",
+            "request_sha256": "0910b1c9440cd36c9c5e7d54b6ec583b2ca5a8fbd3641b3bd54f833a35fc0889",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 741520978284,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 45,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 64,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 8,
+                "unvisited": 8,
+                "visited": 45
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 215,
+            "phase": "restart_process",
+            "request_sha256": "d8d74d4d755fe89db34bd22b0fb985dc2d13017ca2f7f1850d24b152d548a1ff",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 756539648470,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 46,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 65,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 7,
+                "unvisited": 7,
+                "visited": 46
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 216,
+            "phase": "restart_process",
+            "request_sha256": "08f839f87961af40dd527920b8742f1545255e86286843b7b34454d6fc699331",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 771650793951,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 47,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 66,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 6,
+                "unvisited": 6,
+                "visited": 47
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 217,
+            "phase": "restart_process",
+            "request_sha256": "24ec4c0cadb3fe95f96dce5186500f4f40ded0b85283251944e17d77914e8672",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 786678955612,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 48,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 67,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 5,
+                "unvisited": 5,
+                "visited": 48
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 218,
+            "phase": "restart_process",
+            "request_sha256": "5815e3d46df0614a20969a65159ab6e139ceddb8ca7ea47f5908ad8e17d80857",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 801791333870,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 49,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 68,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 4,
+                "unvisited": 4,
+                "visited": 49
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 219,
+            "phase": "restart_process",
+            "request_sha256": "5b200e54de1b599326dfcdf8ccd98befec80dd9c87a165a69b87639c1af6832d",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 816886440463,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 50,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 69,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 3,
+                "unvisited": 3,
+                "visited": 50
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 220,
+            "phase": "restart_process",
+            "request_sha256": "75eaa041a5a310e00cdb90c14de471861f3443b8418765a5500a90e2352f67c0",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 831612582101,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 51,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 70,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 2,
+                "unvisited": 2,
+                "visited": 51
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 221,
+            "phase": "restart_process",
+            "request_sha256": "c64ae3dc1a9a637afc13d0a50f6b11cd62dfb9e22cfe324630ed7833b7edd06a",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 846427000333,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 52,
+                "assessment_slot": 1,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": 71,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": null,
+                "target_available": true,
+                "total": 53,
+                "unassessed": 1,
+                "unvisited": 1,
+                "visited": 52
+              },
+              "included_slots": 3,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 222,
+            "phase": "restart_process",
+            "request_sha256": "65f1a1a145bbd43303bdacea9ec8f62320670619f3bddc8dc1f481ffc8bfec89",
+            "request_text_bytes": 7439,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 861253793885,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 53,
+                "assessment_slot": null,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": null,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": {
+                  "complete": false,
+                  "integrated": 0,
+                  "page_rows": [
+                    [
+                      19,
+                      1
+                    ],
+                    [
+                      20,
+                      2
+                    ]
+                  ]
+                },
+                "target_available": null,
+                "total": 53,
+                "unassessed": 0,
+                "unvisited": 0,
+                "visited": 53
+              },
+              "included_slots": 1,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 223,
+            "phase": "restart_process",
+            "request_sha256": "271858764fb88c58345e1968e8cb15e05c982355f9d74972c5d8c14ca6f381f1",
+            "request_text_bytes": 7401,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 875693165193,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 53,
+                "assessment_slot": null,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": null,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": {
+                  "complete": false,
+                  "integrated": 2,
+                  "page_rows": [
+                    [
+                      21,
+                      3
+                    ],
+                    [
+                      22,
+                      4
+                    ]
+                  ]
+                },
+                "target_available": null,
+                "total": 53,
+                "unassessed": 0,
+                "unvisited": 0,
+                "visited": 53
+              },
+              "included_slots": 1,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 224,
+            "phase": "restart_process",
+            "request_sha256": "63f2bb6f7fc45ce2e566791d442d1cbbc26c9a8ab87e73d5ef14c57de256954f",
+            "request_text_bytes": 7465,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 890083826763,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 53,
+                "assessment_slot": null,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": null,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": {
+                  "complete": false,
+                  "integrated": 4,
+                  "page_rows": [
+                    [
+                      23,
+                      5
+                    ],
+                    [
+                      24,
+                      6
+                    ]
+                  ]
+                },
+                "target_available": null,
+                "total": 53,
+                "unassessed": 0,
+                "unvisited": 0,
+                "visited": 53
+              },
+              "included_slots": 1,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 225,
+            "phase": "restart_process",
+            "request_sha256": "7b1e1be0abaac8ab0789135bcaf344ced51a10828f1c6b00ebcf01aa48ef08be",
+            "request_text_bytes": 7465,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 904406183455,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 53,
+                "assessment_slot": null,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": null,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": {
+                  "complete": false,
+                  "integrated": 6,
+                  "page_rows": [
+                    [
+                      25,
+                      7
+                    ],
+                    [
+                      26,
+                      8
+                    ]
+                  ]
+                },
+                "target_available": null,
+                "total": 53,
+                "unassessed": 0,
+                "unvisited": 0,
+                "visited": 53
+              },
+              "included_slots": 1,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 226,
+            "phase": "restart_process",
+            "request_sha256": "8e6f4a124fb2d0dd92d8d7c3d42cc1c857242f57d4177c05c72e569f8666407e",
+            "request_text_bytes": 7465,
+            "response_observed": true,
+            "status": "decoded"
+          },
+          {
+            "elapsed_ns": 918942953310,
+            "offer": {
+              "candidate": 1,
+              "comparison_pending": false,
+              "cumulative_page": null,
+              "extended": {
+                "adoption_offered": false,
+                "assessed": 53,
+                "assessment_slot": null,
+                "deferred": 0,
+                "gaps": 0,
+                "next_native_event": null,
+                "retry_available": false,
+                "review_pass": 1,
+                "synthesis": {
+                  "complete": false,
+                  "integrated": 8,
+                  "page_rows": [
+                    [
+                      27,
+                      9
+                    ],
+                    [
+                      28,
+                      10
+                    ]
+                  ]
+                },
+                "target_available": null,
+                "total": 53,
+                "unassessed": 0,
+                "unvisited": 0,
+                "visited": 53
+              },
+              "included_slots": 1,
+              "inventory": {
+                "classification_rows": 51,
+                "comparison_rows": 0,
+                "complete": true,
+                "dependencies": 53,
+                "epoch": 213,
+                "native_admissible_roots": 53,
+                "native_attempted": 53,
+                "native_current": 53,
+                "native_validated": true,
+                "roots": 53
+              },
+              "registry_incomplete": true,
+              "source_identities": 34
+            },
+            "ordinal": 228,
+            "phase": "restart_process",
+            "request_sha256": "ba8ae766b4a0051da5947bb6ee6602fdf1e0de4778cc0ef8e6ff4f9f70af13ee",
+            "request_text_bytes": 7466,
+            "response_observed": true,
+            "status": "decoded"
+          }
+        ],
+        "scope": "actual private reasoning requests; sampled offered state, not accepted decisions or continuous fairness",
+        "summary": {
+          "comparison_pending_offers": 0,
+          "decoded": 58,
+          "distinct_candidate_numbers": 1,
+          "extended_offers": 58,
+          "inventory_incomplete_offers": 0,
+          "inventory_offers": 58,
+          "max_deferred_roots": 0,
+          "max_included_slots": 3,
+          "max_synthesis_page_rows": 2,
+          "max_unassessed_roots": 53,
+          "max_unresolved_roots": 0,
+          "max_unvisited_roots": 53,
+          "native_sweep_not_validated_offers": 2,
+          "requests": 58,
+          "responses_observed": 58,
+          "unavailable": 0
+        }
+      },
+      "requests": 229,
+      "scope": "scripted fixture traffic; request/response text bytes, not tokenizer or real-model measurements",
+      "sha256": "6d7f1a5401a8ff118b923b39cbe88ba7b180178155484f8f3d6aafd5a2e3538c"
+    },
+    "verified_individual_pass": null,
+    "wrapper_sha256": "4d9767f39f1ee8acc81cf96b4a1ee7dee7ccafdba1bb89d81e3e7ad3ae7c1b7e"
+  },
+  "origin": {
+    "artifact": 17562713640,
+    "job": 157766818158,
+    "job_result": "failure",
+    "run": 51091905019
+  }
+}
