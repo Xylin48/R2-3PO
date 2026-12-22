@@ -17,11 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: \${{ matrix.source }}
+          ref: ${{ matrix.source }}
           persist-credentials: false
       - name: Instrument only a disposable copy of the original assertion
         env:
-          SOURCE_REV: \${{ matrix.source }}
+          SOURCE_REV: ${{ matrix.source }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_REV"
@@ -94,17 +94,17 @@ jobs:
           cp "$RUNNER_TEMP/original-fixture.c" "$stage/original-fixture.c"
           cp "$RUNNER_TEMP/diagnostic.patch" "$stage/diagnostic.patch"
           flags=()
-          if [[ '\${{ matrix.sanitize }}' == 1 ]]; then flags=(--sanitize); fi
+          if [[ '${{ matrix.sanitize }}' == 1 ]]; then flags=(--sanitize); fi
           set +e
-          python3 -B tests/run_cognitive_runtime.py "\${flags[@]}" --output-dir "$stage/fixtures" \
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --output-dir "$stage/fixtures" \
             --only cognitive_extended_semantic_runtime 2>&1 | tee "$stage/fixtures.log"
-          status=\${PIPESTATUS[0]}
+          status=${PIPESTATUS[0]}
           printf '%s\n' "$status" > "$stage/fixture-exit-status"
           exit "$status"
       - name: Retain exact diagnostic values and source diff
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: epoch-cache-diagnostic-\${{ matrix.source }}-\${{ matrix.sanitize }}
+          name: epoch-cache-diagnostic-${{ matrix.source }}-${{ matrix.sanitize }}
           if-no-files-found: error
-          path: \${{ runner.temp }}/r2-epoch-cache-diagnostic
+          path: ${{ runner.temp }}/r2-epoch-cache-diagnostic
