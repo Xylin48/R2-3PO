@@ -1939,6 +1939,10 @@ static int run(int eligible)
            check while skipping a real earlier root. Preserve the count
            and the independently recorded slot identity in this probe. */
         R2CIConceptReview clean=sel.review;
+        /* Retain the last genuine progress snapshot for the independent
+           membership/rank unit probe below. It is never used to authorize
+           a selection or a reasoning write. */
+        R2CIExtendedProgress rank_probe=sel.extended.progress;
         int64_t old_ref=scalar(s.work,"SELECT ref FROM ci_extended_deferred_v1 WHERE ordinal=12;");
         int native=25;
         char statement[640];
@@ -1955,12 +1959,36 @@ static int run(int eligible)
             "UPDATE ci_concept_reasoning_source SET native_id=%d WHERE (receipt,slot)="
             "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=12);",new_ref,native,native)>0);
         sql(s.work,statement);
+        /* A current-era deferral is sealed. Consistent row/receipt
+           edits must now fail before the older membership/rank check.
+           Do not remove or rewrite the original seal to reach that check. */
         R2CIExtendedAttention corrupted={0};
-        assert(r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted)==1 &&
-            corrupted.progress.deferred==12 && corrupted.progress.done==12 &&
-            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);
+        assert(r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted)==-1);
         assert(r2_ci_concept_selection_begin(b,s.work,s.queue,s.index,t.id,t.version,&sel)==R2_CI_CONCEPT_REFRESH_RETRY);
         expect_selection_error(&s,&t,&sel);
+        /* Test the independent canonical prefix checks directly with a
+           deliberately invalid aggregate input. This is a fixture-only
+           value, not a successful progress read or authenticated selection.
+           Every individual root is real and ordered, but one was skipped.
+           Membership alone accepts it; rank must reject the same count
+           through the larger tail. The sealed owner state stays altered
+           and the ordinary selection above must still refuse it. */
+        assert(rank_probe.deferred==12 && rank_probe.done==12 &&
+            rank_probe.deferred_after==old_ref && rank_probe.traversed_after<new_ref);
+        rank_probe.deferred_after=new_ref;
+        rank_probe.traversed_after=new_ref;
+        for(int lane=R2_CI_ROOT_DEFERRED;lane<=R2_CI_ROOT_ASSESSED;lane++) {
+            R2CIExtendedGapCursor checked={0};
+            int result=0;
+            for(int step=0;step<ROOTS && result==0;step++)
+                result=r2_ci_extended_root_verify_step(s.work,s.index,&rank_probe,&clean.inventory,lane,&checked);
+            assert(result==1 && checked.checked==12 && checked.observed==12);
+        }
+        int rank=0;
+        for(int step=0;step<ROOTS && rank==0;step++)
+            rank=r2_ci_extended_rank_verify_step(s.work,s.index,&rank_probe,&clean.inventory);
+        assert(rank==-1);
+        puts("Immutable deferral refused altered receipt; independent membership accepted real roots and rank refused skipped root.");
         assert(snprintf(statement,sizeof(statement),"UPDATE ci_extended_deferred_v1 SET ref=%" PRId64 ",native_id=23 WHERE ordinal=12;"
             "UPDATE ci_concept_reasoning_source SET native_id=23 WHERE (receipt,slot)="
             "(SELECT receipt,slot FROM ci_extended_deferred_v1 WHERE ordinal=12);",old_ref)>0);
@@ -2053,6 +2081,37 @@ static int run(int eligible)
         prepare(&s,src,&t,&sel,&in);
         assert(in.extended.next.key.id==25 && sel.root_cursor[0].checked==12 && sel.root_cursor[1].checked==12);
         r2_ci_reasoning_input_release(&in);
+        /* Ordinary current-schema restart must not replace triggers.
+           A missing or obsolete same-name revision trigger is different:
+           migration must restore its actual body and invalidate old
+           schema-scoped proofs once, then subsequent opens stay stable. */
+        int64_t schema_before=scalar(s.index,"PRAGMA main.schema_version;");
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        assert(scalar(s.index,"PRAGMA main.schema_version;")==schema_before);
+        sql(s.index,"DROP TRIGGER main.ci_hist_epoch_v3_revision_update;"
+            "CREATE TRIGGER main.ci_hist_epoch_v3_revision_update AFTER UPDATE ON ci_source_revision BEGIN SELECT 1; END;"
+            "DROP TRIGGER main.ci_inventory_revision_update_v2;");
+        int64_t incomplete_schema=scalar(s.index,"PRAGMA main.schema_version;");
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        int64_t repaired_schema=scalar(s.index,"PRAGMA main.schema_version;");
+        assert(repaired_schema>incomplete_schema &&
+            scalar(s.index,"SELECT count(*) FROM main.sqlite_schema WHERE type='trigger' AND tbl_name='ci_source_revision' "
+                "AND name IN('ci_hist_epoch_v2_revision_insert','ci_hist_epoch_v2_revision_delete','ci_hist_epoch_v3_revision_update',"
+                "'ci_inventory_revision_insert','ci_inventory_revision_delete','ci_inventory_revision_update_v2') "
+                "AND instr(sql,'ci_revision_epoch_pending')>0;")==6);
+        int64_t serial=scalar(s.index,"SELECT serial FROM ci_history_epoch WHERE id=1;");
+        sql(s.index,"BEGIN; UPDATE ci_source_revision SET observation=observation+1 WHERE owner=2 AND native_id=1;");
+        assert(sqlite3_changes(s.index)==1 && scalar(s.index,"SELECT serial FROM ci_history_epoch WHERE id=1;")==serial);
+        sql(s.index,"UPDATE ci_source_revision SET observation=observation+1,revision=revision+1 WHERE owner=2 AND native_id=1;");
+        assert(sqlite3_changes(s.index)==1 && scalar(s.index,"SELECT serial FROM ci_history_epoch WHERE id=1;")==serial+2);
+        sql(s.index,"ROLLBACK;");
+        assert(scalar(s.index,"SELECT serial FROM ci_history_epoch WHERE id=1;")==serial);
+        r2_ci_scheduler_close(&s);
+        assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+        assert(scalar(s.index,"PRAGMA main.schema_version;")==repaired_schema);
+        puts("Missing and obsolete revision triggers migrated; current restart kept schema identity and actual revision mutation advanced both epochs.");
         r2_ci_scheduler_close(&s);assert(!sqlite3_close(src));
         unlink(work);unlink(queue);unlink(index);rmdir(dir);
         puts("Canonical assessed and deferred prefixes survived restart and rejected historical identity changes.");
