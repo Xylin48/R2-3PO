@@ -1,0 +1,89 @@
+{
+  "source": "f834f382134c349008e367ad8ebef859e733a174",
+  "diagnostic_only": true,
+  "native_events": 4230,
+  "checkpoints": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "attempts": {
+    "formation": 28,
+    "reasoning": 5
+  },
+  "lane_counts": {
+    "4/0": 68,
+    "6/0": 448,
+    "1/1": 227,
+    "1/2": 227,
+    "1/3": 227,
+    "1/4": 227,
+    "1/5": 228,
+    "1/6": 227,
+    "1/7": 227,
+    "1/8": 197,
+    "2/0": 371
+  },
+  "gaps_ms": [
+    24372,
+    20420,
+    20554,
+    20877
+  ],
+  "ready_ms": [
+    21240,
+    18388,
+    18308,
+    17357
+  ],
+  "median_gap_ms": 20715.5,
+  "median_ready_ms": 18348.0,
+  "projection": {
+    "acknowledged": 2243,
+    "applied": 2243,
+    "head": 2243,
+    "ack_digest": "83fcfdb53ec346cccae2856c9f289a64ff103420140d6a4fa63a6482d3861c3c",
+    "applied_digest": "83fcfdb53ec346cccae2856c9f289a64ff103420140d6a4fa63a6482d3861c3c",
+    "current_rows_verified": true
+  },
+  "backlog": {
+    "feed": [
+      245,
+      4185
+    ],
+    "job_states": {
+      "1": 28,
+      "5": 268
+    },
+    "cohorts": {
+      "appended": {
+        "total": 34,
+        "admitted": 34,
+        "published": 34,
+        "acknowledged": 34,
+        "remaining": 0,
+        "observed_current": 34,
+        "historical_admitted": 34,
+        "historical_published": 34,
+        "historical_acknowledged": 34,
+        "historical_only": 0
+      },
+      "foreground": {
+        "total": 34,
+        "admitted": 34,
+        "published": 34,
+        "acknowledged": 34,
+        "remaining": 0,
+        "observed_current": 34,
+        "historical_admitted": 34,
+        "historical_published": 34,
+        "historical_acknowledged": 34,
+        "historical_only": 0
+      }
+    }
+  },
+  "native_event_table_rows": 4272,
+  "native_conversation_rows": 4230
+}
