@@ -2,7 +2,7 @@ name: Attribute full catalog validation to original one-file owner lanes
 on:
   push:
     branches: [phase-g/acceptance-8719]
-    paths: [.github/workflows/.github/workflows/r2-phase-g-one-file-owner-cost-profile.yml]
+    paths: [.github/workflows/r2-phase-g-one-file-owner-cost-profile.yml]
 permissions:
   actions: read
   contents: read
