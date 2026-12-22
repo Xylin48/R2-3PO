@@ -1,0 +1,48 @@
+name: Independently read original ordinary deferred-review
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-50937447892-deferred-ordinary.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify exact archives and independently read native and profile evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONOPTIMIZE: ""
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=ffeff07f8c9ca174dd9092508b0029f15efbc884
+          pinned="$RUNNER_TEMP/r2-pinned"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          test "$(git hash-object "$pinned/tests/r2_cognitive_mixed_adoption_matrix.py")" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object "$pinned/r2_ci_prepared_role.h")" = 572801b42acb9395d0fe5dffcb1b52c5e17b0c2f
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50937447892/deferred-readback"
+          mkdir -p "$base/raw"
+          helper="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50893135538/read-retained.py"
+          while read -r id size sha name; do
+            archive="$base/raw/original-$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17499043205 7058990 a64818e7f74c955f2c6a2d2dcc64758cd18835cf2e006bf43535d12261315c17 deferred-review
+          ARTIFACTS
+          PYTHONPATH="$pinned/tests" python3 -B "$helper" "$base/raw" original "$source" "$base/readback.json"
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain original promoted-source acceptance artifacts and pinned readbacks'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d)==1; assert all("readback_error" not in r for r in d.values()); assert all(len(r.get("cases",r.get("layouts",[])))==3 for r in d.values())' "$base/readback.json"
