@@ -1,0 +1,48 @@
+diff --git a/tests/cognitive_prepared_scheduler_runtime.c b/tests/cognitive_prepared_scheduler_runtime.c
+index 35ff545..e10ec51 100644
+--- a/tests/cognitive_prepared_scheduler_runtime.c
++++ b/tests/cognitive_prepared_scheduler_runtime.c
+@@ -220,14 +220,32 @@ int main(int argc,char **argv)
+         identity[i]^=1;
+     }
+     unsigned lanes=0,recurrent=0,intents=0,progress=0,blocked=0,yields=0,accepted=0,inputs=0,used=0;
++    unsigned extra_visits=0;
+     for(unsigned i=0;i<ticks;i++) {
+         memcpy(before,s,sizeof(*s));
+         int reads=f.reads,seen_bounds=f.bounds;
+-        if(r2_ci_prepared_scheduler_step(&p,s,bounds,reader,reader,&f,100,4,4,yield_now,NULL,&report)!=
++        if(r2_ci_prepared_scheduler_step_mode(&p,s,bounds,reader,reader,&f,100,4,4,yield_now,NULL,1,&report)!=
+             R2_CI_PREPARED_TICK_YIELDED || memcmp(before,s,sizeof(*s)) ||
+             f.reads!=reads || f.bounds!=seen_bounds) return 2;
+         yields++;
+-        R2CIPreparedTickStatus n=r2_ci_prepared_scheduler_step(&p,s,bounds,reader,reader,&f,100,4,4,NULL,NULL,&report);
++        R2CIPreparedTickStatus n=r2_ci_prepared_scheduler_step_mode(&p,s,bounds,reader,reader,&f,100,4,4,NULL,NULL,1,&report);
++        if(report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
++           report.recurrent.step.lane==R2_CI_RECURRENT_CONCEPT_SOURCE &&
++           before->core.recurrent.next!=R2_CI_RECURRENT_CONCEPT_SOURCE) {
++            if(!before->host_source_due || s->host_source_due ||
++                s->core.recurrent.next!=before->core.recurrent.next) return 2;
++            if(n==R2_CI_PREPARED_TICK_PROGRESS &&
++                s->core.recurrent.selection.thread==before->core.recurrent.selection.thread) {
++                if(s->core.recurrent.selection.refresh.next!=before->core.recurrent.selection.refresh.next+1) return 2;
++                extra_visits++;
++            }
++        }
++        if(report.lane==R2_CI_PREPARED_SCHED_PROJECTION &&
++            before->host_source_due!=s->host_source_due) return 2;
++        if(!before->host_source_due && s->host_source_due &&
++            (report.lane!=R2_CI_PREPARED_SCHED_RECURRENT ||
++             report.recurrent.step.lane!=R2_CI_RECURRENT_MAINTENANCE ||
++             n!=R2_CI_PREPARED_TICK_PROGRESS)) return 2;
+         used++;
+         if(f.invalid || !r2_ci_prepared_aux_connections(&p) || n==R2_CI_PREPARED_TICK_ERROR ||
+             n==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || n==R2_CI_PREPARED_TICK_YIELDED ||
+@@ -296,7 +314,7 @@ int main(int argc,char **argv)
+         unsigned required=(1u<<R2_CI_PREPARED_SCHED_FEED)|(1u<<R2_CI_PREPARED_SCHED_RECURRENT)|
+             (1u<<R2_CI_PREPARED_SCHED_INTENT);
+         if((lanes&required)!=required || intents!=126u || !progress) return 2;
+-    } else if(inputs!=1 || accepted!=(unsigned)!strcmp(mode,"reasoning")) return 2;
++    } else if(inputs!=1 || accepted!=(unsigned)!strcmp(mode,"reasoning") || !extra_visits) return 2;
+     /* The visit cap may land immediately after an authoritative write.
+      * Drain only published projection groups before the independent
+      * Python cut oracle; no additional scheduling or model opportunity. */
