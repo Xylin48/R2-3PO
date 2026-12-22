@@ -1,0 +1,201 @@
+{
+  "paired-control": {
+    "artifact": 17580199888,
+    "sha256": "ab7316d27f1b45ab5b566ceabbb032f3ab1d704cd93a6abab2bbf7986349bd68",
+    "revision": "e3739646f352bcc2ccbe68b3906ad0e0e325ea3f",
+    "diagnostic_only": true,
+    "window_seconds": 120,
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "attempts": {
+      "formation": 25,
+      "reasoning": 9
+    },
+    "lanes": {
+      "17": 68,
+      "1": 479,
+      "2": 479,
+      "3": 479,
+      "4": 479,
+      "5": 479,
+      "6": 479,
+      "7": 479,
+      "8": 479,
+      "9": 479,
+      "10": 479,
+      "11": 479,
+      "12": 478,
+      "14": 478,
+      "15": 478,
+      "16": 478,
+      "18": 348
+    },
+    "optional_begins": 994,
+    "reasoning_gaps_ms": [
+      12228,
+      12026,
+      12313,
+      12333,
+      12279,
+      12146,
+      12179,
+      12256
+    ],
+    "selection_ready_ms": [
+      9541,
+      8898,
+      9397,
+      9353,
+      9152,
+      8930,
+      9009,
+      9310
+    ],
+    "median_tick_ms": 115,
+    "median_reasoning_ms": 12242.0,
+    "median_ready_ms": 9231.0,
+    "database_counts": {
+      "ci_concept_checkpoint": 10,
+      "ci_extended_assessment": 9,
+      "ci_extended_synthesis": 0,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_formation_offer": 35,
+      "ci_formation_result": 27
+    },
+    "native_events": 4272,
+    "pending_native": 0,
+    "job_states": {
+      "1": 34,
+      "5": 515
+    },
+    "cohorts": {
+      "foreground": {
+        "native": 34,
+        "acknowledged": 34,
+        "published": 34
+      },
+      "appended": {
+        "native": 34,
+        "acknowledged": 34,
+        "published": 34
+      }
+    }
+  },
+  "paired-candidate": {
+    "artifact": 17580867398,
+    "sha256": "8797228a2d9bc139e67421644cc37425aed3d0d3f75bf13984b01968600cf1a9",
+    "revision": "f834f382134c349008e367ad8ebef859e733a174",
+    "diagnostic_only": true,
+    "window_seconds": 120,
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "attempts": {
+      "formation": 19,
+      "reasoning": 14
+    },
+    "lanes": {
+      "17": 68,
+      "1": 413,
+      "2": 413,
+      "3": 413,
+      "4": 413,
+      "5": 413,
+      "6": 413,
+      "7": 413,
+      "8": 413,
+      "9": 413,
+      "10": 413,
+      "11": 412,
+      "12": 412,
+      "14": 412,
+      "15": 412,
+      "16": 412,
+      "18": 514
+    },
+    "optional_begins": 892,
+    "reasoning_gaps_ms": [
+      12480,
+      8115,
+      8051,
+      8144,
+      8106,
+      8047,
+      8174,
+      8130,
+      8172,
+      8178,
+      8142,
+      8086,
+      8128
+    ],
+    "selection_ready_ms": [
+      10213,
+      6860,
+      5653,
+      5450,
+      5940,
+      5597,
+      5566,
+      5689,
+      5651,
+      5501,
+      5666,
+      5518,
+      5433
+    ],
+    "median_tick_ms": 121,
+    "median_reasoning_ms": 8130,
+    "median_ready_ms": 5651,
+    "database_counts": {
+      "ci_concept_checkpoint": 15,
+      "ci_extended_assessment": 14,
+      "ci_extended_synthesis": 0,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_formation_offer": 35,
+      "ci_formation_result": 21
+    },
+    "native_events": 4272,
+    "pending_native": 0,
+    "job_states": {
+      "1": 35,
+      "5": 446
+    },
+    "cohorts": {
+      "foreground": {
+        "native": 34,
+        "acknowledged": 34,
+        "published": 34
+      },
+      "appended": {
+        "native": 34,
+        "acknowledged": 34,
+        "published": 34
+      }
+    }
+  }
+}
