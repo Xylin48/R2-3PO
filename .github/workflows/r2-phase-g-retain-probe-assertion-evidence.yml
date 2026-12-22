@@ -1,0 +1,60 @@
+name: Retain exact original assertion failure archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-probe-assertion-evidence.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate original archives without rerunning fixtures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/probe-assertion-failures-51103152473"
+          mkdir -p "$dest/raw" "$RUNNER_TEMP/r2-probe-assertions"
+          cd "$RUNNER_TEMP/r2-probe-assertions"
+          : > "$dest/archive-manifest.txt"
+          while read -r name id bytes digest revision; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            test "$(wc -c < "$name.zip")" -eq "$bytes"
+            printf '%s  %s\n' "$digest" "$name.zip" | sha256sum -c -
+            unzip -tq "$name.zip"
+            test "$(unzip -p "$name.zip" source-revision)" = "$revision"
+            test "$(unzip -p "$name.zip" fixture-exit-status)" = 1
+            unzip -p "$name.zip" fixtures.log > "$name.log"
+            grep -F 'cognitive_concept_continuation_runtime' "$name.log"
+            grep -F 'cognitive_extended_semantic_runtime' "$name.log"
+            if [[ "$name" == *-diagnostic ]]; then
+              grep -F 'DIAG_QUEUE corrected_revision=2 corrected_observation=7 admitted_revision=2 admitted_observation=8 expected_job=4 state=5 revision_matches=1 enqueue_rc=-1 replay=0 count=2' "$name.log"
+              grep -F 'DIAG_AUDIT after-reopen visited=1 saved_work=127 current_work=127 saved_index=146 current_index=146 saved_identity=0 current_identity=0 saved_work_schema=171 current_work_schema=171 saved_index_schema=177 current_index_schema=189' "$name.log"
+              unzip -p "$name.zip" diagnostic.diff > "$dest/$name.diff"
+              test -s "$dest/$name.diff"
+            else
+              grep -F 'cognitive_concept_continuation_runtime.c:296:' "$name.log"
+              grep -F 'cognitive_extended_semantic_runtime.c:2534:' "$name.log"
+            fi
+            cp "$name.zip" "$dest/raw/"
+            printf '%s %s %s %s %s\n' "$name" "$id" "$bytes" "$digest" "$revision" >> "$dest/archive-manifest.txt"
+          done <<'ARTIFACTS'
+          candidate-ordinary 17562202810 1610073 6de092147c335881b8988eecdfb66a188a68c1a5af73eb1b7dc2e4b2ce57ad25 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5
+          candidate-sanitized 17561829061 3521478 aae13c4128488d8e095a00001a6e9dd3ab0b9951b13715cdff03489ffe9e2b47 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5
+          promoted-ordinary 17561763973 891619 3dd3d1b519ff44ad55973e43e17f95752f8e8656c06a7a64ba69624e6d568aac 8790f7f91cd9bec67e5f7e87846119905ad12771
+          parent-ordinary 17562772379 892164 f423f0207991e61ceaf777d32186dc4a6e9d7e3c8c0204c0210fdbe2525f5869 277254c2e08a27c657b24a028d36021c8256c004
+          promoted-sanitized 17565533558 1914854 8ea9a6947d9e7c2ea848169eacf55c15a2243a9a9fe0c6a98f126d9cc09cb164 8790f7f91cd9bec67e5f7e87846119905ad12771
+          parent-sanitized 17565823993 1915203 a3cc0ed89d151f875f945ed8115274f7443eaab8d9b79210c9068cfe56e93f7b 277254c2e08a27c657b24a028d36021c8256c004
+          promoted-diagnostic 17566296374 976614 ab8371b691645d963ef8770c77fab67c03907a705c2017a0be2ff3fc6a60b27f 8790f7f91cd9bec67e5f7e87846119905ad12771
+          candidate-diagnostic 17565307887 977669 2a59aca9f26774aef4a9c74253741229402bb34d7c1a6d6ff63f9462a041d4f3 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5
+          ARTIFACTS
+          test "$(wc -l < "$dest/archive-manifest.txt")" -eq 8
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve eight exact original and diagnostic assertion archives'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
