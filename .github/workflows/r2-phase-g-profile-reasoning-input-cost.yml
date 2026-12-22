@@ -28,6 +28,8 @@ jobs:
           cd "$R2_EVIDENCE_DIR/candidate"
           test "$(git hash-object tests/r2_ci_single_file_selection_experiment.h)" = 1cf1b452a56f90cfe6aca525b5d0e56cb637d304
           test "$(git hash-object tests/r2_ci_single_file_reasoning_experiment.h)" = fd8e407ba4c94ff197f5013a2fed41d7880c1d4f
+          cp tests/r2_ci_single_file_selection_experiment.h "$R2_EVIDENCE_DIR/original-selection.h"
+          cp tests/r2_ci_single_file_reasoning_experiment.h "$R2_EVIDENCE_DIR/original-reasoning.h"
           python3 - <<'PY'
           from pathlib import Path
           nl=chr(10)
@@ -145,7 +147,9 @@ jobs:
           if s.count(a)!=1: raise SystemExit("reasoning end anchor")
           p.write_text(s.replace(a,b))
           PY
-          git diff -- tests/r2_ci_single_file_selection_experiment.h tests/r2_ci_single_file_reasoning_experiment.h > "$R2_EVIDENCE_DIR/instrumentation.patch"
+          diff -u "$R2_EVIDENCE_DIR/original-selection.h" tests/r2_ci_single_file_selection_experiment.h > "$R2_EVIDENCE_DIR/selection.patch" || test $? -eq 1
+          diff -u "$R2_EVIDENCE_DIR/original-reasoning.h" tests/r2_ci_single_file_reasoning_experiment.h > "$R2_EVIDENCE_DIR/reasoning.patch" || test $? -eq 1
+          cat "$R2_EVIDENCE_DIR/selection.patch" "$R2_EVIDENCE_DIR/reasoning.patch" > "$R2_EVIDENCE_DIR/instrumentation.patch"
           test -s "$R2_EVIDENCE_DIR/instrumentation.patch"
           echo e3739646f352bcc2ccbe68b3906ad0e0e325ea3f > "$R2_EVIDENCE_DIR/source-revision"
       - name: Run the original one-file full-review workload for diagnostic profiling only
