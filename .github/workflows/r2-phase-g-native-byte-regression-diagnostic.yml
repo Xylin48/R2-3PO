@@ -22,10 +22,12 @@ jobs:
           sudo apt-get install -y -qq build-essential libsqlite3-dev libjson-c-dev libssl-dev
           stage="$RUNNER_TEMP/native-byte-diagnostic"
           mkdir -p "$stage"
+          export R2_TEST_COGNITIVE=1
           for spec in baseline:e242fcb2b7bcf7b41320818c3df9be3859065e79 draft:97aa0be2c980a3e4c864ef22e2bf08914a73309b; do
             name="${spec%%:*}"; revision="${spec#*:}"
             git fetch --depth=1 origin "$revision"
             git worktree add --detach "$RUNNER_TEMP/$name-tree" "$revision"
+            mkdir -p "$stage/$name"
             python3 -B "$RUNNER_TEMP/$name-tree/tests/run_cognitive_runtime.py" --only cognitive_prepared_reasoning_runtime --compile-only --output-dir "$stage/$name"
             git -C "$RUNNER_TEMP/$name-tree" rev-parse HEAD > "$stage/$name/revision"
           done
