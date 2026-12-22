@@ -1,0 +1,84 @@
+name: Verify exact same-snapshot cut owner artifacts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-same-snapshot-cut.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Read back original fixture records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/same-snapshot-cut-8790f7f
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17506057657 1082487 de8b7a5537e722fcdcddcf215ad2c9aed50c74d28b4e1e3351a91e0c3fc7683c ordinary
+          17505339838 2244520 592ebf7f8b77f99a2baa3837edaa20b4ed479cb8812df12c091be21b3e82ded4 sanitizer
+          17506765064 936357 060fe6dd967e692f5f3fae5096436c199a38b51b7b7f8c007868b64ec3743ed9 missing-gnu-ordinary
+          17505523128 1981267 fd1be98652ba60506e53ea1ade0cbbb946b12335571644dba781005887d0b45f missing-gnu-sanitizer
+          17506545272 1105246 40430f6bdeb85adfc0eab613bb17437bb81f84e15bf73a296370c47d12ad9ce6 failed-v40-predecision
+          ARTIFACTS
+          git fetch --depth=1 origin 14878dd445d91a4db4cda3a51ba4f1e1b0738016
+          git worktree add --detach "$RUNNER_TEMP/pinned" 14878dd445d91a4db4cda3a51ba4f1e1b0738016
+          python3 -B - "$base" "$RUNNER_TEMP/pinned" <<'PY'
+          from pathlib import Path
+          import hashlib,json,re,subprocess,sys,zipfile
+          base,pinned=map(Path,sys.argv[1:])
+          expected={"r2_ci_prepared_cut.h":"bc9138e439aa93f10222406314ee0d07c4783f41","r2_ci_prepared_delivery.h":"b7d85e960bcaad299614cfbc5f679701029aaba4","r2_ci_prepared_open.h":"b9e5cdf2dc08b28147beac2d07968f318cdaf29f"}
+          for path,sha in expected.items():
+              assert subprocess.check_output(["git","hash-object",path],cwd=pinned).decode().strip()==sha
+          cases={}
+          source_diff=None
+          for mode in ("ordinary","sanitizer"):
+              p=base/"raw"/(mode+".zip")
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  assert z.read("source-revision").strip()==b"14878dd445d91a4db4cda3a51ba4f1e1b0738016"
+                  assert z.read("fixture-exit-status").strip()==z.read("host-build-exit-status").strip()==b"0"
+                  log=z.read("fixtures.log").decode()
+                  names=("role","cut","open","group","delivery","source","extended_build")
+                  for name in names:
+                      assert f"PASS cognitive_prepared_{name}_runtime" in log
+                      assert f"FAIL cognitive_prepared_{name}_runtime" not in log
+                  assert "Passed 5/5 execution jobs; 0 failed, 0 blocked" in log
+                  assert "Passed 2/2 execution jobs; 0 failed, 0 blocked" in log
+                  a=z.read("source.diff")
+                  if source_diff is None: source_diff=a
+                  else: assert a==source_diff
+                  h=re.search(r"STRICT PREPARED HOST BUILD ([0-9a-f]{64})",z.read("host-build.log").decode())
+                  assert h
+                  cases[mode]={"archive_sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"host_sha256":h.group(1),"fixture_passes":list(names)}
+          for mode in ("missing-gnu-ordinary","missing-gnu-sanitizer"):
+              with zipfile.ZipFile(base/"raw"/(mode+".zip")) as z:
+                  assert z.read("fixture-exit-status").strip()==b"1"
+                  assert z.read("host-build-exit-status").strip()==b"0"
+                  assert "Passed 5/7 execution jobs; 0 failed, 2 blocked" in z.read("fixtures.log").decode()
+          with zipfile.ZipFile(base/"raw/failed-v40-predecision.zip") as z:
+              assert z.read("candidate").strip()==b"807508a574834dde267ed849d8d1ddb7fc6fc1ad"
+              j=json.loads(z.read("console.log"))
+              assert j["driver_exit_code"]!=0 and j["result"]["status"]=="failed"
+              v40=[{"layout":r["physical_layout"],"drained":r["drained"],"cohorts":{k:v["acknowledged"] for k,v in (r["final_progress"] or {}).get("cohorts",{}).items()},"closed_projection":r.get("closed_projection")} for r in j["result"]["results"]]
+          (base/"source.diff").write_bytes(source_diff)
+          (base/"readback.json").write_text(json.dumps({"source":"14878dd445d91a4db4cda3a51ba4f1e1b0738016","run":50961195680,"scope":"seven original scoped owner fixtures each mode; no original workload pass","cases":cases,"source_blobs":expected,"preserved_v40_failure":{"run":50957588098,"artifact":17506545272,"scope":"console only; no native readback or acceptance","reported":v40}},indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain prepared cut regression and prior failed attempts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
