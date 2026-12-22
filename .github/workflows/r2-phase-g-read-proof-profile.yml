@@ -1,0 +1,159 @@
+name: Profile guarded read proof on identical retained split cuts
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-read-proof-profile.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [four-file, one-file]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: b966a5b823cc4f8f3366923743846fb3a8869819
+          persist-credentials: false
+      - name: Attribute original SQLite work to statement templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_DIAGNOSTIC_LAYOUT: ${{ matrix.layout }}
+          R2_TEST_COGNITIVE: "1"
+          R2_SQLITE_PROFILE: "1"
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          test "$(git rev-parse HEAD)" = b966a5b823cc4f8f3366923743846fb3a8869819
+          test "$(git hash-object r2_ci_prepared_role.h)" = 572801b42acb9395d0fe5dffcb1b52c5e17b0c2f
+          test "$(git hash-object r2_ci_prepared_read.h)" = 36fd7f02ffedf3445723fb763d7a609c6cfb1716
+          test "$(git hash-object tests/r2_ci_single_file_reasoning_experiment.h)" = 4cbffdbbd43aa133dc55ba2a593f9c3c08a67ffd
+          stage="$RUNNER_TEMP/r2-adoption-resume"
+          mkdir -p "$stage/resume-core"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17320650965/zip" > original.zip
+          printf '%s  %s\n' 5a7d3f24aac91c3bf09df41d85ede1ee0bd8303d7e6a82f8e7dbae35e44657d9 original.zip | sha256sum -c -
+          unzip -q original.zip
+          tar -xf phase-g-full-review.tar.xz
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os, json, sqlite3, shutil, subprocess, time
+          from r2_cognitive_compatibility import ro, await_condition
+          from r2_cognitive_host_review import review_choice
+          from r2_cognitive_mixed_extended import semantic_path
+          from r2_cognitive_layout_fixture import activate_environment, layout_flags
+          import r2_offline_conversation_integration as fixture
+          layout=os.environ['R2_DIAGNOSTIC_LAYOUT']
+          assert layout in ('four-file','one-file')
+          root=Path.cwd()
+          base=root/'resume-core'
+          header=Path(os.environ['GITHUB_WORKSPACE'])/'r2_sqlite_profile.h'
+          source=header.read_text()
+          fields='typedef struct {\n    sqlite3 *db;'
+          source=source.replace(fields,'''typedef struct {
+              char sql[240];
+              uint64_t calls, vm, scan, time;
+          } R2DiagnosticSql;
+          typedef struct {
+              R2DiagnosticSql *hot;
+              sqlite3 *db;''',1)
+          point='    v->statements++;'
+          source=source.replace(point,'''    if(vm >= 32 && p->hot) {
+                  const char *sql=sqlite3_sql(st);
+                  if(sql) {
+                      size_t len=strnlen(sql,239);
+                      unsigned key=0;
+                      for(size_t i=0;i<len;i++) key=key*31u+(unsigned char)sql[i];
+                      for(unsigned i=0;i<512;i++) {
+                          R2DiagnosticSql *e=&p->hot[(key+i)%512];
+                          if(!e->calls) memcpy(e->sql,sql,len);
+                          if(!strncmp(e->sql,sql,239)) {
+                              e->calls++;
+                              e->vm+=(uint64_t)vm;
+                              e->scan+=(uint64_t)scan;
+                              e->time+=(uint64_t)ns;
+                              break;
+                          }
+                      }
+                  }
+              }
+          '''+point,1)
+          source=source.replace('    p->requested=1;p->db=db;',
+                                '    p->hot=calloc(512,sizeof(*p->hot));\n    p->requested=1;p->db=db;',1)
+          source=source.replace('    *out=v;*p=(R2SQLiteProfile){0};return 1;',
+                                '    free(p->hot);\n    *out=v;*p=(R2SQLiteProfile){0};return 1;',1)
+          point='    if(!r2_sqlite_profile_finish(p,&v)) return;'
+          source=source.replace(point,'''    if(p->hot && !strncmp(role,"derived-",8))
+                  for(unsigned i=0;i<512;i++) {
+                      const R2DiagnosticSql *e=&p->hot[i];
+                      if(e->vm>=1000)
+                          fprintf(stderr,"[R2 SQL diagnostic] %s %llu %llu %llu %llu %s\\n",
+                              role,(unsigned long long)e->vm,(unsigned long long)e->calls,
+                              (unsigned long long)e->scan,(unsigned long long)e->time,e->sql);
+                  }
+          '''+point,1)
+          assert source.count('R2 SQL diagnostic')==1
+          header.write_text(source)
+          subprocess.run(['git','diff','--','r2_sqlite_profile.h'],cwd=header.parent,
+                         stdout=(base/'instrumentation.diff').open('w'),check=True)
+          try:
+              binary=fixture.compile_core(base,accelerate_reflection=False,accelerate_cognitive_model=True,
+                                          **layout_flags(layout))
+          finally:
+              subprocess.run(['git','restore','--','r2_sqlite_profile.h'],cwd=header.parent,check=True)
+          case=root/'run/run/full-review'/layout
+          workspace=base/'workspace'
+          workspace.rmdir()
+          shutil.copytree(case/'workspace',workspace)
+          def threads():
+              with ro(semantic_path(workspace,'workspace',layout)) as db:
+                  return db.execute('SELECT id,version FROM ci_thread').fetchall()
+          common=json.loads((case.parent.parent/'common-6/common.json').read_text())
+          seed_base=common['bootstrap']['native_base']
+          with ro(semantic_path(workspace,'knowledge',layout)) as db:
+              candidate,=db.execute('SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL').fetchall()
+          print('initial threads',threads(),'candidate',candidate,'native base',seed_base,flush=True)
+          with fixture.LocalOllama.lock:
+              fixture.LocalOllama.compatibility_reasoning=lambda payload: review_choice(payload,candidate[0],seed_base)
+              fixture.LocalOllama.reflection_no_action=True
+          server, thread=fixture.serve()
+          try:
+              env=activate_environment(fixture.runtime_environment(workspace,f'http://127.0.0.1:{server.server_port}',8192),layout)
+              env['R2_SQLITE_PROFILE']='1'
+              log=base/'resume.log'
+              with log.open('w') as output:
+                  process=subprocess.Popen([binary],cwd=workspace,env=env,stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,text=True)
+                  try:
+                      await_condition(process,log,lambda:'R2-3PO ONLINE' in log.read_text(),90)
+                      time.sleep(65)
+                      process.stdin.write('exit\n')
+                      process.stdin.flush()
+                      assert process.wait(70)==0 and '[R2-3PO shut down.]' in log.read_text()
+                  finally:
+                      if process.poll() is None:
+                          process.kill()
+                          process.wait()
+                      process.stdin.close()
+              print('final threads',threads(),flush=True)
+              profiles=[line for line in log.read_text().splitlines() if line.startswith('[R2 SQL diagnostic]')]
+              assert profiles
+              print('\n'.join(sorted(profiles,key=lambda line:int(line.split()[4]),reverse=True)[:40]))
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(3)
+          PY
+      - name: Retain statement sample and instrumentation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r2-${{ matrix.layout }}-statement-profile
+          path: |
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/resume.log
+            ${{ runner.temp }}/r2-adoption-resume/resume-core/instrumentation.diff
