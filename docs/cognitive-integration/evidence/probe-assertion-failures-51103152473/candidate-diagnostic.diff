@@ -1,0 +1,44 @@
+diff --git a/tests/cognitive_concept_continuation_runtime.c b/tests/cognitive_concept_continuation_runtime.c
+index a78c43e..a320549 100644
+--- a/tests/cognitive_concept_continuation_runtime.c
++++ b/tests/cognitive_concept_continuation_runtime.c
+@@ -293,7 +293,10 @@ int main(void)
+     assert(r2_ci_receipt_read(idx,&original.receipt,&old_episode)==1 &&
+         r2_ci_receipt_read(idx,&corrected,&new_episode)==1 &&
+         old_episode==new_episode && new_episode==feedback.episode);
+-    int64_t replay=0;assert(!r2_ci_job_enqueue(queue,&corrected,&replay) && replay==feedback_job &&
++    int64_t replay=0;
++    int enqueue_rc=r2_ci_job_enqueue(queue,&corrected,&replay);
++    fprintf(stderr,"DIAG_QUEUE corrected_revision=%lld corrected_observation=%lld admitted_revision=%lld admitted_observation=%lld expected_job=%lld state=%d revision_matches=%d enqueue_rc=%d replay=%lld count=%lld\n",(long long)corrected.revision,(long long)corrected.observation,(long long)feedback.input.revision,(long long)feedback.input.observation,(long long)feedback_job,(int)feedback.state,r2_ci_revision_matches(&corrected,&feedback.input),enqueue_rc,(long long)replay,(long long)scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;"));
++    assert(!enqueue_rc && replay==feedback_job &&
+         scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);
+     R2EvidenceScopedPage payload={0};
+     assert(r2_ci_concept_selection_payload(&r.maintenance,work,queue,idx,&r.selection,2,reader,src,&payload)==R2_CI_CONCEPT_REFRESH_COMPLETE);
+diff --git a/tests/cognitive_extended_semantic_runtime.c b/tests/cognitive_extended_semantic_runtime.c
+index 5fb3493..2b557f8 100644
+--- a/tests/cognitive_extended_semantic_runtime.c
++++ b/tests/cognitive_extended_semantic_runtime.c
+@@ -14,6 +14,7 @@ static int fixture_log_bounds(void *ctx,R2EvidenceBounds *out)
+ {return r2_evidence_read_bounds_sqlite(ctx,R2_EVIDENCE_LIFE_LOG,out);}
+ static void sql(sqlite3 *db,const char *s){assert(sqlite3_exec(db,s,NULL,NULL,NULL)==SQLITE_OK);}
+ static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}
++static void audit_values(const char *point,sqlite3 *work,sqlite3 *index,int64_t thread,int64_t candidate) { int64_t w=0,i=0,id=0; assert(!r2_ci_audit_epoch(work,thread,&w) && !r2_ci_audit_epoch(index,candidate,&i) && !r2_ci_audit_epoch(index,0,&id)); fprintf(stderr,"DIAG_AUDIT %s visited=%lld saved_work=%lld current_work=%lld saved_index=%lld current_index=%lld saved_identity=%lld current_identity=%lld saved_work_schema=%lld current_work_schema=%lld saved_index_schema=%lld current_index_schema=%lld\n",point,(long long)scalar(work,"SELECT visited FROM ci_extended_audit_cursor;"),(long long)scalar(work,"SELECT work_epoch FROM ci_extended_audit_cursor;"),(long long)w,(long long)scalar(work,"SELECT index_epoch FROM ci_extended_audit_cursor;"),(long long)i,(long long)scalar(work,"SELECT identity_epoch FROM ci_extended_audit_cursor;"),(long long)id,(long long)scalar(work,"SELECT work_schema FROM ci_extended_audit_cursor;"),(long long)scalar(work,"PRAGMA main.schema_version;"),(long long)scalar(work,"SELECT index_schema FROM ci_extended_audit_cursor;"),(long long)scalar(index,"PRAGMA main.schema_version;")); }
+ /* Replay a real, wire-validated manifest through both physical namespaces.
+  * The production source is read-only to this experiment. It does not route
+  * the scheduler or downstream knowledge tables into the experimental file. */
+@@ -2525,12 +2526,15 @@ static int run(int eligible)
+     sql(s.index,"ROLLBACK;");
+     if(foreign_keys) sql(s.index,"PRAGMA foreign_keys=ON;");
+     assert(!r2_ci_audit_epoch(s.index,0,&replaced_identity) && replaced_identity==original_identity);
++    audit_values("before-reopen",s.work,s.index,t.id,audit.catalog.boundary.candidate);
+     r2_ci_scheduler_close(&s);
+     assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK &&
+         !r2_ci_scheduler_enable_reasoning(&s));
+     b=&s.recurrent.maintenance;
++    audit_values("after-reopen",s.work,s.index,t.id,audit.catalog.boundary.candidate);
+     assert(r2_ci_extended_audit_durable_step(b,s.work,s.queue,s.index,t.id,t.version,&advanced)==
+         R2_CI_EXT_AUDIT_PROGRESS && advanced);
++    audit_values("after-step",s.work,s.index,t.id,audit.catalog.boundary.candidate);
+     assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==2);
+     sql(s.work,"CREATE TEMP TRIGGER fail_audit_cursor BEFORE UPDATE ON ci_extended_audit_cursor "
+         "BEGIN SELECT RAISE(ABORT,'fixture'); END;");
