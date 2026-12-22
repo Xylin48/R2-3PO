@@ -1,0 +1,66 @@
+name: Inspect exact scoped-read foreground control mismatch and stopped projection
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-scoped-control-readback.yml]
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Read original archived transport and native projection cut
+        run: |
+          set -euo pipefail
+          source=ffeff07f8c9ca174dd9092508b0029f15efbc884
+          pinned="$RUNNER_TEMP/pinned-scoped"
+          git worktree add --detach "$pinned" "$source"
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50937447892"
+          archive="$base/raw/original-sqlite-profile.zip"
+          printf '%s  %s\n' 38f5556c630cb8d5f2c30cc77e32d16ef8d702668a1f79a9177f4d116ed257a9 "$archive" | sha256sum -c -
+          export PYTHONPATH="$pinned/tests" BASE="$base" ARCHIVE="$archive"
+          python3 -B - <<'PY'
+          import json,os,zipfile,tarfile,tempfile,sqlite3
+          from pathlib import Path
+          from r2_cognitive_model_observation import read_model_transcript,verify_model_transcript
+          from r2_cognitive_workload_receipts import foreground_request,comparison_evidence,projection_completion
+          base=Path(os.environ["BASE"])
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp)
+              with zipfile.ZipFile(os.environ["ARCHIVE"]) as z:
+                  (inner,)=[n for n in z.namelist() if n.endswith(".tar.xz")]
+                  with z.open(inner) as stream,tarfile.open(fileobj=stream,mode="r|xz") as tf:
+                      tf.extractall(root,filter="data")
+              report=json.loads((root/"console.log").read_text())
+              trials=report["result"]["results"]
+              actual=[]
+              for t in trials:
+                  name=f'{t["physical_layout"]}-{t["drain_observer"]}' if t["enabled"] else "disabled"
+                  (p,)=[p for p in root.rglob("model-transcript.json") if p.parent.name==name]
+                  verify_model_transcript(p.parent,t["model_observation"],strict=True,enabled=t["enabled"],foreground_requests=t["foreground_requests"])
+                  records=json.loads(p.read_text())["records"]
+                  rows=[]
+                  for expected in t["foreground_requests"]:
+                      candidates=[r for r in records if r["phase"]==expected.get("phase","initial_process") and any(m["role"]=="user" and m["content"]==expected["marker"] for m in r["request"]["messages"][-1:])]
+                      if len(candidates)!=1:
+                          candidates=[r for r in records if r["phase"]==expected.get("phase","initial_process") and [m["content"] for m in r["request"]["messages"] if m["role"]=="user"][-1:]==[expected["marker"]]]
+                      assert len(candidates)==1
+                      r=candidates[0]
+                      assert foreground_request(r["request"],expected["marker"])["control_sha256"]==expected["control_sha256"]
+                      rows.append({"ordinal":r["ordinal"],"marker":expected["marker"],"controls":{k:v for k,v in r["request"].items() if k!="messages"},"input_bytes":expected["input_bytes"],"context_sha256":expected["context_sha256"],"phase":r["phase"]})
+                  actual.append(rows)
+              mismatches=[]
+              for t,rows in zip(trials,actual):
+                  for i,(a,b) in enumerate(zip(actual[0],rows)):
+                      if a["marker"]!=b["marker"] or a["controls"]!=b["controls"]:
+                          mismatches.append({"layout":t["physical_layout"],"request_index":i,"reference":a,"observed":b})
+              out={"candidate":report["candidate"],"comparison":comparison_evidence(trials),"projection_completion":projection_completion(trials),"mismatches":mismatches}
+              (base/"exact-control-mismatch.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base/exact-control-mismatch.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Identify exact original foreground control mismatch'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
