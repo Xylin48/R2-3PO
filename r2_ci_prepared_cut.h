@@ -235,14 +235,16 @@ static inline int r2_ci_prepared_current_rows_tx(sqlite3 *source,sqlite3 *target
 }
 /* An acknowledged nonzero source tail must name an authenticated group,
  * not just an existing last sequence. */
-static inline int r2_ci_prepared_source_cursor_span_tx(sqlite3 *db,const R2CIPreparedManifest *m,
-    R2CIPreparedCursor *out,int64_t *head,int checked_width)
+/* Only a freshly authenticated role cursor from this SAME owned
+ * transaction may enter this tail reader. Public/borrowed callers keep
+ * the complete role predicate below. */
+static inline int r2_ci_prepared_source_tail_authenticated_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    const R2CIPreparedCursor *role_cursor,int64_t *head,int checked_width)
 {
-    if(!out || !head) return -1;
-    *out=(R2CIPreparedCursor){0};*head=0;
-    R2CIPreparedCursor cursor={0};int64_t tail=0;unsigned char schema[32];
-    if(r2_ci_prepared_role_identity_tx(db,m,R2_CI_PREPARED_EPISODIC,&cursor) ||
-        r2_ci_prepared_schema_hash_tx(db,schema) || memcmp(schema,m->schema,32) ||
+    if(!db || !m || !role_cursor || !head || sqlite3_get_autocommit(db) || role_cursor->after<0) return -1;
+    *head=0;
+    R2CIPreparedCursor cursor=*role_cursor;int64_t tail=0;unsigned char schema[32];
+    if(r2_ci_prepared_schema_hash_tx(db,schema) || memcmp(schema,m->schema,32) ||
         r2_ci_prepared_group_head_tx(db,&tail) || cursor.after>tail) return -1;
     if(cursor.after) {
         sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT first FROM main.r2_ci_projection_group_v1 WHERE last=?;",-1,&st,NULL);
@@ -254,7 +256,17 @@ static inline int r2_ci_prepared_source_cursor_span_tx(sqlite3 *db,const R2CIPre
         if(sqlite3_finalize(st)!=SQLITE_OK || !ok || r2_ci_prepared_group_next_span_tx(db,m,first-1,checked_width,&g)!=1 ||
             g.last!=cursor.after || memcmp(g.digest,cursor.digest,32)) return -1;
     }
-    *out=cursor;*head=tail;return 0;
+    *head=tail;return 0;
+}
+static inline int r2_ci_prepared_source_cursor_span_tx(sqlite3 *db,const R2CIPreparedManifest *m,
+    R2CIPreparedCursor *out,int64_t *head,int checked_width)
+{
+    if(!out || !head) return -1;
+    *out=(R2CIPreparedCursor){0};*head=0;
+    R2CIPreparedCursor cursor={0};
+    if(r2_ci_prepared_role_identity_tx(db,m,R2_CI_PREPARED_EPISODIC,&cursor) ||
+        r2_ci_prepared_source_tail_authenticated_tx(db,m,&cursor,head,checked_width)) return -1;
+    *out=cursor;return 0;
 }
 static inline int r2_ci_prepared_source_cursor_tx(sqlite3 *db,const R2CIPreparedManifest *m,
     R2CIPreparedCursor *out,int64_t *head)
@@ -262,15 +274,15 @@ static inline int r2_ci_prepared_source_cursor_tx(sqlite3 *db,const R2CIPrepared
 /* Verify a complete target receipt chain, including the exact source group
  * metadata for each receipt. The source tail is authenticated separately;
  * this is not a historical replay of every source event. */
-static inline int r2_ci_prepared_target_cursor_tx(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,R2CIPreparedCursor *out)
+/* Same snapshot contract as source_tail_authenticated_tx. Receipt
+ * traversal and its independent projection schema are not cached. */
+static inline int r2_ci_prepared_target_history_authenticated_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,const R2CIPreparedCursor *role_cursor)
 {
-    if(!out) return -1;
-    *out=(R2CIPreparedCursor){0};
-    R2CIPreparedCursor cursor={0},walk={0};unsigned char schema[32];
-    if(!source || source==target || sqlite3_get_autocommit(source) ||
-        r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&cursor) ||
-        r2_ci_prepared_schema_hash_tx(target,schema) || memcmp(schema,m->schema,32)) return -1;
+    if(!source || !target || source==target || !m || !role_cursor || role_cursor->after<0 ||
+        sqlite3_get_autocommit(source) || sqlite3_get_autocommit(target)) return -1;
+    R2CIPreparedCursor cursor=*role_cursor,walk={0};unsigned char schema[32];
+    if(r2_ci_prepared_schema_hash_tx(target,schema) || memcmp(schema,m->schema,32)) return -1;
     memcpy(walk.digest,m->base,32);
     sqlite3_stmt *st=NULL,*group=NULL;
     int rc=sqlite3_prepare_v2(target,"SELECT first,last,prior,digest FROM main.r2_ci_projection_group_receipt_v1 ORDER BY first;",-1,&st,NULL);
@@ -295,6 +307,17 @@ static inline int r2_ci_prepared_target_cursor_tx(sqlite3 *source,sqlite3 *targe
     int a=sqlite3_finalize(st),b=sqlite3_finalize(group);
     if(a!=SQLITE_OK || b!=SQLITE_OK || !ok || rc!=SQLITE_DONE || walk.after!=cursor.after ||
         memcmp(walk.digest,cursor.digest,32)) return -1;
+    return 0;
+}
+static inline int r2_ci_prepared_target_cursor_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCursor *out)
+{
+    if(!out) return -1;
+    *out=(R2CIPreparedCursor){0};
+    R2CIPreparedCursor cursor={0};
+    if(!source || source==target || sqlite3_get_autocommit(source) ||
+        r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&cursor) ||
+        r2_ci_prepared_target_history_authenticated_tx(source,target,m,&cursor)) return -1;
     *out=cursor;return 0;
 }
 /* The caller owns both transactions, with source BEGIN IMMEDIATE first.
@@ -475,16 +498,58 @@ static inline void r2_ci_prepared_cut_proof_record_tx(sqlite3 *source,sqlite3 *t
         !r2_ci_prepared_cut_version_equal(&before->version[1],&now.version[1])) return;
     now.fk_checked=fk_checked;*p=now;
 }
+/* Only for the read-only owner paths immediately below and in open.
+ * Both roles were fully authenticated in these same pinned snapshots.
+ * No callback, native I/O or DML has occurred; a changed or unsupported
+ * version cannot install a reusable proof. The old general recorder
+ * remains for callers with different mutation/ownership contracts. */
+static inline void r2_ci_prepared_cut_record_readonly_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,const R2CIPreparedCutProof *before,
+    const R2CIPreparedCursor *verified,int fk_checked)
+{
+    if(!p) return;
+    r2_ci_prepared_cut_proof_clear(p);
+    R2CIPreparedCutVersion a={0},b={0};
+    if(!before || !before->valid || !verified || !m ||
+        before->source!=source || before->target!=target ||
+        memcmp(&before->manifest,m,sizeof(*m)) || before->cursor.after!=before->head ||
+        !r2_ci_prepared_cut_same_cursor(&before->cursor,&before->target_cursor) ||
+        !r2_ci_prepared_cut_same_cursor(&before->cursor,verified) ||
+        sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE || sqlite3_get_autocommit(target) ||
+        sqlite3_next_stmt(source,NULL) || sqlite3_next_stmt(target,NULL) ||
+        r2_ci_prepared_cut_version_tx(source,&a) || r2_ci_prepared_cut_version_tx(target,&b) ||
+        !r2_ci_prepared_cut_version_equal(&before->version[0],&a) ||
+        !r2_ci_prepared_cut_version_equal(&before->version[1],&b)) return;
+    *p=*before;p->fk_checked=fk_checked;
+}
 static inline int r2_ci_prepared_current_proof_tx(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *p,R2CIPreparedCursor *out)
 {
     if(!out) return -1;
-    if(r2_ci_prepared_cut_proof_hit_tx(source,target,m,p,0,out)) return 0;
+    *out=(R2CIPreparedCursor){0};
+    if(!p) return r2_ci_prepared_current_tx(source,target,m,out);
     R2CIPreparedCutProof before={0};
-    if(p) (void)r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&before);
-    int rc=r2_ci_prepared_current_tx(source,target,m,out);
-    if(rc) r2_ci_prepared_cut_proof_clear(p);
-    else r2_ci_prepared_cut_proof_record_tx(source,target,m,p,&before,out,0);
-    return rc;
+    /* First authenticate the actual current role snapshots ONCE. A
+       cold version mismatch is not permission to reuse an old cut. */
+    if(r2_ci_prepared_cut_proof_snapshot_tx(source,target,m,&before)) {
+        r2_ci_prepared_cut_proof_clear(p);
+        return r2_ci_prepared_current_tx(source,target,m,out);
+    }
+    if(p->valid && !p->phase && p->source==source && p->target==target &&
+        !memcmp(&p->manifest,m,sizeof(*m)) && p->head==before.head &&
+        r2_ci_prepared_cut_same_cursor(&p->cursor,&before.cursor) &&
+        r2_ci_prepared_cut_same_cursor(&p->target_cursor,&before.target_cursor) &&
+        r2_ci_prepared_cut_version_equal(&p->version[0],&before.version[0]) &&
+        r2_ci_prepared_cut_version_equal(&p->version[1],&before.version[1])) {
+        *out=p->cursor;return 0;
+    }
+    r2_ci_prepared_cut_proof_clear(p);
+    int64_t head=0;
+    if(r2_ci_prepared_source_tail_authenticated_tx(source,m,&before.cursor,&head,0) ||
+        head!=before.head || r2_ci_prepared_target_history_authenticated_tx(source,target,m,&before.target_cursor) ||
+        !r2_ci_prepared_current_rows_tx(source,target,m,before.cursor.after)) return -1;
+    *out=before.cursor;
+    r2_ci_prepared_cut_record_readonly_tx(source,target,m,p,&before,out,0);
+    return 0;
 }
 #endif
