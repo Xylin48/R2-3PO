@@ -1,0 +1,82 @@
+name: Retain and read exact post-synthesis continuation
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-post-synthesis-stopped-cut.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate original archives and inspect durable stopped databases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/post-synthesis-8790f7f"
+          mkdir -p "$base/raw"
+          source=8790f7f91cd9bec67e5f7e87846119905ad12771
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$RUNNER_TEMP/r2-pinned" "$source"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17504235391 373532 9a737a8a704be71cbb03ce7c0f98d23373a422c255282aa1356ec92fe2f02547 one-file
+          17503603533 1413308 0577a9b94e9f8f341086ff96ec9dd9d1df9b1d6403a3a4f4cea9a862bc02a4c8 four-file
+          ARTIFACTS
+          PYTHONPATH="$RUNNER_TEMP/r2-pinned/tests" python3 -B - "$base" "$RUNNER_TEMP" <<'PY'
+          from pathlib import Path
+          import hashlib, json, sqlite3, sys, tarfile, zipfile, io
+          from r2_cognitive_mixed_extended import semantic_path
+          from r2_cognitive_layout_fixture import projection_receipt
+          base, tmp=map(Path,sys.argv[1:])
+          result={}
+          for layout in ("four-file","one-file"):
+              path=base/"raw"/(layout+".zip")
+              with zipfile.ZipFile(path) as z:
+                  assert set(z.namelist())=={"resume.log","instrumentation.diff","before.json","after.json","final-workspace.tar.xz"}
+                  assert z.testzip() is None
+                  before=json.loads(z.read("before.json").decode().removesuffix("\\n"))
+                  after=json.loads(z.read("after.json").decode().removesuffix("\\n"))
+                  log=z.read("resume.log").decode()
+                  assert "[R2-3PO shut down.]" in log
+                  target=tmp/("verified-"+layout)
+                  target.mkdir()
+                  with tarfile.open(fileobj=io.BytesIO(z.read("final-workspace.tar.xz")),mode="r:xz") as t:
+                      t.extractall(target,filter="data")
+                  workspace=target/"workspace"
+                  actual={}
+                  details={}
+                  for role,tables in (("workspace",("ci_concept_reasoning","ci_extended_assessment","ci_extended_synthesis","ci_extended_deferred_v1","ci_extended_decision_v1")),("knowledge",("ci_extended_result_v1","ci_extended_delivery_source_v1"))):
+                      dbpath=semantic_path(workspace,role,layout)
+                      with sqlite3.connect(dbpath.as_uri()+"?mode=ro",uri=True) as db:
+                          assert db.execute("PRAGMA quick_check").fetchall()==[("ok",)]
+                          assert not db.execute("PRAGMA foreign_key_check").fetchall()
+                          for table in tables: actual[table]=db.execute("SELECT count(*) FROM "+table).fetchone()[0]
+                          if role=="workspace":
+                              actual["threads"]=db.execute("SELECT id,version FROM ci_thread").fetchall()
+                              actual["audit_cursor"]=db.execute("SELECT thread,work_epoch,index_epoch,identity_epoch,catalog_after,visited,assessed,through_count FROM ci_extended_audit_cursor").fetchall()
+                              actual["manifest_tables"]={n:db.execute("SELECT count(*) FROM "+n).fetchone()[0] for (n,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ci_extended_manifest_v1','r2w_ci_extended_manifest_v1','ci_extended_frame_v1','r2w_ci_extended_frame_v1','ci_extended_verify_v1','r2w_ci_extended_verify_v1')")}
+                              for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE '%extended%manifest%' OR name LIKE '%extended%verify%')"):
+                                  details[name]={"columns":[x[1] for x in db.execute("PRAGMA table_info("+name+")")],"count":db.execute("SELECT count(*) FROM "+name).fetchone()[0]}
+                  if layout=="four-file": actual["projection"]=projection_receipt(workspace,verify_current_rows=True)
+                  actual=json.loads(json.dumps(actual))
+                  assert actual==after,(layout,actual,after)
+                  result[layout]={"artifact_sha256":hashlib.sha256(path.read_bytes()).hexdigest(),"instrumentation_sha256":hashlib.sha256(z.read("instrumentation.diff")).hexdigest(),"before":before,"after":actual,"manifest_details":details,"final_archive_sha256":hashlib.sha256(z.read("final-workspace.tar.xz")).hexdigest()}
+          (base/"readback.json").write_text(json.dumps({"source":"8790f7f91cd9bec67e5f7e87846119905ad12771","original_run":50953959005,"scope":"independent final database and emitted receipt inspection, no deadline or acceptance credit","layouts":result},indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact post-synthesis continuation archives and database readback'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
