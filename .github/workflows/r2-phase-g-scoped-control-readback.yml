@@ -43,12 +43,9 @@ jobs:
                   verify_model_transcript(p.parent,t["model_observation"],strict=True,enabled=t["enabled"],foreground_requests=t["foreground_requests"])
                   records=json.loads(p.read_text())["records"]
                   rows=[]
-                  for expected in t["foreground_requests"]:
-                      candidates=[r for r in records if r["phase"]==expected.get("phase","initial_process") and any(m["role"]=="user" and m["content"]==expected["marker"] for m in r["request"]["messages"][-1:])]
-                      if len(candidates)!=1:
-                          candidates=[r for r in records if r["phase"]==expected.get("phase","initial_process") and [m["content"] for m in r["request"]["messages"] if m["role"]=="user"][-1:]==[expected["marker"]]]
-                      assert len(candidates)==1
-                      r=candidates[0]
+                  foreground=[r for r in records if r["stage"]=="foreground_answer" and r["phase"] in ("initial_process","restart_process")]
+                  assert len(foreground)==len(t["foreground_requests"])
+                  for r,expected in zip(foreground,t["foreground_requests"]):
                       assert foreground_request(r["request"],expected["marker"])["control_sha256"]==expected["control_sha256"]
                       rows.append({"ordinal":r["ordinal"],"marker":expected["marker"],"controls":{k:v for k,v in r["request"].items() if k!="messages"},"input_bytes":expected["input_bytes"],"context_sha256":expected["context_sha256"],"phase":r["phase"]})
                   actual.append(rows)
