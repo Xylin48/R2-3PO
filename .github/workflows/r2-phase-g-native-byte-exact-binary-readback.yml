@@ -1,0 +1,68 @@
+name: Execute exact retained native-byte diagnostic binaries
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-native-byte-exact-binary-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e242fcb2b7bcf7b41320818c3df9be3859065e79
+          persist-credentials: false
+      - name: Verify retained binaries and execute original refusal predicates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/exact-native-byte"
+          mkdir -p "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17494263469/zip" > "$stage/original.zip"
+          printf '%s  %s\n' 70e38141a810b9b58293983fb659525ca912d5c46e2b88deaea9bd072dd684ec "$stage/original.zip" | sha256sum -c -
+          unzip -p "$stage/original.zip" native-byte-diagnostic.tar.xz > "$stage/original.tar.xz"
+          tar -xf "$stage/original.tar.xz" -C "$stage"
+          test "$(cat "$stage/baseline/revision")" = e242fcb2b7bcf7b41320818c3df9be3859065e79
+          test "$(cat "$stage/draft/revision")" = 97aa0be2c980a3e4c864ef22e2bf08914a73309b
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests" STAGE="$stage"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os,json,traceback,hashlib
+          stage=Path(os.environ["STAGE"])
+          code=(stage/"diagnostic-driver.py").read_text()
+          results=[]
+          root=stage/"readback";root.mkdir()
+          for name in ("baseline","draft"):
+              for journal in ("DELETE","WAL"):
+                  out=root/(name+"-"+journal);out.mkdir()
+                  ns={"__name__":"diagnostic","DIAGNOSTIC":out,"json":json}
+                  exec(compile(code,str(stage/"diagnostic-driver.py"),"exec"),ns)
+                  try:
+                      checks=ns["exercise"](stage/name/"bin/cognitive_prepared_reasoning_runtime",stage/"seed",journal,False)
+                      result={"build":name,"journal":journal,"passed":True,"checks":checks}
+                  except Exception as e:
+                      result={"build":name,"journal":journal,"passed":False,"error":repr(e),"trace":traceback.format_exc()}
+                  print(json.dumps(result),flush=True)
+                  result["files"]={p.name:{"size":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()} for p in out.iterdir()}
+                  results.append(result)
+          (root/"verdict.json").write_text(json.dumps(results,indent=2)+"\n")
+          assert all(any(k.startswith("bad-quote-after") for k in r["files"]) for r in results), "not all original refusal calls reached"
+          PY
+      - name: Package exact diagnostic readback
+        if: always()
+        run: |
+          stage="$RUNNER_TEMP/exact-native-byte"
+          if [[ -d "$stage/readback" ]]; then
+            XZ_OPT=-1 tar -cJf "$RUNNER_TEMP/native-byte-exact-readback.tar.xz" -C "$stage" readback
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-byte-exact-readback
+          path: ${{ runner.temp }}/native-byte-exact-readback.tar.xz
+          compression-level: 0
+          if-no-files-found: error
