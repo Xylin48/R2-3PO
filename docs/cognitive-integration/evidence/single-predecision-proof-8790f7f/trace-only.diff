@@ -1,0 +1,91 @@
+diff --git a/tests/cognitive_single_file_binding_runtime.c b/tests/cognitive_single_file_binding_runtime.c
+index a786312..ceb667d 100644
+--- a/tests/cognitive_single_file_binding_runtime.c
++++ b/tests/cognitive_single_file_binding_runtime.c
+@@ -1360,6 +1360,36 @@ static int deny_proof_write(void *context,int action,const char *table,const cha
+  * semantic chain and a legacy pending decision. Re-audit its actual
+  * ledger, not a fabricated manifest. Preserve that original decision
+  * and stage while building the distinct shared proof. */
++static int diagnostic_scan_record(const char *op,int status,int advanced,unsigned scans)
++{
++    const char *path=getenv("R2_PREDECISION_TRACE");
++    if(!path) return 0;
++    FILE *f=fopen(path,"a");
++    if(!f) return -1;
++    int ok=fprintf(f,"%s\t%d\t%d\t%u\n",op,status,advanced,scans)>0;
++    return fclose(f)==0 && ok?0:-1;
++}
++static R2CIExtendedAuditResult diagnostic_audit_step(sqlite3 *db,const R2CISingleFileExpected *e,
++    int64_t thread,int64_t version,int *advanced)
++{
++    unsigned scans=0;
++    if(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,trace_reasoning_catalog,&scans)!=SQLITE_OK) return R2_CI_EXT_AUDIT_ERROR;
++    R2CIExtendedAuditResult n=r2_ci_single_file_audit_step(db,e,thread,version,advanced);
++    if(sqlite3_trace_v2(db,0,NULL,NULL)!=SQLITE_OK ||
++        diagnostic_scan_record("audit",n,*advanced,scans)) return R2_CI_EXT_AUDIT_ERROR;
++    return n;
++}
++static int diagnostic_stage_build(sqlite3 *db,const R2CISingleFileExpected *e,
++    int64_t thread,int64_t version,unsigned char id[32])
++{
++    unsigned scans=0;
++    if(sqlite3_trace_v2(db,SQLITE_TRACE_STMT,trace_reasoning_catalog,&scans)!=SQLITE_OK) return -1;
++    int n=r2_ci_single_file_stage_build(db,e,thread,version,id);
++    if(sqlite3_trace_v2(db,0,NULL,NULL)!=SQLITE_OK ||
++        diagnostic_scan_record("stage",n,0,scans)) return -1;
++    return n;
++}
++
+ static int exercise_shared_manifest(sqlite3 *db,const R2CISingleFileExpected *expected)
+ {
+     int64_t receipt=0,thread=0,version=0,stages=0,index_stages=0,decisions=0;
+@@ -1385,13 +1415,13 @@ static int exercise_shared_manifest(sqlite3 *db,const R2CISingleFileExpected *ex
+     if(r2_ci_finish(db,ok)) return -1;
+     int advanced=0;
+     unsigned char id[32]={0},empty[32]={0};
+-    if(r2_ci_single_file_stage_build(db,expected,thread,version,id)!=0 ||
++    if(diagnostic_stage_build(db,expected,thread,version,id)!=0 ||
+         memcmp(id,empty,32) || !sqlite3_get_autocommit(db)) return -1;
+     R2CISingleFileExpected wrong=*expected;wrong.catalog[0]^=1;
+-    if(r2_ci_single_file_audit_step(db,&wrong,thread,version,&advanced)!=R2_CI_EXT_AUDIT_ERROR ||
++    if(diagnostic_audit_step(db,&wrong,thread,version,&advanced)!=R2_CI_EXT_AUDIT_ERROR ||
+         advanced || !sqlite3_get_autocommit(db)) return -1;
+     if(sqlite3_set_authorizer(db,deny_proof_write,(void *)"ci_extended_audit_cursor")!=SQLITE_OK) return -1;
+-    R2CIExtendedAuditResult state=r2_ci_single_file_audit_step(db,expected,thread,version,&advanced);
++    R2CIExtendedAuditResult state=diagnostic_audit_step(db,expected,thread,version,&advanced);
+     int cleared=sqlite3_set_authorizer(db,NULL,NULL);
+     if(state!=R2_CI_EXT_AUDIT_ERROR || advanced || cleared!=SQLITE_OK || !sqlite3_get_autocommit(db)) return -1;
+     /* Failed insert leaves the imported cursor unchanged and still a
+@@ -1404,19 +1434,19 @@ static int exercise_shared_manifest(sqlite3 *db,const R2CISingleFileExpected *ex
+     if(r2_ci_finish(db,ok)) return -1;
+     int units=0;
+     do {
+-        state=r2_ci_single_file_audit_step(db,expected,thread,version,&advanced);
++        state=diagnostic_audit_step(db,expected,thread,version,&advanced);
+         if((state!=R2_CI_EXT_AUDIT_PROGRESS && state!=R2_CI_EXT_AUDIT_COMPLETE) ||
+             !advanced || !sqlite3_get_autocommit(db) || ++units>1024) return -1;
+     } while(state!=R2_CI_EXT_AUDIT_COMPLETE);
+-    if(units<2 || r2_ci_single_file_audit_step(db,expected,thread,version,&advanced)!=R2_CI_EXT_AUDIT_COMPLETE ||
+-        advanced || r2_ci_single_file_stage_build(db,expected,thread,version,id)!=1 ||
++    if(units<2 || diagnostic_audit_step(db,expected,thread,version,&advanced)!=R2_CI_EXT_AUDIT_COMPLETE ||
++        advanced || diagnostic_stage_build(db,expected,thread,version,id)!=1 ||
+         !memcmp(id,old.header.digest,32) || !memcmp(id,empty,32)) return -1;
+ 
+     /* The stage now owns an empty extent. A failed first frame cannot
+        move its cursor or write any index-role stage. */
+     if(sqlite3_set_authorizer(db,deny_proof_write,(void *)"r2w_ci_extended_frame_v1")!=SQLITE_OK) return -1;
+     unsigned char check[32];
+-    int n=r2_ci_single_file_stage_build(db,expected,thread,version,check);
++    int n=diagnostic_stage_build(db,expected,thread,version,check);
+     cleared=sqlite3_set_authorizer(db,NULL,NULL);
+     R2CIExtendedStage staged={0};
+     if(n!=-1 || cleared!=SQLITE_OK || memcmp(check,empty,32) ||
+@@ -1426,7 +1456,7 @@ static int exercise_shared_manifest(sqlite3 *db,const R2CISingleFileExpected *ex
+         return -1;
+     units=0;
+     do {
+-        n=r2_ci_single_file_stage_build(db,expected,thread,version,check);
++        n=diagnostic_stage_build(db,expected,thread,version,check);
+         if(n<0 || memcmp(check,id,32) || !sqlite3_get_autocommit(db) || ++units>1024) return -1;
+     } while(n);
+     if(sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;

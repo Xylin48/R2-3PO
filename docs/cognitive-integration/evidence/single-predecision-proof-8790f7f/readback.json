@@ -1,0 +1,367 @@
+{
+  "cases": {
+    "original-0": {
+      "archive_sha256": "e9ccc7c4ca70ab2e30d254bba6351b28a205aec1d72d28e505039b33ba8cb965",
+      "counts": [
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 0,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 4,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 9,
+          "status": 1,
+          "units": 79
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 5,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 9,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 5,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 5,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 10,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 10,
+          "status": 1,
+          "units": 161
+        }
+      ],
+      "fixture_sha256": "29b8773e0462540b9aa30160e51f3ee5614015c742197ee102720ff494fdf58c",
+      "fixture_summary": [
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge publish-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge ack-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS single-file extended/DELETE: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file extended/WAL: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file reaffirm/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file reaffirm/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS cognitive_single_file_binding_runtime"
+      ],
+      "host_sha256": "8c7cc516c8d5fe1a0bf33c374177a4d83716f7afd0f838dfcbe5dbf91a8b7e1b",
+      "source_blob": "5b993653334f658143e557fe3d2be5fe1a86a3b2",
+      "total_scans": 2359,
+      "total_units": 247
+    },
+    "original-1": {
+      "archive_sha256": "424c0ce41d2efda609a3b8d89e35e41d1631e77f436c3d8b85e95eb43c2c6b73",
+      "counts": [
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 0,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 4,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 9,
+          "status": 1,
+          "units": 79
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 5,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 9,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 5,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 5,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 10,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 10,
+          "status": 1,
+          "units": 161
+        }
+      ],
+      "fixture_sha256": "1affb010bcc5e2eba0a731c23f419d6c4bc782b0838834115cb7e49144098ae1",
+      "fixture_summary": [
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge publish-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge ack-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS single-file extended/DELETE: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file extended/WAL: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file reaffirm/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file reaffirm/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS cognitive_single_file_binding_runtime"
+      ],
+      "host_sha256": "15cbc921a6500508ced3775f1635b41c238c29d9022de08675c4d673029a7b7d",
+      "source_blob": "5b993653334f658143e557fe3d2be5fe1a86a3b2",
+      "total_scans": 2359,
+      "total_units": 247
+    },
+    "scoped-0": {
+      "archive_sha256": "8ccaca35dc9c7015b6d6d02976c0d8fee372555087ac08bf5f537d56ea7f6b4d",
+      "counts": [
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 0,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 1,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 6,
+          "status": 1,
+          "units": 79
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 2,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 6,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 1,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 2,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 6,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 6,
+          "status": 1,
+          "units": 161
+        }
+      ],
+      "fixture_sha256": "6927637e3df5b972c8b9fb915f7bd523976e5bcc7e9a952ecb373784598035cd",
+      "fixture_summary": [
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge publish-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge ack-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS single-file extended/DELETE: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file extended/WAL: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file reaffirm/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file reaffirm/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS cognitive_single_file_binding_runtime"
+      ],
+      "host_sha256": "41c0481e5f97eee75aa643c7248d4c1fda34d4f445f7be5d5bbbb1a7642057a4",
+      "source_blob": "bcb2176efee166118724e20892b7996094925d82",
+      "total_scans": 1458,
+      "total_units": 247
+    },
+    "scoped-1": {
+      "archive_sha256": "0749e057428d23cd6227676e62d4c3bb0680cb2fc8fcce0c2ed63d7c5275a4d5",
+      "counts": [
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 0,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 1,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 6,
+          "status": 1,
+          "units": 79
+        },
+        {
+          "advanced": 0,
+          "operation": "audit",
+          "scans": 2,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 1,
+          "operation": "audit",
+          "scans": 6,
+          "status": 2,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 1,
+          "status": -1,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 2,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 6,
+          "status": 0,
+          "units": 1
+        },
+        {
+          "advanced": 0,
+          "operation": "stage",
+          "scans": 6,
+          "status": 1,
+          "units": 161
+        }
+      ],
+      "fixture_sha256": "6f828a81f58e5967b208e692b4001f66d61ed7ce2ece0603970eff5542c9676b",
+      "fixture_summary": [
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge publish-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge ack-deny: receipt=6 reader_calls=12",
+        "PASS disk single-file knowledge resume: receipt=6 reader_calls=0",
+        "PASS disk single-file knowledge idle: receipt=6 reader_calls=0",
+        "PASS single-file extended/DELETE: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file extended/WAL: prefix, verification, publication refusal, ACK refusal, reopen replay",
+        "PASS single-file reaffirm/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file reaffirm/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file adopt/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/DELETE: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS single-file cumulative/WAL: publication refusal, durable ACK refusal and exact reopen replay",
+        "PASS cognitive_single_file_binding_runtime"
+      ],
+      "host_sha256": "17e9cc513ebca8ac2b2722c64165adbae3db4c3ac362dabb613a18f95c8bb803",
+      "source_blob": "bcb2176efee166118724e20892b7996094925d82",
+      "total_scans": 1458,
+      "total_units": 247
+    }
+  },
+  "run": 50956711902,
+  "scope": "original fixture assertions preserved, experimental predecision read prefixes only, no full workload acceptance",
+  "source": "8790f7f91cd9bec67e5f7e87846119905ad12771"
+}
