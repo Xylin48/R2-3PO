@@ -41,6 +41,16 @@ static inline int r2_ci_inventory_present(sqlite3 *db)
     if(!db || r2_ci_scalar(db,"SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_inventory_pass';",&n)) return -1;
     return n==1?1:n==0?0:-1;
 }
+#define R2_CI_INV_REV_INSERT "ci_inventory_revision_insert AFTER INSERT ON ci_source_revision " \
+    "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REF("new")) " END"
+#define R2_CI_INV_REV_DELETE "ci_inventory_revision_delete AFTER DELETE ON ci_source_revision " \
+    "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REF("old")) " END"
+#define R2_CI_INV_REV_UPDATE "ci_inventory_revision_update_v2 AFTER UPDATE ON ci_source_revision " \
+    "WHEN new.generation IS NOT old.generation OR new.owner IS NOT old.owner OR new.native_id IS NOT old.native_id " \
+    "OR new.revision IS NOT old.revision OR new.status IS NOT old.status OR new.known IS NOT old.known " \
+    "OR new.format IS NOT old.format OR new.digest IS NOT old.digest " \
+    "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REFS) " END"
+
 static inline int r2_ci_inventory_init(sqlite3 *db)
 {
     if(!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
@@ -72,19 +82,27 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         "PRIMARY KEY(candidate,source));"
         "CREATE INDEX IF NOT EXISTS main.ci_inventory_source_page ON ci_inventory_source(candidate,epoch,source);"
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_cue_offer ON ci_candidate_cue(queue,offer,candidate);"
-        "DROP TRIGGER IF EXISTS main.ci_inventory_revision_insert;"
-        "DROP TRIGGER IF EXISTS main.ci_inventory_revision_delete;"
-        "DROP TRIGGER IF EXISTS main.ci_inventory_revision_update_v2;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_insert AFTER INSERT ON ci_source_revision "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REF("new")) " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_delete AFTER DELETE ON ci_source_revision "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REF("old")) " END;"
         "DROP TRIGGER IF EXISTS main.ci_inventory_revision_update;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_revision_update_v2 AFTER UPDATE ON ci_source_revision "
-        "WHEN new.generation IS NOT old.generation OR new.owner IS NOT old.owner OR new.native_id IS NOT old.native_id "
-        "OR new.revision IS NOT old.revision OR new.status IS NOT old.status OR new.known IS NOT old.known "
-        "OR new.format IS NOT old.format OR new.digest IS NOT old.digest "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_DEPENDENTS(R2_CI_INV_REFS) " END;"
+        "",
+        NULL,NULL,NULL)==SQLITE_OK;
+    /* Ordinary reopen must preserve a durable cursor's schema identity.
+     * Replace the complete current revision-trigger group only on migration. */
+    if(ok) {
+        const int current_insert=r2_ci_revision_trigger_current_tx(db,"ci_inventory_revision_insert","CREATE TRIGGER " R2_CI_INV_REV_INSERT);
+        const int current_delete=r2_ci_revision_trigger_current_tx(db,"ci_inventory_revision_delete","CREATE TRIGGER " R2_CI_INV_REV_DELETE);
+        const int current_update=r2_ci_revision_trigger_current_tx(db,"ci_inventory_revision_update_v2","CREATE TRIGGER " R2_CI_INV_REV_UPDATE);
+        ok=current_insert>=0 && current_delete>=0 && current_update>=0;
+        if(ok && !(current_insert && current_delete && current_update)) ok=sqlite3_exec(db,
+            "DROP TRIGGER IF EXISTS main.ci_inventory_revision_insert;"
+            "DROP TRIGGER IF EXISTS main.ci_inventory_revision_delete;"
+            "DROP TRIGGER IF EXISTS main.ci_inventory_revision_update_v2;"
+            "CREATE TRIGGER IF NOT EXISTS main." R2_CI_INV_REV_INSERT ";"
+            "CREATE TRIGGER IF NOT EXISTS main." R2_CI_INV_REV_DELETE ";"
+            "CREATE TRIGGER IF NOT EXISTS main." R2_CI_INV_REV_UPDATE ";",
+            NULL,NULL,NULL)==SQLITE_OK;
+    }
+    /* Keep original SQLite trigger creation order: revision triggers first. */
+    if(ok) ok=sqlite3_exec(db,
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_insert AFTER INSERT ON ci_candidate_cue "
         "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("new.candidate") " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_delete AFTER DELETE ON ci_candidate_cue "
@@ -100,6 +118,9 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(db,ok);
 }
+#undef R2_CI_INV_REV_INSERT
+#undef R2_CI_INV_REV_DELETE
+#undef R2_CI_INV_REV_UPDATE
 #undef R2_CI_INV_BUMP
 #undef R2_CI_INV_SERIAL
 #undef R2_CI_INV_STAMP

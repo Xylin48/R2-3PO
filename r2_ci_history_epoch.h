@@ -364,6 +364,40 @@ static inline int r2_ci_history_epoch_read_tx(sqlite3 *db,int64_t candidate,int6
     if(r2_ci_epoch_direct_tx(db,1,candidate,&v)) return -1;
     return r2_ci_epoch_pending_max_tx(db,1,candidate,v,out);
 }
+/* Compare the exact SQLite-stored trigger definition in the owned schema
+ * transaction. A missing or different definition requires migration; a
+ * read failure must fail initialization rather than bless an unknown body.
+ * SQLite stores CREATE TRIGGER without IF NOT EXISTS or the main qualifier. */
+static inline int r2_ci_revision_trigger_current_tx(sqlite3 *db,const char *name,const char *definition)
+{
+    if(!db || sqlite3_get_autocommit(db) || !name || !definition) return -1;
+    sqlite3_stmt *st=NULL;
+    int rc=sqlite3_prepare_v2(db,"SELECT sql FROM main.sqlite_schema WHERE type='trigger' AND name=?1 AND tbl_name='ci_source_revision';",-1,&st,NULL);
+    if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,name,-1,SQLITE_STATIC);
+    if(rc==SQLITE_OK) rc=sqlite3_step(st);
+    int current=0;
+    if(rc==SQLITE_ROW) {
+        const unsigned char *actual=sqlite3_column_text(st,0);
+        size_t n=strlen(definition);
+        if(sqlite3_column_type(st,0)!=SQLITE_TEXT || !actual) rc=SQLITE_ERROR;
+        else {
+            current=(size_t)sqlite3_column_bytes(st,0)==n && !memcmp(actual,definition,n);
+            rc=sqlite3_step(st);
+        }
+    }
+    return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?current:-1;
+}
+
+#define R2_CI_HIST_REV_INSERT "ci_hist_epoch_v2_revision_insert AFTER INSERT ON ci_source_revision " \
+    "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REF("new")) " END"
+#define R2_CI_HIST_REV_DELETE "ci_hist_epoch_v2_revision_delete AFTER DELETE ON ci_source_revision " \
+    "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REF("old")) " END"
+#define R2_CI_HIST_REV_UPDATE "ci_hist_epoch_v3_revision_update AFTER UPDATE ON ci_source_revision " \
+    "WHEN new.generation IS NOT old.generation OR new.owner IS NOT old.owner OR new.native_id IS NOT old.native_id " \
+    "OR new.revision IS NOT old.revision OR new.status IS NOT old.status OR new.known IS NOT old.known " \
+    "OR new.format IS NOT old.format OR new.digest IS NOT old.digest " \
+    "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REFS) " END"
+
 static inline int r2_ci_history_epoch_init(sqlite3 *db)
 {
     if(!db || !sqlite3_get_autocommit(db) || !r2_ci_schema_ready(db) ||
@@ -404,19 +438,27 @@ static inline int r2_ci_history_epoch_init(sqlite3 *db)
         "DROP TRIGGER IF EXISTS main.ci_hist_epoch_candidate_delete;"
         "DROP TRIGGER IF EXISTS main.ci_hist_epoch_ref_update;"
         "DROP TRIGGER IF EXISTS main.ci_hist_epoch_ref_delete;"
-        "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v2_revision_insert;"
-        "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v2_revision_delete;"
-        "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v3_revision_update;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_revision_insert AFTER INSERT ON ci_source_revision "
-        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REF("new")) " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_revision_delete AFTER DELETE ON ci_source_revision "
-        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REF("old")) " END;"
         "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v2_revision_update;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v3_revision_update AFTER UPDATE ON ci_source_revision "
-        "WHEN new.generation IS NOT old.generation OR new.owner IS NOT old.owner OR new.native_id IS NOT old.native_id "
-        "OR new.revision IS NOT old.revision OR new.status IS NOT old.status OR new.known IS NOT old.known "
-        "OR new.format IS NOT old.format OR new.digest IS NOT old.digest "
-        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_DEPENDENTS(R2_CI_EPOCH_REFS) " END;"
+        "",
+        NULL,NULL,NULL)==SQLITE_OK;
+    /* Ordinary reopen must preserve a durable cursor's schema identity.
+     * Replace the complete current revision-trigger group only on migration. */
+    if(ok) {
+        const int current_insert=r2_ci_revision_trigger_current_tx(db,"ci_hist_epoch_v2_revision_insert","CREATE TRIGGER " R2_CI_HIST_REV_INSERT);
+        const int current_delete=r2_ci_revision_trigger_current_tx(db,"ci_hist_epoch_v2_revision_delete","CREATE TRIGGER " R2_CI_HIST_REV_DELETE);
+        const int current_update=r2_ci_revision_trigger_current_tx(db,"ci_hist_epoch_v3_revision_update","CREATE TRIGGER " R2_CI_HIST_REV_UPDATE);
+        ok=current_insert>=0 && current_delete>=0 && current_update>=0;
+        if(ok && !(current_insert && current_delete && current_update)) ok=sqlite3_exec(db,
+            "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v2_revision_insert;"
+            "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v2_revision_delete;"
+            "DROP TRIGGER IF EXISTS main.ci_hist_epoch_v3_revision_update;"
+            "CREATE TRIGGER IF NOT EXISTS main." R2_CI_HIST_REV_INSERT ";"
+            "CREATE TRIGGER IF NOT EXISTS main." R2_CI_HIST_REV_DELETE ";"
+            "CREATE TRIGGER IF NOT EXISTS main." R2_CI_HIST_REV_UPDATE ";",
+            NULL,NULL,NULL)==SQLITE_OK;
+    }
+    /* Keep original SQLite trigger creation order: revision triggers first. */
+    if(ok) ok=sqlite3_exec(db,
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_owner_insert AFTER INSERT ON ci_owner_probe WHEN new.owner IN(2,5) "
         "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_BARRIER " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_owner_delete AFTER DELETE ON ci_owner_probe WHEN old.owner IN(2,5) "
@@ -446,6 +488,9 @@ static inline int r2_ci_history_epoch_init(sqlite3 *db)
     if(ok) ok=!r2_ci_epoch_direct_tx(db,1,1,&epoch);
     return r2_ci_finish(db,ok);
 }
+#undef R2_CI_HIST_REV_INSERT
+#undef R2_CI_HIST_REV_DELETE
+#undef R2_CI_HIST_REV_UPDATE
 #undef R2_CI_EPOCH_DEPENDENTS
 #undef R2_CI_EPOCH_REF_KEY
 #undef R2_CI_EPOCH_REFS
