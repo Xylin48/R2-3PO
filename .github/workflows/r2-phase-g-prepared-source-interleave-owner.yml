@@ -22,6 +22,7 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1
+          R2_TEST_COGNITIVE: '1'
           R2_TEST_SANITIZERS: ${{ matrix.sanitize }}
         shell: bash
         run: |
