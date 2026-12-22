@@ -83,18 +83,7 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         "CREATE INDEX IF NOT EXISTS main.ci_inventory_source_page ON ci_inventory_source(candidate,epoch,source);"
         "CREATE INDEX IF NOT EXISTS main.ci_candidate_cue_offer ON ci_candidate_cue(queue,offer,candidate);"
         "DROP TRIGGER IF EXISTS main.ci_inventory_revision_update;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_insert AFTER INSERT ON ci_candidate_cue "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("new.candidate") " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_delete AFTER DELETE ON ci_candidate_cue "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("old.candidate") " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_update AFTER UPDATE ON ci_candidate_cue "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("old.candidate") R2_CI_INV_STAMP("new.candidate") " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_insert AFTER INSERT ON ci_formation_result "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("new") " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_delete AFTER DELETE ON ci_formation_result "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("old") " END;"
-        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_update AFTER UPDATE ON ci_formation_result "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("old") R2_CI_INV_OFFER("new") " END;",
+        "",
         NULL,NULL,NULL)==SQLITE_OK;
     /* Ordinary reopen must preserve a durable cursor's schema identity.
      * Replace the complete current revision-trigger group only on migration. */
@@ -112,6 +101,21 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
             "CREATE TRIGGER IF NOT EXISTS main." R2_CI_INV_REV_UPDATE ";",
             NULL,NULL,NULL)==SQLITE_OK;
     }
+    /* Keep original SQLite trigger creation order: revision triggers first. */
+    if(ok) ok=sqlite3_exec(db,
+        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_insert AFTER INSERT ON ci_candidate_cue "
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("new.candidate") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_delete AFTER DELETE ON ci_candidate_cue "
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("old.candidate") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_cue_update AFTER UPDATE ON ci_candidate_cue "
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_STAMP("old.candidate") R2_CI_INV_STAMP("new.candidate") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_insert AFTER INSERT ON ci_formation_result "
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("new") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_delete AFTER DELETE ON ci_formation_result "
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("old") " END;"
+        "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_update AFTER UPDATE ON ci_formation_result "
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("old") R2_CI_INV_OFFER("new") " END;"
+        NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(db,ok);
 }
 #undef R2_CI_INV_REV_INSERT
