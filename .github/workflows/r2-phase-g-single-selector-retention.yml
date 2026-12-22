@@ -1,0 +1,46 @@
+name: Retain grouped single-file selector exact evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-single-selector-retention.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate original archives and retain both attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/single-selector-f1c9400
+          mkdir -p "$base/raw"
+          while read -r id size digest name revision status inner; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" = "$size"
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+            tmp=$(mktemp -d)
+            unzip -p "$archive" "$inner.tar.xz" | tar -xJf - -C "$tmp"
+            test "$(cat "$tmp/source-revision")" = "$revision"
+            test "$(cat "$tmp/fixture-exit-status")" = "$status"
+            test "$(cat "$tmp/host-build-exit-status")" = 0
+            cp "$tmp/fixtures.log" "$base/$name.log"
+            cp "$tmp/host-build.log" "$base/$name-host.log"
+            if [[ "$status" == 0 ]]; then
+              grep -F 'PASS cognitive_single_file_binding_runtime' "$tmp/fixtures.log"
+              grep -F 'STRICT SINGLE HOST BUILD' "$tmp/host-build.log"
+            fi
+          done <<'ARTIFACTS'
+          17497045979 1885560 a799e332d3b056962511ad99ca21529da390580a738c6b273d6e74ff68e10b8d initial-0 6d0f6da327de420f4d77580ec0df9be9959df647 1 single-selector-regression
+          17495334027 4152876 066129d9f2a629638b9c06ca8843ce86d76e1a5c535aa20e4d3032bdc6df65de initial-1 6d0f6da327de420f4d77580ec0df9be9959df647 1 single-selector-regression
+          17495534125 2835618 3579342d67e5ba1e8fd5163138236b2fe6b2d99b69bd9a113572b8c3c3ccdb1a corrected-0 f1c9400f793308f613216ca0705f9fe3e64ca897 0 single-selector-corrected
+          17497052013 5555226 149ae19b8652444e5eea545152b8d265787ed2261b6f8e8fa791f7ab5a7066df corrected-1 f1c9400f793308f613216ca0705f9fe3e64ca897 0 single-selector-corrected
+          ARTIFACTS
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve exact grouped selector regression evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
