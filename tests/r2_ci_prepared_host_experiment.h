@@ -328,7 +328,13 @@ static unsigned r2_layout_host_tick(uint64_t now)
         int used=first?r2_prepared_host_formation_tick(h,now):r2_prepared_host_reasoning_tick(h,now);
         if(!used && !h->recovery_pause) {
             first=!first;
-            used=first?r2_prepared_host_formation_tick(h,now):r2_prepared_host_reasoning_tick(h,now);
+            /* Preserve the bounded extended-review discovery slice. A
+             * temporarily unavailable next reasoning selection must not
+             * consume an extra formation inference before maintenance. */
+            if(!(first && h->extended_slices_left &&
+                (!h->scheduler.core.recurrent.selection.thread ||
+                 h->scheduler.core.recurrent.selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE)))
+                used=first?r2_prepared_host_formation_tick(h,now):r2_prepared_host_reasoning_tick(h,now);
         }
         /* Rotate after the lane that actually consumed the opportunity,
          * including a successful fallback, as in the original scheduler. */

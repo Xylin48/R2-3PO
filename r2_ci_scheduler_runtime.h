@@ -1342,6 +1342,17 @@ static inline int r2_ci_scheduler_optional_tick(R2CISchedulerRuntime *s,uint64_t
     int used=first?formation(s,now,last_attempt,attempted):reasoning(s,now,last_attempt,attempted);
     if(!used) {
         first=!first;
+        /* A durable extended-review continuation reserves bounded
+         * maintenance slices to discover the next concept page. If the
+         * reasoning lane was primary but its next selection is not ready,
+         * do not spend the fallback slot on another formation inference.
+         * Keep reasoning first while the bounded slice is available; the
+         * ordinary maintenance interleave runs immediately after this call.
+         * Formation retains its next normal alternating turn. */
+        const R2CIConceptSelection *selection=&s->recurrent.selection;
+        if(first && s->extended_slices_left &&
+            (!selection->thread || selection->result!=R2_CI_CONCEPT_REFRESH_COMPLETE))
+            return 0;
         used=first?formation(s,now,last_attempt,attempted):reasoning(s,now,last_attempt,attempted);
     }
     if(used) *formation_first=!first;

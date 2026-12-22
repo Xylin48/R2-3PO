@@ -312,7 +312,12 @@ static unsigned r2_layout_host_tick(uint64_t now)
         int used=first?r2_single_host_formation_tick(h,now):r2_single_host_reasoning_tick(h,now);
         if(!used) {
             first=!first;
-            used=first?r2_single_host_formation_tick(h,now):r2_single_host_reasoning_tick(h,now);
+            /* Let the bounded extended-review maintenance slice select the
+             * next page instead of consuming a fallback formation attempt. */
+            if(!(first && h->extended_slices_left &&
+                (!h->selected.selection.thread ||
+                 h->selected.selection.result!=R2_CI_CONCEPT_REFRESH_COMPLETE)))
+                used=first?r2_single_host_formation_tick(h,now):r2_single_host_reasoning_tick(h,now);
         }
         /* Rotate after the lane that actually consumed the opportunity,
          * including a successful fallback, as in the original scheduler. */
