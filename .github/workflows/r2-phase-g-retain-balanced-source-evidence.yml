@@ -1,0 +1,137 @@
+name: Preserve balanced source owner and paired profile evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-balanced-source-evidence.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate original owner and paired diagnostic bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/balanced-source-51158076875"
+          mkdir -p "$base/raw"
+          : > "$base/archive-manifest.txt"
+          verify() {
+            local name="$1" id="$2" size="$3" hash="$4"
+            local zip="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$zip"
+            test "$(wc -c < "$zip")" = "$size"
+            printf '%s  %s\n' "$hash" "$zip" | sha256sum -c -
+            unzip -tq "$zip"
+            printf '%s %s %s %s\n' "$name" "$id" "$size" "$hash" >> "$base/archive-manifest.txt"
+          }
+          source=21fb0461a32ca807c67fda6e0627370c236daa82
+          verify owner-ordinary 17587989439 2986229 f8cccb5fa0749612d779ee944c95d40339285ff3a633de16fe315ebdb5e6c1da
+          verify owner-san 17588597692 5309038 87832e10c626e63568e7bf3e636ce6f2204daa31531d3a2926bfd7de5509fba4
+          for mode in ordinary san; do
+            zip="$base/raw/owner-$mode.zip"
+            test "$(unzip -p "$zip" source-revision)" = "$source"
+            test "$(unzip -p "$zip" fixture-exit-status)" = 0
+            test "$(unzip -p "$zip" host-build-exit-status)" = 0
+            unzip -p "$zip" fixtures.log | grep -F 'PASS source interleave earned visit, foreground yield, wrong binding, preserved ordinary rotation'
+            unzip -p "$zip" fixtures.log | grep -F 'PASS owned-prefix changed token, catalog and released transaction refusal'
+            unzip -p "$zip" fixtures.log | grep -F 'Passed 1/1 execution jobs; 0 failed, 0 blocked'
+            unzip -p "$zip" host-build.log | grep -F 'STRICT SINGLE HOST BUILD'
+            unzip -p "$zip" added-refusal-probe.diff > "$base/probe-$mode.diff"
+          done
+          cmp "$base/probe-ordinary.diff" "$base/probe-san.diff"
+          deadline=$((SECONDS+1200))
+          while :; do
+            state=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/51158076875" --jq .status)
+            [[ "$state" == completed ]] && break
+            test "$SECONDS" -lt "$deadline"
+            sleep 20
+          done
+          gh api "/repos/$GITHUB_REPOSITORY/actions/runs/51158076875/jobs" > "$base/jobs.json"
+          for mode in 0 1; do
+            for arm in control candidate; do
+              if [[ "$arm" == control ]]; then name="balanced-control-f834-120s-$mode"; else name="balanced-candidate-21fb-120s-$mode"; fi
+              receipt=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/51158076875/artifacts" --jq "[.artifacts[]|select(.name==\"$name\")]|if length==1 then .[0]|[.id,.size_in_bytes,.digest]|@tsv else error(\"missing exact paired artifact\") end")
+              read -r id size digest <<<"$receipt"
+              [[ "$id" =~ ^[1-9][0-9]*$ && "$size" =~ ^[1-9][0-9]*$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+              verify "$arm-$mode" "$id" "$size" "${digest#sha256:}"
+            done
+          done
+          pinned="$RUNNER_TEMP/pinned"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          test "$(git hash-object "$pinned/tests/r2_cognitive_mixed_adoption_matrix.py")" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object "$pinned/tests/r2_cognitive_mixed_extended.py")" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          PYTHONPATH="$pinned/tests" python3 - "$base" <<'PY'
+          import collections,json,pathlib,re,statistics,sys,tempfile,zipfile
+          from contextlib import closing
+          import r2_cognitive_mixed_adoption_matrix as matrix
+          import r2_cognitive_mixed_extended as mixed
+          from r2_cognitive_model_observation import transcript_receipt
+          base=pathlib.Path(sys.argv[1])
+          out={}
+          for mode in (0,1):
+              for arm,source in [('control','f834f382134c349008e367ad8ebef859e733a174'),('candidate','21fb0461a32ca807c67fda6e0627370c236daa82')]:
+                  key=f'{arm}-{mode}'
+                  with zipfile.ZipFile(base/'raw'/f'{key}.zip') as z,tempfile.TemporaryDirectory() as tmp:
+                      assert z.testzip() is None
+                      z.extractall(tmp)
+                      root=pathlib.Path(tmp)
+                      assert (root/'source-revision').read_text().strip()==source
+                      trial=root/'run/full-review/one-file'; workspace=trial/'workspace'
+                      result=json.loads((trial/'profile-outcome.json').read_text())
+                      assert result['source']==source and result['sanitize']==bool(mode) and not result['acceptance'] and result['diagnostic_wait_seconds']==120
+                      common=root/'run/common-6'
+                      receipt=json.loads((common/'common.json').read_text())
+                      assert matrix.audit.verify_snapshot_manifest(common/'sealed')==receipt['manifest']
+                      assert matrix.audit.verify_snapshot_manifest(common/'detached')==receipt['manifest']
+                      original,generation=mixed.native_snapshot(common/'workspace')
+                      rows,gen=mixed.native_snapshot(workspace)
+                      assert gen==generation and all(rows.get(k)==v for k,v in original.items())
+                      assert mixed.native_conversation_receipt(common/'workspace')==receipt['native_conversations']
+                      archive=mixed.native_conversation_receipt(workspace)
+                      mixed.require_complete_archive(archive,rows,key)
+                      mixed.preserve_conversation_receipt(receipt['native_conversations'],archive,key)
+                      mixed.preserve_history(mixed.native_owner_history(common/'workspace'),mixed.native_owner_history(workspace),key)
+                      db_path=mixed.semantic_path(workspace,'workspace','one-file')
+                      with closing(mixed.ro(db_path)) as db:
+                          assert db.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
+                          assert not db.execute('PRAGMA foreign_key_check').fetchall()
+                          counts={t:db.execute('SELECT count(*) FROM '+t).fetchone()[0] for t in ('ci_extended_assessment','ci_extended_synthesis','ci_extended_decision_v1','ci_extended_result_v1')}
+                      log=(trial/'phase-1.log').read_text(errors='replace')
+                      lanes=collections.Counter(int(n) for n in re.findall(r'DIAG_LANE .*? lane=(\d+)',log))
+                      begins=[tuple(map(int,x)) for x in re.findall(r'DIAG_OPTIONAL_BEGIN now=(\d+) first=(\d+) due=(\d+) selected=(\d+) result=(-?\d+) extended=(\d+) next=(\d+) last=(\d+) attempts=(\d+)',log)]
+                      attempts=[(int(a),b) for a,b,c in re.findall(r'DIAG_OPTIONAL_(?:PRIMARY|FALLBACK) now=(\d+) lane=(\w+) first=\d+ used=1 selected=\d+ result=-?\d+ extended=\d+ next=\d+ last=(\d+)',log) if a==c]
+                      times=[a for a,b in attempts if b=='reasoning']
+                      gaps=[b-a for a,b in zip(times,times[1:])]
+                      ready=[]
+                      for a,b in zip(times,times[1:]):
+                          candidates=[x[0]-a for x in begins if a<x[0]<=b and x[3] and x[4]==1]
+                          ready.append(min(candidates) if candidates else None)
+                      commits=[int(x) for x in re.findall(r'Concept thread \d+ checkpoint (\d+) committed',log)]
+                      append={f"Mixed workload appended observation {i:08d}." for i in range(34)}
+                      foreground={f"Mixed adoption fixture pass {phase} turn {i}" for phase,turns in ((0,2),(1,32)) for i in range(turns)}
+                      cohorts={'appended':{k for k,row in rows.items() if row[-2] in append},'foreground':{k for k,row in rows.items() if row[-2] in foreground}}
+                      backlog=mixed.progress(workspace,cohorts,single_layout=True)
+                      transcript=trial/'model-transcript.json'
+                      payload=json.loads(transcript.read_text()); records=payload.get('records',[]) if isinstance(payload,dict) else payload
+                      transport=transcript_receipt(transcript,records,transcript.read_bytes())
+                      matrix.read_model_transcript(trial,transport)
+                      out[key]={'source':source,'sanitize':bool(mode),'diagnostic_status':result['status'],'native_conversation_rows':len(rows),
+                          'checkpoints':commits,'attempts':dict(collections.Counter(b for a,b in attempts)),'lanes':dict(lanes),'gaps_ms':gaps,'ready_ms':ready,
+                          'median_gap_ms':statistics.median(gaps) if gaps else None,'median_ready_ms':statistics.median([x for x in ready if x is not None]) if any(x is not None for x in ready) else None,
+                          'stopped_counts':counts,'backlog':backlog,'transcript_records':len(records)}
+          (base/'readback.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\n')
+          print(json.dumps(out,indent=2))
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain balanced source owner and independently read paired diagnostics'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
