@@ -1,0 +1,125 @@
+name: Verify reasoning-fairness scheduler owner invariants
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-reasoning-fairness-owner.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: [0, 1]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 3a53203eeb70df4f0b8b1dd92a2bb9d7991b0adc
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Execute original owners and specific mutated-prefix refusal
+        env:
+          R2_TEST_COGNITIVE: "1"
+          R2_TEST_SANITIZERS: ${{ matrix.sanitize }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3a53203eeb70df4f0b8b1dd92a2bb9d7991b0adc
+          test "$(git hash-object tests/r2_ci_single_file_operations_experiment.h)" = 3e1a2f6be4f93d544e79bc985a72f9b1f98f2603
+          test "$(git hash-object tests/r2_ci_single_file_recurrent_experiment.h)" = 056b72252dcd7f9cfe190f97534331fdd5efc5c4
+          test "$(git hash-object tests/r2_ci_single_file_selection_experiment.h)" = 1cf1b452a56f90cfe6aca525b5d0e56cb637d304
+          test "$(git hash-object r2_ci_concept_refresh.h)" = 7ea0da19185933b843581ed3d73e4eb3acbef8cf
+          test "$(git hash-object tests/r2_ci_single_file_reasoning_experiment.h)" = fd8e407ba4c94ff197f5013a2fed41d7880c1d4f
+          test "$(git hash-object tests/cognitive_single_file_binding_runtime.c)" = a7863128924f6881a4066287fd3f4c16c124cae5
+          test "$(git hash-object tests/r2_ci_single_file_feed_experiment.h)" = c4728f42e0822401bb51669e5064e0d482b63d1c
+          test "$(git hash-object r2_ci_scheduler_runtime.h)" = ca3aa8495a25eefde48c2f5cfd51301f0d0d8abd
+          test "$(git hash-object tests/r2_ci_single_host_experiment.h)" = a30d12f3237d27df126a8553f2971fc30b98cbb8
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 6e7a7b7909b0dbc194e815bdc235f6c97906942d
+          test "$(git hash-object tests/r2_ci_single_file_foreground_experiment.h)" = 9977a60cc4e69208c36baec6d7cf3bf6c7862474
+          stage="$RUNNER_TEMP/r2-single-probe-binding"
+          mkdir -p "$stage/fixtures" "$stage/host"
+          git rev-parse HEAD > "$stage/source-revision"
+          git diff 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5 HEAD -- tests/r2_ci_single_file_operations_experiment.h tests/r2_ci_single_file_foreground_experiment.h tests/r2_ci_single_file_feed_experiment.h r2_ci_scheduler_runtime.h tests/r2_ci_single_host_experiment.h tests/r2_ci_prepared_host_experiment.h > "$stage/source.diff"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          p=Path("tests/cognitive_single_file_binding_runtime.c")
+          s=p.read_text()
+          point="static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)"
+          assert s.count(point)==1
+          helper="""/* Independent refusal probe in a private copy. The first scoped
+           * identity must equal the full externally expected binding. Any
+           * changed token or physical catalog must be refused; the old
+           * witness must not be usable after transaction release. */
+          static int verify_owned_prefix_refusal(sqlite3 *db,const R2CISingleFileExpected *expected)
+          {
+              R2CISingleOwnedPrefix cut={0};
+              R2EvidenceGeneration queue={0},target={0};
+              int ok=!r2_ci_single_file_begin_prefix(db,expected,&cut) &&
+                  !r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target) &&
+                  !memcmp(queue.bytes,expected->lineage.queue.bytes,16) &&
+                  !memcmp(target.bytes,expected->lineage.target.bytes,16);
+              if(ok) ok=sqlite3_exec(db,"UPDATE main.ci_queue_meta SET token=randomblob(16) WHERE id=1;",NULL,NULL,NULL)==SQLITE_OK &&
+                  r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target)!=0;
+              if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
+              if(ok) ok=!r2_ci_single_file_owned_prefix_layout(db,&cut) &&
+                  !r2_ci_single_file_begin_prefix(db,expected,&cut) &&
+                  sqlite3_exec(db,"CREATE TABLE main.r2_prefix_fault_probe(id INTEGER);",NULL,NULL,NULL)==SQLITE_OK &&
+                  !r2_ci_single_file_owned_prefix_layout(db,&cut);
+              if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
+              R2CICoordinator actual={0};
+              if(ok) ok=!r2_ci_single_file_binding_snapshot(db,expected,&actual,NULL);
+              if(ok) fprintf(stderr,"PASS owned-prefix changed token, catalog and released transaction refusal\\n");
+              return ok?0:-1;
+          }
+
+          """
+          s=s.replace(point,helper+point,1)
+          old="    int result=exercise_operations(&db,expected);"
+          assert s.count(old)==1
+          s=s.replace(old,"    int result=verify_owned_prefix_refusal(db,expected);\n    if(!result) result=exercise_operations(&db,expected);",1)
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- tests/cognitive_single_file_binding_runtime.c > "$stage/added-refusal-probe.diff"
+          flags=()
+          if [[ "$R2_TEST_SANITIZERS" == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          CC='cc -D_GNU_SOURCE' python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_single_file_binding_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          regression=${PIPESTATUS[0]}
+          printf '%s\n' "$regression" > "$stage/fixture-exit-status"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          export R2_REGRESSION_HOST_BUILD="$stage/host"
+          python3 -B - <<'PY' 2>&1 | tee "$stage/host-build.log"
+          import os,hashlib
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          binary=compile_core(Path(os.environ['R2_REGRESSION_HOST_BUILD']),accelerate_reflection=False,single_layout=True)
+          print('STRICT SINGLE HOST BUILD',hashlib.sha256(binary.read_bytes()).hexdigest(),flush=True)
+          PY
+          host=${PIPESTATUS[0]}
+          printf '%s\n' "$host" > "$stage/host-build-exit-status"
+          test "$regression" = 0 && test "$host" = 0
+      - name: Preserve original fixture and refusal records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: single-probe-binding-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/r2-single-probe-binding/source-revision
+            ${{ runner.temp }}/r2-single-probe-binding/source.diff
+            ${{ runner.temp }}/r2-single-probe-binding/added-refusal-probe.diff
+            ${{ runner.temp }}/r2-single-probe-binding/fixtures.log
+            ${{ runner.temp }}/r2-single-probe-binding/fixture-exit-status
+            ${{ runner.temp }}/r2-single-probe-binding/host-build.log
+            ${{ runner.temp }}/r2-single-probe-binding/host-build-exit-status
+            ${{ runner.temp }}/r2-single-probe-binding/fixtures
