@@ -1,0 +1,25 @@
+{
+  "cases": {
+    "ordinary": {
+      "archive_sha256": "8e0f25b128086b23bb6ba4ee5fde3c84c0860c3e74be7a170ec2634037287dad",
+      "fixture_passes": [
+        "binding"
+      ],
+      "host_sha256": "e323b3db1a300887874d62b0778fa579c0e851326db82893c39d51559bce75cd"
+    },
+    "sanitizer": {
+      "archive_sha256": "66f7c2163f602be5b9bb86af6a13908904678406f7b9704ee71fa85f1d794cfb",
+      "fixture_passes": [
+        "binding"
+      ],
+      "host_sha256": "34a1db458aa69c2661c7da3323f075bbcd59e29a7f155601f5b335116eeaf946"
+    }
+  },
+  "run": 50963969265,
+  "scope": "original single-file owner fixture; no original workload pass",
+  "source": "780fe385c2a23206a5143a5c8ae2280ae6de7a9d",
+  "source_blobs": {
+    "tests/r2_ci_single_file_reasoning_experiment.h": "fd8e407ba4c94ff197f5013a2fed41d7880c1d4f",
+    "tests/r2_ci_single_file_selection_experiment.h": "c97be5d99af0c4bc74e655db4abc5b390e7e35ad"
+  }
+}
