@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [8790f7f91cd9bec67e5f7e87846119905ad12771, 6d20790205f62fccdb50f2720e3bf9d03ca40ca2]
+        source: [c1768ed94fadc734994361e7f91d54f3998ab70f]
         sanitize: [0, 1]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
