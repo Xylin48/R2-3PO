@@ -1,0 +1,54 @@
+name: Preserve exact original native-byte assertion diagnostics
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-native-byte-diagnostic-evidence.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Preserve exact binary and native before-after receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/native-byte-97aa0be"
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17495550744 340 3c30a091486e5eb448abef5c6503a4b6302d53ac3b18a75fe23168507f64425f setup-failure-1
+          17495820379 340 dc8732996b85128c8fe9655c96a35c71088193509d9ba5dc6391bc19817aa609 setup-failure-2
+          17494263469 1687572 70e38141a810b9b58293983fb659525ca912d5c46e2b88deaea9bd072dd684ec original-binaries
+          17494873115 2884 3340707577114fbce3e0fd9e6494a955b7de5c506982616f6bbd8d417a992a62 exact-readback
+          ARTIFACTS
+          stage="$(mktemp -d)"
+          unzip -p "$base/raw/exact-readback.zip" native-byte-exact-readback.tar.xz > "$stage/original.tar.xz"
+          tar -xf "$stage/original.tar.xz" -C "$stage"
+          cp "$stage/readback/verdict.json" "$base/verdict.json"
+          python3 - "$base/verdict.json" <<'PY'
+          import json,sys
+          rows=json.load(open(sys.argv[1]))
+          assert len(rows)==4
+          for row in rows:
+              f=row["files"]
+              assert f["bad-quote-beforemain"]==f["bad-quote-aftermain"]
+              if row["journal"]=="WAL":
+                  assert not row["passed"] and "bad-quote-before-wal" not in f
+                  assert f["bad-quote-after-wal"]["size"]==0
+                  assert f["bad-quote-after-shm"]["size"]==32768
+              else:
+                  assert row["passed"]
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original native byte assertion diagnostics'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
