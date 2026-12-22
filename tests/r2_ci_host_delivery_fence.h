@@ -32,4 +32,17 @@ static inline int r2_ci_host_delivery_clear(sqlite3 *db,R2CIHostDeliveryFence *f
         "UNION ALL SELECT coalesce(min(id),0) FROM main.ci_job WHERE state=3"
         ") WHERE first_id>0;",&oldest) && (oldest==0 || oldest>f->last);
 }
+/* Allow at most four source dispatches per completed ordinary visit
+ * after recent delivery. No carry across a new ordinary turn, new
+ * recent work or a completed selection. The first dispatch is already
+ * scheduled by the caller. Each successor re-enters all owner checks. */
+static inline int r2_ci_host_continue_source(unsigned *left,int pending,
+    int source_progress,int ordinary_clear,int recent_debt)
+{
+    if(!pending || recent_debt) {*left=0;return 0;}
+    if(ordinary_clear) {*left=3;return 1;}
+    if(source_progress && *left) {--*left;return 1;}
+    if(!source_progress) *left=0;
+    return 0;
+}
 #endif

@@ -20,6 +20,7 @@ typedef struct {
     R2SQLiteProfile profile;
     int reasoning,attempted,formation_first,maintenance_due;
     R2CIHostDeliveryFence delivery_fence;
+    unsigned source_left;
     unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
@@ -347,16 +348,20 @@ static unsigned r2_layout_host_tick(uint64_t now)
                 report.selection_thread);
         backlog=r2_single_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->selected.selection);
-        /* Preserve the existing maintenance credit during delivery. Only
-         * completed ordinary turns can earn an additional source visit.
-         * The next dispatch still performs every outer priority check. */
+        /* Only ordinary progress can open a new bounded run. A
+         * projection, yield or other intervening lane ends the burst. */
         if(report.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
-        if(source_pending && !s->host_source_due && !rc && report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE &&
+        const int ordinary=!rc && report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE &&
             report.lane<=R2_CI_SINGLE_LANE_CUES &&
-            (report.status==R2_CI_RECURRENT_IDLE || report.status==R2_CI_RECURRENT_PROGRESS) &&
-            s->recent.id && !r2_cognitive_scheduler_yield(NULL) &&
+            (report.status==R2_CI_RECURRENT_IDLE || report.status==R2_CI_RECURRENT_PROGRESS);
+        const int progress=!rc && report.lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE &&
+            report.status==R2_CI_RECURRENT_PROGRESS;
+        const int debt=!s->recent.id || s->recent.after!=s->recent.through ||
+            s->recurrent.recent_queue_work || r2_cognitive_scheduler_yield(NULL);
+        const int clear=ordinary && source_pending && !debt &&
             r2_ci_host_delivery_clear(h->db,&h->delivery_fence,
-                s->recent.after,s->recent.through,s->recurrent.recent_queue_work))
+                s->recent.after,s->recent.through,s->recurrent.recent_queue_work);
+        if(r2_ci_host_continue_source(&h->source_left,source_pending,progress,clear,debt))
             s->host_source_due=1;
         h->recent_visits+=report.recent_visited;h->recent_offers+=report.recent_offered;
         int extended=0;

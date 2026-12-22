@@ -20,6 +20,7 @@ typedef struct {
     int reasoning,attempted,formation_first,maintenance_due;
     int recovery_pause; /* one scheduler slice, not a durable recovery state */
     R2CIHostDeliveryFence delivery_fence;
+    unsigned source_left;
     unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
@@ -371,16 +372,21 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             backlog=r2_prepared_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->scheduler.core.recurrent.selection);
-        /* Preserve the existing maintenance credit during delivery. Only
-         * completed ordinary turns can earn an additional source visit.
-         * The next dispatch still performs every outer priority check. */
+        /* Only ordinary progress can open a new bounded run. A
+         * projection, yield or other intervening lane ends the burst. */
         if(report.source.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
-        if(source_pending && !h->scheduler.host_source_due && report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+        const int ordinary=report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
             report.recurrent.step.lane && report.recurrent.step.lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
-            (status==R2_CI_PREPARED_TICK_IDLE || status==R2_CI_PREPARED_TICK_PROGRESS) &&
-            h->scheduler.core.source.recent.id && !r2_cognitive_scheduler_yield(NULL) &&
+            (status==R2_CI_PREPARED_TICK_IDLE || status==R2_CI_PREPARED_TICK_PROGRESS);
+        const int progress=report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+            report.recurrent.step.lane==R2_CI_RECURRENT_CONCEPT_SOURCE &&
+            status==R2_CI_PREPARED_TICK_PROGRESS;
+        const int debt=!h->scheduler.core.source.recent.id || h->scheduler.core.source.recent.after!=h->scheduler.core.source.recent.through ||
+            h->scheduler.core.recurrent.recent_queue_work || r2_cognitive_scheduler_yield(NULL);
+        const int clear=ordinary && source_pending && !debt &&
             r2_ci_host_delivery_clear(h->placement.queue,&h->delivery_fence,
-                h->scheduler.core.source.recent.after,h->scheduler.core.source.recent.through,h->scheduler.core.recurrent.recent_queue_work))
+                h->scheduler.core.source.recent.after,h->scheduler.core.source.recent.through,h->scheduler.core.recurrent.recent_queue_work);
+        if(r2_ci_host_continue_source(&h->source_left,source_pending,progress,clear,debt))
             h->scheduler.host_source_due=1;
         h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);

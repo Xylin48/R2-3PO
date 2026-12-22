@@ -30,5 +30,15 @@ int main(void){
  assert(CLEAR(5,5,0));
  SQL("BEGIN");assert(!CLEAR(5,5,0));SQL("ROLLBACK");
  SQL("DROP TABLE ci_job");assert(!CLEAR(5,5,0));
+ unsigned left=0;
+ assert(r2_ci_host_continue_source(&left,1,0,1,0) && left==3);
+ for(int i=0;i<3;i++) assert(r2_ci_host_continue_source(&left,1,1,0,0));
+ assert(!left && !r2_ci_host_continue_source(&left,1,1,0,0));
+ assert(r2_ci_host_continue_source(&left,1,0,1,0));
+ assert(!r2_ci_host_continue_source(&left,1,1,0,1) && !left);
+ assert(r2_ci_host_continue_source(&left,1,0,1,0));
+ assert(!r2_ci_host_continue_source(&left,0,1,0,0) && !left);
+ assert(r2_ci_host_continue_source(&left,1,0,1,0));
+ assert(!r2_ci_host_continue_source(&left,1,0,0,0) && !left);
  assert(sqlite3_close(db)==SQLITE_OK);
 }
