@@ -1,0 +1,148 @@
+name: Compare original and scoped predecision owner verification
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-predecision-scoped-proof-experiment.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [original, scoped]
+        sanitize: [0, 1]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 8790f7f91cd9bec67e5f7e87846119905ad12771
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Build and execute original predecision regressions with trace counters
+        env:
+          R2_TEST_COGNITIVE: "1"
+          R2_TEST_SANITIZERS: ${{ matrix.sanitize }}
+          R2_PROOF_VARIANT: ${{ matrix.variant }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 8790f7f91cd9bec67e5f7e87846119905ad12771
+          test "$(git hash-object r2_ci_prepared_extended_build.h)" = 80fed04326c6c73d60caf9d2d65df5027b1ae5b6
+          test "$(git hash-object r2_ci_prepared_read.h)" = 36fd7f02ffedf3445723fb763d7a609c6cfb1716
+          test "$(git hash-object tests/cognitive_prepared_extended_build_runtime.c)" = 07cd829b3f2e531a3bb5d10e2ae42ea1b5d3b088
+          test "$(git hash-object tests/r2_cognitive_prepared_extended_build_runtime.py)" = ba3283399b922ca32f5f04118bd58fab68256b84
+          stage="$RUNNER_TEMP/r2-predecision-proof"
+          mkdir -p "$stage/fixtures" "$stage/host"
+          git rev-parse HEAD > "$stage/source-revision"
+          printf '%s\n' "$R2_PROOF_VARIANT" > "$stage/variant"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os
+          def replace_once(s, old, new):
+              assert s.count(old)==1,old
+              return s.replace(old,new,1)
+          if os.environ["R2_PROOF_VARIANT"]=="scoped":
+              p=Path("r2_ci_prepared_extended_build.h")
+              s=p.read_text()
+              s=replace_once(s,'#include "r2_ci_prepared_extended_transfer.h"','#include "r2_ci_prepared_extended_transfer.h"\n#include "r2_ci_prepared_read.h"')
+              s=replace_once(s,"static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_tx(R2CIPreparedConnections *p,\n    int64_t thread,int64_t version,R2CIExtendedOffer *offer)","""/* Experiment: only the owner below can supply its protected current-cut witness. */
+          static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scoped_tx(R2CIPreparedConnections *p,
+              int64_t thread,int64_t version,R2CIExtendedOffer *offer,const R2CIPreparedKnowledgeReadCut *cut)""")
+              s=replace_once(s,"    sqlite3 *work=p->work,*knowledge=p->knowledge;","""    sqlite3 *work=p->work,*knowledge=p->knowledge;
+              if(cut && (cut->manifest!=&p->manifest || cut->source!=p->episodic ||
+                  !r2_ci_prepared_knowledge_read_bound(knowledge,cut))) return R2_CI_PREPARED_EXT_BUILD_ERROR;
+              R2CIIndexBinding layout=cut?r2_ci_prepared_knowledge_read_bound:r2_ci_prepared_knowledge_bound_tx;
+              const void *expected=cut?(const void *)cut:(const void *)&p->manifest;""")
+              old="r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens"
+              assert s.count(old)==4
+              s=s.replace(old,"layout,expected,&tokens")
+              point="/* Source writer reservation -> current knowledge read -> independent"
+              s=replace_once(s,point,"""/* Preserve the original unscoped predicate for direct callers. */
+          static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_tx(R2CIPreparedConnections *p,
+              int64_t thread,int64_t version,R2CIExtendedOffer *offer)
+          {return r2_ci_prepared_extended_build_scoped_tx(p,thread,version,offer,NULL);}
+
+          """+point)
+              s=replace_once(s,"    R2CIPreparedExtendedBuildStatus n=r2_ci_prepared_extended_build_tx(p,thread,version,&offer);","""    R2CIPreparedKnowledgeReadCut cut={source,knowledge,&p->manifest,
+                  sqlite3_total_changes64(source),sqlite3_total_changes64(knowledge)};
+              R2CIPreparedExtendedBuildStatus n=r2_ci_prepared_extended_build_scoped_tx(p,thread,version,&offer,&cut);
+              if(!r2_ci_prepared_knowledge_read_bound(knowledge,&cut)) goto done;""")
+              p.write_text(s)
+          # Trace exact physical catalog statement, without changing any original
+          # assertion or status. Capture only the owner call, not connection open.
+          p=Path("tests/cognitive_prepared_extended_build_runtime.c")
+          s=p.read_text()
+          s=replace_once(s,"int main(int argc,char **argv)","""static int trace_catalog(unsigned kind,void *context,void *stmt,void *detail)
+          {
+              (void)detail;
+              if(kind==SQLITE_TRACE_STMT) {
+                  const char *query=sqlite3_sql(stmt);
+                  if(query && !strcmp(query,"SELECT type,name,tbl_name,sql FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;"))
+                      (*(int *)context)++;
+              }
+              return 0;
+          }
+          int main(int argc,char **argv)""")
+          s=replace_once(s,"    R2CIExtendedOffer offer={0};","""    int source_scans=0,knowledge_scans=0;
+              if(sqlite3_trace_v2(p.episodic,SQLITE_TRACE_STMT,trace_catalog,&source_scans)!=SQLITE_OK ||
+                  sqlite3_trace_v2(p.knowledge,SQLITE_TRACE_STMT,trace_catalog,&knowledge_scans)!=SQLITE_OK) return 2;
+              R2CIExtendedOffer offer={0};""")
+          s=replace_once(s,"    sqlite3_commit_hook(p.work,NULL,NULL);","""    if(sqlite3_trace_v2(p.episodic,0,NULL,NULL)!=SQLITE_OK ||
+                  sqlite3_trace_v2(p.knowledge,0,NULL,NULL)!=SQLITE_OK) return 2;
+              fprintf(stderr,"[R2 predecision catalog] mode=%s status=%d source=%d knowledge=%d\\n",mode,status,source_scans,knowledge_scans);
+              sqlite3_commit_hook(p.work,NULL,NULL);""")
+          p.write_text(s)
+          p=Path("tests/r2_cognitive_prepared_knowledge_lane_runtime.py")
+          s=p.read_text()
+          s=replace_once(s,"    return p.stdout.strip()","""    for line in p.stderr.splitlines():
+                  if line.startswith("[R2 predecision catalog] "):
+                      print(line,flush=True)
+              return p.stdout.strip()""")
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- r2_ci_prepared_extended_build.h > "$stage/experimental-source.diff"
+          git diff -- tests/cognitive_prepared_extended_build_runtime.c tests/r2_cognitive_prepared_knowledge_lane_runtime.py > "$stage/trace-only.diff"
+          git hash-object r2_ci_prepared_extended_build.h > "$stage/experimental-source-blob"
+          flags=()
+          if [[ "$R2_TEST_SANITIZERS" == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_extended_build_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          fixture_status=${PIPESTATUS[0]}
+          printf '%s\n' "$fixture_status" > "$stage/fixture-exit-status"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          export R2_REGRESSION_HOST_BUILD="$stage/host"
+          python3 -B - <<'PY' 2>&1 | tee "$stage/host-build.log"
+          import os,hashlib
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          binary=compile_core(Path(os.environ['R2_REGRESSION_HOST_BUILD']),accelerate_reflection=False,prepared_layout=True)
+          print('STRICT PREPARED HOST BUILD',hashlib.sha256(binary.read_bytes()).hexdigest(),flush=True)
+          PY
+          host_status=${PIPESTATUS[0]}
+          printf '%s\n' "$host_status" > "$stage/host-build-exit-status"
+          test "$fixture_status" = 0 && test "$host_status" = 0
+      - name: Preserve exact experimental diffs and regression receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: predecision-proof-${{ matrix.variant }}-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/r2-predecision-proof/source-revision
+            ${{ runner.temp }}/r2-predecision-proof/variant
+            ${{ runner.temp }}/r2-predecision-proof/experimental-source.diff
+            ${{ runner.temp }}/r2-predecision-proof/experimental-source-blob
+            ${{ runner.temp }}/r2-predecision-proof/trace-only.diff
+            ${{ runner.temp }}/r2-predecision-proof/fixtures.log
+            ${{ runner.temp }}/r2-predecision-proof/fixture-exit-status
+            ${{ runner.temp }}/r2-predecision-proof/host-build.log
+            ${{ runner.temp }}/r2-predecision-proof/host-build-exit-status
+            ${{ runner.temp }}/r2-predecision-proof/fixtures
