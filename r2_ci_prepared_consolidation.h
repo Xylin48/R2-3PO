@@ -37,13 +37,13 @@ static inline int r2_ci_prepared_turn_observation_tx(sqlite3 *db,const R2CIRevis
 static inline int r2_ci_prepared_turn_publish(R2CIPreparedSourceWriter *w,void *context)
 {
     R2CIPreparedTurnPublication *c=context;
-    if(!w || !c || !c->input || !c->observed) return -1;
+    if(!w || !c || !c->input || !c->observed || !r2_ci_prepared_source_writer_matches(w,c->manifest)) return -1;
     sqlite3 *db=w->db;
     c->episode=0;unsigned char digest[32];
     if(!c->payload || c->payload->page.count!=1 || !c->payload->page.records ||
         memcmp(c->payload->generation.bytes,c->input->key.generation.bytes,16) ||
         r2_ci_digest_record(&c->input->key,c->payload->page.records,digest) || memcmp(digest,c->observed->digest,32)) return -1;
-    if(w->turn_write || w->denied || !r2_ci_prepared_episodic_bound_tx(db,c->manifest) ||
+    if(w->turn_write || w->denied || !r2_ci_prepared_source_writer_bound_tx(db,w) ||
         !r2_ci_job_input_valid(c->input) || !r2_ci_revision_matches(c->input,c->observed) ||
         c->observed->observation<c->input->observation) return -1;
     int current=r2_ci_prepared_turn_observation_tx(db,c->observed);
@@ -65,7 +65,7 @@ static inline int r2_ci_prepared_turn_publish(R2CIPreparedSourceWriter *w,void *
         R2CIPreparedSourceDelta delta={0};
         r2_ci_prepared_source_witness_before(w,&key,found==0,&delta);
         w->turn_write=1;
-        int ok=!r2_ci_ingest_turn_using_tx(db,c->payload,NULL,r2_ci_prepared_episodic_bound_tx,c->manifest,&episode) && episode>0;
+        int ok=!r2_ci_ingest_turn_using_tx(db,c->payload,NULL,r2_ci_prepared_source_writer_bound_tx,w,&episode) && episode>0;
         if(w->bounded && (!ok || r2_ci_ref_read_tx(db,&anchor,&ref)!=1 || (found==1 && prior!=ref))) w->bounded=0;
         key.cell[0].number=ref;
         r2_ci_prepared_source_witness_after(w,&key,found==0,&delta);
@@ -81,7 +81,7 @@ static inline int r2_ci_prepared_turn_publish(R2CIPreparedSourceWriter *w,void *
     int64_t verified=0;
     if(r2_ci_receipt_tx(db,c->input,&verified)!=1 || verified!=episode ||
         r2_ci_registry_dependency_tx(db,c->observed)!=R2_CI_RESOLVED ||
-        !r2_ci_prepared_episodic_bound_tx(db,c->manifest)) return -1;
+        !r2_ci_prepared_source_writer_bound_tx(db,w)) return -1;
     c->episode=episode;return 0;
 }
 /* The terminal transition can enqueue exactly one replacement via the
