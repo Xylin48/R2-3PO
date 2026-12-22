@@ -1,0 +1,67 @@
+name: Original full and deferred mixed adoption on scoped predecision candidate
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-original-scoped-predecision-matrix.yml]
+permissions:
+  contents: read
+jobs:
+  original-matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        workload: [full-review, full-review-san, deferred-review, deferred-review-san, sqlite-profile]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 807508a574834dde267ed849d8d1ddb7fc6fc1ad
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Execute original fixed workload
+        env:
+          WORKLOAD: ${{ matrix.workload }}
+          R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-phase-g-evidence
+        shell: bash
+        run: |
+          mkdir -p "$R2_EVIDENCE_DIR/run"
+          candidate=$(git rev-parse HEAD)
+          test "$candidate" = 807508a574834dde267ed849d8d1ddb7fc6fc1ad
+          test "$(git hash-object r2_ci_prepared_extended_build.h)" = 8f4eb9412318d8757e0214205cbdb8a0ff78a83c
+          test "$(git hash-object tests/r2_ci_single_file_manifest_experiment.h)" = bcb2176efee166118724e20892b7996094925d82
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          git cat-file -e d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc^{commit}
+          printf '%s\n' "$candidate" > "$R2_EVIDENCE_DIR/candidate"
+          python3 --version
+          cc --version
+          pkg-config --modversion sqlite3 libpulse libpulse-simple libcurl json-c openssl
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          result="$R2_EVIDENCE_DIR/run"
+          sanitize=()
+          if [[ "$WORKLOAD" == *-san ]]; then sanitize=(--sanitize); fi
+          v40=(--layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180)
+          case "$WORKLOAD" in
+            full-review|full-review-san|deferred-review|deferred-review-san) workload=(tests/r2_cognitive_mixed_adoption_matrix.py --candidate "$candidate" --scenario "${WORKLOAD%-san}" "${sanitize[@]}" --output-dir "$result") ;;
+            sqlite-profile) workload=(tests/r2_cognitive_reproducible_workload.py --candidate "$candidate" -- "${v40[@]}" --repeat 1 --drain-observer endpoints --sqlite-profile --output-dir "$result") ;;
+          esac
+          set +e
+          python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          exit "$status"
+      - name: Preserve original terminal workload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoped-predecision-${{ matrix.workload }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/r2-phase-g-evidence/candidate
+            ${{ runner.temp }}/r2-phase-g-evidence/console.log
+            ${{ runner.temp }}/r2-phase-g-evidence/exit-status
+            ${{ runner.temp }}/r2-phase-g-evidence/run/run
