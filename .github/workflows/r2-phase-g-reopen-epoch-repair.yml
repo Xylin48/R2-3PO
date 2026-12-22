@@ -1,0 +1,55 @@
+name: Verify isolated epoch reopen and stale-receipt replay correction
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-reopen-epoch-repair.yml]
+permissions:
+  contents: read
+jobs:
+  original:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [6d20790205f62fccdb50f2720e3bf9d03ca40ca2]
+        sanitize: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Execute original native and prepared concept fixtures
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = ${{ matrix.source }}
+          test "$(git hash-object r2_ci_history_epoch.h)" = 670fa29d99c1836ac3364541d5fc519b1c36f5ee
+          test "$(git hash-object r2_ci_inventory_state.h)" = 1762210e54d02a83a3f60f2805d2e156844ac05a
+          test "$(git hash-object tests/cognitive_concept_continuation_runtime.c)" = 723134b7bf367e525d6b14cecb3a75c7caef77cd
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev libjson-c-dev libssl-dev
+          stage="$RUNNER_TEMP/r2-original-other-layouts"
+          mkdir -p "$stage/fixtures"
+          git rev-parse HEAD > "$stage/source-revision"
+          flags=()
+          if [[ '${{ matrix.sanitize }}' == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --output-dir "$stage/fixtures" \
+            --only cognitive_concept_continuation_runtime \
+            --only cognitive_extended_semantic_runtime \
+            --only cognitive_extended_inventory_runtime \
+            --only cognitive_consolidation_runtime 2>&1 | tee "$stage/fixtures.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$stage/fixture-exit-status"
+          exit "$status"
+      - name: Retain original regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: epoch-reopen-regression-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/r2-original-other-layouts
