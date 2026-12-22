@@ -34,7 +34,7 @@ typedef struct {
     unsigned flight_next;
     int discover_first;
     int host_recent,recent_due,recent_manual;
-    int host_source_due; /* one extra source visit earned by ordinary maintenance */
+    int host_source_due; /* one extra source visit earned by a completed ordinary unit */
     R2CITurnScan recent;
     R2CISchedulerAuxMetrics observation;
 } R2CISingleScheduler;
@@ -435,7 +435,7 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
         s->observation.probes.recent_idle++;
     }
     /* A pending selected refresh can consume one extra authenticated source
-     * visit after successful ordinary maintenance. Preserve the ordinary
+     * visit after a completed ordinary unit. Preserve the ordinary
      * lane cursor: the extra visit is not a discovery round or a skipped
      * maintenance unit. Recent/foreground checks still precede this choice. */
     const int extra_source=s->host_recent && s->host_source_due && selected &&
@@ -537,7 +537,7 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
     } else n=r2_ci_single_file_extended_visit(s,read,source,yield,yield_ctx,out);
     if(s->host_recent && n>=0 && n!=2 && (lane==R2_CI_SINGLE_LANE_FEED || lane==R2_CI_SINGLE_LANE_PROSPECTIVE))
         s->recent_due=s->recent.id || s->recurrent.turn_scan;
-    if(s->host_recent && lane==R2_CI_SINGLE_LANE_MAINTENANCE && n>=0 && n!=2 &&
+    if(s->host_recent && lane!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE && n>=0 && n!=2 &&
         selected && selected->db==s->db && selected->selection.thread &&
         selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS)
         s->host_source_due=1;
