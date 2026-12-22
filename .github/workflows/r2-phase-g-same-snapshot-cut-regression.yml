@@ -37,7 +37,7 @@ jobs:
           test "$(git hash-object r2_ci_prepared_delivery.h)" = b7d85e960bcaad299614cfbc5f679701029aaba4
           test "$(git hash-object r2_ci_prepared_open.h)" = b9e5cdf2dc08b28147beac2d07968f318cdaf29f
           stage="$RUNNER_TEMP/r2-same-snapshot-cut"
-          mkdir -p "$stage/fixtures" "$stage/host"
+          mkdir -p "$stage/fixtures" "$stage/fixtures-gnu" "$stage/host"
           git rev-parse HEAD > "$stage/source-revision"
           git diff 807508a574834dde267ed849d8d1ddb7fc6fc1ad HEAD -- r2_ci_prepared_cut.h r2_ci_prepared_delivery.h r2_ci_prepared_open.h > "$stage/source.diff"
           flags=()
