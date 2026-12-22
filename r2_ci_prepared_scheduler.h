@@ -22,6 +22,7 @@ typedef struct {
     R2CIPreparedMaintenanceVisits maintenance;
     unsigned ticks_until_feed,ticks_until_gap,ticks_until_intent,intent_lane;
     int recent_due,extended_first,extended_due;
+    int host_source_due; /* one earned extra source visit, host policy only */
     R2CISchedulerAuxMetrics observation;
 } R2CIPreparedScheduler;
 typedef enum {
@@ -172,10 +173,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPrepare
 /* Match original feed/intent opportunity cadence. One normal recurrent
  * unit advances counters. Projection recovery, explicit source units,
  * and optional active extended delivery do not consume those counters. */
-static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedConnections *p,
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,R2CIBoundsReader bounds,R2CISourceReader read,R2CISourceReader discovery,
     void *native,int64_t now,unsigned feed_interval,size_t limit,R2CIYield yield,void *yield_ctx,
-    R2CIPreparedSchedulerReport *out)
+    int host_interleave,R2CIPreparedSchedulerReport *out)
 {
     if(!out) return R2_CI_PREPARED_TICK_ERROR;
     *out=(R2CIPreparedSchedulerReport){.status=R2_CI_PREPARED_TICK_ERROR};
@@ -183,6 +184,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX || s->intent_lane>=6 ||
         (s->recent_due!=0 && s->recent_due!=1) || (s->extended_due!=0 && s->extended_due!=1) ||
         (s->extended_first!=0 && s->extended_first!=1) ||
+        (host_interleave!=0 && host_interleave!=1) ||
+        (s->host_source_due!=0 && s->host_source_due!=1) ||
         r2_ci_prepared_extended_pool_active(&s->extended)<0 ||
         !r2_ci_prepared_source_state_valid(&s->core.source) ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return out->status;
@@ -258,13 +261,32 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         return out->status=rc;
     }
     out->lane=R2_CI_PREPARED_SCHED_RECURRENT;
-    rc=r2_ci_prepared_recurrent_step(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,&out->recurrent);
+    /* All existing outer priorities have already had their opportunity.
+     * The extra visit still runs the recurrent projection preflight and
+     * the same bounded source owner, without consuming the ordinary cursor. */
+    R2CIRecurrent *r=&s->core.recurrent;
+    const int pending=!s->core.host_reasoning_disabled && r->selection.thread &&
+        r->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS;
+    if(host_interleave && !pending) s->host_source_due=0;
+    const int extra_source=host_interleave && s->host_source_due && pending &&
+        r->next!=R2_CI_RECURRENT_CONCEPT_SOURCE;
+    rc=r2_ci_prepared_recurrent_step_mode(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,
+        extra_source,&out->recurrent);
     if(out->recurrent.projection_only) {out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;}
     if(!outer_visit && out->recurrent.step.lane) s->observation.probes.projection_idle++;
     if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
     if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || rc==R2_CI_PREPARED_TICK_ERROR)
         return out->status=rc;
     R2CIRecurrentLane lane=out->recurrent.step.lane;
+    /* A real ordinary maintenance visit earns at most one extra source
+     * unit. A projection-only result or a yield never spends that credit.
+     * The original detached schedule and ordinary cursor stay unchanged. */
+    if(host_interleave) {
+        if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) s->host_source_due=0;
+        else if(lane==R2_CI_RECURRENT_MAINTENANCE && rc==R2_CI_PREPARED_TICK_PROGRESS &&
+            !s->core.host_reasoning_disabled && r->selection.thread &&
+            r->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) s->host_source_due=1;
+    }
     if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !s->core.source.attached))
         s->recent_due=s->core.source.attached || s->core.source.recent.id;
     if(!s->core.host_reasoning_disabled && lane==R2_CI_RECURRENT_MAINTENANCE) {
@@ -277,6 +299,13 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     if(s->ticks_until_intent) s->ticks_until_intent--;
     return out->status=rc;
 }
+
+/* Preserve the detached scheduler API and its original lane order. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CIBoundsReader bounds,R2CISourceReader read,R2CISourceReader discovery,
+    void *native,int64_t now,unsigned feed_interval,size_t limit,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedSchedulerReport *out)
+{return r2_ci_prepared_scheduler_step_mode(p,s,bounds,read,discovery,native,now,feed_interval,limit,yield,yield_ctx,0,out);}
 
 /* Optional inference opportunities stay outside scheduler_step. The
  * serialized caller owns the returned input and the existing model.

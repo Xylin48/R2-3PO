@@ -360,9 +360,9 @@ static unsigned r2_layout_host_tick(uint64_t now)
         }
         backlog=r2_prepared_host_backlog_locked(h);
         h->scheduler.core.recurrent.pair_maintenance=backlog;
-        R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step(&h->placement,&h->scheduler,
+        R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step_mode(&h->placement,&h->scheduler,
             r2_cognitive_scheduler_bounds,r2_ci_owner_reader,r2_cognitive_turn_discovery,NULL,
-            (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,&report);
+            (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,h->reasoning,&report);
         if(!r2_ci_prepared_aux_connections(&h->placement))
             status=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(report.extended_progress) h->extended_slices_left=report.extended_progress>0?R2_CI_TICK_MAX:0;

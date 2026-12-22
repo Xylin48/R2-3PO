@@ -200,16 +200,22 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
 /* Exactly one recurrent opportunity after projection preflight. A pure
  * yield retains the same visit. An accepted claim is durable even when
  * foreground priority interrupts the following consolidation. */
-static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedConnections *p,
+static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step_mode(R2CIPreparedConnections *p,
     R2CIPreparedRecurrent *s,R2CISourceReader read,R2CISourceReader discovery,void *native,
-    int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,R2CIPreparedRecurrentReport *out)
+    int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,int extra_source,R2CIPreparedRecurrentReport *out)
 {
     if(!out) return R2_CI_PREPARED_TICK_ERROR;
     *out=(R2CIPreparedRecurrentReport){0};
     if(!r2_ci_prepared_recurrent_bound(p,s) || !read || now<0 || !limit ||
         limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX) return R2_CI_PREPARED_TICK_ERROR;
     R2CIRecurrent *r=&s->recurrent;
-    R2CIRecurrentLane lane=r->next;
+    if((extra_source!=0 && extra_source!=1) || (extra_source &&
+        (s->host_reasoning_disabled || r->next==R2_CI_RECURRENT_CONCEPT_SOURCE ||
+         !r->selection.thread || r->selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS)))
+        return R2_CI_PREPARED_TICK_ERROR;
+    if(r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_CONCEPT_SOURCE)
+        return R2_CI_PREPARED_TICK_ERROR;
+    R2CIRecurrentLane lane=extra_source?R2_CI_RECURRENT_CONCEPT_SOURCE:r->next;
     if(lane<R2_CI_RECURRENT_MAINTENANCE || lane>R2_CI_RECURRENT_CONCEPT_SOURCE ||
         (r->knowledge_next!=R2_CI_KNOWLEDGE_HYPOTHESIS && r->knowledge_next!=R2_CI_KNOWLEDGE_ASSOCIATION))
         return R2_CI_PREPARED_TICK_ERROR;
@@ -301,8 +307,14 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedC
         rc==R2_CI_PREPARED_TICK_YIELDED?R2_CI_RECURRENT_YIELDED:R2_CI_RECURRENT_BLOCKED;
     if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED && rc!=R2_CI_PREPARED_TICK_ERROR) {
         /* release_concept may already reset next after an invalid sweep. */
-        if(r->next==lane) r->next=r2_ci_prepared_recurrent_next(s);
+        if(!extra_source && r->next==lane) r->next=r2_ci_prepared_recurrent_next(s);
     }
     return rc;
 }
+/* Detached callers retain exactly the ordinary rotation. An extra
+ * source unit is selected only by the opted-in host scheduler. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step(R2CIPreparedConnections *p,
+    R2CIPreparedRecurrent *s,R2CISourceReader read,R2CISourceReader discovery,void *native,
+    int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,R2CIPreparedRecurrentReport *out)
+{return r2_ci_prepared_recurrent_step_mode(p,s,read,discovery,native,now,limit,yield,yield_ctx,0,out);}
 #endif
