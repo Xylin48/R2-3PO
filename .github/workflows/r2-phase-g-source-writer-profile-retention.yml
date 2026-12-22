@@ -1,0 +1,34 @@
+name: Retain exact guarded source writer statement profile
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-source-writer-profile-retention.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate original diagnostic archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/source-writer-8f499aa
+          mkdir -p "$base/raw"
+          archive="$base/raw/four-file-profile.zip"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17498611586/zip" > "$archive"
+          test "$(wc -c < "$archive")" = 6886
+          printf '%s  %s\n' 8b75a6b8484fa4a903e42fb7e2fb0cc737174150188cc1b6f392c06bdac0a4b7 "$archive" | sha256sum -c -
+          unzip -tq "$archive"
+          unzip -p "$archive" resume.log > "$base/resume.log"
+          unzip -p "$archive" instrumentation.diff > "$base/instrumentation.diff"
+          grep -F '[R2-3PO shut down.]' "$base/resume.log"
+          grep -F '[R2 SQL diagnostic] derived-episodic 22035549 25833' "$base/resume.log"
+          grep -F '[R2 SQL diagnostic] derived-knowledge 52450580 20585' "$base/resume.log"
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact guarded writer diagnostic statement sample'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
