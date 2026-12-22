@@ -1,0 +1,175 @@
+{
+  "input-control": {
+    "artifact": 17571063732,
+    "sha256": "633773b8ff94200fb880e44f09a8710de4866d66a1ad470e8237756cad8e1dcc",
+    "revision": "e3739646f352bcc2ccbe68b3906ad0e0e325ea3f",
+    "diagnostic_only": true,
+    "window_seconds": 180,
+    "outcome": "stopped",
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "optional_begins": 0,
+    "attempts": {},
+    "source_visits": 0,
+    "maintenance_visits": 0,
+    "lanes": {},
+    "skips": {},
+    "reasoning_gaps_ms": [],
+    "selection_ready_ms": [],
+    "median_tick_gap_ms": null
+  },
+  "formation-fallback": {
+    "artifact": 17571809818,
+    "sha256": "8ce4761c0a00c660826a347876de3d8d18b79943379a05a48a379f477c79b867",
+    "revision": "3a53203eeb70df4f0b8b1dd92a2bb9d7991b0adc",
+    "diagnostic_only": true,
+    "window_seconds": 180,
+    "outcome": "stopped",
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "optional_begins": 0,
+    "attempts": {},
+    "source_visits": 0,
+    "maintenance_visits": 0,
+    "lanes": {},
+    "skips": {},
+    "reasoning_gaps_ms": [],
+    "selection_ready_ms": [],
+    "median_tick_gap_ms": null
+  },
+  "lane-control": {
+    "artifact": 17574204608,
+    "sha256": "1001ae57cddf7e31a84cb07ffde28bef131e620c2f320f1c8656a7e78f6dd7a8",
+    "revision": "e3739646f352bcc2ccbe68b3906ad0e0e325ea3f",
+    "diagnostic_only": true,
+    "window_seconds": 120,
+    "outcome": "stopped",
+    "checkpoints": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "optional_begins": 885,
+    "attempts": {
+      "formation": 27,
+      "reasoning": 7
+    },
+    "source_visits": 244,
+    "maintenance_visits": 269,
+    "lanes": {
+      "17": 68,
+      "1": 269,
+      "2": 269,
+      "3": 269,
+      "4": 269,
+      "5": 269,
+      "6": 269,
+      "7": 269,
+      "8": 269,
+      "9": 269,
+      "10": 269,
+      "11": 268,
+      "12": 268,
+      "14": 268,
+      "15": 268,
+      "16": 268,
+      "18": 244
+    },
+    "skips": {
+      "no_selection": 821
+    },
+    "reasoning_gaps_ms": [
+      16224,
+      16189,
+      16215,
+      16336,
+      16295,
+      16517
+    ],
+    "selection_ready_ms": [
+      16224,
+      15554,
+      15250,
+      14801,
+      14794,
+      15550
+    ],
+    "median_tick_gap_ms": 120.0
+  },
+  "source-interleave": {
+    "artifact": 17578144394,
+    "sha256": "80468d5fc044c6781ed0a0d8032c90afa2bffb27a9c39e32978d9465883c8c2d",
+    "revision": "f834f382134c349008e367ad8ebef859e733a174",
+    "diagnostic_only": true,
+    "window_seconds": 120,
+    "outcome": "stopped",
+    "checkpoints": [
+      2,
+      3
+    ],
+    "optional_begins": 293,
+    "attempts": {
+      "formation": 31,
+      "reasoning": 2
+    },
+    "source_visits": 101,
+    "maintenance_visits": 54,
+    "lanes": {
+      "17": 68,
+      "1": 54,
+      "2": 53,
+      "3": 53,
+      "4": 53,
+      "5": 53,
+      "6": 53,
+      "7": 53,
+      "8": 53,
+      "9": 53,
+      "10": 53,
+      "11": 53,
+      "12": 53,
+      "14": 53,
+      "15": 53,
+      "16": 53,
+      "18": 101
+    },
+    "skips": {
+      "no_selection": 283
+    },
+    "reasoning_gaps_ms": [
+      44301
+    ],
+    "selection_ready_ms": [
+      43906
+    ],
+    "median_tick_gap_ms": 262.5
+  }
+}
