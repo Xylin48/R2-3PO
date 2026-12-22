@@ -173,7 +173,7 @@ jobs:
                                           "rev-parse","HEAD"],text=True).strip() == revision
           output = {}
           for archive in sorted((base/"raw").glob("*.zip")):
-              label,placement,_,mode=archive.stem.split("-")
+              label,placement,mode=archive.stem.split("-")
               scenario=label+"-review"
               layout=placement+"-file"
               with tempfile.TemporaryDirectory() as temp:
