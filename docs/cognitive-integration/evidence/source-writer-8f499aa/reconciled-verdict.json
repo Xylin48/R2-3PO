@@ -1,0 +1,82 @@
+{
+  "0": {
+    "attempts": {
+      "initial": {
+        "blocked": [
+          "delivery",
+          "source"
+        ],
+        "passed": [
+          "cut",
+          "extended_lane",
+          "open",
+          "role",
+          "scheduler"
+        ]
+      },
+      "second": {
+        "blocked": [
+          "extended_lane",
+          "open",
+          "scheduler"
+        ],
+        "passed": [
+          "cut",
+          "delivery",
+          "role",
+          "source"
+        ]
+      }
+    },
+    "count": 7,
+    "unique_passed": [
+      "cut",
+      "delivery",
+      "extended_lane",
+      "open",
+      "role",
+      "scheduler",
+      "source"
+    ]
+  },
+  "1": {
+    "attempts": {
+      "initial": {
+        "blocked": [
+          "delivery",
+          "source"
+        ],
+        "passed": [
+          "cut",
+          "extended_lane",
+          "open",
+          "role",
+          "scheduler"
+        ]
+      },
+      "second": {
+        "blocked": [
+          "extended_lane",
+          "open",
+          "scheduler"
+        ],
+        "passed": [
+          "cut",
+          "delivery",
+          "role",
+          "source"
+        ]
+      }
+    },
+    "count": 7,
+    "unique_passed": [
+      "cut",
+      "delivery",
+      "extended_lane",
+      "open",
+      "role",
+      "scheduler",
+      "source"
+    ]
+  }
+}
