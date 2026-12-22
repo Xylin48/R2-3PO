@@ -1,0 +1,92 @@
+{
+  "cases": {
+    "ordinary": {
+      "archive_sha256": "de8b7a5537e722fcdcddcf215ad2c9aed50c74d28b4e1e3351a91e0c3fc7683c",
+      "fixture_passes": [
+        "role",
+        "cut",
+        "open",
+        "group",
+        "delivery",
+        "source",
+        "extended_build"
+      ],
+      "host_sha256": "e7ece12c1b9444a7bc90c600a071fdba0c28b87619926e69c95e56844e4d98db"
+    },
+    "sanitizer": {
+      "archive_sha256": "592ebf7f8b77f99a2baa3837edaa20b4ed479cb8812df12c091be21b3e82ded4",
+      "fixture_passes": [
+        "role",
+        "cut",
+        "open",
+        "group",
+        "delivery",
+        "source",
+        "extended_build"
+      ],
+      "host_sha256": "59cdc08286b2ddf878a9d942b8ac72621eb134ce5978052c0019bb3d641b0da0"
+    }
+  },
+  "preserved_v40_failure": {
+    "artifact": 17506545272,
+    "reported": [
+      {
+        "closed_projection": null,
+        "cohorts": {},
+        "drained": null,
+        "layout": "disabled"
+      },
+      {
+        "closed_projection": null,
+        "cohorts": {
+          "appended": 128,
+          "foreground": 35,
+          "historical": 1205,
+          "initial_pending": 2
+        },
+        "drained": false,
+        "layout": "three-file"
+      },
+      {
+        "closed_projection": {
+          "ack_digest": "aa26662b632a1d58fc2203cfccb05baa87cb0b3d37cdb76c3d87f2809d9bac9b",
+          "acknowledged": 2606,
+          "applied": 2606,
+          "applied_digest": "aa26662b632a1d58fc2203cfccb05baa87cb0b3d37cdb76c3d87f2809d9bac9b",
+          "current": false,
+          "current_rows_verified": false,
+          "head": 2607
+        },
+        "cohorts": {
+          "appended": 128,
+          "foreground": 35,
+          "historical": 288,
+          "initial_pending": 2
+        },
+        "drained": false,
+        "layout": "four-file"
+      },
+      {
+        "closed_projection": null,
+        "cohorts": {
+          "appended": 128,
+          "foreground": 35,
+          "historical": 282,
+          "initial_pending": 2
+        },
+        "drained": false,
+        "layout": "one-file"
+      }
+    ],
+    "run": 50957588098,
+    "scope": "console only; no native readback or acceptance"
+  },
+  "run": 50961195680,
+  "scope": "seven original scoped owner fixtures each mode; no original workload pass",
+  "source": "14878dd445d91a4db4cda3a51ba4f1e1b0738016",
+  "source_blobs": {
+    "r2_ci_prepared_cut.h": "bc9138e439aa93f10222406314ee0d07c4783f41",
+    "r2_ci_prepared_delivery.h": "b7d85e960bcaad299614cfbc5f679701029aaba4",
+    "r2_ci_prepared_open.h": "b9e5cdf2dc08b28147beac2d07968f318cdaf29f"
+  }
+}
