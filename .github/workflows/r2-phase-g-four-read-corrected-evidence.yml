@@ -1,0 +1,48 @@
+name: Preserve corrected four-file regression failures and completed profiles
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-four-read-corrected-evidence.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Preserve exact corrected source evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/four-read-97aa0be"
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+            if [[ "$name" == regression-* ]]; then
+              stage="$(mktemp -d)"
+              unzip -p "$archive" four-read-corrected.tar.xz > "$stage/original.tar.xz"
+              tar -xf "$stage/original.tar.xz" -C "$stage"
+              test "$(cat "$stage/source-revision")" = 97aa0be2c980a3e4c864ef22e2bf08914a73309b
+              test "$(cat "$stage/fixture-exit-status")" = 1
+              test "$(cat "$stage/host-build-exit-status")" = 0
+              cp "$stage/fixtures.log" "$base/$name.log"
+            else
+              unzip -p "$archive" resume.log > "$base/$name.log"
+              grep -F '[R2-3PO shut down.]' "$base/$name.log"
+            fi
+          done <<'ARTIFACTS'
+          17496060109 1873034 11b9e02d922728100d41c7917580f2037be8a9d537ca27130d788f0f3ec8e4da regression-ordinary
+          17495715596 4612798 ac85697d19471b11405881f2c9f0725de17e340cb65b383709698fe92edb12ae regression-leak
+          17493389142 6881 602cc6e53474f66a0d84e21b5972b19fd99d9082eec6f1d8379a4fadcda0c267 profile-four-file
+          17494759305 5767 e1a33475ed49db94f341fe9be221cff91b219fa22ccd99c83a1b047d7181a96c profile-one-file
+          ARTIFACTS
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact corrected four-file draft regression and statement archives'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
