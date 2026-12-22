@@ -1,0 +1,41 @@
+name: Retain original source writer regression results and blocked fixtures
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-source-writer-initial-retention.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate original ordinary and leak-enabled archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/source-writer-8f499aa
+          mkdir -p "$base/raw"
+          while read -r id size digest mode; do
+            archive="$base/raw/initial-$mode.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" = "$size"
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+            tmp=$(mktemp -d)
+            unzip -p "$archive" source-writer-regression.tar.xz | tar -xJf - -C "$tmp"
+            test "$(cat "$tmp/source-revision")" = 8f499aa123022611535a466ad1479e1d40baaf53
+            test "$(cat "$tmp/fixture-exit-status")" = 1
+            test "$(cat "$tmp/host-build-exit-status")" = 0
+            grep -F 'Passed 5/7 execution jobs; 0 failed, 2 blocked' "$tmp/fixtures.log"
+            cp "$tmp/fixtures.log" "$base/initial-$mode.log"
+            cp "$tmp/host-build.log" "$base/initial-$mode-host.log"
+          done <<'ARTIFACTS'
+          17498488457 1996100 3431d85187ce4fadbde1b802a96519f066b3c8119b2db6691782fa939dc8461f 0
+          17497892555 4613048 8e76d6d77cf6396abb4b45840cf3f9eca194370c4c4334bdfc1f05f3e8087d50 1
+          ARTIFACTS
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain original five passing and two compile-blocked source writer fixtures'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
