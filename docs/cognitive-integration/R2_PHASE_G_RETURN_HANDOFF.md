@@ -1,6 +1,12 @@
 # R2-3PO Phase G — Work mode return handoff
 **Replacement issued 2026-12-22.** This is the current operational handoff, not a new project or new acceptance plan. Resume directly from the exact remaining operations below. The preceding return handoff is preserved verbatim in Git at 64ade4a349d79cb6c7cece8c8189ed6479f9a98f:docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md (blob 8f1461f8ec4d78d6daa9b1b142e4ad052a2d36fc). Its chronological history, cumulative handoff, permanent book, implementation log and original acceptance evidence remain authoritative for their scopes. Do not reread stale "in progress" statements as current status.
 
+## 0. Current continuation checkpoint — 2026-12-22
+
+Independent readback run 51089810532 authenticated the exact ordinary and leak-enabled ZIPs from run 51085023304, including ZIP integrity, the original binding fixture, changed-token/catalog/released-transaction refusal, both pinned header blobs, the exact parent-to-candidate diff and reported strict host digests. Exact raw ZIPs and receipts are in evidence/single-refresh-read-8790f7f/. Candidate 277254c2e08a27c657b24a028d36021c8256c004 remains isolated. Stopped-state readback run 51090104735 (launch e0c089b444657554d174883a98e1d39953c181c5) reads both complete ZIP/tar witnesses from original run 50964993297 against the original matrix and mixed runner. G08 remains 17/21 individual and 15/21 matched per mode, prerequisites 49/55, and formal 9/11. G11 remains open.
+
+Start with the stopped-state readback in Section 4.3, then follow the exact original case from Section 4.4. The archive readback task in Section 3 is complete.
+
 ## 1. Repository and verified state
 
 - Repository: Xylin48/R2-3PO.
