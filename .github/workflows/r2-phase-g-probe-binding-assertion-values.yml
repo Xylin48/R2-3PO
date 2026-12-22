@@ -1,0 +1,81 @@
+name: Diagnose exact owner assertion values on promoted and candidate source
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-probe-binding-assertion-values.yml]
+permissions:
+  contents: read
+jobs:
+  original:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [8790f7f91cd9bec67e5f7e87846119905ad12771, 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Execute original native and prepared concept fixtures
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = ${{ matrix.source }}
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev libjson-c-dev libssl-dev
+          stage="$RUNNER_TEMP/r2-original-other-layouts"
+          mkdir -p "$stage/fixtures"
+          git rev-parse HEAD > "$stage/source-revision"
+          test "$(git hash-object tests/cognitive_concept_continuation_runtime.c)" = a78c43ea3963a80ece55f7e7db9385307e4e1f29
+          test "$(git hash-object tests/cognitive_extended_semantic_runtime.c)" = 5fb3493c7c1745db5e7ea2573a2c49993a1102fb
+          python3 -B - <<'PY'
+          from pathlib import Path
+          q=Path("tests/cognitive_concept_continuation_runtime.c")
+          s=q.read_text()
+          old='    int64_t replay=0;assert(!r2_ci_job_enqueue(queue,&corrected,&replay) && replay==feedback_job &&\n        scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);'
+          new='    int64_t replay=0;\n    int enqueue_rc=r2_ci_job_enqueue(queue,&corrected,&replay);\n    fprintf(stderr,"DIAG_QUEUE corrected_revision=%lld corrected_observation=%lld admitted_revision=%lld admitted_observation=%lld expected_job=%lld state=%d revision_matches=%d enqueue_rc=%d replay=%lld count=%lld\\n",(long long)corrected.revision,(long long)corrected.observation,(long long)feedback.input.revision,(long long)feedback.input.observation,(long long)feedback_job,(int)feedback.state,r2_ci_revision_matches(&corrected,&feedback.input),enqueue_rc,(long long)replay,(long long)scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;"));\n    assert(!enqueue_rc && replay==feedback_job &&\n        scalar(queue,"SELECT count(*) FROM ci_job WHERE native_id=3;")==2);'
+          assert s.count(old)==1
+          q.write_text(s.replace(old,new,1))
+          a=Path("tests/cognitive_extended_semantic_runtime.c")
+          s=a.read_text()
+          marker='static int64_t scalar(sqlite3 *db,const char *s){int64_t n=-1;assert(!r2_ci_scalar(db,s,&n));return n;}'
+          helper=r'''static void audit_values(const char *point,sqlite3 *work,sqlite3 *index,int64_t thread,int64_t candidate) { int64_t w=0,i=0,id=0; assert(!r2_ci_audit_epoch(work,thread,&w) && !r2_ci_audit_epoch(index,candidate,&i) && !r2_ci_audit_epoch(index,0,&id)); fprintf(stderr,"DIAG_AUDIT %s visited=%lld saved_work=%lld current_work=%lld saved_index=%lld current_index=%lld saved_identity=%lld current_identity=%lld saved_work_schema=%lld current_work_schema=%lld saved_index_schema=%lld current_index_schema=%lld\n",point,(long long)scalar(work,"SELECT visited FROM ci_extended_audit_cursor;"),(long long)scalar(work,"SELECT work_epoch FROM ci_extended_audit_cursor;"),(long long)w,(long long)scalar(work,"SELECT index_epoch FROM ci_extended_audit_cursor;"),(long long)i,(long long)scalar(work,"SELECT identity_epoch FROM ci_extended_audit_cursor;"),(long long)id,(long long)scalar(work,"SELECT work_schema FROM ci_extended_audit_cursor;"),(long long)scalar(work,"PRAGMA main.schema_version;"),(long long)scalar(work,"SELECT index_schema FROM ci_extended_audit_cursor;"),(long long)scalar(index,"PRAGMA main.schema_version;")); }'''
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+"\n"+helper,1)
+          pre='    assert(!r2_ci_audit_epoch(s.index,0,&replaced_identity) && replaced_identity==original_identity);'
+          assert s.count(pre)==1
+          s=s.replace(pre,pre+'\n    audit_values("before-reopen",s.work,s.index,t.id,audit.catalog.boundary.candidate);',1)
+          stop='    assert(scalar(s.work,"SELECT visited FROM ci_extended_audit_cursor;")==2);'
+          assert s.count(stop)==1
+          s=s.replace(stop,'    audit_values("after-step",s.work,s.index,t.id,audit.catalog.boundary.candidate);\n'+stop,1)
+          begin=s.index('    audit_values("before-reopen"')
+          needle="    b=&s.recurrent.maintenance;"
+          at=s.index(needle,begin)+len(needle)
+          s=s[:at]+'\n    audit_values("after-reopen",s.work,s.index,t.id,audit.catalog.boundary.candidate);'+s[at:]
+          a.write_text(s)
+          PY
+          git diff --no-ext-diff -- tests/cognitive_concept_continuation_runtime.c tests/cognitive_extended_semantic_runtime.c > "$stage/diagnostic.diff"
+          test -s "$stage/diagnostic.diff"
+          flags=()
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --output-dir "$stage/fixtures" \
+            --only cognitive_concept_continuation_runtime \
+            --only cognitive_extended_semantic_runtime 2>&1 | tee "$stage/fixtures.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$stage/fixture-exit-status"
+          mkdir -p "$stage/stopped-fixtures"
+          shopt -s nullglob
+          for p in /tmp/r2-ci-concept-* /tmp/r2-ci-semantic-*; do cp -a -- "$p" "$stage/stopped-fixtures/"; done
+          exit "$status"
+      - name: Retain original regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-failure-values-${{ matrix.source }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/r2-original-other-layouts
