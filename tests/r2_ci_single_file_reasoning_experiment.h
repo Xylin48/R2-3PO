@@ -402,18 +402,20 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save_mode(const R2CI
     R2CIConceptResult gaps=r2_ci_single_file_reasoning_gaps_current_mode(v,d,read,source,yield,yield_ctx);
     if(gaps!=R2_CI_CONCEPT_OK) return gaps;
     if(yield && yield(yield_ctx)) return R2_CI_CONCEPT_RETRY;
-    if(r2_ci_single_file_begin_write(db,&v->expected)) return R2_CI_CONCEPT_ERROR;
+    R2CISingleOwnedPrefix prefix={0};
+    if(r2_ci_single_file_begin_prefix(db,&v->expected,&prefix)) return R2_CI_CONCEPT_ERROR;
+    R2CISingleSelectionPrefix selected={v,&prefix};
     R2CIConceptResult result=R2_CI_CONCEPT_ERROR;
     R2CIThread saved={0},t={0};
     R2CIConceptReview current={0};
-    rc=r2_ci_single_file_selection_current_tx(db,v);
+    rc=r2_ci_single_file_selection_current_using_tx(db,v,r2_ci_single_file_owned_prefix_layout,&prefix);
     if(rc!=R2_CI_CONCEPT_REFRESH_PROGRESS) {
         result=rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;goto finish;
     }
     pending=r2_ci_decision_thread_pending_query(db,selection->thread);
     if(pending<0) goto finish;
     if(pending) {result=R2_CI_CONCEPT_RETRY;goto finish;}
-    rc=r2_ci_concept_refresh_finish_using_tx(db,&selection->refresh,r2_ci_single_file_selection_layout,v,&current);
+    rc=r2_ci_concept_refresh_finish_using_tx(db,&selection->refresh,r2_ci_single_file_selection_prefix_layout,&selected,&current);
     if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(&current,&selection->review)) {
         result=rc==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_CONCEPT_ERROR:R2_CI_CONCEPT_RETRY;goto finish;
     }
@@ -442,7 +444,7 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save_mode(const R2CI
     if(d->extended_adopt) {
         R2CIExtendedOffer fresh={0};
         int n=r2_ci_extended_offer_shared_tx(db,&v->expected.lineage,selection->thread,selection->version,
-            &current,r2_ci_single_file_selection_layout,v,&fresh);
+            &current,r2_ci_single_file_selection_prefix_layout,&selected,&fresh);
         if(n<0) goto finish;
         if(n!=1 || memcmp(fresh.seal,d->extended_offer.seal,32) ||
             memcmp(fresh.manifest,d->extended_offer.manifest,32)) {
@@ -453,7 +455,7 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save_mode(const R2CI
         d->extended_synthesis_note[0] || d->extended_retry || d->extended_adopt) {
         R2CIExtendedAttention extended={0};
         int n=r2_ci_extended_attention_shared_tx(db,selection->thread,selection->version,&current,0,
-            r2_ci_single_file_selection_layout,v,&extended);
+            r2_ci_single_file_selection_prefix_layout,&selected,&extended);
         if(n<0) goto finish;
         if(n!=1 || !r2_ci_extended_attention_same(&extended,&selection->extended) ||
             ((d->extended.progress.session.start || d->extended_slot || d->extended_deferred_slot ||
@@ -495,7 +497,7 @@ static inline R2CIConceptResult r2_ci_single_file_reasoning_save_mode(const R2CI
     R2CIReasoningAppendContext append={.decision=d,.sources=sources,.selection=selection,
         .cumulative=&cumulative,.extended_epoch=v->workspace_epoch,.names=R2_CI_STAGE_NAMES_WORKSPACE};
     result=r2_ci_concept_checkpoint_save_shared_tx(&v->expected.lineage,db,&current,&v->checkpoint,
-        &t,r2_ci_single_file_index_layout,&v->expected,r2_ci_reasoning_append_scoped,&append,&saved);
+        &t,r2_ci_single_file_owned_prefix_layout,&prefix,r2_ci_reasoning_append_scoped,&append,&saved);
 finish:
     if(result!=R2_CI_CONCEPT_OK) {
         (void)r2_ci_single_file_finish_write(db,&v->expected,0);

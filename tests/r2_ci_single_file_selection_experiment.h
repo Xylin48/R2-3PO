@@ -31,7 +31,8 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_begin(sqlite3
 {
     if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
     *out=(R2CISingleSelection){0};
-    if(!expected || thread<=0 || version<=0 || r2_ci_single_file_begin_write(db,expected))
+    R2CISingleOwnedPrefix prefix={0};
+    if(!expected || thread<=0 || version<=0 || r2_ci_single_file_begin_prefix(db,expected,&prefix))
         return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CISingleSelection v={.db=db,.expected=*expected};
     R2CIConceptSelection *s=&v.selection;
@@ -50,11 +51,11 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_begin(sqlite3
         r2_ci_concept_comparison_cursor_read_tx(db,thread,version,v.checkpoint.candidate,0,&comparison) ||
         r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,thread,&v.workspace_epoch)) goto finish;
     n=r2_ci_concept_sources_attention_using_tx(db,v.checkpoint.candidate,after,comparison,
-        &s->refresh.sources,&continuation.current,r2_ci_single_file_index_layout,expected);
+        &s->refresh.sources,&continuation.current,r2_ci_single_file_owned_prefix_layout,&prefix);
     if(n<0) goto finish;
     if(!n) {result=R2_CI_CONCEPT_REFRESH_ABSENT;goto finish;}
     n=r2_ci_extended_attention_shared_tx(db,thread,version,&continuation.current,1,
-        r2_ci_single_file_index_layout,expected,&s->extended);
+        r2_ci_single_file_owned_prefix_layout,&prefix,&s->extended);
     if(n<0) goto finish;
     if(n==R2_CI_EXT_PROGRESS_PENDING) {result=R2_CI_CONCEPT_REFRESH_RETRY;goto finish;}
     if(n==1) {
@@ -94,11 +95,14 @@ finish:
     return result;
 }
 
-static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current_tx(sqlite3 *db,
-    const R2CISingleSelection *v)
+/* All checkpoint, scope, rotation, and gap predicates below still run.
+ * A scoped binding may only be supplied by an owner of an authenticated
+ * snapshot, never by a native callback or a caller across transactions. */
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current_using_tx(sqlite3 *db,
+    const R2CISingleSelection *v,R2CIIndexBinding layout,const void *context)
 {
-    if(!v || !db || v->db!=db || sqlite3_get_autocommit(db) ||
-        !r2_ci_single_file_current_tx(db,&v->expected)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(!v || !db || v->db!=db || sqlite3_get_autocommit(db) || !layout ||
+        !layout(db,context)) return R2_CI_CONCEPT_REFRESH_ERROR;
     const R2CIConceptSelection *s=&v->selection;
     const R2CICoordinator *binding=&v->expected.lineage;
     if(s->thread<=0 || s->version<=0 || !s->refresh.sources.count ||
@@ -138,6 +142,24 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current_tx(sq
     return R2_CI_CONCEPT_REFRESH_PROGRESS;
 }
 
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current_tx(sqlite3 *db,
+    const R2CISingleSelection *v)
+{
+    return v?r2_ci_single_file_selection_current_using_tx(db,v,r2_ci_single_file_index_layout,&v->expected):
+        R2_CI_CONCEPT_REFRESH_ERROR;
+}
+typedef struct {
+    const R2CISingleSelection *selection;
+    const R2CISingleOwnedPrefix *prefix;
+} R2CISingleSelectionPrefix;
+static inline int r2_ci_single_file_selection_prefix_layout(sqlite3 *db,const void *context)
+{
+    const R2CISingleSelectionPrefix *p=context;
+    return p && p->selection && p->prefix && p->prefix->expected==&p->selection->expected &&
+        r2_ci_single_file_selection_current_using_tx(db,p->selection,
+            r2_ci_single_file_owned_prefix_layout,p->prefix)==R2_CI_CONCEPT_REFRESH_PROGRESS;
+}
+
 static inline int r2_ci_single_file_selection_layout(sqlite3 *db,const void *context)
 {
     return r2_ci_single_file_selection_current_tx(db,context)==R2_CI_CONCEPT_REFRESH_PROGRESS;
@@ -160,15 +182,16 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_concept_feedback(sqlite
     const void *context,const R2CIRevision *revision)
 {
     const R2CISingleFileExpected *expected=context;
+    R2CISingleOwnedPrefix prefix={0};
     if(!expected || !r2_ci_job_input_valid(revision) ||
-        r2_ci_single_file_begin_write(db,expected)) return R2_CI_CONCEPT_REFRESH_ERROR;
+        r2_ci_single_file_begin_prefix(db,expected,&prefix)) return R2_CI_CONCEPT_REFRESH_ERROR;
     if(r2_ci_registry_dependency_tx(db,revision)!=R2_CI_RESOLVED)
         return r2_ci_single_file_finish_write(db,expected,1)?
             R2_CI_CONCEPT_REFRESH_ERROR:R2_CI_CONCEPT_REFRESH_RETRY;
     int64_t episode=0,job=0;
     int found=r2_ci_receipt_tx(db,revision,&episode);
     int ok=(found==1 && episode>0) || (found==0 &&
-        !r2_ci_job_enqueue_using_tx(db,r2_ci_single_file_queue_identity,expected,
+        !r2_ci_job_enqueue_using_tx(db,r2_ci_single_file_owned_prefix_queue,&prefix,
             &expected->lineage.queue,&expected->lineage.target,revision,&job) && job>0);
     if(ok) ok=r2_ci_registry_dependency_tx(db,revision)==R2_CI_RESOLVED;
     return r2_ci_single_file_finish_write(db,expected,ok)?
@@ -237,12 +260,14 @@ static inline int r2_ci_single_file_selection_record_gap(const R2CISingleSelecti
         if(reason!=r2_ci_extended_resolution_gap(observed->status)) return -1;
     } else if(!observed->exact_observation || observed->status!=R2_CI_RESOLVED) return -1;
     sqlite3 *db=v->db;
-    if(r2_ci_single_file_begin_write(db,&v->expected)) return -1;
+    R2CISingleOwnedPrefix prefix={0};
+    if(r2_ci_single_file_begin_prefix(db,&v->expected,&prefix)) return -1;
+    R2CISingleSelectionPrefix selected={v,&prefix};
     R2CIConceptReview current={0};
     R2CIExtendedProgress p={0};
     int64_t epoch=0;
-    int ok=r2_ci_single_file_selection_current_tx(db,v)==R2_CI_CONCEPT_REFRESH_PROGRESS &&
-        r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,r2_ci_single_file_selection_layout,v,&current)==
+    int ok=r2_ci_single_file_selection_prefix_layout(db,&selected) &&
+        r2_ci_concept_refresh_finish_using_tx(db,&s->refresh,r2_ci_single_file_selection_prefix_layout,&selected,&current)==
             R2_CI_CONCEPT_REFRESH_COMPLETE &&
         r2_ci_concept_same(&s->review,&current) &&
         !r2_ci_audit_epoch_named(db,R2_CI_STAGE_NAMES_WORKSPACE,s->thread,&epoch) &&
