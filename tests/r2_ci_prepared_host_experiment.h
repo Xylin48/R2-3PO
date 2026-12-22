@@ -5,6 +5,7 @@
 #endif
 #include "r2_ci_prepared_scheduler.h"
 #include "r2_ci_prepared_turn_context.h"
+#include "r2_ci_host_delivery_fence.h"
 
 /* Included only by the original host's offline fixture build, after its
  * native readers, model gate, priority callback and context budget functions.
@@ -18,6 +19,7 @@ typedef struct {
     R2SQLiteProfile profiles[4];
     int reasoning,attempted,formation_first,maintenance_due;
     int recovery_pause; /* one scheduler slice, not a durable recovery state */
+    R2CIHostDeliveryFence delivery_fence;
     unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
@@ -369,6 +371,17 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             backlog=r2_prepared_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->scheduler.core.recurrent.selection);
+        /* Preserve the existing maintenance credit during delivery. Only
+         * completed ordinary turns can earn an additional source visit.
+         * The next dispatch still performs every outer priority check. */
+        if(report.source.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
+        if(source_pending && !h->scheduler.host_source_due && report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+            report.recurrent.step.lane && report.recurrent.step.lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
+            (status==R2_CI_PREPARED_TICK_IDLE || status==R2_CI_PREPARED_TICK_PROGRESS) &&
+            h->scheduler.core.source.recent.id && !r2_cognitive_scheduler_yield(NULL) &&
+            r2_ci_host_delivery_clear(h->placement.queue,&h->delivery_fence,
+                h->scheduler.core.source.recent.after,h->scheduler.core.source.recent.through,h->scheduler.core.recurrent.recent_queue_work))
+            h->scheduler.host_source_due=1;
         h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);

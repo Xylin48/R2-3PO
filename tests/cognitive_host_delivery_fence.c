@@ -1,0 +1,34 @@
+#include <stddef.h>
+#include <assert.h>
+#include <sqlite3.h>
+#include <stdint.h>
+static int r2_ci_scalar(sqlite3 *db,const char *sql,int64_t *out){
+ sqlite3_stmt *s=NULL;
+ if(sqlite3_prepare_v2(db,sql,-1,&s,NULL)!=SQLITE_OK)return -1;
+ int ok=sqlite3_step(s)==SQLITE_ROW && sqlite3_column_type(s,0)==SQLITE_INTEGER;
+ if(ok)*out=sqlite3_column_int64(s,0);
+ return sqlite3_finalize(s)==SQLITE_OK && ok?0:-1;
+}
+#include "r2_ci_host_delivery_fence.h"
+#define SQL(q) assert(sqlite3_exec(db,q,0,0,0)==SQLITE_OK)
+#define CLEAR(a,b,c) r2_ci_host_delivery_clear(db,&f,a,b,c)
+int main(void){
+ sqlite3 *db=NULL;R2CIHostDeliveryFence f={0};
+ assert(!sqlite3_open(":memory:",&db));
+ assert(!CLEAR(4,4,0));
+ SQL("CREATE TABLE ci_job(id INTEGER PRIMARY KEY,state INTEGER);CREATE INDEX ci_job_ready ON ci_job(state,id);");
+ assert(!CLEAR(4,4,0));
+ SQL("INSERT INTO ci_job VALUES(1,1),(2,5)");
+ assert(!CLEAR(3,4,0) && !CLEAR(4,4,1) && !CLEAR(4,4,0) && f.last==2);
+ SQL("UPDATE ci_job SET state=2 WHERE id=1; INSERT INTO ci_job VALUES(3,1)");
+ assert(!CLEAR(4,4,0));
+ SQL("UPDATE ci_job SET state=3 WHERE id=1");
+ assert(!CLEAR(4,4,0));
+ SQL("UPDATE ci_job SET state=5 WHERE id=1");
+ assert(CLEAR(4,4,0) && f.last==2 && !CLEAR(5,5,0));
+ SQL("UPDATE ci_job SET state=4 WHERE id=3");
+ assert(CLEAR(5,5,0));
+ SQL("BEGIN");assert(!CLEAR(5,5,0));SQL("ROLLBACK");
+ SQL("DROP TABLE ci_job");assert(!CLEAR(5,5,0));
+ assert(sqlite3_close(db)==SQLITE_OK);
+}

@@ -6,6 +6,7 @@
 #include "r2_ci_single_file_scheduler_experiment.h"
 #include "r2_ci_single_file_foreground_experiment.h"
 #include "r2_ci_prepared_native_open.h"
+#include "r2_ci_host_delivery_fence.h"
 
 /* Existing-only placement. The assembly report supplies the independently
  * sealed identities, never the database whose binding is being checked.
@@ -18,6 +19,7 @@ typedef struct {
     R2CISingleSelection selected;
     R2SQLiteProfile profile;
     int reasoning,attempted,formation_first,maintenance_due;
+    R2CIHostDeliveryFence delivery_fence;
     unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
@@ -345,6 +347,17 @@ static unsigned r2_layout_host_tick(uint64_t now)
                 report.selection_thread);
         backlog=r2_single_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->selected.selection);
+        /* Preserve the existing maintenance credit during delivery. Only
+         * completed ordinary turns can earn an additional source visit.
+         * The next dispatch still performs every outer priority check. */
+        if(report.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
+        if(source_pending && !s->host_source_due && !rc && report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE &&
+            report.lane<=R2_CI_SINGLE_LANE_CUES &&
+            (report.status==R2_CI_RECURRENT_IDLE || report.status==R2_CI_RECURRENT_PROGRESS) &&
+            s->recent.id && !r2_cognitive_scheduler_yield(NULL) &&
+            r2_ci_host_delivery_clear(h->db,&h->delivery_fence,
+                s->recent.after,s->recent.through,s->recurrent.recent_queue_work))
+            s->host_source_due=1;
         h->recent_visits+=report.recent_visited;h->recent_offers+=report.recent_offered;
         int extended=0;
         for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) if(s->flights[i].freshness.receipt) extended=1;
