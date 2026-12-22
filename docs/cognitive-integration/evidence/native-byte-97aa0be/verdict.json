@@ -1,0 +1,116 @@
+[
+  {
+    "build": "baseline",
+    "journal": "DELETE",
+    "passed": true,
+    "checks": 2,
+    "files": {
+      "yield-aftermain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      },
+      "yield-beforemain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      },
+      "bad-quote-aftermain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      },
+      "bad-quote-beforemain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      }
+    }
+  },
+  {
+    "build": "baseline",
+    "journal": "WAL",
+    "passed": false,
+    "error": "AssertionError()",
+    "trace": "Traceback (most recent call last):\n  File \"<stdin>\", line 13, in <module>\n  File \"/home/runner/work/_temp/exact-native-byte/diagnostic-driver.py\", line 111, in exercise\n    call(\"bad-quote\", -1, 1, initial)\n  File \"/home/runner/work/_temp/exact-native-byte/diagnostic-driver.py\", line 92, in call\n    assert native_bytes() == prior\n           ^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+    "files": {
+      "bad-quote-after-shm": {
+        "size": 32768,
+        "sha256": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb"
+      },
+      "yield-aftermain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      },
+      "yield-beforemain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      },
+      "bad-quote-after-wal": {
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "bad-quote-aftermain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      },
+      "bad-quote-beforemain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      }
+    }
+  },
+  {
+    "build": "draft",
+    "journal": "DELETE",
+    "passed": true,
+    "checks": 2,
+    "files": {
+      "yield-aftermain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      },
+      "yield-beforemain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      },
+      "bad-quote-aftermain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      },
+      "bad-quote-beforemain": {
+        "size": 36864,
+        "sha256": "d80589aec1e0cd56dda5b2a2aca47f88682fb4d2ea593f7d39f9064b34f3f86d"
+      }
+    }
+  },
+  {
+    "build": "draft",
+    "journal": "WAL",
+    "passed": false,
+    "error": "AssertionError()",
+    "trace": "Traceback (most recent call last):\n  File \"<stdin>\", line 13, in <module>\n  File \"/home/runner/work/_temp/exact-native-byte/diagnostic-driver.py\", line 111, in exercise\n    call(\"bad-quote\", -1, 1, initial)\n  File \"/home/runner/work/_temp/exact-native-byte/diagnostic-driver.py\", line 92, in call\n    assert native_bytes() == prior\n           ^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n",
+    "files": {
+      "bad-quote-after-shm": {
+        "size": 32768,
+        "sha256": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb"
+      },
+      "yield-aftermain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      },
+      "yield-beforemain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      },
+      "bad-quote-after-wal": {
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "bad-quote-aftermain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      },
+      "bad-quote-beforemain": {
+        "size": 36864,
+        "sha256": "72abb9131b8e72553178529a49669824ecd4a1ed36075b502f8dc11e0d4fe271"
+      }
+    }
+  }
+]
