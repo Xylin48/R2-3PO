@@ -140,8 +140,8 @@ done:
 /* Revalidate the saved continuation and the exact selected proof in an
  * externally pinned current cut. Never call a legacy three-file owner
  * with a knowledge partition in place of its full index. */
-static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CIPreparedConnections *p,
-    const R2CIConceptSelection *s)
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_using_tx(R2CIPreparedConnections *p,
+    const R2CIConceptSelection *s,R2CIIndexBinding layout,const void *expected)
 {
     sqlite3 *work=p->work,*index=p->knowledge;
     R2CICoordinator b=r2_ci_prepared_extended_binding(&p->manifest);
@@ -165,11 +165,11 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CI
         comparison!=s->refresh.sources.comparison_after) return R2_CI_PREPARED_CONCEPT_RETRY;
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
     n=r2_ci_concept_review_owned_tx(index,v.saved.candidate,&v.current,
-        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens);
+        layout,expected,&tokens);
     if(n!=1) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_ABSENT;
     R2CIExtendedAttention attention={0};
     n=r2_ci_extended_attention_owned_tx(work,index,s->thread,s->version,&v.current,0,
-        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&attention);
+        layout,expected,&attention);
     if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(n==R2_CI_EXT_PROGRESS_PENDING || (n==1)!=(s->extended.progress.session.start>0))
         return R2_CI_PREPARED_CONCEPT_RETRY;
@@ -214,6 +214,10 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CI
     return R2_CI_PREPARED_CONCEPT_PROGRESS;
 }
 
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CIPreparedConnections *p,
+    const R2CIConceptSelection *s)
+{return r2_ci_prepared_selection_current_using_tx(p,s,r2_ci_prepared_knowledge_bound_tx,&p->manifest);}
+
 typedef struct {
     R2CIPreparedConnections *p;
     const size_t *quota;
@@ -222,18 +226,18 @@ typedef struct {
     R2CIConceptReview review;
     int finish,cleanup;
 } R2CIPreparedSelectionCheck;
-static inline int r2_ci_prepared_selection_check_read(sqlite3 *index,void *context)
+static inline int r2_ci_prepared_selection_check_read(sqlite3 *index,void *context,const R2CIPreparedKnowledgeReadCut *cut)
 {
     R2CIPreparedSelectionCheck *c=context;R2CIPreparedConnections *p=c->p;
     R2CIPreparedAuxBinding binding={0};
     if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->status=R2_CI_PREPARED_CONCEPT_ERROR;
     if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding)) {
-        c->status=r2_ci_prepared_selection_current_tx(p,c->selection);
+        c->status=r2_ci_prepared_selection_current_using_tx(p,c->selection,r2_ci_prepared_knowledge_read_bound,cut);
         if(c->finish && c->status==R2_CI_PREPARED_CONCEPT_PROGRESS) {
             R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
             R2CIConceptRefreshResult r=r2_ci_concept_refresh_finish_owned_tx(index,&c->selection->refresh,
-                r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,&c->review);
+                r2_ci_prepared_knowledge_read_bound,cut,&tokens,&c->review);
             c->status=r==R2_CI_CONCEPT_REFRESH_COMPLETE?R2_CI_PREPARED_CONCEPT_COMPLETE:
                 r==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_PREPARED_CONCEPT_ERROR:
                 r==R2_CI_CONCEPT_REFRESH_ABSENT?R2_CI_PREPARED_CONCEPT_ABSENT:R2_CI_PREPARED_CONCEPT_RETRY;
@@ -254,7 +258,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_check(R2CIPrepa
     R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
     if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut;
     R2CIPreparedSelectionCheck c={.p=p,.quota=quota,.selection=s,.status=R2_CI_PREPARED_CONCEPT_ERROR,.finish=finish};
-    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_selection_check_read,&c);
+    int n=r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_selection_check_read,&c);
     if(n==-2 || c.cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
     if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(!n && finish) *out=c.review;

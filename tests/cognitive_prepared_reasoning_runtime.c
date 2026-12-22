@@ -19,6 +19,23 @@ static int reader(void *context,R2EvidenceOwner owner,int64_t after,int64_t thro
         sqlite3_next_stmt(f->native,NULL)) {f->invalid=1;return -1;}
     return r2_evidence_read_scoped_detail_sqlite(f->native,owner,after,through,limit,1,out);
 }
+typedef struct {
+    R2CIPreparedConnections *p;
+    R2CIPreparedKnowledgeReadCut observed;
+    unsigned calls;
+} ReadCutTest;
+static int exercise_read_cut(sqlite3 *index,void *context,const R2CIPreparedKnowledgeReadCut *cut)
+{
+    ReadCutTest *test=context;
+    if(index!=test->p->knowledge || cut->manifest!=&test->p->manifest ||
+        !r2_ci_prepared_knowledge_read_bound(index,cut) ||
+        r2_ci_prepared_knowledge_read_bound(test->p->episodic,cut) ||
+        r2_ci_prepared_knowledge_read_bound(test->p->work,cut)) return -1;
+    R2CIPreparedKnowledgeReadCut wrong=*cut;wrong.knowledge_changes++;
+    if(r2_ci_prepared_knowledge_read_bound(index,&wrong)) return -1;
+    test->observed=*cut;test->calls++;
+    return 0;
+}
 static int deny(void *context) {(void)context;return 1;}
 static int edit_native(sqlite3 *db,int64_t id)
 {
@@ -42,6 +59,15 @@ int main(int argc,char **argv)
     sqlite3 *native=NULL;
     if(sqlite3_open_v2(argv[7],&native,!strcmp(mode,"stale")?SQLITE_OPEN_READWRITE:SQLITE_OPEN_READONLY,NULL)!=SQLITE_OK) return 2;
     Fixture f={.p=&p,.native=native};
+    ReadCutTest check={.p=&p};
+    if(r2_ci_prepared_read_current_scoped(p.episodic,p.knowledge,&p.manifest,&p.cut_proof,
+            exercise_read_cut,&check) || check.calls!=1 ||
+        r2_ci_prepared_knowledge_read_bound(p.knowledge,&check.observed) ||
+        !r2_ci_prepared_aux_connections(&p)) return 2;
+    R2CIPreparedManifest wrong=p.manifest;wrong.catalog[R2_CI_PREPARED_KNOWLEDGE][0]^=1;
+    if(r2_ci_prepared_read_current_scoped(p.episodic,p.knowledge,&wrong,NULL,
+            exercise_read_cut,&check)!=-1 || check.calls!=1 ||
+        !r2_ci_prepared_aux_connections(&p)) return 2;
     R2CIThread before={0},saved={0},after={0};
     if(r2_ci_thread_load(p.work,id,&before)!=1) return 2;
     R2CIConceptSelection sel={0};
