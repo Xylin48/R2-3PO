@@ -1,0 +1,61 @@
+name: Retain verified four-file WAL retest receipts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-four-read-wal-retest-evidence.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: phase-g/evidence-8720
+      - name: Verify exact artifact bytes and source-bound receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir=docs/cognitive-integration/evidence/four-read-wal-f2c9cde
+          mkdir -p "$dir/raw"
+          for mode in 0 1; do
+            if [[ "$mode" == 0 ]]; then
+              id=17495726551
+              digest=be8fc3063d057e18399171be2854bcfa7bf3a4d0416db2ee00b4e1ee57afbe38
+              original=17496060109
+              original_digest=11b9e02d922728100d41c7917580f2037be8a9d537ca27130d788f0f3ec8e4da
+            else
+              id=17496211923
+              digest=98ccf26d76c08284e98dd72c80dc0ddbeed93ac95ce3060550c57b1158cdc874
+              original=17495715596
+              original_digest=ac85697d19471b11405881f2c9f0725de17e340cb65b383709698fe92edb12ae
+            fi
+            zip="$dir/raw/retest-$mode.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$zip"
+            printf '%s  %s\n' "$digest" "$zip" | sha256sum -c -
+            temp="$RUNNER_TEMP/retest-$mode"
+            mkdir -p "$temp/receipt" "$temp/original"
+            unzip -p "$zip" four-read-wal-retest.tar.xz | tar -xJf - -C "$temp/receipt"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$original/zip" > "$temp/original.zip"
+            printf '%s  %s\n' "$original_digest" "$temp/original.zip" | sha256sum -c -
+            unzip -p "$temp/original.zip" four-read-corrected.tar.xz | tar -xJf - -C "$temp/original"
+            test "$(cat "$temp/receipt/source-revision")" = 97aa0be2c980a3e4c864ef22e2bf08914a73309b
+            test "$(cat "$temp/original/source-revision")" = 97aa0be2c980a3e4c864ef22e2bf08914a73309b
+            test "$(cat "$temp/receipt/fixture-revision")" = f2c9cdebc4438b0394a2d8b0b7c65fcedf520ff2
+            test "$(cat "$temp/receipt/wal-retest-exit-status")" = 0
+            grep -Fx 'prepared 53-root reasoning input/save/offer: 176/176 visits passed' "$temp/receipt/wal-retest.log"
+            for bin in cognitive_prepared_reasoning_runtime cognitive_extended_semantic_runtime; do
+              expected=$(awk -v bin="$bin" '$2 ~ ("/" bin "$") {print $1}' "$temp/receipt/reused-binary.sha256")
+              test -n "$expected"
+              test "$(sha256sum "$temp/original/fixtures/bin/$bin" | cut -d' ' -f1)" = "$expected"
+            done
+            cp "$temp/receipt/wal-retest.log" "$dir/retest-$mode.log"
+            cp "$temp/receipt/reused-binary.sha256" "$dir/retest-$mode-binary.sha256"
+          done
+          git config user.name 'R2 evidence retention'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$dir"
+          git commit -m 'Retain verified exact ordinary and leak-enabled WAL retest receipts'
+          git push origin HEAD:phase-g/evidence-8720
