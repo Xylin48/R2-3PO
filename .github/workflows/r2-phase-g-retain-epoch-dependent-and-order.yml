@@ -1,0 +1,72 @@
+name: Retain epoch dependency and migration evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-epoch-dependent-and-order.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate complete original dependency and migration archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="docs/cognitive-integration/evidence/epoch-dependencies-51146004254"
+          mkdir -p "$dest/raw"
+          : > "$dest/archive-manifest.txt"
+          verify() {
+            local name="$1" id="$2" size="$3" digest="$4" result="$5"
+            local file="$dest/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            test "$(wc -c < "$file")" -eq "$size"
+            printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+            unzip -tq "$file"
+            test "$(unzip -p "$file" source-revision)" = 943bc68d161cc406c7e3285f777383948040004e
+            unzip -p "$file" fixtures.log > "$dest/$name.log"
+            local status
+            status="$(unzip -p "$file" fixture-exit-status)"
+            if [[ "$result" == success ]]; then test "$status" = 0; else test "$status" != 0; fi
+            case "$name" in
+              blocked-*) grep -F 'Passed 3/7 execution jobs; 0 failed, 4 blocked' "$dest/$name.log"
+                         grep -F '_GNU_SOURCE" redefined' "$dest/$name.log";;
+              prepared-*) if [[ "$result" == success ]]; then
+                         grep -F 'Passed 4/4 execution jobs; 0 failed, 0 blocked' "$dest/$name.log"
+                         grep -F 'full prepared classification delivery: 12/12 passed' "$dest/$name.log"
+                         grep -F 'prepared extended native delivery: 22/22 passed' "$dest/$name.log"
+                         grep -F 'prepared 53-root reasoning input/save/offer: 176/176 visits passed' "$dest/$name.log"
+                         grep -F 'detached prepared scheduler: 8 cases, 6826 visits and foreground yields passed' "$dest/$name.log"; fi;;
+              migration-*) grep -F 'PASS single-group legacy migration, both trigger orders, real overlapping membership, independent exact epochs, rollback and idempotent restart.' "$dest/$name.log"
+                           grep -F 'Passed 1/1 execution jobs; 0 failed, 0 blocked' "$dest/$name.log";;
+            esac
+            printf '%s %s %s %s %s %s\n' "$name" "$id" "$size" "$digest" "$result" "$status" >> "$dest/archive-manifest.txt"
+          }
+          verify blocked-ordinary 17582833223 3434443 84f77abd3443b8b940f0c23e3368b5950f82084e85d58ed0dce0ce5a19881a77 failure
+          verify blocked-sanitized 17581724833 6282527 d84e743ecd1407e5e5a63f78d02478214c114043d5ffb233168b715e9cf56136 failure
+          verify prepared-ordinary 17584188108 2083593 9d507a2d7ffd9e3b92a3f80f915803426e5e9cd13a39c1b16227aae541bd72e5 success
+          verify migration-ordinary 17584839447 599065 0a52ef975526a9d77943a90995413eaafab7f8afbdb8d8467c7fb7359d849636 success
+          verify migration-sanitized 17584492846 1313132 106e7018f116f01140b17681b68d93e0a8743d96ee6a8692c481cd53e4ec7d0b success
+          deadline=$((SECONDS+1200))
+          while :; do
+            state=$(gh api "/repos/$GITHUB_REPOSITORY/actions/jobs/157953775570" --jq '[.run_id,.status,.conclusion] | @tsv')
+            read -r run status result <<<"$state"
+            test "$run" = 51146004254
+            if [[ "$status" == completed ]]; then [[ "$result" == success || "$result" == failure ]]; break; fi
+            test "$SECONDS" -lt "$deadline"
+            sleep 20
+          done
+          receipt=$(gh api "/repos/$GITHUB_REPOSITORY/actions/runs/51146004254/artifacts" --jq '[.artifacts[] | select(.name=="epoch-reopen-prepared-1")] | if length==1 then .[0] | [.id,.size_in_bytes,.digest] | @tsv else error("artifact count differs") end')
+          read -r id size digest <<<"$receipt"
+          [[ "$id" =~ ^[1-9][0-9]*$ && "$size" =~ ^[1-9][0-9]*$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          verify prepared-sanitized "$id" "$size" "${digest#sha256:}" "$result"
+          test "$(wc -l < "$dest/archive-manifest.txt")" -eq 6
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve epoch dependency regressions and exact single-group migration proof'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
