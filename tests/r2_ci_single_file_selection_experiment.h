@@ -173,6 +173,57 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_current(const
     return r2_ci_finish(v->db,n!=R2_CI_CONCEPT_REFRESH_ERROR)?R2_CI_CONCEPT_REFRESH_ERROR:n;
 }
 
+/* Private read-only owner for the original completed refresh predicate.
+ * The full selection (including role binding, checkpoint, rotation and
+ * gap scope) is authenticated once in this actual snapshot. All review,
+ * registry, source inventory and exact observed revision predicates run
+ * unchanged. No native reader or external layout callback can enter
+ * this prefix, and no witness leaves the transaction. */
+typedef struct {
+    sqlite3 *db;
+    sqlite3_int64 changes;
+    int64_t schema;
+} R2CISingleSelectionRead;
+static inline int r2_ci_single_file_selection_read_bound(sqlite3 *db,const void *context)
+{
+    const R2CISingleSelectionRead *cut=context;
+    return cut && db && cut->db==db && !sqlite3_get_autocommit(db) &&
+        sqlite3_txn_state(db,"main")==SQLITE_TXN_READ &&
+        sqlite3_total_changes64(db)==cut->changes;
+}
+static inline R2CIConceptRefreshResult r2_ci_single_file_selection_finish_read(sqlite3 *db,
+    const R2CIConceptRefresh *refresh,R2CIIndexBinding layout,const void *expected,R2CIConceptReview *out)
+{
+    if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
+    *out=(R2CIConceptReview){0};
+    const R2CISingleSelection *v=expected;
+    if(!db || !v || v->db!=db || refresh!=&v->selection.refresh ||
+        layout!=r2_ci_single_file_selection_layout ||
+        refresh->sources.candidate<=0 || !refresh->sources.count ||
+        refresh->sources.count>R2_CI_CONCEPT_SOURCE_MAX ||
+        refresh->next!=refresh->sources.count ||
+        !sqlite3_get_autocommit(db) || sqlite3_next_stmt(db,NULL) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK)
+        return R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptRefreshResult result=R2_CI_CONCEPT_REFRESH_ERROR;
+    R2CIConceptReview review={0};
+    if(r2_ci_single_file_selection_current_tx(db,v)==R2_CI_CONCEPT_REFRESH_PROGRESS) {
+        R2CISingleSelectionRead cut={db,sqlite3_total_changes64(db),0};
+        if(r2_ci_single_file_selection_read_bound(db,&cut) &&
+            !r2_ci_scalar(db,"PRAGMA main.schema_version;",&cut.schema)) {
+            result=r2_ci_concept_refresh_finish_using_tx(db,refresh,
+                r2_ci_single_file_selection_read_bound,&cut,&review);
+            int64_t schema=0;
+            if(!r2_ci_single_file_selection_read_bound(db,&cut) || sqlite3_next_stmt(db,NULL) ||
+                r2_ci_scalar(db,"PRAGMA main.schema_version;",&schema) || schema!=cut.schema)
+                result=R2_CI_CONCEPT_REFRESH_ERROR;
+        }
+    }
+    if(r2_ci_finish(db,result!=R2_CI_CONCEPT_REFRESH_ERROR)) return R2_CI_CONCEPT_REFRESH_ERROR;
+    if(result==R2_CI_CONCEPT_REFRESH_COMPLETE) *out=review;
+    return result;
+}
+
 /* Co-located scheduler feedback: the registry, destination receipt and
  * exact queue admission are checked under the same bound write transaction.
  * An existing episode suppresses a new job; repeated admission uses the
@@ -214,7 +265,7 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step_mode(R2C
         R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
         if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) n=current;
         else if(n==R2_CI_CONCEPT_REFRESH_COMPLETE) {
-            n=r2_ci_concept_refresh_finish_using(v->db,&s->refresh,
+            n=r2_ci_single_file_selection_finish_read(v->db,&s->refresh,
                 r2_ci_single_file_selection_layout,v,&s->review);
             current=r2_ci_single_file_selection_current(v);
             if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) n=current;
@@ -238,8 +289,8 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const
     R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
     if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) return n;
     const R2CIConceptSelection *s=&v->selection;
-    n=r2_ci_concept_refresh_payload_using(v->db,&s->refresh,&s->review,position,read,source,
-        r2_ci_single_file_selection_layout,v,out);
+    n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,
+        r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,out);
     R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
     if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
     return n;

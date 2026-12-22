@@ -313,16 +313,23 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish(sqlite3 *ind
  * when a revision changed or the owner is unavailable. The caller owns the
  * returned page and must release it. Fetching evidence is not a new
  * independent experience, and does not update its classification. */
-static inline R2CIConceptRefreshResult r2_ci_concept_refresh_payload_using(sqlite3 *index,
+/* The finish owner is called outside any transaction, on both sides of
+ * the unchanged native revision refresh. The default retains the original
+ * generic snapshot path. A placement-specific owner may consolidate
+ * redundant checks inside its own freshly authenticated read snapshot. */
+typedef R2CIConceptRefreshResult (*R2CIConceptFinishReader)(sqlite3 *,const R2CIConceptRefresh *,
+    R2CIIndexBinding,const void *,R2CIConceptReview *);
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_payload_using_finish(sqlite3 *index,
     const R2CIConceptRefresh *r,const R2CIConceptReview *review,size_t position,
-    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,R2EvidenceScopedPage *out)
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,
+    R2CIConceptFinishReader finish,R2EvidenceScopedPage *out)
 {
     if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
     *out=(R2EvidenceScopedPage){0};
-    if(!r || !review || !read || position>=r->sources.count || position>=R2_CI_CONCEPT_SOURCE_MAX)
+    if(!r || !review || !read || !finish || position>=r->sources.count || position>=R2_CI_CONCEPT_SOURCE_MAX)
         return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptReview current={0};
-    R2CIConceptRefreshResult rc=r2_ci_concept_refresh_finish_using(index,r,layout,expected,&current);
+    R2CIConceptRefreshResult rc=finish(index,r,layout,expected,&current);
     if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE) return rc;
     if(!r2_ci_concept_same(review,&current)) return R2_CI_CONCEPT_REFRESH_RETRY;
     const R2CIConceptObservation *old=&r->observations[position];
@@ -337,12 +344,20 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_payload_using(sqlit
         return n<0?R2_CI_CONCEPT_REFRESH_ERROR:
             !n && now.status!=R2_CI_RESOLVED?R2_CI_CONCEPT_REFRESH_UNAVAILABLE:R2_CI_CONCEPT_REFRESH_RETRY;
     }
-    rc=r2_ci_concept_refresh_finish_using(index,r,layout,expected,&current);
+    rc=finish(index,r,layout,expected,&current);
     if(rc!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(review,&current)) {
         r2_evidence_scoped_release(out);
         return rc==R2_CI_CONCEPT_REFRESH_COMPLETE?R2_CI_CONCEPT_REFRESH_RETRY:rc;
     }
     return R2_CI_CONCEPT_REFRESH_COMPLETE;
+}
+
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_payload_using(sqlite3 *index,
+    const R2CIConceptRefresh *r,const R2CIConceptReview *review,size_t position,
+    R2CISourceReader read,void *source,R2CIIndexBinding layout,const void *expected,R2EvidenceScopedPage *out)
+{
+    return r2_ci_concept_refresh_payload_using_finish(index,r,review,position,read,source,
+        layout,expected,r2_ci_concept_refresh_finish_using,out);
 }
 
 static inline R2CIConceptRefreshResult r2_ci_concept_refresh_payload(sqlite3 *index,
