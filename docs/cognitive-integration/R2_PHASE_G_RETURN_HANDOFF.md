@@ -1,6 +1,6 @@
 # R2-3PO Phase G return handoff
 
-December 22, 2026. Use this file with [the Work Mode prompt](R2_PHASE_G_WORK_MODE_PROMPT.txt). This is the current restart point on the existing Phase G branch. The [operating guide](R2_PHASE_G_CONTINUATION_GUIDE.md) provides the original verification procedures. Where its historical job status differs, use the status below and recheck it live.
+December 22, 2026. Use this file with the Work Mode prompt copied into chat. This is the current restart point on the existing Phase G branch. The [operating guide](R2_PHASE_G_CONTINUATION_GUIDE.md) provides the original verification procedures. Where its historical job status differs, use the status below and recheck it live.
 
 ## 1. Verified checkpoint
 
