@@ -461,7 +461,7 @@ static int exercise_grouped_job_selection(sqlite3 *db,const R2CISingleFileExpect
         R2CICoordinator a=expected->lineage,b=a;
         a.retry_deferred=b.retry_deferred=retry;
         a.replay_first=b.replay_first=replay;
-        for(int i=0;i<2*R2_CI_DEFERRED_INTERVAL+2;i++) {
+        for(unsigned i=0;i<2*R2_CI_DEFERRED_INTERVAL+2;i++) {
             int64_t id=0,old_id=0;R2CIJobState state=0,old_state=0;
             int n=original_job_select(db,expected,&a,&old_id,&old_state);
             unsigned scans=0;
