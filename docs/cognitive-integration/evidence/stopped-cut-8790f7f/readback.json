@@ -1,0 +1,82 @@
+{
+  "four-file": {
+    "after": {
+      "ci_concept_reasoning": 49,
+      "ci_extended_assessment": 49,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0,
+      "projection": {
+        "ack_digest": "126cb6b2d157471c8c06bfc6adce41e3ab0eef2e3141a17594a52826778506c1",
+        "acknowledged": 13875,
+        "applied": 13875,
+        "applied_digest": "126cb6b2d157471c8c06bfc6adce41e3ab0eef2e3141a17594a52826778506c1",
+        "current_rows_verified": true,
+        "head": 13875
+      },
+      "threads": [
+        [
+          1,
+          50
+        ]
+      ]
+    },
+    "before": {
+      "ci_concept_reasoning": 45,
+      "ci_extended_assessment": 45,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0,
+      "projection": {
+        "ack_digest": "ea9c881f165b0d80df72ccf0e036417ef2c1e64d296cede3b14281a30c104379",
+        "acknowledged": 12406,
+        "applied": 12406,
+        "applied_digest": "ea9c881f165b0d80df72ccf0e036417ef2c1e64d296cede3b14281a30c104379",
+        "current_rows_verified": true,
+        "head": 12406
+      },
+      "threads": [
+        [
+          1,
+          46
+        ]
+      ]
+    }
+  },
+  "one-file": {
+    "after": {
+      "ci_concept_reasoning": 54,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 1,
+      "threads": [
+        [
+          1,
+          55
+        ]
+      ]
+    },
+    "before": {
+      "ci_concept_reasoning": 53,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0,
+      "threads": [
+        [
+          1,
+          54
+        ]
+      ]
+    }
+  }
+}

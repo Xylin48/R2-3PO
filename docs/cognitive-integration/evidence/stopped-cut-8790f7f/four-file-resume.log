@@ -1,0 +1,172 @@
+[R2 Life Log] Initialized: /home/runner/work/_temp/r2-adoption-resume/resume-core/workspace/R2/r2_memory.db
+[R2 Sensory Journal] Initialized.
+[R2 Alternate-Self Lab] Initialized.
+[R2 Ollama] Configured context=8192 tokens; available RAM≈14.3 GiB.
+[R2 Cognitive] Recurrent storage coordinator attached (prepared four-role offline fixture).
+[R2 DIARY] Initialized.
+[R2 DIARY] Database: /home/runner/work/_temp/r2-adoption-resume/resume-core/workspace/R2/r2_memory.db
+[R2 DIARY] Diary: /home/runner/work/_temp/r2-adoption-resume/resume-core/workspace/R2_Diary
+[R2 DIARY] Workspace: /home/runner/work/_temp/r2-adoption-resume/resume-core/workspace
+
+========================================
+R2-3PO ONLINE
+========================================
+Workspace: /home/runner/work/_temp/r2-adoption-resume/resume-core/workspace
+Memory DB: /home/runner/work/_temp/r2-adoption-resume/resume-core/workspace/R2/r2_memory.db
+Diary: /home/runner/work/_temp/r2-adoption-resume/resume-core/workspace/R2_Diary
+Original conversation: NOT FOUND
+HANDS: ENABLED
+FILE TOOLS: ENABLED
+BACKGROUND TASKS: ENABLED
+HAND REQUEST PLANNER: ENABLED
+AUTONOMOUS DIARY: ENABLED
+Diary is separate from conversation: YES
+Startup persistent memory candidates: up to 100
+Persistent memory retrieval: RELEVANCE-BASED + STARTUP
+Relevant memories per turn: 20
+Reflection interval: 900 seconds
+========================================
+
+
+       ★
+      / \
+     / [31m●[39m \
+    / R✦2 \
+   / [34m●[39m   [33m●[39m \
+  /_________\
+      |_|
+
+  XMAS SHELL
+    R2-3PO
+R2-3PO Shell 1.0
+Type 'help' for commands. Normal text is sent directly to R2.
+
+[Watch] MONITORING. Continuous feed starts only when an audio or visual source is active; no automatic transcription or image descriptions are generated.
+[XMAS 🎄︎] R2> [R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0
+[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0
+[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.43
+[R2 Cognitive] Concept thread 1 checkpoint 47 committed.
+[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0
+[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0
+[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.44
+[R2 Cognitive] Concept thread 1 checkpoint 48 committed.
+[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0
+[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0
+[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.44
+[R2 Cognitive] Concept thread 1 checkpoint 49 committed.
+[R2 Prompt Audit] stage=isolated-generation payload_chars=7843 messages=2 user_messages=1 current_query_chars=2199 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0
+[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=2 curl=0
+[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.45
+[R2 Cognitive] Concept thread 1 checkpoint 50 committed.
+[R2 SQL diagnostic] derived-workspace 1980 4 0 0 DELETE FROM main.ci_thread_dep WHERE thread=?1;
+[R2 SQL diagnostic] derived-workspace 8264 52 0 0 INSERT INTO main.ci_history_scan(candidate,target,journal,pass,cursor,through,visited,current,changed,unavailable,negative,first_negative,complete,completed_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) ON CONFLICT(candidate) 
+[R2 SQL diagnostic] derived-workspace 289941 381 82677 3000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_concept_rotation_receipt';
+[R2 SQL diagnostic] derived-workspace 289941 381 82677 3000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_concept_rotation_gap';
+[R2 SQL diagnostic] derived-workspace 790371 401 87017 10000000 SELECT count(*) FROM main.sqlite_schema WHERE (type='table' AND name='ci_extended_review_edge_v1') OR (type='trigger' AND name IN('ci_extended_review_edge_order','ci_extended_review_edge_append','ci_extended_review_edge_checkpoint_update',
+[R2 SQL diagnostic] derived-workspace 127348 806 0 4000000 SELECT a.ordinal,a.ref,a.receipt,a.slot,a.version,a.generation,a.native_id,a.observation,a.revision,a.digest,a.kind,a.note,a.prior,a.chain,r.thread=a.thread AND r.version=a.version AND r.polarity=0 AND r.status=0 AND x.generation=a.generat
+[R2 SQL diagnostic] derived-workspace 22456 401 0 0 SELECT 1 FROM (SELECT version,candidate,target,journal,digest FROM main.ci_concept_checkpoint WHERE thread=?1 AND version>?2 AND version<=?3 ORDER BY version LIMIT 1) AS first WHERE first.candidate IS NOT ?4 OR first.target IS NOT ?5 OR fi
+[R2 SQL diagnostic] derived-workspace 5824 64 0 0 INSERT INTO main.ci_thread_dep VALUES(?1,?2,?3,?4,?5,?6,?7,?8);
+[R2 SQL diagnostic] derived-workspace 108402 534 0 5000000 SELECT ordinal,generation,owner,native_id,observation,revision,digest FROM main.ci_thread_dep WHERE thread=?1 ORDER BY ordinal LIMIT 17;
+[R2 SQL diagnostic] derived-workspace 17243 401 0 3000000 SELECT s.start_version,s.candidate,s.epoch,s.total,s.target,s.journal,s.review,s.inventory,s.seed,c.candidate,c.target,c.journal,c.digest FROM main.ci_extended_session s LEFT JOIN main.ci_concept_checkpoint c ON c.thread=s.thread AND c.ver
+[R2 SQL diagnostic] derived-workspace 301356 396 85932 2000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_gap';
+[R2 SQL diagnostic] derived-workspace 411950 385 83545 4000000 SELECT count(*) FROM main.sqlite_schema WHERE type='index' AND ((tbl_name='ci_concept_reasoning' AND name='ci_concept_reasoning_thread_receipt_v1') OR (tbl_name='ci_concept_knowledge_intent' AND name='ci_concept_knowledge_pending') OR (tbl
+[R2 SQL diagnostic] derived-workspace 305161 401 87017 5000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_retry_v1';
+[R2 SQL diagnostic] derived-workspace 289941 381 82677 7000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_concept_comparison_receipt';
+[R2 SQL diagnostic] derived-workspace 30415 385 0 3000000 WITH bounds(low,high) AS (SELECT (SELECT id FROM main.ci_concept_reasoning INDEXED BY ci_concept_reasoning_thread_receipt_v1 WHERE thread=?1 ORDER BY id ASC LIMIT 1),(SELECT id FROM main.ci_concept_reasoning INDEXED BY ci_concept_reasoning
+[R2 SQL diagnostic] derived-workspace 162970 215 46655 5000000 SELECT sql FROM main.sqlite_schema WHERE type='table' AND name='ci_thread';
+[R2 SQL diagnostic] derived-workspace 1160 4 0 1000000 INSERT INTO main.ci_extended_assessment(thread,start_version,ordinal,ref,receipt,slot,version,generation,native_id,observation,revision,digest,kind,note,prior,chain) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16);
+[R2 SQL diagnostic] derived-workspace 305161 401 87017 2000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_session';
+[R2 SQL diagnostic] derived-workspace 301356 396 85932 3000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_deferred_v1';
+[R2 SQL diagnostic] derived-workspace 305161 401 87017 4000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_progress_cache_v1';
+[R2 SQL diagnostic] derived-workspace 5117980 1946 422282 169000000 SELECT 1 FROM main.sqlite_schema WHERE lower(name)='r2_ci_split_role_v1' OR substr(lower(name),1,17)='r2_ci_projection_' OR substr(lower(name),1,13)='r2_ci_layout_' LIMIT 1;
+[R2 SQL diagnostic] derived-workspace 1452 12 0 1000000 INSERT INTO main.ci_concept_reasoning_source(receipt,slot,generation,native_id,observation,revision,digest) VALUES(?1,?2,?3,?4,?5,?6,?7);
+[R2 SQL diagnostic] derived-workspace 3805 5 1085 1000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_progress_rebuild_v1';
+[R2 SQLite Profile] role=derived-workspace valid=1 cache_valid=1 statements=60077 readonly=59497 elapsed_ns=375000000 vm_steps=9731215 fullscan_steps=1321530 sorts=5 readonly_rows=53838 cache_hits=184618 cache_misses=0 cache_writes=539 cache_spills=0 cache_bytes=623656 transaction_valid=1 transaction_open_start=0 transaction_open_end=0 transaction_spans=1678 transaction_partial_ends=0 transaction_total_ns=2688944862 transaction_max_ns=28023277 transaction_begin_statement_ns=0
+[R2 SQL diagnostic] derived-queue 6045 155 0 1000000 INSERT INTO main.ci_job_claim_owner(job,attempt,owner) VALUES(?1,?2,?3) ON CONFLICT(job) DO UPDATE SET attempt=excluded.attempt,owner=excluded.owner;
+[R2 SQL diagnostic] derived-queue 8060 155 0 5000000 UPDATE main.ci_job SET state=?1,episode=?2 WHERE id=?3 AND attempt=?4 AND state=2;
+[R2 SQL diagnostic] derived-queue 26003 223 0 16000000 INSERT INTO main.ci_job(generation,owner,native_id,revision,digest,observation,method) SELECT ?1,?2,?3,?4,?5,?6,1 WHERE NOT EXISTS(SELECT 1 FROM main.ci_job WHERE generation=?1 AND owner=?2 AND native_id=?3 AND revision=?4 AND digest=?5 AN
+[R2 SQL diagnostic] derived-queue 8060 155 0 4000000 UPDATE main.ci_job SET state=2,attempt=attempt+1 WHERE id=?1 AND state IN(1,3);
+[R2 SQL diagnostic] derived-queue 350140 2870 22960 10000000 SELECT 1 FROM main.sqlite_schema WHERE lower(name)='r2_ci_split_role_v1' OR substr(lower(name),1,17)='r2_ci_projection_' OR substr(lower(name),1,13)='r2_ci_layout_' LIMIT 1;
+[R2 SQLite Profile] role=derived-queue valid=1 cache_valid=1 statements=56686 readonly=55310 elapsed_ns=250000000 vm_steps=858531 fullscan_steps=22960 sorts=0 readonly_rows=43256 cache_hits=25933 cache_misses=0 cache_writes=2102 cache_spills=0 cache_bytes=453912 transaction_valid=1 transaction_open_start=0 transaction_open_end=0 transaction_spans=2337 transaction_partial_ends=0 transaction_total_ns=719867006 transaction_max_ns=1720322 transaction_begin_statement_ns=2000000
+[R2 SQL diagnostic] derived-episodic 21504130 25210 1436970 1154000000 SELECT type,name,tbl_name,sql FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;
+[R2 SQL diagnostic] derived-episodic 38976 812 0 29000000 UPDATE main.r2_ci_projection_group_ack_v1 SET after_id=?,digest=? WHERE id=1 AND after_id=? AND digest=?;
+[R2 SQL diagnostic] derived-episodic 187245 657 0 32000000 INSERT INTO main.ci_owner_probe VALUES(?1,?2,?3,?4) ON CONFLICT(owner) DO UPDATE SET observation=excluded.observation,status=excluded.status,generation=excluded.generation;
+[R2 SQL diagnostic] derived-episodic 9857110 25210 1436970 246000000 SELECT name FROM main.sqlite_schema WHERE type='trigger' ORDER BY tbl_name,rowid;
+[R2 SQL diagnostic] derived-episodic 28520 155 0 2000000 INSERT INTO main.ci_ref(generation,owner,native_id) VALUES(?1,?2,?3);
+[R2 SQL diagnostic] derived-episodic 33426 619 0 1000000 SELECT q.episode,e.id,r.id,m.ref_id,r.generation,r.owner,r.native_id FROM main.ci_turn_receipt q LEFT JOIN main.ci_episode e ON e.id=q.episode AND e.kind='conversation_turn' LEFT JOIN main.ci_ref r ON r.id=e.anchor_ref LEFT JOIN main.ci_me
+[R2 SQL diagnostic] derived-episodic 257266 657 0 30000000 INSERT INTO main.ci_source_revision(generation,owner,native_id,observation,revision,status,known,format,digest) VALUES(?1,?2,?3,?4,?5,?6,?7,1,?8) ON CONFLICT(generation,owner,native_id) DO UPDATE SET observation=excluded.observation,revisi
+[R2 SQL diagnostic] derived-episodic 7595 155 0 1000000 INSERT INTO main.ci_member(episode_id,ref_id,role) VALUES(?1,?2,?3) ON CONFLICT(episode_id,ref_id,role) DO NOTHING;
+[R2 SQL diagnostic] derived-episodic 6975 155 0 2000000 SELECT e.revision,e.anchor_ref,m.ref_id,m.role,r.generation,r.owner,r.native_id FROM main.ci_episode e LEFT JOIN main.ci_member m ON m.episode_id=e.id LEFT JOIN main.ci_ref r ON r.id=m.ref_id WHERE e.id=?1 AND e.kind='conversation_turn' OR
+[R2 SQL diagnostic] derived-episodic 8835 155 0 1000000 INSERT INTO main.ci_turn_receipt VALUES(?1,?2,?3,?4,?5,1,?6);
+[R2 SQL diagnostic] derived-episodic 6355 155 0 0 UPDATE main.ci_turn_scan SET after_id=?1,done=?2 WHERE id=?3 AND after_id=?4 AND done=0 AND generation=?5 AND through_id=?6;
+[R2 SQL diagnostic] derived-episodic 10075 155 0 1000000 INSERT INTO main.ci_episode(anchor_ref,kind) VALUES(?1,'conversation_turn');
+[R2 SQL diagnostic] derived-episodic 227850 1225 69825 6000000 SELECT count(*) FROM main.sqlite_schema WHERE name='ci_turn_scan_queue' COLLATE NOCASE;
+[R2 SQL diagnostic] derived-episodic 560280 2436 138852 11000000 SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?;
+[R2 SQL diagnostic] derived-episodic 34104 812 0 3000000 INSERT INTO main.r2_ci_projection_group_v1(first,last,digest) VALUES(?,?,?);
+[R2 SQLite Profile] role=derived-episodic valid=1 cache_valid=1 statements=590869 readonly=572802 elapsed_ns=3547000000 vm_steps=38832223 fullscan_steps=3165501 sorts=50575 readonly_rows=2290456 cache_hits=922682 cache_misses=35 cache_writes=10390 cache_spills=0 cache_bytes=2112064 transaction_valid=1 transaction_open_start=0 transaction_open_end=0 transaction_spans=13889 transaction_partial_ends=0 transaction_total_ns=12544712471 transaction_max_ns=28455360 transaction_begin_statement_ns=72000000
+[R2 SQL diagnostic] derived-knowledge 675556 1049 186722 7000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_history_reduction';
+[R2 SQL diagnostic] derived-knowledge 52726656 20094 3576732 2782000000 SELECT type,name,tbl_name,sql FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;
+[R2 SQL diagnostic] derived-knowledge 79254 2331 0 3000000 SELECT coalesce(e.serial,0),coalesce((SELECT max(id) FROM main.ci_candidate_cue WHERE candidate=c.id),0) FROM main.ci_candidate c LEFT JOIN main.ci_inventory_extra_epoch e ON e.candidate=c.id WHERE c.id=?1;
+[R2 SQL diagnostic] derived-knowledge 569130 622 0 535000000 SELECT e.root,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id FROM main.ci_candidate_evidence e LEFT JOIN main.ci_ref a ON a.id=e.evidence LEFT JOIN main.ci
+[R2 SQL diagnostic] derived-knowledge 25459098 20094 3576732 559000000 SELECT name FROM main.sqlite_schema WHERE type='trigger' ORDER BY tbl_name,rowid;
+[R2 SQL diagnostic] derived-knowledge 1501164 2331 414918 12000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_inventory_pass';
+[R2 SQL diagnostic] derived-knowledge 7498 102 0 0 SELECT e.id,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id FROM main.ci_candidate_evidence e LEFT JOIN main.ci_ref a ON a.id=e.evidence LEFT JOIN main.ci_r
+[R2 SQL diagnostic] derived-knowledge 7400 50 0 1000000 INSERT INTO main.ci_inventory_native_source(candidate,source,pass,generation,owner,native_id,roles,status,observation,revision,digest,admissible) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(candidate,source) DO UPDATE SET pa
+[R2 SQL diagnostic] derived-knowledge 34916 812 0 7000000 INSERT INTO main.r2_ci_projection_group_receipt_v1(first,last,prior,digest) VALUES(?,?,?,?);
+[R2 SQL diagnostic] derived-knowledge 400568 622 110716 4000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_basis_reaffirmation';
+[R2 SQL diagnostic] derived-knowledge 112926 177 31506 3000000 SELECT name FROM main.sqlite_schema WHERE type='table';
+[R2 SQL diagnostic] derived-knowledge 14021 51 0 0 INSERT INTO main.ci_inventory_native_pass(candidate,target,journal,pass,membership,catalog_epoch,classification_through,cue_through,total,cursor,visited,resolved,admissible,checked_epoch,check_cursor,checked,current,current_text,completed_
+[R2 SQL diagnostic] derived-knowledge 1901732 2953 525634 24000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_cue_reconcile_state';
+[R2 SQL diagnostic] derived-knowledge 604032 3432 0 12000000 SELECT id FROM main.ci_candidate_evidence WHERE candidate=?1 ORDER BY id DESC LIMIT ?2;
+[R2 SQL diagnostic] derived-knowledge 400568 622 110716 5000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_inventory_native_pass';
+[R2 SQL diagnostic] derived-knowledge 5152 8 1424 0 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_extended_result_v1';
+[R2 SQL diagnostic] derived-knowledge 214416 2978 0 10000000 WITH selected AS (SELECT id FROM (SELECT id FROM main.ci_cue_event INDEXED BY ci_cue_event_anchor WHERE generation=?1 AND prior_id=?2 AND id>?5 AND id<=?6 ORDER BY id LIMIT ?7) UNION SELECT id FROM (SELECT id FROM main.ci_cue_event INDEXED
+[R2 SQL diagnostic] derived-knowledge 400568 622 110716 5000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_formation_result';
+[R2 SQL diagnostic] derived-knowledge 2463300 3825 680850 32000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_candidate_cue';
+[R2 SQL diagnostic] derived-knowledge 6750 150 0 0 SELECT s.source,s.roles,r.generation,r.owner,r.native_id FROM main.ci_inventory_source s LEFT JOIN main.ci_ref r ON r.id=s.source WHERE s.candidate=?1 AND s.epoch=?2 AND s.source>?3 ORDER BY s.source LIMIT 2;
+[R2 SQL diagnostic] derived-knowledge 106950 310 16120 23000000 INSERT INTO main.ci_ref(id,generation,owner,native_id) VALUES(?,?,?,?);
+[R2 SQL diagnostic] derived-knowledge 101252 2978 0 5000000 SELECT a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id,COALESCE(p.after_event,0) FROM main.ci_candidate c LEFT JOIN main.ci_ref a ON a.id=c.subject LEFT JOIN main.ci_ref b ON b.id=c.object LEFT JOIN main.ci_cue_reconcile_
+[R2 SQL diagnostic] derived-knowledge 131400 1314 0 47000000 UPDATE main.ci_owner_probe SET owner=?,observation=?,status=?,generation=? WHERE owner=?;
+[R2 SQL diagnostic] derived-knowledge 3744860 5815 1035070 37000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_revision_epoch_pending';
+[R2 SQL diagnostic] derived-knowledge 355488 552 98256 6000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_history_rotation_pass';
+[R2 SQL diagnostic] derived-knowledge 3677884 5711 1016558 52000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_revision_epoch_checked';
+[R2 SQL diagnostic] derived-knowledge 63240 310 0 7000000 INSERT INTO main.ci_source_revision(generation,owner,native_id,observation,revision,status,known,format,digest) VALUES(?,?,?,?,?,?,?,?,?);
+[R2 SQL diagnostic] derived-knowledge 38976 812 0 6000000 UPDATE main.r2_ci_projection_group_target_v1 SET after_id=?,digest=? WHERE id=1 AND after_id=? AND digest=?;
+[R2 SQL diagnostic] derived-knowledge 1561476 2436 433608 21000000 SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?;
+[R2 SQL diagnostic] derived-knowledge 1076124 1671 297438 7000000 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_history_focus';
+[R2 SQL diagnostic] derived-knowledge 5152 8 1424 0 SELECT count(*) FROM main.sqlite_schema WHERE type='table' AND name='ci_knowledge_result';
+[R2 SQL diagnostic] derived-knowledge 189756 1004 0 20000000 UPDATE main.ci_source_revision SET generation=?,owner=?,native_id=?,observation=?,revision=?,status=?,known=?,format=?,digest=? WHERE generation=? AND owner=? AND native_id=?;
+[R2 SQL diagnostic] derived-knowledge 540081 747 0 310000000 SELECT e.id,e.polarity,e.basis,e.ev_rev,e.root_rev,e.ev_digest,e.root_digest,a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id FROM main.ci_candidate_evidence e JOIN main.ci_ref a ON a.id=e.evidence JOIN main.ci_ref b ON b.
+[R2 SQLite Profile] role=derived-knowledge valid=1 cache_valid=1 statements=615487 readonly=608817 elapsed_ns=5401000000 vm_steps=106334290 fullscan_steps=12225140 sorts=49122 readonly_rows=5247860 cache_hits=2151509 cache_misses=0 cache_writes=6218 cache_spills=0 cache_bytes=1607232 transaction_valid=1 transaction_open_start=0 transaction_open_end=0 transaction_spans=11645 transaction_partial_ends=0 transaction_total_ns=11924570353 transaction_max_ns=28338961 transaction_begin_statement_ns=6000000
+[R2 Prepared Scheduler] units=1822 progress=873 blocked=0 yielded=0 optional=107 model_attempts=4 work_ms=13057 foreground_reads=0 foreground_offers=0 recent=69 recent_offers=68 slices=467 fast_slices=463 foreground_skips=0
+[R2 Scheduler Lane] layout=four-file lane=0 attempts=0 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=1 attempts=155 progress=155 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=2 attempts=155 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=3 attempts=155 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=4 attempts=155 progress=155 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=5 attempts=154 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=6 attempts=154 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=7 attempts=154 progress=5 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=8 attempts=154 progress=154 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=9 attempts=0 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=10 attempts=69 progress=69 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=11 attempts=0 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=12 attempts=0 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=13 attempts=52 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=14 attempts=52 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=15 attempts=52 progress=52 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=16 attempts=52 progress=0 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=17 attempts=51 progress=25 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=18 attempts=51 progress=51 blocked=0 yielded=0
+[R2 Scheduler Lane] layout=four-file lane=19 attempts=207 progress=207 blocked=0 yielded=0
+[R2 Scheduler Optional] layout=four-file lane=formation visits=463 consumed=103 preparation_progress=103 model_attempts=0 accepted=0
+[R2 Scheduler Formation Capacity] layout=four-file context_deferrals=0
+[R2 Scheduler Optional] layout=four-file lane=reasoning visits=462 consumed=4 preparation_progress=0 model_attempts=4 accepted=4
+[R2 Scheduler Probes] layout=four-file recent_idle=87 gap_idle=42 resume_empty=0 projection_idle=2851 reasoning_projection_idle=4 knowledge_fallback=26 extended_fallback=26 discovery_fallback=0
+[R2 Life Log] Shutdown.
+[R2 SQLite Profile] role=native-memory valid=1 cache_valid=1 statements=1 readonly=1 elapsed_ns=0 vm_steps=34 fullscan_steps=0 sorts=0 readonly_rows=1 cache_hits=0 cache_misses=3 cache_writes=0 cache_spills=0 cache_bytes=36112 transaction_valid=1 transaction_open_start=0 transaction_open_end=0 transaction_spans=0 transaction_partial_ends=0 transaction_total_ns=0 transaction_max_ns=0 transaction_begin_statement_ns=0
+[R2 Shell] Leaving shell.
+[Watch] Stopping source discovery and its owned capture streams...
+[Watch] STOPPED.
+[R2 DIARY] Shutdown.
+[R2-3PO shut down.]

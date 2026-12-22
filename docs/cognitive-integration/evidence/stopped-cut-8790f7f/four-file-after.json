@@ -1,0 +1,23 @@
+{
+  "ci_concept_reasoning": 49,
+  "ci_extended_assessment": 49,
+  "ci_extended_synthesis": 0,
+  "ci_extended_deferred_v1": 0,
+  "ci_extended_decision_v1": 0,
+  "ci_extended_result_v1": 0,
+  "ci_extended_delivery_source_v1": 0,
+  "projection": {
+    "acknowledged": 13875,
+    "applied": 13875,
+    "head": 13875,
+    "ack_digest": "126cb6b2d157471c8c06bfc6adce41e3ab0eef2e3141a17594a52826778506c1",
+    "applied_digest": "126cb6b2d157471c8c06bfc6adce41e3ab0eef2e3141a17594a52826778506c1",
+    "current_rows_verified": true
+  },
+  "threads": [
+    [
+      1,
+      50
+    ]
+  ]
+}\n
