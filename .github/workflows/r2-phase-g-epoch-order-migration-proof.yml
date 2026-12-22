@@ -1,0 +1,120 @@
+name: Verify single-group epoch migration and independent stamps
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-epoch-order-migration-proof.yml]
+permissions:
+  contents: read
+jobs:
+  migration:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 943bc68d161cc406c7e3285f777383948040004e
+          persist-credentials: false
+      - name: Add independent migration probes to private fixture copy only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tests/cognitive_extended_semantic_runtime.c)" = 56d90c86df34587b382f47498a96ca11872877ad
+          test "$(git hash-object r2_ci_history_epoch.h)" = 5d638ff152804646a754ec4fb6be5da1e5843cbd
+          test "$(git hash-object r2_ci_inventory_state.h)" = ce6262a3611f150d2ac40633b6555fd81022ea96
+          mkdir -p "$RUNNER_TEMP/epoch-order/fixtures"
+          git rev-parse HEAD > "$RUNNER_TEMP/epoch-order/source-revision"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('tests/cognitive_extended_semantic_runtime.c')
+          s=p.read_text()
+          anchor='        puts("Missing and obsolete revision triggers migrated; current restart kept schema identity and actual revision mutation advanced both epochs.");'
+          assert s.count(anchor)==1
+          probe=r'''
+                  /* Only one current trigger group is rebuilt at a time.
+                     Exercise both relative orders with a real overlapping
+                     classified/cue source. Legacy trigger names disappear
+                     even when the other current group needs no replacement. */
+                  for(int migration=0;migration<2;migration++) {
+                      if(!migration)
+                          sql(s.index,"DROP TRIGGER main.ci_hist_epoch_v3_revision_update;"
+                              "CREATE TRIGGER main.ci_hist_epoch_v2_revision_update AFTER UPDATE ON ci_source_revision BEGIN SELECT 1; END;");
+                      else
+                          sql(s.index,"DROP TRIGGER main.ci_inventory_revision_update_v2;"
+                              "CREATE TRIGGER main.ci_inventory_revision_update AFTER UPDATE ON ci_source_revision BEGIN SELECT 1; END;");
+                      int64_t before_migration=scalar(s.index,"PRAGMA main.schema_version;");
+                      r2_ci_scheduler_close(&s);
+                      assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+                      int64_t migrated=scalar(s.index,"PRAGMA main.schema_version;");
+                      assert(migrated>before_migration &&
+                          !scalar(s.index,"SELECT count(*) FROM main.sqlite_schema WHERE type='trigger' "
+                              "AND name IN('ci_hist_epoch_v2_revision_update','ci_inventory_revision_update');"));
+                      int64_t h_order=scalar(s.index,"SELECT rowid FROM main.sqlite_schema WHERE name='ci_hist_epoch_v3_revision_update';");
+                      int64_t i_order=scalar(s.index,"SELECT rowid FROM main.sqlite_schema WHERE name='ci_inventory_revision_update_v2';");
+                      assert(h_order>0 && i_order>0 && (!migration?h_order>i_order:i_order>h_order));
+                      int64_t source_ref=scalar(s.index,"SELECT id FROM ci_ref WHERE owner=2 AND native_id=30;");
+                      int64_t global=scalar(s.index,"SELECT serial FROM ci_history_epoch WHERE id=1;");
+                      int64_t before_history=0,after_history=0;
+                      R2CIInventoryBoundary before_inventory={0},after_inventory={0};
+                      sql(s.index,"BEGIN;");
+                      assert(r2_ci_epoch_member_tx(s.index,1,candidate,source_ref)==1 &&
+                          r2_ci_epoch_member_tx(s.index,2,candidate,source_ref)==1 &&
+                          !r2_ci_history_epoch_read_tx(s.index,candidate,&before_history) &&
+                          r2_ci_inventory_boundary_tx(s.index,candidate,&before_inventory)==1);
+                      sql(s.index,"UPDATE ci_source_revision SET observation=observation+1,revision=revision+1 WHERE owner=2 AND native_id=30;");
+                      assert(sqlite3_changes(s.index)==1 &&
+                          scalar(s.index,"SELECT serial FROM ci_history_epoch WHERE id=1;")==global+2 &&
+                          !r2_ci_history_epoch_read_tx(s.index,candidate,&after_history) &&
+                          r2_ci_inventory_boundary_tx(s.index,candidate,&after_inventory)==1 &&
+                          after_history>before_history && after_inventory.epoch==global+2 &&
+                          after_inventory.epoch>before_inventory.epoch);
+                      char stamp[256];
+                      assert(snprintf(stamp,sizeof(stamp),"SELECT serial FROM ci_revision_epoch_pending WHERE kind=1 AND ref=%" PRId64 ";",source_ref)>0);
+                      int64_t h_stamp=scalar(s.index,stamp);
+                      assert(snprintf(stamp,sizeof(stamp),"SELECT serial FROM ci_revision_epoch_pending WHERE kind=2 AND ref=%" PRId64 ";",source_ref)>0);
+                      int64_t i_stamp=scalar(s.index,stamp);
+                      assert(h_stamp>global && i_stamp>global && h_stamp!=i_stamp &&
+                          after_history==h_stamp &&
+                          (h_stamp==global+2 || i_stamp==global+2));
+                      sql(s.index,"ROLLBACK;");
+                      assert(scalar(s.index,"SELECT serial FROM ci_history_epoch WHERE id=1;")==global);
+                      r2_ci_scheduler_close(&s);
+                      assert(r2_ci_scheduler_open(&s,work,queue,index,quotas)==R2_CI_PREPARE_OK && !r2_ci_scheduler_enable_reasoning(&s));
+                      assert(scalar(s.index,"PRAGMA main.schema_version;")==migrated);
+                  }
+                  puts("PASS single-group legacy migration, both trigger orders, real overlapping membership, independent exact epochs, rollback and idempotent restart.");
+          '''
+          s=s.replace(anchor,anchor+'\n'+probe)
+          full='    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));'
+          assert s.count(full)==1
+          p.write_text(s.replace(full,'    assert(!run(9));'))
+          PY
+          git diff --check
+          git diff -- tests/cognitive_extended_semantic_runtime.c > "$RUNNER_TEMP/epoch-order/probe.diff"
+      - name: Execute bounded native case nine with added migration assertions
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev libjson-c-dev libssl-dev
+          flags=()
+          if [[ '${{ matrix.sanitize }}' == 1 ]]; then flags=(--sanitize); fi
+          stage="$RUNNER_TEMP/epoch-order"
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_extended_semantic_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$stage/fixture-exit-status"
+          exit "$status"
+      - name: Preserve private probe and execution
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: epoch-order-migration-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/epoch-order
