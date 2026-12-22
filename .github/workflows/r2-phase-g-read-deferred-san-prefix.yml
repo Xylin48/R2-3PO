@@ -1,0 +1,108 @@
+name: Read durable deferred prefix and exact restart offers
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-deferred-san-prefix.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify exact archives and independently read native and profile evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONOPTIMIZE: ""
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=ffeff07f8c9ca174dd9092508b0029f15efbc884
+          pinned="$RUNNER_TEMP/r2-pinned-prefix"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          test "$(git hash-object "$pinned/tests/r2_cognitive_host_review.py")" = d484aa3e679276665a3836207fbae696d16b96d6
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50937447892/deferred-san-readback"
+          archive="$base/raw/original-deferred-review-san.zip"
+          test "$(wc -c < "$archive")" -eq 11567274
+          printf '%s  %s\n' 7506982881bc826c659e4324c4e2287f09f265dfc25916c5cf3e032ffbe5e66f "$archive" | sha256sum -c -
+          PYTHONPATH="$pinned/tests" python3 -B - "$archive" "$base/deferred-prefix-readback.json" <<'PY'
+          import json, sqlite3, zipfile, tarfile, tempfile, shutil, hashlib, sys
+          from pathlib import Path
+          from contextlib import closing
+          from r2_cognitive_host_review import verified_choices, DEFER, ASSESS, DEFER_ORDINAL
+          from r2_cognitive_mixed_extended import semantic_path
+          from r2_cognitive_model_observation import read_model_transcript
+          archive, output=map(Path,sys.argv[1:])
+          results={}
+          with tempfile.TemporaryDirectory() as temp:
+              root=Path(temp)
+              with zipfile.ZipFile(archive) as z:
+                  (inner,)=z.namelist()
+                  with z.open(inner) as src,(root/"archive.tar.xz").open("wb") as dst: shutil.copyfileobj(src,dst)
+              with tarfile.open(root/"archive.tar.xz") as t: t.extractall(root,filter="data")
+              for layout in ("three-file","four-file","one-file"):
+                  trial=root/"run"/"run"/"deferred-review"/layout
+                  cut_bytes=(trial/"deferred-before-restart.json").read_bytes()
+                  before=json.loads(cut_bytes)
+                  thread=before["thread"]
+                  native_base=before["event"]-DEFER_ORDINAL
+                  gen=bytes.fromhex(before["generation"])
+                  with closing(sqlite3.connect(semantic_path(trial/"workspace","workspace",layout).absolute().as_uri()+"?mode=ro",uri=True)) as db:
+                      db.execute("BEGIN")
+                      rows=db.execute(
+                          "SELECT d.version,d.receipt,d.native_id,d.revision,d.slot,d.generation,d.digest,d.review,d.fence,"
+                          "d.note,r.note,r.wait,r.version,z.seal,s.generation,s.native_id,s.revision,s.digest "
+                          "FROM ci_extended_deferred_v1 d JOIN ci_concept_reasoning r ON r.id=d.receipt AND r.thread=d.thread "
+                          "JOIN ci_concept_reasoning_source s ON s.receipt=d.receipt AND s.slot=d.slot "
+                          "JOIN ci_extended_deferral_seal_v1 z ON z.receipt=d.receipt WHERE d.thread=?", (thread,)).fetchall()
+                      assert len(rows)==1
+                      v,rid,event,rev,slot,g,digest,review,fence,note,reason,wait,rv,seal,sg,se,sr,sd=rows[0]
+                      assert (v,rid,event,rev,slot,g.hex(),digest.hex(),review.hex(),fence,seal.hex())==(before["checkpoint_version"],before["receipt"],before["event"],before["revision"],before["slot"],before["generation"],before["digest"],before["review"],before["fence"],before["seal"])
+                      assert (note,reason,wait,rv,sg,se,sr,sd)==(DEFER,DEFER,0,v,g,event,rev,digest)
+                      assert db.execute("SELECT candidate,digest FROM ci_concept_checkpoint WHERE thread=? AND version=?",(thread,v)).fetchall()==[(before["candidate"],review)]
+                      assessed=db.execute(
+                          "SELECT a.ordinal,a.native_id,a.revision,a.receipt,a.slot,a.version,a.digest,a.generation,a.kind,a.note,"
+                          "r.version,r.wait,r.note,s.generation,s.native_id,s.revision,s.digest "
+                          "FROM ci_extended_assessment a JOIN ci_concept_reasoning r ON r.id=a.receipt AND r.thread=a.thread "
+                          "JOIN ci_concept_reasoning_source s ON s.receipt=a.receipt AND s.slot=a.slot "
+                          "WHERE a.thread=? AND a.start_version=? AND a.ordinal<? ORDER BY a.ordinal",
+                          (thread,before["session_start"],DEFER_ORDINAL)).fetchall()
+                      prefix=[]
+                      for ordinal,a in enumerate(assessed,1):
+                          n,e,rev0,receipt,source_slot,version,dg,ag,kind,rationale,rver,waiting,rnote,sgen,sevent,srev,sdigest=a
+                          assert (n,e,ag,kind,rationale,rver,waiting,rnote,sgen,sevent,srev,sdigest)==(ordinal,native_base+ordinal,gen,1,ASSESS,version,0,"Read this root.",ag,e,rev0,dg)
+                          prefix.append([n,e,rev0,receipt,source_slot,version,dg.hex()])
+                      assert prefix==before["assessed_prefix"] and len(prefix)==DEFER_ORDINAL-1
+                      retry=db.execute("SELECT t.version,t.receipt,t.prior_start,t.prior_done,t.prior_deferred,r.note,r.wait FROM ci_extended_retry_v1 t JOIN ci_concept_reasoning r ON r.id=t.receipt WHERE t.thread=? AND r.thread=t.thread AND r.version=t.version",(thread,)).fetchall()
+                      sessions=db.execute("SELECT start_version,total,candidate FROM ci_extended_session WHERE thread=? ORDER BY start_version",(thread,)).fetchall()
+                      counts=db.execute("SELECT start_version,count(*) FROM ci_extended_assessment WHERE thread=? GROUP BY start_version ORDER BY start_version",(thread,)).fetchall()
+                  data=json.loads((trial/"model-transcript.json").read_text())
+                  records=data["records"]
+                  initial=[]; restarted=[]; retry_offers=[]; second=[]
+                  for record, request, stage, answer in verified_choices(records,before["candidate"],native_base,defer=True):
+                      if answer.get("extended_retry") is True: retry_offers.append(record["ordinal"])
+                      if "extended_review" not in answer: continue
+                      choice=answer["extended_review"]
+                      row=next(r for r in request["utterances"] if r["slot"]==choice["slot"])
+                      item={"ordinal":record["ordinal"],"phase":record["phase"],"request_elapsed_ns":record["request_elapsed_ns"],"review_pass":stage["review_pass"],"visited":stage["visited_roots"],"assessed":stage["explicitly_assessed"],"deferred":stage["deferred_roots"],"event":row["native_event"],"revision":row["source_revision"],"slot":choice["slot"],"kind":choice["kind"]}
+                      if record["phase"]=="initial_process" and choice["kind"]=="defer": initial.append(item)
+                      if record["phase"]=="restart_process": restarted.append(item)
+                      if stage["review_pass"]==2: second.append(item)
+                  assert initial and restarted
+                  assert all((a["event"],a["revision"],a["slot"])==(before["event"],before["revision"],before["slot"]) for a in initial)
+                  next_offer=min(restarted,key=lambda a:a["request_elapsed_ns"])
+                  assert (next_offer["review_pass"],next_offer["visited"],next_offer["assessed"],next_offer["deferred"],next_offer["event"])==(1,DEFER_ORDINAL,DEFER_ORDINAL-1,1,native_base+DEFER_ORDINAL+1)
+                  assert max(a["request_elapsed_ns"] for a in initial)<=next_offer["request_elapsed_ns"]
+                  results[layout]={"first_cut_sha256":hashlib.sha256(cut_bytes).hexdigest(),"final_deferral_identity_and_prefix_verified":True,"first_restart_offer":next_offer,"original_deferral_offers":initial,"durable_retry_rows":retry,"sessions":sessions,"assessment_counts_by_session":counts,"retry_offer_ordinals":retry_offers,"second_pass_verified_offer_count":len(second),"second_pass_first_offer":second[0] if second else None,"deferred_root_revisit_offers":[a for a in second if a["event"]==before["event"]]}
+          output.write_text(json.dumps({"source":"ffeff07f8c9ca174dd9092508b0029f15efbc884","scope":"retained first-cut bytes and persisted historical prefix/deferral identity at final stopped store, plus original verified_choices transport; no independently retained intermediate reopened DB; no full second-pass/adoption credit for failed layouts", "layouts":results},indent=2,sort_keys=True)+"\n")
+          PY
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base/deferred-prefix-readback.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original deferral prefix and restart offer evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
