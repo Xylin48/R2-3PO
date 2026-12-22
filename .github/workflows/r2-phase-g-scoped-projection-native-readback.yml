@@ -1,0 +1,61 @@
+name: Verify exact scoped V40 stopped native projection
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-scoped-projection-native-readback.yml]
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Independently read original pending cut without writes
+        run: |
+          set -euo pipefail
+          source=ffeff07f8c9ca174dd9092508b0029f15efbc884
+          pinned="$RUNNER_TEMP/pinned-native"
+          git worktree add --detach "$pinned" "$source"
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50937447892"
+          archive="$base/raw/original-sqlite-profile.zip"
+          printf '%s  %s\n' 38f5556c630cb8d5f2c30cc77e32d16ef8d702668a1f79a9177f4d116ed257a9 "$archive" | sha256sum -c -
+          export PYTHONPATH="$pinned/tests" BASE="$base" ARCHIVE="$archive"
+          python3 -B - <<'PY'
+          import json,os,zipfile,tarfile,tempfile
+          from pathlib import Path
+          from contextlib import closing
+          from r2_cognitive_layout_fixture import projection_receipt,load_manifest,projection_ro,source_cursor,read_group_tx
+          base=Path(os.environ["BASE"])
+          with tempfile.TemporaryDirectory() as tmp:
+              root=Path(tmp)
+              with zipfile.ZipFile(os.environ["ARCHIVE"]) as z:
+                  (inner,)=[n for n in z.namelist() if n.endswith(".tar.xz")]
+                  with z.open(inner) as stream,tarfile.open(fileobj=stream,mode="r|xz") as tf:
+                      tf.extractall(root,filter="data")
+              report=json.loads((root/"console.log").read_text())
+              t=next(t for t in report["result"]["results"] if t["physical_layout"]=="four-file")
+              (p,)=[p for p in root.rglob("model-transcript.json") if p.parent.name=="four-file-endpoints"]
+              # The archived workspace is the original stopped owner set.
+              candidates=[p.parent.parent for p in p.parent.rglob("episodic.db") if p.parent.name=="cognitive-prepared"]
+              assert len(candidates)==1,candidates
+              workspace=candidates[0]
+              cut=projection_receipt(workspace,verify_current_rows=True)
+              original=t["closed_projection"]
+              assert all(original[k]==v for k,v in cut.items()),(cut,original)
+              split=workspace/"cognitive-prepared"
+              manifest=load_manifest(split)
+              with closing(projection_ro(split/"episodic.db")) as db:
+                  db.execute("BEGIN")
+                  ack=source_cursor(db,manifest)
+                  group=read_group_tx(db,manifest.binding,ack[0])
+                  assert group is not None and group.first==ack[0]+1 and group.last==cut["head"]
+                  events=db.execute("SELECT id,entity,operation FROM main.r2_ci_projection_event_v1 WHERE id BETWEEN ? AND ? ORDER BY id",(group.first,group.last)).fetchall()
+                  out={"source":report["candidate"],"original":original,"verified_cut":cut,"pending":{"first":group.first,"last":group.last,"digest":group.digest.hex(),"event_identity":events}}
+              (base/"native-pending-cut.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base/native-pending-cut.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Independently verify original stopped V40 pending group'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
