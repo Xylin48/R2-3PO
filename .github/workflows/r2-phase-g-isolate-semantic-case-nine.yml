@@ -1,0 +1,143 @@
+name: Isolate original semantic case nine on both sources
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-isolate-semantic-case-nine.yml]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [8790f7f91cd9bec67e5f7e87846119905ad12771, 306d2725f3f6f9ed03667a62575e5e892167f175]
+        sanitize: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Instrument only a disposable copy of the original assertion
+        run: |
+          set -euo pipefail
+          cp tests/cognitive_extended_semantic_runtime.c "$RUNNER_TEMP/original-fixture.c"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/cognitive_extended_semantic_runtime.c")
+          s=p.read_text()
+          old = (
+              "        R2CIExtendedAttention corrupted={0};\n"
+              "        assert(r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted)==1 &&\n"
+              "            corrupted.progress.deferred==12 && corrupted.progress.done==12 &&\n"
+              "            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);"
+          )
+          new = (
+              "        R2CIExtendedProgress dbg_base={0},dbg_cache={0},dbg_cold={0};\n"
+              "        int dbg_base_rc=-99,dbg_cache_rc=-99,dbg_gap_rc=-99,dbg_deferred_rc=-99;\n"
+              "        int64_t dbg_audit_epoch=-1,dbg_cache_epoch=-1,dbg_cache_count=-1;\n"
+              "        int64_t dbg_work_schema=scalar(s.work,\"PRAGMA main.schema_version;\");\n"
+              "        int64_t dbg_index_schema=scalar(s.index,\"PRAGMA main.schema_version;\");\n"
+              "        int64_t dbg_audit_triggers=scalar(s.work,\n"
+              "            \"SELECT count(*) FROM main.sqlite_schema WHERE type='trigger' AND name IN(\"\n"
+              "            \"'ci_extended_deferred_v1_audit_i','ci_extended_deferred_v1_audit_u',\"\n"
+              "            \"'ci_concept_reasoning_source_deferred_audit_u');\");\n"
+              "        assert(!r2_ci_audit_epoch(s.work,t.id,&dbg_audit_epoch));\n"
+              "        char dbg_sql[256];\n"
+              "        assert(snprintf(dbg_sql,sizeof(dbg_sql),\n"
+              "            \"SELECT count(*) FROM ci_extended_progress_cache_v1 WHERE thread=%\" PRId64 \";\",t.id)>0);\n"
+              "        dbg_cache_count=scalar(s.work,dbg_sql);\n"
+              "        assert(snprintf(dbg_sql,sizeof(dbg_sql),\n"
+              "            \"SELECT epoch FROM ci_extended_progress_cache_v1 WHERE thread=%\" PRId64 \";\",t.id)>0);\n"
+              "        if(dbg_cache_count>0) dbg_cache_epoch=scalar(s.work,dbg_sql);\n"
+              "        sql(s.work,\"BEGIN;\");\n"
+              "        dbg_base_rc=r2_ci_extended_progress_base_tx(s.work,t.id,t.version,&clean,&dbg_base);\n"
+              "        dbg_cache=dbg_base;dbg_cold=dbg_base;\n"
+              "        if(dbg_base_rc==1) {\n"
+              "            dbg_cache_rc=r2_ci_extended_progress_cache_read_tx(s.work,t.version,&dbg_cache);\n"
+              "            dbg_gap_rc=r2_ci_extended_gap_progress_tx(s.work,t.version,&dbg_cold);\n"
+              "            dbg_deferred_rc=dbg_gap_rc==0?r2_ci_extended_deferred_progress_tx(s.work,t.version,&dbg_cold):-99;\n"
+              "        }\n"
+              "        sql(s.work,\"ROLLBACK;\");\n"
+              "        R2CIExtendedAttention corrupted={0};\n"
+              "        int dbg_attention_rc=r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted);\n"
+              "        sqlite3_stmt *dbg_tr=NULL;\n"
+              "        assert(sqlite3_prepare_v2(s.index,\"SELECT rowid,name,sql FROM main.sqlite_schema WHERE type='trigger' AND tbl_name='ci_source_revision' ORDER BY rowid;\",-1,&dbg_tr,NULL)==SQLITE_OK);\n"
+              "        while(sqlite3_step(dbg_tr)==SQLITE_ROW) {\n"
+              "            fprintf(stderr,\"DIAG_TRIGGER rowid=%\" PRId64 \" name=%s sql=%s\",(int64_t)sqlite3_column_int64(dbg_tr,0),(const char*)sqlite3_column_text(dbg_tr,1),(const char*)sqlite3_column_text(dbg_tr,2)); fputc(10,stderr);\n"
+              "        }\n"
+              "        assert(sqlite3_finalize(dbg_tr)==SQLITE_OK);\n"
+              "        sqlite3_stmt *dbg_pn=NULL;\n"
+              "        assert(sqlite3_prepare_v2(s.index,\"SELECT kind,ref,serial,0 FROM ci_revision_epoch_pending ORDER BY kind,ref,serial;\",-1,&dbg_pn,NULL)==SQLITE_OK);\n"
+              "        while(sqlite3_step(dbg_pn)==SQLITE_ROW) {\n"
+              "            fprintf(stderr,\"DIAG_PENDING kind=%d ref=%\" PRId64 \" serial=%\" PRId64 \" after=%\" PRId64,sqlite3_column_int(dbg_pn,0),(int64_t)sqlite3_column_int64(dbg_pn,1),(int64_t)sqlite3_column_int64(dbg_pn,2),(int64_t)sqlite3_column_int64(dbg_pn,3)); fputc(10,stderr);\n"
+              "        }\n"
+              "        assert(sqlite3_finalize(dbg_pn)==SQLITE_OK);\n"
+              "        sqlite3_stmt *dbg_df=NULL;\n"
+              "        assert(sqlite3_prepare_v2(s.work,\"SELECT * FROM ci_extended_deferred_v1 WHERE thread=?1;\",-1,&dbg_df,NULL)==SQLITE_OK);\n"
+              "        assert(sqlite3_bind_int64(dbg_df,1,t.id)==SQLITE_OK);\n"
+              "        while(sqlite3_step(dbg_df)==SQLITE_ROW) {\n"
+              "            fprintf(stderr,\"DIAG_DEFERRED_ROW\");\n"
+              "            for(int di=0;di<sqlite3_column_count(dbg_df);++di) fprintf(stderr,\" %s=%s\",sqlite3_column_name(dbg_df,di),sqlite3_column_text(dbg_df,di)?(const char*)sqlite3_column_text(dbg_df,di):\"NULL\");\n"
+              "            fputc(10,stderr);\n"
+              "        }\n"
+              "        assert(sqlite3_finalize(dbg_df)==SQLITE_OK);\n"
+              "        sql(s.work,\"BEGIN;\");\n"
+              "        int dbg_seal_one=dbg_base_rc==1?r2_ci_extended_deferral_rationales_tx(s.work,&dbg_cold,11,1):-99;\n"
+              "        fprintf(stderr,\"DIAG_SEAL ordinal12_rc=%d fence=%\" PRId64,dbg_seal_one,dbg_cold.deferred_fence); fputc(10,stderr);\n"
+              "        sql(s.work,\"ROLLBACK;\");\n"
+              "        fprintf(stderr,\n"
+              "            \"DIAG_E052 thread=%\" PRId64 \" old_ref=%\" PRId64 \" new_ref=%\" PRId64 \" native=%d \"\n"
+              "            \"audit_epoch=%\" PRId64 \" cache_epoch=%\" PRId64 \" cache_count=%\" PRId64 \" \"\n"
+              "            \"work_schema=%\" PRId64 \" index_schema=%\" PRId64 \" audit_triggers=%\" PRId64 \" \"\n"
+              "            \"base_rc=%d cache_rc=%d cold_gap_rc=%d cold_deferred_rc=%d attention_rc=%d \"\n"
+              "            \"done=%\" PRId64 \" deferred=%\" PRId64 \" deferred_after=%\" PRId64 \" traversed_after=%\" PRId64 \" next_ref=%\" PRId64 \"\\n\",\n"
+              "            t.id,old_ref,new_ref,native,dbg_audit_epoch,dbg_cache_epoch,dbg_cache_count,\n"
+              "            dbg_work_schema,dbg_index_schema,dbg_audit_triggers,dbg_base_rc,dbg_cache_rc,dbg_gap_rc,dbg_deferred_rc,\n"
+              "            dbg_attention_rc,corrupted.progress.done,corrupted.progress.deferred,corrupted.progress.deferred_after,\n"
+              "            corrupted.progress.traversed_after,corrupted.next.ref);\n"
+              "        assert(dbg_attention_rc==1 && corrupted.progress.deferred==12 && corrupted.progress.done==12 &&\n"
+              "            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);"
+          )
+          if s.count(old)!=1:
+              raise SystemExit("expected exactly one target assertion, found " + str(s.count(old)))
+          s=s.replace(old,new)
+          full="    assert(!run(1) && !run(2) && !run(0) && !run(3) && !run(4) && !run(5) && !run(6) && !run(7) && !run(8) && !run(9) && !run(10));"
+          assert s.count(full)==1
+          s=s.replace(full,"    assert(!run(9));")
+          p.write_text(s)
+          PY
+          git diff -- tests/cognitive_extended_semantic_runtime.c > "$RUNNER_TEMP/diagnostic.patch"
+          test -s "$RUNNER_TEMP/diagnostic.patch"
+      - name: Install exact native fixture build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Execute the original semantic fixture with original assembly and flags
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/r2-epoch-cache-diagnostic"
+          mkdir -p "$stage/fixtures"
+          git rev-parse HEAD > "$stage/source-revision"
+          cp "$RUNNER_TEMP/original-fixture.c" "$stage/original-fixture.c"
+          cp "$RUNNER_TEMP/diagnostic.patch" "$stage/diagnostic.patch"
+          flags=()
+          if [[ '${{ matrix.sanitize }}' == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --output-dir "$stage/fixtures" \
+            --only cognitive_extended_semantic_runtime 2>&1 | tee "$stage/fixtures.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\\n' "$status" > "$stage/fixture-exit-status"
+          exit "$status"
+      - name: Retain exact diagnostic values and source diff
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-case-nine-${{ matrix.source }}-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/r2-epoch-cache-diagnostic
