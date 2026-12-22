@@ -1,0 +1,171 @@
+name: Run remaining original one-file full and deferred review cases
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-source-interleave-remaining-one-file.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-case:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: full-review
+            layout: one-file
+            mode: san
+          - scenario: deferred-review
+            layout: one-file
+            mode: ordinary
+          - scenario: deferred-review
+            layout: one-file
+            mode: san
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: f834f382134c349008e367ad8ebef859e733a174
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Execute unchanged original trial functions on exact archived candidate
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          LAYOUT: ${{ matrix.layout }}
+          MODE: ${{ matrix.mode }}
+          R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-individual
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f834f382134c349008e367ad8ebef859e733a174
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_ci_single_file_scheduler_experiment.h)" = c430562f5e71465ae8295e7c9edcdf2154b2b16d
+          mkdir -p "$R2_EVIDENCE_DIR/run" "$R2_EVIDENCE_DIR/candidate"
+          git archive HEAD | tar -x -C "$R2_EVIDENCE_DIR/candidate"
+          git rev-parse HEAD > "$R2_EVIDENCE_DIR/revision"
+          python3 --version
+          cc --version
+          pkg-config --modversion sqlite3 libpulse libpulse-simple libcurl json-c openssl
+          cat > "$R2_EVIDENCE_DIR/execute-individual.py" <<'PY'
+          from pathlib import Path
+          import json, os, sys
+          from types import SimpleNamespace
+          import r2_cognitive_mixed_adoption_matrix as m
+          
+          base = Path(sys.argv[1]).resolve()
+          revision, scenario, layout, mode = sys.argv[2:]
+          sanitize = mode == "san"
+          assert __debug__ and scenario in ("full-review", "deferred-review")
+          assert layout in ("one-file", "four-file") and mode in ("ordinary", "san")
+          assert m.fixture.REPO.parent == base.parent and base.is_dir() and not any(base.iterdir())
+          boundary, corrected = m.SCENARIOS[scenario]
+          assert (boundary, corrected) == (6, False)
+          args = SimpleNamespace(boundary=boundary, installed_native=True,
+              correct_before_publication=corrected, feedback_revision=not corrected,
+              source_fault=scenario if corrected else None, defer_review=scenario == "deferred-review",
+              crowd_recall=not corrected, history=4096, turns=32, interval=.5, wait_seconds=900)
+          journal = base / "individual.jsonl"
+          m.append_receipt(journal, {"status":"started", "revision":revision, "sanitize":sanitize,
+              "scenario":scenario, "layout":layout, "history":4096, "turns":32, "interval":.5,
+              "wait_seconds":900, "scope":"original single layout; not a matched comparison"})
+          server = thread = None
+          try:
+              server, thread = m.fixture.serve()
+              url = f"http://127.0.0.1:{server.server_port}"
+              common = m.prepare_common(base / f"common-{boundary}", url, boundary, sanitize)
+              (base / scenario).mkdir()
+              trial_root = base / scenario / layout
+              trial = m.run_trial(trial_root, common, layout, url, args, sanitize)
+              m.verify_common(common)
+              # Original run_trial verifies retained native owners and full transcript.
+              # Additional per-layout predicates from original compare_trials, excluding
+              # ONLY cross-layout comparison, which this individual run cannot claim.
+              assert trial["physical_layout"] == trial["trial"] == layout and trial["enabled"] is True
+              assert m.valid_reasoning_observation(trial.get("model_observation"), strict=True)
+              assert m.valid_semantic_backlog(trial.get("semantic_backlog"), layout, True)
+              assert tuple(trial["terminal"]) == (m.APPLIED, 1, 53)
+              recall, feedback, disputed = (trial[k] for k in ("foreground_recall_receipt", "feedback_revision_receipt", "disputed_followup"))
+              assert recall and feedback and disputed
+              assert (recall["candidate"], recall["result"]) == (disputed["candidate"], disputed["result"])
+              assert feedback["event"] == recall["event"] and disputed["event"] != recall["event"]
+              review = trial["full_host_review"]
+              assert review and review["assessments"] == 53 and review["synthesis_pages"] == 27
+              assert len(review["roots"]) == 53 and len(review["synthesis_ranges"]) == 27
+              assert review["candidate"] == recall["candidate"]
+              assert m.has_completed_review_offer(trial["model_observation"], review["candidate"], 53,
+                  deferred=args.defer_review)
+              if args.defer_review:
+                  retry = review["retry"]
+                  assert retry and retry["first_pass_assessments"] == 52 and retry["first_pass_deferrals"] == 1
+                  assert retry["prior_dispositions_revisited"] == 53
+                  assert [retry["deferred_event"], retry["deferred_revision"]] == review["roots"][16]
+                  cut = review["restart_cut"]
+                  assert cut and cut["before_stop"] == cut["reopened"]
+                  assert cut["before_stop"]["event"] == retry["deferred_event"]
+                  assert cut["before_stop"]["revision"] == retry["deferred_revision"]
+                  assert cut["before_stop"]["receipt"] == retry["deferral_receipt"]
+                  assert len(cut["before_stop"]["assessed_prefix"]) == 16
+                  assert cut["next_native_event"] == retry["deferred_event"] + 1
+                  assert [cut["next_native_event"], cut["next_revision"]] == review["roots"][17]
+                  import math
+                  elapsed = cut["deferral_offer_to_restart_offer_ms"]
+                  assert type(elapsed) in (int,float) and math.isfinite(elapsed) and elapsed >= 0
+                  timing = retry["timing"]
+                  names = ("deferred_revisit_lower_ms", "deferred_revisit_upper_ms",
+                           "first_to_adoption_offer_ms", "retry_offer_to_revisit_ms")
+                  assert all(type(timing[k]) in (int,float) and math.isfinite(timing[k]) and timing[k] >= 0 for k in names)
+                  assert timing[names[3]] <= timing[names[0]] <= timing[names[1]] <= timing[names[2]]
+              else:
+                  assert review.get("retry") is None
+              assert not trial["progress"]["cohorts"]["foreground"]["remaining"]
+              if layout == "four-file":
+                  cut = trial["closed_projection"]
+                  assert cut and cut["acknowledged"] == cut["applied"] == cut["head"]
+                  assert cut["ack_digest"] == cut["applied_digest"]
+              m.verify_retained_native(trial_root, trial, boundary, None)
+              m.verify_trial_transcript(trial_root, trial, full_review=True, defer_review=args.defer_review, malformed=False)
+          except BaseException as error:
+              m.append_receipt(journal, {"status":"failed", "type":type(error).__name__, "message":str(error)})
+              raise
+          finally:
+              if server is not None:
+                  try:
+                      server.shutdown()
+                  finally:
+                      server.server_close()
+                      thread.join(timeout=3)
+                      if thread.is_alive():
+                          raise RuntimeError("fixture model server did not terminate")
+          m.append_receipt(journal, {"status":"passed","revision":revision,"scenario":scenario,"layout":layout,
+              "scope":"original individual case; cross-layout comparison not executed"})
+          PY
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          cd "$R2_EVIDENCE_DIR/candidate"
+          export PYTHONPATH="$PWD/tests"
+          set +e
+          python3 -B "$R2_EVIDENCE_DIR/execute-individual.py" "$R2_EVIDENCE_DIR/run" f834f382134c349008e367ad8ebef859e733a174 "$SCENARIO" "$LAYOUT" "$MODE" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          exit "$status"
+      - name: Preserve complete stopped workspace including sealed hidden witnesses
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r2-individual"
+          tar -cJf "$RUNNER_TEMP/r2-individual-full.tar.xz" revision execute-individual.py console.log exit-status run
+          sha256sum "$RUNNER_TEMP/r2-individual-full.tar.xz"
+      - name: Preserve exact individual case
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interleave-original-${{ matrix.scenario }}-${{ matrix.layout }}-${{ matrix.mode }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/r2-individual-full.tar.xz
