@@ -1,4 +1,4 @@
-name: Verify exact reasoning owned read artifacts
+name: Independently retain selection prefix regression and refusal evidence
 on:
   push:
     branches: [phase-g/evidence-8720]
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Verify pinned source and original execution records
+      - name: Authenticate exact ordinary and sanitized artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -38,11 +38,8 @@ jobs:
           from pathlib import Path
           import hashlib,json,re,subprocess,sys,zipfile
           base,pinned=map(Path,sys.argv[1:])
-          expected={"tests/r2_ci_single_file_selection_experiment.h":"c97be5d99af0c4bc74e655db4abc5b390e7e35ad","tests/r2_ci_single_file_reasoning_experiment.h":"fd8e407ba4c94ff197f5013a2fed41d7880c1d4f"}
-          for path,sha in expected.items():
-              assert subprocess.check_output(["git","hash-object",path],cwd=pinned).decode().strip()==sha
           cases={}
-          source_diff=None
+          source_diff=probe_diff=None
           for mode in ("ordinary","sanitizer"):
               p=base/"raw"/(mode+".zip")
               with zipfile.ZipFile(p) as z:
@@ -50,21 +47,24 @@ jobs:
                   assert z.read("source-revision").strip()==b"780fe385c2a23206a5143a5c8ae2280ae6de7a9d"
                   assert z.read("fixture-exit-status").strip()==z.read("host-build-exit-status").strip()==b"0"
                   log=z.read("fixtures.log").decode()
-                  names=("binding",)
-                  for name in names:
-                      assert f"PASS cognitive_single_file_{name}_runtime" in log
-                      assert f"FAIL cognitive_single_file_{name}_runtime" not in log
-                  assert "Passed 1/1 execution jobs; 0 failed, 0 blocked" in log
-                  a=z.read("source.diff")
-                  if source_diff is None: source_diff=a
-                  else: assert a==source_diff
+                  assert "PASS owned-prefix changed token, catalog and released transaction refusal" in log
+                  assert "PASS cognitive_single_file_binding_runtime" in log
+                  assert "FAIL cognitive_single_file_binding_runtime" not in log
+                  for journal in ("DELETE","WAL"):
+                      assert f"PASS single-file extended/{journal}: prefix, verification, publication refusal, ACK refusal, reopen replay" in log
+                  a,b=z.read("source.diff"),z.read("added-refusal-probe.diff")
+                  if source_diff is None: source_diff,probe_diff=a,b
+                  else: assert (a,b)==(source_diff,probe_diff)
                   h=re.search(r"STRICT SINGLE HOST BUILD ([0-9a-f]{64})",z.read("host-build.log").decode())
                   assert h
-                  cases[mode]={"archive_sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"host_sha256":h.group(1),"fixture_passes":list(names)}
+                  cases[mode]={"archive_sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"host_sha256":h.group(1),"fixture_sha256":hashlib.sha256(z.read("fixtures/bin/cognitive_single_file_binding_runtime")).hexdigest(),"refusal":"changed token and catalog, transaction released, original binding restored"}
+          assert subprocess.check_output(["git","hash-object","tests/r2_ci_single_file_selection_experiment.h"],cwd=pinned).strip()==b"c97be5d99af0c4bc74e655db4abc5b390e7e35ad"
+          assert subprocess.check_output(["git","hash-object","tests/r2_ci_single_file_reasoning_experiment.h"],cwd=pinned).strip()==b"fd8e407ba4c94ff197f5013a2fed41d7880c1d4f"
           (base/"source.diff").write_bytes(source_diff)
-          (base/"readback.json").write_text(json.dumps({"source":"780fe385c2a23206a5143a5c8ae2280ae6de7a9d","run":50963969265,"scope":"original single-file owner fixture; no original workload pass","cases":cases,"source_blobs":expected},indent=2,sort_keys=True)+"\n")
+          (base/"added-refusal-probe.diff").write_bytes(probe_diff)
+          (base/"readback.json").write_text(json.dumps({"source":"780fe385c2a23206a5143a5c8ae2280ae6de7a9d","run":50963969265,"scope":"original scoped fixture and added refusal checks; no new full-workload credit","cases":cases},indent=2,sort_keys=True)+"\n")
           PY
           git add "$base"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain pinned single-file selection owner regression artifacts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain selection prefix original regression and refusal evidence'
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
           git push origin HEAD:refs/heads/phase-g/evidence-8720
