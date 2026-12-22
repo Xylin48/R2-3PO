@@ -1,0 +1,48 @@
+name: Preserve isolated audit repair first divergence archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-reopen-epoch-repair.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and retain exact failed regression archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/reopen-epoch-repair-51107619011"
+          mkdir -p "$dest/raw" "$RUNNER_TEMP/r2-epoch-regression"
+          cd "$RUNNER_TEMP/r2-epoch-regression"
+          : > "$dest/archive-manifest.txt"
+          while read -r mode id size digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$mode.zip"
+            test "$(wc -c < "$mode.zip")" -eq "$size"
+            printf '%s  %s\n' "$digest" "$mode.zip" | sha256sum -c -
+            unzip -tq "$mode.zip"
+            test "$(unzip -p "$mode.zip" source-revision)" = 6d20790205f62fccdb50f2720e3bf9d03ca40ca2
+            test "$(unzip -p "$mode.zip" fixture-exit-status)" = 1
+            unzip -p "$mode.zip" fixtures.log > "$dest/$mode.log"
+            grep -F 'PASS cognitive_concept_continuation_runtime' "$dest/$mode.log"
+            grep -F 'PASS cognitive_consolidation_runtime' "$dest/$mode.log"
+            grep -F 'PASS cognitive_extended_inventory_runtime' "$dest/$mode.log"
+            grep -F 'cognitive_extended_semantic_runtime.c:1959:' "$dest/$mode.log"
+            grep -F 'Passed 3/4 execution jobs; 1 failed, 0 blocked' "$dest/$mode.log"
+            cp "$mode.zip" "$dest/raw/"
+            printf '%s %s %s %s %s\n' "$mode" "$id" "$size" "$digest" 6d20790205f62fccdb50f2720e3bf9d03ca40ca2 >> "$dest/archive-manifest.txt"
+          done <<'ARTIFACTS'
+          ordinary 17568226631 1109065 d7e645f4e0c72ed07c36907b4fabb428a551242b9858384bfe5d4a18ba533a37
+          sanitized 17566504300 2301388 698800266b8e1377dfcae2ba283d3407ba3239abbb1073ef27c6778a53184ad7
+          ARTIFACTS
+          test "$(wc -l < "$dest/archive-manifest.txt")" -eq 2
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve exact isolated audit repair failure archives'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
