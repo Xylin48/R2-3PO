@@ -273,9 +273,14 @@ static inline int r2_ci_single_file_process_claim(sqlite3 *db,const R2CISingleFi
     R2CISingleClaimBinding binding={expected,job,owner};
     int64_t episode=0;
     R2CIRevision replacement={0};
+    /* The claim predicate authenticates the complete layout before reading
+     * the exact job and owner. Use it as the combined layout predicate,
+     * retaining the generic target check without repeating the same catalog.
+     * Independent layout checks also require the current claim. No witness
+     * crosses a native owner callback or SQLite transaction boundary. */
     R2CIBindResult rc=r2_ci_bind_turn_result_using(db,&expected->lineage.target,&job->input,
         read,context,&episode,follow_revision?&replacement:NULL,
-        r2_ci_single_file_index_layout,expected,r2_ci_single_file_claim_bound,&binding);
+        r2_ci_single_file_claim_bound,&binding,NULL,NULL);
     R2CISingleOwnedPrefix cut={0};
     if(rc==R2_CI_BIND_ERROR || r2_ci_single_file_begin_prefix(db,expected,&cut)) return -1;
     int64_t committed=0,confirmed=0;

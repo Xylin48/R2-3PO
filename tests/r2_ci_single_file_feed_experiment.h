@@ -25,10 +25,11 @@ static inline R2CIFeedResult r2_ci_single_file_feed_select(sqlite3 *db,const R2C
 {
     if(!out) return R2_CI_FEED_ERROR;
     *out=0;
-    if(!bounds || r2_ci_single_file_begin_write(db,expected)) return R2_CI_FEED_ERROR;
+    R2CISingleOwnedPrefix cut={0};
+    if(!bounds || r2_ci_single_file_begin_prefix(db,expected,&cut)) return R2_CI_FEED_ERROR;
     int64_t id=0;
     R2CIFeedResult n=r2_ci_turn_feed_select_using_tx(db,&expected->lineage.queue,bounds,
-        r2_ci_single_file_index_layout,expected,r2_ci_single_file_index_layout,expected,&id);
+        r2_ci_single_file_owned_prefix_layout,&cut,r2_ci_single_file_owned_prefix_layout,&cut,&id);
     if(r2_ci_single_file_finish_write(db,expected,n!=R2_CI_FEED_ERROR)) return R2_CI_FEED_ERROR;
     if(n==R2_CI_FEED_ATTACH) *out=id;
     return n;
@@ -93,12 +94,13 @@ static inline int r2_ci_single_file_scan_step(sqlite3 *db,const R2CISingleFileEx
     if(s.done) return 1;
     R2CISingleScanVisit visit={db,expected,read,discovery,source};
     R2CITurnObservation observed={0};
+    R2CISingleOwnedPrefix cut={0};
     if(r2_ci_turn_scan_observe(db,&s,r2_ci_single_file_scan_read_bound,&visit,
         r2_ci_single_file_scan_visit,&visit,&observed) ||
-        r2_ci_single_file_begin_write(db,expected)) return -1;
+        r2_ci_single_file_begin_prefix(db,expected,&cut)) return -1;
     int ok=!r2_ci_turn_scan_checkpoint_using_tx(db,&s,observed.next,observed.done,observed.gap,
-        &expected->lineage.queue,1,r2_ci_single_file_index_layout,expected,
-        r2_ci_single_file_index_layout,expected);
+        &expected->lineage.queue,1,r2_ci_single_file_owned_prefix_layout,&cut,
+        r2_ci_single_file_owned_prefix_layout,&cut);
     return r2_ci_single_file_finish_write(db,expected,ok)?-1:observed.done;
 }
 
