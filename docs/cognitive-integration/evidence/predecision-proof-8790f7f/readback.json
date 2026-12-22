@@ -1,0 +1,207 @@
+{
+  "cases": {
+    "original-0": {
+      "archive_sha256": "1ed03b5d02bcd30dacd3bead900984a01aad06e6698332e751b46b2602bc3c2e",
+      "counts": [
+        {
+          "knowledge": 14,
+          "mode": "deny",
+          "source": 4,
+          "status": -1,
+          "units": 4
+        },
+        {
+          "knowledge": 14,
+          "mode": "normal",
+          "source": 4,
+          "status": 1,
+          "units": 160
+        },
+        {
+          "knowledge": 14,
+          "mode": "normal",
+          "source": 4,
+          "status": 2,
+          "units": 322
+        },
+        {
+          "knowledge": 24,
+          "mode": "normal",
+          "source": 4,
+          "status": 3,
+          "units": 4
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 4,
+          "units": 2
+        },
+        {
+          "knowledge": 0,
+          "mode": "yield",
+          "source": 0,
+          "status": 5,
+          "units": 2
+        }
+      ],
+      "fixture_sha256": "1f8dd90a27551ba8e5120dcbb35a66e9fdb91766025f4ca4629a17ab6f0f5e65",
+      "host_sha256": "cd173182bd025d4a714cbfe25c71abb001fe85e8a5db6a9cb683e823dc5c1110",
+      "source_blob": "80fed04326c6c73d60caf9d2d65df5027b1ae5b6"
+    },
+    "original-1": {
+      "archive_sha256": "8e894f83befc0c7919179c729367ed537668be462103bc430412152ab01ce6ea",
+      "counts": [
+        {
+          "knowledge": 14,
+          "mode": "deny",
+          "source": 4,
+          "status": -1,
+          "units": 4
+        },
+        {
+          "knowledge": 14,
+          "mode": "normal",
+          "source": 4,
+          "status": 1,
+          "units": 160
+        },
+        {
+          "knowledge": 14,
+          "mode": "normal",
+          "source": 4,
+          "status": 2,
+          "units": 322
+        },
+        {
+          "knowledge": 24,
+          "mode": "normal",
+          "source": 4,
+          "status": 3,
+          "units": 4
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 4,
+          "units": 2
+        },
+        {
+          "knowledge": 0,
+          "mode": "yield",
+          "source": 0,
+          "status": 5,
+          "units": 2
+        }
+      ],
+      "fixture_sha256": "9cda0eddee9f2f4f8bfa76b04359cf517f850f0f7747ff7c3e8ccd9a8eb07d58",
+      "host_sha256": "1181b5a2256247a0166b171eba7033800eb53e429138c006cdf2a5adda0ae49f",
+      "source_blob": "80fed04326c6c73d60caf9d2d65df5027b1ae5b6"
+    },
+    "scoped-0": {
+      "archive_sha256": "f611d74923f7d2bd00054037e1bbd413d4b38d42720cb80ef298555fde7d27ee",
+      "counts": [
+        {
+          "knowledge": 3,
+          "mode": "deny",
+          "source": 4,
+          "status": -1,
+          "units": 4
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 1,
+          "units": 160
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 2,
+          "units": 322
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 3,
+          "units": 4
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 4,
+          "units": 2
+        },
+        {
+          "knowledge": 0,
+          "mode": "yield",
+          "source": 0,
+          "status": 5,
+          "units": 2
+        }
+      ],
+      "fixture_sha256": "8d6465d4e07556daff33e61280d5809417faa63b072899966dad8531f7a62785",
+      "host_sha256": "abcc830e9c60f56fc53476e48a3896763d85d5dd14144a0e96a952ec365ba633",
+      "source_blob": "8f4eb9412318d8757e0214205cbdb8a0ff78a83c"
+    },
+    "scoped-1": {
+      "archive_sha256": "f98993e723e21346ce3b2479b10cbad0f8ebf9cbf79ff37132f12d4da38f4a73",
+      "counts": [
+        {
+          "knowledge": 3,
+          "mode": "deny",
+          "source": 4,
+          "status": -1,
+          "units": 4
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 1,
+          "units": 160
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 2,
+          "units": 322
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 3,
+          "units": 4
+        },
+        {
+          "knowledge": 3,
+          "mode": "normal",
+          "source": 4,
+          "status": 4,
+          "units": 2
+        },
+        {
+          "knowledge": 0,
+          "mode": "yield",
+          "source": 0,
+          "status": 5,
+          "units": 2
+        }
+      ],
+      "fixture_sha256": "93fccbff93c06ce2bb20eac141c6ae1b109ab073c60eef69fd431d1d9eb1223e",
+      "host_sha256": "cb2f8909d1ab13423313b370e978f3775663f25691f6bb0ef42cf130aab7265b",
+      "source_blob": "8f4eb9412318d8757e0214205cbdb8a0ff78a83c"
+    }
+  },
+  "run": 50955952311,
+  "scope": "original fixture assertions preserved; isolated source experiment only; no full workload timing or gate credit",
+  "source": "8790f7f91cd9bec67e5f7e87846119905ad12771"
+}

@@ -1,0 +1,51 @@
+diff --git a/tests/cognitive_prepared_extended_build_runtime.c b/tests/cognitive_prepared_extended_build_runtime.c
+index 07cd829..f283735 100644
+--- a/tests/cognitive_prepared_extended_build_runtime.c
++++ b/tests/cognitive_prepared_extended_build_runtime.c
+@@ -49,6 +49,16 @@ static int pending_ownership(void)
+     if(!ok) (void)r2_ci_prepared_rollback_owned(db);
+     return sqlite3_close(db)==SQLITE_OK && ok?0:2;
+ }
++static int trace_catalog(unsigned kind,void *context,void *stmt,void *detail)
++{
++    (void)detail;
++    if(kind==SQLITE_TRACE_STMT) {
++        const char *query=sqlite3_sql(stmt);
++        if(query && !strcmp(query,"SELECT type,name,tbl_name,sql FROM main.sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name;"))
++            (*(int *)context)++;
++    }
++    return 0;
++}
+ int main(int argc,char **argv)
+ {
+     if(argc==2 && !strcmp(argv[1],"--pending-ownership")) return pending_ownership();
+@@ -64,9 +74,15 @@ int main(int argc,char **argv)
+     if(r2_ci_prepared_connections_open_semantic_native(&p,paths,dir,argv[1],quota,&binding)) return 2;
+     if(!strcmp(mode,"deny")) sqlite3_commit_hook(p.work,deny,NULL);
+     else if(strcmp(mode,"normal") && strcmp(mode,"yield")) return 2;
++    int source_scans=0,knowledge_scans=0;
++    if(sqlite3_trace_v2(p.episodic,SQLITE_TRACE_STMT,trace_catalog,&source_scans)!=SQLITE_OK ||
++        sqlite3_trace_v2(p.knowledge,SQLITE_TRACE_STMT,trace_catalog,&knowledge_scans)!=SQLITE_OK) return 2;
+     R2CIExtendedOffer offer={0};
+     R2CIPreparedExtendedBuildStatus status=r2_ci_prepared_extended_build_step(&p,quota,thread,version,
+         !strcmp(mode,"yield")?deny:NULL,NULL,&offer);
++    if(sqlite3_trace_v2(p.episodic,0,NULL,NULL)!=SQLITE_OK ||
++        sqlite3_trace_v2(p.knowledge,0,NULL,NULL)!=SQLITE_OK) return 2;
++    fprintf(stderr,"[R2 predecision catalog] mode=%s status=%d source=%d knowledge=%d\n",mode,status,source_scans,knowledge_scans);
+     sqlite3_commit_hook(p.work,NULL,NULL);
+     if(!r2_ci_prepared_aux_connections(&p)) return 2;
+     if(status==R2_CI_PREPARED_EXT_BUILD_OFFER) {
+diff --git a/tests/r2_cognitive_prepared_knowledge_lane_runtime.py b/tests/r2_cognitive_prepared_knowledge_lane_runtime.py
+index a314d90..8239094 100644
+--- a/tests/r2_cognitive_prepared_knowledge_lane_runtime.py
++++ b/tests/r2_cognitive_prepared_knowledge_lane_runtime.py
+@@ -21,6 +21,9 @@ from r2_cognitive_prepared_cut_verification import rows_hash, schema_hash, check
+ def invoke(args):
+     p = subprocess.run(args, capture_output=True, text=True, timeout=180)
+     assert p.returncode == 0, (args, p.returncode, p.stdout, p.stderr)
++    for line in p.stderr.splitlines():
++        if line.startswith("[R2 predecision catalog] "):
++            print(line,flush=True)
+     return p.stdout.strip()
+ 
+ 
