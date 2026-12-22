@@ -259,9 +259,9 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_step_mode(R2C
     R2CIConceptSelection *s=&v->selection;
     R2CIConceptRefreshResult n=r2_ci_single_file_selection_current(v);
     if(n==R2_CI_CONCEPT_REFRESH_PROGRESS) {
-        n=r2_ci_concept_refresh_step_feedback_using(v->db,&s->refresh,NULL,NULL,read,source,
+        n=r2_ci_concept_refresh_step_feedback_layout(v->db,&s->refresh,NULL,NULL,read,source,
             r2_ci_single_file_selection_layout,v,feedback?r2_ci_single_file_concept_feedback:NULL,
-            feedback?&v->expected:NULL);
+            feedback?&v->expected:NULL,1);
         R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
         if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) n=current;
         else if(n==R2_CI_CONCEPT_REFRESH_COMPLETE) {
@@ -290,7 +290,7 @@ static inline R2CIConceptRefreshResult r2_ci_single_file_selection_payload(const
     if(n!=R2_CI_CONCEPT_REFRESH_PROGRESS) return n;
     const R2CIConceptSelection *s=&v->selection;
     n=r2_ci_concept_refresh_payload_using_finish(v->db,&s->refresh,&s->review,position,read,source,
-        r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,out);
+        r2_ci_single_file_selection_layout,v,r2_ci_single_file_selection_finish_read,1,out);
     R2CIConceptRefreshResult current=r2_ci_single_file_selection_current(v);
     if(current!=R2_CI_CONCEPT_REFRESH_PROGRESS) {r2_evidence_scoped_release(out);return current;}
     return n;
