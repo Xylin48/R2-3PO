@@ -1,0 +1,82 @@
+name: Independently retain refresh-read regression and refusal evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-single-refresh-read.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate exact ordinary and sanitized artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/single-refresh-read-8790f7f
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17557384671 2982929 4304a821dab5882d1740c093344282261d9f0f3e2de72b1468cb6e141494a7c4 ordinary
+          17558716126 5303763 d240fc325661f3c4dc31a34589aa20d64e00c8d366993bf95764bd78b5e733de sanitizer
+          ARTIFACTS
+          git fetch --depth=1 origin 277254c2e08a27c657b24a028d36021c8256c004 780fe385c2a23206a5143a5c8ae2280ae6de7a9d
+          git worktree add --detach "$RUNNER_TEMP/pinned" 277254c2e08a27c657b24a028d36021c8256c004
+          python3 -B - "$base" "$RUNNER_TEMP/pinned" <<'PY'
+          from pathlib import Path
+          import hashlib,json,re,subprocess,sys,zipfile
+          base,pinned=map(Path,sys.argv[1:])
+          cases={}
+          source_diff=probe_diff=None
+          parent="780fe385c2a23206a5143a5c8ae2280ae6de7a9d"
+          expected_paths=["r2_ci_concept_refresh.h","tests/r2_ci_single_file_selection_experiment.h"]
+          def git(*args):
+              return subprocess.check_output(["git",*args],cwd=pinned)
+          assert b"parent "+parent.encode()+b"\n" in git("cat-file","commit","HEAD").split(b"\n\n",1)[0]+b"\n"
+          assert git("diff","--name-only",parent,"HEAD").decode().splitlines()==expected_paths
+          expected_diff=git("diff",parent,"HEAD","--",*expected_paths)
+          host={"ordinary":"7b1d83b4f3a5436ab9eebaa4629a174fa56ae5c049fb6fb99f6565718c70731c",
+                "sanitizer":"9cfae8978ca46a33f616522e2c32f25ddeae2f0b06759afb2543996021079485"}
+          for mode in ("ordinary","sanitizer"):
+              p=base/"raw"/(mode+".zip")
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  assert z.read("source-revision").strip()==b"277254c2e08a27c657b24a028d36021c8256c004"
+                  assert z.read("fixture-exit-status").strip()==z.read("host-build-exit-status").strip()==b"0"
+                  log=z.read("fixtures.log").decode()
+                  assert "PASS owned-prefix changed token, catalog and released transaction refusal" in log
+                  assert "PASS cognitive_single_file_binding_runtime" in log
+                  assert "FAIL cognitive_single_file_binding_runtime" not in log
+                  for journal in ("DELETE","WAL"):
+                      assert f"PASS single-file extended/{journal}: prefix, verification, publication refusal, ACK refusal, reopen replay" in log
+                  a,b=z.read("source.diff"),z.read("added-refusal-probe.diff")
+                  if source_diff is None: source_diff,probe_diff=a,b
+                  else: assert (a,b)==(source_diff,probe_diff)
+                  h=re.search(r"STRICT SINGLE HOST BUILD ([0-9a-f]{64})",z.read("host-build.log").decode())
+                  assert h and h.group(1)==host[mode]
+                  assert a==expected_diff
+                  assert b.count(b'diff --git ')==1 and b'tests/cognitive_single_file_binding_runtime.c' in b
+                  assert b'verify_owned_prefix_refusal' in b and b'randomblob(16)' in b and b'r2_prefix_fault_probe' in b
+                  cases[mode]={"archive_sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"host_sha256":h.group(1),"fixture_sha256":hashlib.sha256(z.read("fixtures/bin/cognitive_single_file_binding_runtime")).hexdigest(),"refusal":"changed token and catalog, transaction released, original binding restored"}
+          assert subprocess.check_output(["git","hash-object","tests/r2_ci_single_file_selection_experiment.h"],cwd=pinned).strip()==b"5c6c7b0e335529e2ca246792ffe2d2756d88a939"
+          assert subprocess.check_output(["git","hash-object","r2_ci_concept_refresh.h"],cwd=pinned).strip()==b"af23591ac3b67f7ff895dc3007acc345ae8ae10b"
+          (base/"source.diff").write_bytes(source_diff)
+          (base/"added-refusal-probe.diff").write_bytes(probe_diff)
+          (base/"readback.json").write_text(json.dumps({"source":"277254c2e08a27c657b24a028d36021c8256c004","run":51085023304,"scope":"original scoped fixture and added refusal checks; no new full-workload credit","cases":cases},indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain refresh-read original regression and refusal evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
