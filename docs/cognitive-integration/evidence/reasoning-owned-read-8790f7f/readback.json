@@ -1,0 +1,28 @@
+{
+  "cases": {
+    "ordinary": {
+      "archive_sha256": "b188272f3e2a928c13bd6cd14bbf20bbfbdae5f8fb3709170b768981767dc8f9",
+      "fixture_passes": [
+        "reasoning",
+        "extended_build"
+      ],
+      "host_sha256": "a5e7bed748f738db1f99873d7c22c1492b4393f238ce47efae5598c1816c33aa"
+    },
+    "sanitizer": {
+      "archive_sha256": "75e6bb3d7aa1a302e2d2d9283fda840b8013eb92cb4045c2f9311684973ec267",
+      "fixture_passes": [
+        "reasoning",
+        "extended_build"
+      ],
+      "host_sha256": "ffa78cacc16d5fbe8b5f5058f2e50622d6f96a28fa9c6207bc071e4018f41be4"
+    }
+  },
+  "run": 50961547245,
+  "scope": "original scoped reasoning and extended build fixtures; no original workload pass",
+  "source": "575658a50a0041b39c5250505bdd21bccc5d214e",
+  "source_blobs": {
+    "r2_ci_prepared_reasoning_input.h": "712249aaa0d39e889b234be9f13bd27fee3ff316",
+    "r2_ci_prepared_reasoning_save.h": "06a84faf19ebdd8bc42b78a6dcf06fe9c62fe22d",
+    "r2_ci_prepared_reasoning_work.h": "36321da8b3a4a08293cfc7e340ddee598e7d2d61"
+  }
+}
