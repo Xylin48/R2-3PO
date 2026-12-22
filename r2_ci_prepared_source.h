@@ -12,11 +12,35 @@
 typedef struct {R2CIPreparedRow before,after;int has_before;} R2CIPreparedSourceDelta;
 typedef struct {
     sqlite3 *db;int64_t first;
+    const R2CIPreparedManifest *role_manifest;
+    int role_guard_active,role_authenticated;
     int span_write,span_insert_authorized,turn_write,scan_write,denied,canonical_write;
     int witness_enabled,bounded,scope,unscoped;
     size_t delta_count;
     R2CIPreparedSourceDelta delta[3];
 } R2CIPreparedSourceWriter;
+/* Only the staging owner installs this short-lived role witness after
+ * complete role authentication, an exact metadata-only open-group
+ * insertion and the existing source authorizer. The callback cannot
+ * change schema, connection flags or role/lineage metadata. Retain the
+ * original independent full role validation after releasing the guard.
+ * Uncertain initial metadata effects take the full predicate instead. */
+static inline int r2_ci_prepared_source_writer_matches(const R2CIPreparedSourceWriter *w,
+    const R2CIPreparedManifest *m)
+{
+    return w && m && w->role_manifest && w->role_guard_active &&
+        !memcmp(w->role_manifest,m,sizeof(*m));
+}
+static inline int r2_ci_prepared_source_writer_bound_tx(sqlite3 *db,const void *context)
+{
+    const R2CIPreparedSourceWriter *w=context;
+    if(!w || !db || db!=w->db || !w->role_manifest || !w->role_guard_active ||
+        w->denied || sqlite3_get_autocommit(db) ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE) return 0;
+    R2CIPreparedCursor cursor={0};
+    return w->role_authenticated ||
+        !r2_ci_prepared_role_identity_tx(db,w->role_manifest,R2_CI_PREPARED_EPISODIC,&cursor);
+}
 /* Disposable witness for this one guarded staging transaction.
  * It is not a persisted history certificate or a successful commit. */
 typedef struct {int prefix_untouched,canonical_untouched,canonical_complete,rollback_retry,checked_span_width;} R2CIPreparedStageWitness;
@@ -279,9 +303,12 @@ static inline int r2_ci_prepared_stage_group_observed_tx(sqlite3 *db,const R2CIP
     int64_t first=head+1;int metadata_only=1,rc=0;
     if(r2_ci_prepared_stage_meta_tx(db,0,first,NULL,&metadata_only) ||
         !r2_ci_prepared_open_group_tx(db,first)) return -1;
-    R2CIPreparedSourceWriter w={.db=db,.first=first,.witness_enabled=witness!=NULL};
+    R2CIPreparedSourceWriter w={.db=db,.first=first,.witness_enabled=witness!=NULL,
+        .role_manifest=m,.role_authenticated=metadata_only};
     if(sqlite3_set_authorizer(db,r2_ci_prepared_source_authorize,&w)!=SQLITE_OK) return -1;
+    w.role_guard_active=1;
     rc=write(&w,context);
+    w.role_guard_active=0;
     if(sqlite3_set_authorizer(db,NULL,NULL)!=SQLITE_OK || w.denied || w.span_write || w.turn_write || w.scan_write || sqlite3_next_stmt(db,NULL) ||
         sqlite3_txn_state(db,"main")!=SQLITE_TXN_WRITE || !r2_ci_prepared_open_group_tx(db,first)) return -1;
     if(rc) {

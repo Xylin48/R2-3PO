@@ -24,7 +24,17 @@ static int mutate(R2CIPreparedSourceWriter *w,void *context)
 {
     Fixture *f=context;sqlite3 *db=w->db;const char *mode=f->mode;
     if(!strcmp(mode,"identity")) {
-        R2CIPreparedCursor c={0};return r2_ci_prepared_role_identity_tx(db,f->m,R2_CI_PREPARED_EPISODIC,&c);
+        R2CIPreparedCursor c={0};
+        R2CIPreparedManifest wrong=*f->m;wrong.catalog[0][0]^=1;
+        R2CIPreparedSourceWriter inactive=*w;inactive.role_guard_active=0;
+        R2CIPreparedSourceWriter uncertain=*w;uncertain.role_authenticated=0;
+        if(!r2_ci_prepared_source_writer_matches(w,f->m) ||
+            r2_ci_prepared_source_writer_matches(w,&wrong) ||
+            r2_ci_prepared_source_writer_bound_tx(f->target,w) ||
+            r2_ci_prepared_source_writer_bound_tx(db,&inactive) ||
+            !r2_ci_prepared_source_writer_bound_tx(db,w) ||
+            !r2_ci_prepared_source_writer_bound_tx(db,&uncertain)) return -1;
+        return r2_ci_prepared_role_identity_tx(db,f->m,R2_CI_PREPARED_EPISODIC,&c);
     }
     if(!strcmp(mode,"local-scan")) {
         w->scan_write=3;
