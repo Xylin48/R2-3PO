@@ -1,0 +1,39 @@
+name: Preserve original first four-file draft regression and diagnostic archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-four-read-first-evidence.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact archive bytes and retain successes and compile failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/four-read-b966a5b"
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17494776453 869592 4d22c7845f26f756ffcf45248c4a0b05864a3b08c1dfbbe492d1a798149f0105 regression-ordinary
+          17494348383 1886200 d3a270e4f2afd2a07d283ac2b452dd530cdf34162be75d25e547104bf255e15c regression-leak
+          17495520431 1289 c78d9019d16cc9e34531d0ca7a54a2b3c1b826875848d63e6252cca7c751a8be profile-four-file
+          17495700940 6098 561c15b0678700106a0faa7995fecc4899f17d32d0c98732a2c7dbf24c631854 profile-one-file
+          ARTIFACTS
+          unzip -p "$base/raw/profile-one-file.zip" resume.log > "$base/one-file-resume.log"
+          grep -F '[R2-3PO shut down.]' "$base/one-file-resume.log"
+          grep -F '[R2 SQL diagnostic] derived-single 158413570 27685' "$base/one-file-resume.log"
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact first four-file draft failure and single-file profile'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
