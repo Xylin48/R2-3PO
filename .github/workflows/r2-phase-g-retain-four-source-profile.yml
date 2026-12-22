@@ -80,7 +80,11 @@ jobs:
                    'attempts':dict(collections.Counter(b for a,b in attempts)),
                    'lane_counts':{f'{o}/{l}':n for (o,l),n in counts.items()},'gaps_ms':gaps,'ready_ms':ready,
                    'median_gap_ms':statistics.median(gaps),'median_ready_ms':statistics.median(ready),'projection':cut,'backlog':backlog}
-              assert len(rows)==4272
+              with closing(sqlite3.connect(f"file:{workspace/'R2/r2_memory.db'}?mode=ro",uri=True)) as native:
+                  out['native_event_table_rows']=native.execute('SELECT count(*) FROM r2_log_events').fetchone()[0]
+                  out['native_conversation_rows']=len(rows)
+                  assert out['native_event_table_rows']==4272 and out['native_conversation_rows']==4230
+                  assert native.execute('SELECT count(*) FROM r2_log_pending_conversations').fetchone()[0]==0
               assert all(v['remaining']==0 and v['total']==34 for v in backlog['cohorts'].values())
               (dest/'readback.json').write_text(json.dumps(out,indent=2)+'\n')
               print(json.dumps(out,indent=2))
