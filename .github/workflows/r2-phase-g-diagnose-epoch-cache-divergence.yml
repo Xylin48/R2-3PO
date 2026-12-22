@@ -20,64 +20,64 @@ jobs:
           ref: ${{ matrix.source }}
           persist-credentials: false
       - name: Instrument only a disposable copy of the original assertion
-        env:
-          SOURCE_REV: ${{ matrix.source }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SOURCE_REV"
           cp tests/cognitive_extended_semantic_runtime.c "$RUNNER_TEMP/original-fixture.c"
           python3 - <<'PY'
           from pathlib import Path
-          import os
           p=Path("tests/cognitive_extended_semantic_runtime.c")
           s=p.read_text()
-          old="""        R2CIExtendedAttention corrupted={0};
-        assert(r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted)==1 &&
-            corrupted.progress.deferred==12 && corrupted.progress.done==12 &&
-            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);"""
-          new="""        R2CIExtendedProgress dbg_base={0},dbg_cache={0},dbg_cold={0};
-        int dbg_base_rc=-99,dbg_cache_rc=-99,dbg_gap_rc=-99,dbg_deferred_rc=-99;
-        int64_t dbg_audit_epoch=-1,dbg_cache_epoch=-1,dbg_cache_count=-1;
-        int64_t dbg_work_schema=scalar(s.work,"PRAGMA main.schema_version;");
-        int64_t dbg_index_schema=scalar(s.index,"PRAGMA main.schema_version;");
-        int64_t dbg_audit_triggers=scalar(s.work,
-            "SELECT count(*) FROM main.sqlite_schema WHERE type='trigger' AND name IN("
-            "'ci_extended_deferred_v1_audit_i','ci_extended_deferred_v1_audit_u',"
-            "'ci_concept_reasoning_source_deferred_audit_u');");
-        assert(!r2_ci_audit_epoch(s.work,t.id,&dbg_audit_epoch));
-        char dbg_sql[256];
-        assert(snprintf(dbg_sql,sizeof(dbg_sql),
-            "SELECT count(*) FROM ci_extended_progress_cache_v1 WHERE thread=%" PRId64 ";",t.id)>0);
-        dbg_cache_count=scalar(s.work,dbg_sql);
-        assert(snprintf(dbg_sql,sizeof(dbg_sql),
-            "SELECT epoch FROM ci_extended_progress_cache_v1 WHERE thread=%" PRId64 ";",t.id)>0);
-        if(dbg_cache_count>0) dbg_cache_epoch=scalar(s.work,dbg_sql);
-        sql(s.work,"BEGIN;");
-        dbg_base_rc=r2_ci_extended_progress_base_tx(s.work,t.id,t.version,&clean,&dbg_base);
-        dbg_cache=dbg_base;dbg_cold=dbg_base;
-        if(dbg_base_rc==1) {
-            dbg_cache_rc=r2_ci_extended_progress_cache_read_tx(s.work,t.version,&dbg_cache);
-            dbg_gap_rc=r2_ci_extended_gap_progress_tx(s.work,t.version,&dbg_cold);
-            dbg_deferred_rc=dbg_gap_rc==0?r2_ci_extended_deferred_progress_tx(s.work,t.version,&dbg_cold):-99;
-        }
-        sql(s.work,"ROLLBACK;");
-        R2CIExtendedAttention corrupted={0};
-        int dbg_attention_rc=r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted);
-        fprintf(stderr,
-            "DIAG_E052 source=DIAG_SOURCE thread=%" PRId64 " old_ref=%" PRId64 " new_ref=%" PRId64 " native=%d "
-            "audit_epoch=%" PRId64 " cache_epoch=%" PRId64 " cache_count=%" PRId64 " "
-            "work_schema=%" PRId64 " index_schema=%" PRId64 " audit_triggers=%" PRId64 " "
-            "base_rc=%d cache_rc=%d cold_gap_rc=%d cold_deferred_rc=%d attention_rc=%d "
-            "done=%" PRId64 " deferred=%" PRId64 " deferred_after=%" PRId64 " traversed_after=%" PRId64 " next_ref=%" PRId64 "\\n",
-            t.id,old_ref,new_ref,native,dbg_audit_epoch,dbg_cache_epoch,dbg_cache_count,
-            dbg_work_schema,dbg_index_schema,dbg_audit_triggers,dbg_base_rc,dbg_cache_rc,dbg_gap_rc,dbg_deferred_rc,
-            dbg_attention_rc,corrupted.progress.done,corrupted.progress.deferred,corrupted.progress.deferred_after,
-            corrupted.progress.traversed_after,corrupted.next.ref);
-        assert(dbg_attention_rc==1 && corrupted.progress.deferred==12 && corrupted.progress.done==12 &&
-            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);"""
+          old = (
+              "        R2CIExtendedAttention corrupted={0};\n"
+              "        assert(r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted)==1 &&\n"
+              "            corrupted.progress.deferred==12 && corrupted.progress.done==12 &&\n"
+              "            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);"
+          )
+          new = (
+              "        R2CIExtendedProgress dbg_base={0},dbg_cache={0},dbg_cold={0};\n"
+              "        int dbg_base_rc=-99,dbg_cache_rc=-99,dbg_gap_rc=-99,dbg_deferred_rc=-99;\n"
+              "        int64_t dbg_audit_epoch=-1,dbg_cache_epoch=-1,dbg_cache_count=-1;\n"
+              "        int64_t dbg_work_schema=scalar(s.work,\"PRAGMA main.schema_version;\");\n"
+              "        int64_t dbg_index_schema=scalar(s.index,\"PRAGMA main.schema_version;\");\n"
+              "        int64_t dbg_audit_triggers=scalar(s.work,\n"
+              "            \"SELECT count(*) FROM main.sqlite_schema WHERE type='trigger' AND name IN(\"\n"
+              "            \"'ci_extended_deferred_v1_audit_i','ci_extended_deferred_v1_audit_u',\"\n"
+              "            \"'ci_concept_reasoning_source_deferred_audit_u');\");\n"
+              "        assert(!r2_ci_audit_epoch(s.work,t.id,&dbg_audit_epoch));\n"
+              "        char dbg_sql[256];\n"
+              "        assert(snprintf(dbg_sql,sizeof(dbg_sql),\n"
+              "            \"SELECT count(*) FROM ci_extended_progress_cache_v1 WHERE thread=%\" PRId64 \";\",t.id)>0);\n"
+              "        dbg_cache_count=scalar(s.work,dbg_sql);\n"
+              "        assert(snprintf(dbg_sql,sizeof(dbg_sql),\n"
+              "            \"SELECT epoch FROM ci_extended_progress_cache_v1 WHERE thread=%\" PRId64 \";\",t.id)>0);\n"
+              "        if(dbg_cache_count>0) dbg_cache_epoch=scalar(s.work,dbg_sql);\n"
+              "        sql(s.work,\"BEGIN;\");\n"
+              "        dbg_base_rc=r2_ci_extended_progress_base_tx(s.work,t.id,t.version,&clean,&dbg_base);\n"
+              "        dbg_cache=dbg_base;dbg_cold=dbg_base;\n"
+              "        if(dbg_base_rc==1) {\n"
+              "            dbg_cache_rc=r2_ci_extended_progress_cache_read_tx(s.work,t.version,&dbg_cache);\n"
+              "            dbg_gap_rc=r2_ci_extended_gap_progress_tx(s.work,t.version,&dbg_cold);\n"
+              "            dbg_deferred_rc=dbg_gap_rc==0?r2_ci_extended_deferred_progress_tx(s.work,t.version,&dbg_cold):-99;\n"
+              "        }\n"
+              "        sql(s.work,\"ROLLBACK;\");\n"
+              "        R2CIExtendedAttention corrupted={0};\n"
+              "        int dbg_attention_rc=r2_ci_extended_attention(s.work,s.index,t.id,t.version,&clean,&corrupted);\n"
+              "        fprintf(stderr,\n"
+              "            \"DIAG_E052 thread=%\" PRId64 \" old_ref=%\" PRId64 \" new_ref=%\" PRId64 \" native=%d \"\n"
+              "            \"audit_epoch=%\" PRId64 \" cache_epoch=%\" PRId64 \" cache_count=%\" PRId64 \" \"\n"
+              "            \"work_schema=%\" PRId64 \" index_schema=%\" PRId64 \" audit_triggers=%\" PRId64 \" \"\n"
+              "            \"base_rc=%d cache_rc=%d cold_gap_rc=%d cold_deferred_rc=%d attention_rc=%d \"\n"
+              "            \"done=%\" PRId64 \" deferred=%\" PRId64 \" deferred_after=%\" PRId64 \" traversed_after=%\" PRId64 \" next_ref=%\" PRId64 \"\\n\",\n"
+              "            t.id,old_ref,new_ref,native,dbg_audit_epoch,dbg_cache_epoch,dbg_cache_count,\n"
+              "            dbg_work_schema,dbg_index_schema,dbg_audit_triggers,dbg_base_rc,dbg_cache_rc,dbg_gap_rc,dbg_deferred_rc,\n"
+              "            dbg_attention_rc,corrupted.progress.done,corrupted.progress.deferred,corrupted.progress.deferred_after,\n"
+              "            corrupted.progress.traversed_after,corrupted.next.ref);\n"
+              "        assert(dbg_attention_rc==1 && corrupted.progress.deferred==12 && corrupted.progress.done==12 &&\n"
+              "            corrupted.progress.traversed_after==new_ref && corrupted.next.ref>new_ref);"
+          )
           if s.count(old)!=1:
               raise SystemExit("expected exactly one target assertion, found " + str(s.count(old)))
-          p.write_text(s.replace(old,new.replace("DIAG_SOURCE",os.environ["SOURCE_REV"])))
+          p.write_text(s.replace(old,new))
           PY
           git diff -- tests/cognitive_extended_semantic_runtime.c > "$RUNNER_TEMP/diagnostic.patch"
           test -s "$RUNNER_TEMP/diagnostic.patch"
@@ -99,7 +99,7 @@ jobs:
           python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --output-dir "$stage/fixtures" \
             --only cognitive_extended_semantic_runtime 2>&1 | tee "$stage/fixtures.log"
           status=${PIPESTATUS[0]}
-          printf '%s\n' "$status" > "$stage/fixture-exit-status"
+          printf '%s\\n' "$status" > "$stage/fixture-exit-status"
           exit "$status"
       - name: Retain exact diagnostic values and source diff
         if: always()
