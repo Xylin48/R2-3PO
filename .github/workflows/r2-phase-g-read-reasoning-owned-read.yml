@@ -1,0 +1,70 @@
+name: Verify exact reasoning owned read artifacts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-reasoning-owned-read.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify pinned source and original execution records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/reasoning-owned-read-8790f7f
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17505738979 1177775 b188272f3e2a928c13bd6cd14bbf20bbfbdae5f8fb3709170b768981767dc8f9 ordinary
+          17507263198 2600894 75e6bb3d7aa1a302e2d2d9283fda840b8013eb92cb4045c2f9311684973ec267 sanitizer
+          ARTIFACTS
+          git fetch --depth=1 origin 575658a50a0041b39c5250505bdd21bccc5d214e
+          git worktree add --detach "$RUNNER_TEMP/pinned" 575658a50a0041b39c5250505bdd21bccc5d214e
+          python3 -B - "$base" "$RUNNER_TEMP/pinned" <<'PY'
+          from pathlib import Path
+          import hashlib,json,re,subprocess,sys,zipfile
+          base,pinned=map(Path,sys.argv[1:])
+          expected={"r2_ci_prepared_reasoning_work.h":"36321da8b3a4a08293cfc7e340ddee598e7d2d61","r2_ci_prepared_reasoning_save.h":"06a84faf19ebdd8bc42b78a6dcf06fe9c62fe22d","r2_ci_prepared_reasoning_input.h":"712249aaa0d39e889b234be9f13bd27fee3ff316"}
+          for path,sha in expected.items():
+              assert subprocess.check_output(["git","hash-object",path],cwd=pinned).decode().strip()==sha
+          cases={}
+          source_diff=None
+          for mode in ("ordinary","sanitizer"):
+              p=base/"raw"/(mode+".zip")
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  assert z.read("source-revision").strip()==b"575658a50a0041b39c5250505bdd21bccc5d214e"
+                  assert z.read("fixture-exit-status").strip()==z.read("host-build-exit-status").strip()==b"0"
+                  log=z.read("fixtures.log").decode()
+                  names=("reasoning","extended_build")
+                  for name in names:
+                      assert f"PASS cognitive_prepared_{name}_runtime" in log
+                      assert f"FAIL cognitive_prepared_{name}_runtime" not in log
+                  assert "Passed 2/2 execution jobs; 0 failed, 0 blocked" in log
+                  a=z.read("source.diff")
+                  if source_diff is None: source_diff=a
+                  else: assert a==source_diff
+                  h=re.search(r"STRICT PREPARED HOST BUILD ([0-9a-f]{64})",z.read("host-build.log").decode())
+                  assert h
+                  cases[mode]={"archive_sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"host_sha256":h.group(1),"fixture_passes":list(names)}
+          (base/"source.diff").write_bytes(source_diff)
+          (base/"readback.json").write_text(json.dumps({"source":"575658a50a0041b39c5250505bdd21bccc5d214e","run":50961547245,"scope":"original scoped reasoning and extended build fixtures; no original workload pass","cases":cases,"source_blobs":expected},indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain pinned reasoning owner regression artifacts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
