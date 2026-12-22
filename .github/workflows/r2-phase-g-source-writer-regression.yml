@@ -43,7 +43,7 @@ jobs:
           flags=()
           if [[ "$R2_TEST_SANITIZERS" == 1 ]]; then flags=(--sanitize); fi
           set +e
-          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_role_runtime --only cognitive_prepared_source_runtime --only cognitive_prepared_extended_lane_runtime --only cognitive_prepared_open_runtime --only cognitive_prepared_cut_runtime --only cognitive_prepared_delivery_runtime --only cognitive_prepared_scheduler_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          CC='cc -D_GNU_SOURCE' python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_role_runtime --only cognitive_prepared_source_runtime --only cognitive_prepared_extended_lane_runtime --only cognitive_prepared_open_runtime --only cognitive_prepared_cut_runtime --only cognitive_prepared_delivery_runtime --only cognitive_prepared_scheduler_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
           regression=${PIPESTATUS[0]}
           printf '%s\n' "$regression" > "$stage/fixture-exit-status"
           set -e
