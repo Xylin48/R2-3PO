@@ -1,0 +1,45 @@
+name: Retain authenticated epoch regression archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-epoch-regressions.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and retain both original regression outputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest="docs/cognitive-integration/evidence/epoch-regression-51143559162"
+          mkdir -p "$dest/raw"
+          : > "$dest/archive-manifest.txt"
+          while read -r mode id size digest; do
+            file="$dest/raw/$mode.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$file"
+            test "$(wc -c < "$file")" -eq "$size"
+            printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
+            unzip -tq "$file"
+            test "$(unzip -p "$file" source-revision)" = 943bc68d161cc406c7e3285f777383948040004e
+            test "$(unzip -p "$file" fixture-exit-status)" = 0
+            unzip -p "$file" fixtures.log > "$dest/$mode.log"
+            grep -F 'Passed 4/4 execution jobs; 0 failed, 0 blocked' "$dest/$mode.log"
+            grep -F 'Immutable deferral refused altered receipt; independent membership accepted real roots and rank refused skipped root.' "$dest/$mode.log"
+            grep -F 'Missing and obsolete revision triggers migrated; current restart kept schema identity and actual revision mutation advanced both epochs.' "$dest/$mode.log"
+            grep -F 'Canonical assessed and deferred prefixes survived restart and rejected historical identity changes.' "$dest/$mode.log"
+            printf '%s %s %s %s\n' "$mode" "$id" "$size" "$digest" >> "$dest/archive-manifest.txt"
+          done <<'ARTIFACTS'
+          ordinary 17583287116 1110374 e21112276f0a822d2210dd6d9c07f5c489aed06bc2409f4a05731a218c5d70fa
+          sanitized 17581614503 2303703 18586828ef9bd6b1faf48af912bb6193096601546b07f1ead1c32fb93af11199
+          ARTIFACTS
+          test "$(wc -l < "$dest/archive-manifest.txt")" -eq 2
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain authenticated corrected epoch regression evidence in both modes'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
