@@ -1,0 +1,100 @@
+name: Isolate original prepared reasoning native byte refusal assertion
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-native-byte-regression-diagnostic.yml]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare original fixture refusal behavior without changing acceptance assertions
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libsqlite3-dev libjson-c-dev libssl-dev
+          stage="$RUNNER_TEMP/native-byte-diagnostic"
+          mkdir -p "$stage"
+          for spec in baseline:e242fcb2b7bcf7b41320818c3df9be3859065e79 draft:97aa0be2c980a3e4c864ef22e2bf08914a73309b; do
+            name="${spec%%:*}"; revision="${spec#*:}"
+            git fetch --depth=1 origin "$revision"
+            git worktree add --detach "$RUNNER_TEMP/$name-tree" "$revision"
+            python3 -B "$RUNNER_TEMP/$name-tree/tests/run_cognitive_runtime.py" --only cognitive_prepared_reasoning_runtime --compile-only --output-dir "$stage/$name"
+            git -C "$RUNNER_TEMP/$name-tree" rev-parse HEAD > "$stage/$name/revision"
+          done
+          export PYTHONPATH="$RUNNER_TEMP/baseline-tree/tests" STAGE="$stage"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os,json,hashlib,subprocess,sqlite3,traceback
+          from r2_cognitive_prepared_reasoning_runtime import __file__ as original
+          from r2_cognitive_prepared_knowledge_lane_runtime import invoke
+          stage=Path(os.environ["STAGE"])
+          seed=stage/"seed"; seed.mkdir()
+          invoke([stage/"baseline/bin/cognitive_extended_semantic_runtime","--seed-compatibility",str(seed),"6"])
+          code=Path(original).read_text()
+          point='                raw = invoke([*args, mode, str(thread), *map(str, quota)]).split(":")'
+          assert code.count(point)==1
+          code=code.replace(point,'''                def inspect_native(label):
+                              for suffix in ("", "-wal", "-shm"):
+                                  p=Path(str(native_path)+suffix)
+                                  if p.exists():
+                                      data=p.read_bytes()
+                                      dest=DIAGNOSTIC / (mode+"-"+label+("main" if not suffix else suffix))
+                                      dest.write_bytes(data)
+                                      print(json.dumps({"mode":mode,"side":label,"suffix":suffix,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}),flush=True)
+                                  else:
+                                      print(json.dumps({"mode":mode,"side":label,"suffix":suffix,"missing":True}),flush=True)
+                          inspect_native("before")
+          '''+point+'''
+                          inspect_native("after")
+                          print(json.dumps({"mode":mode,"raw":raw,"journal":journal,"same_native_bytes":native_bytes()==prior}),flush=True)''')
+          # Normalize the inserted block to the original call's indentation.
+          lines=code.splitlines()
+          start=next(i for i,l in enumerate(lines) if "def inspect_native(label)" in l)
+          end=next(i for i,l in enumerate(lines[start:],start) if "assert len(raw)" in l)
+          for i in range(start,end):
+              if lines[i].startswith("                          "):
+                  lines[i]=lines[i][10:]
+          code="\n".join(lines)+"\n"
+          anchor='            call("deny", -1, 1, initial)'
+          assert code.count(anchor)==1
+          code=code.replace(anchor,'            return checks',1)
+          (stage/"diagnostic-driver.py").write_text(code)
+          import difflib
+          (stage/"diagnostic-driver.diff").write_text("".join(difflib.unified_diff(Path(original).read_text().splitlines(True),code.splitlines(True))))
+          results=[]
+          for name in ("baseline","draft"):
+              for journal in ("DELETE","WAL"):
+                  out=stage/(name+"-"+journal);out.mkdir()
+                  ns={"__name__":"diagnostic","DIAGNOSTIC":out}
+                  exec(compile(code,str(stage/"diagnostic-driver.py"),"exec"),ns)
+                  try:
+                      checks=ns["exercise"](stage/name/"bin/cognitive_prepared_reasoning_runtime",seed,journal,False)
+                      result={"build":name,"journal":journal,"passed":True,"checks":checks}
+                  except Exception as e:
+                      result={"build":name,"journal":journal,"passed":False,"error":repr(e),"trace":traceback.format_exc()}
+                  print(json.dumps(result),flush=True)
+                  results.append(result)
+          (stage/"verdict.json").write_text(json.dumps(results,indent=2)+"\n")
+          PY
+      - name: Package diagnostic native bytes and exact source identities
+        if: always()
+        run: |
+          stage="$RUNNER_TEMP/native-byte-diagnostic"
+          if [[ -d "$stage" ]]; then
+            XZ_OPT=-1 tar -cJf "$RUNNER_TEMP/native-byte-diagnostic.tar.xz" -C "$stage" .
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-byte-diagnostic
+          path: ${{ runner.temp }}/native-byte-diagnostic.tar.xz
+          compression-level: 0
+          if-no-files-found: error
