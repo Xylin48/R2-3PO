@@ -1,0 +1,69 @@
+name: Retain bounded maintenance and feed candidate proofs
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-maintenance-feed-proofs.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate exact diagnostic and owner archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/maintenance-feed-proofs-51106908177"
+          mkdir -p "$dest/raw" "$RUNNER_TEMP/r2-maintenance-proof"
+          cd "$RUNNER_TEMP/r2-maintenance-proof"
+          : > "$dest/archive-manifest.txt"
+          while read -r name id bytes digest; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+            test "$(wc -c < "$name.zip")" -eq "$bytes"
+            printf '%s  %s\n' "$digest" "$name.zip" | sha256sum -c -
+            unzip -tq "$name.zip"
+            cp "$name.zip" "$dest/raw/"
+            printf '%s %s %s %s\n' "$name" "$id" "$bytes" "$digest" >> "$dest/archive-manifest.txt"
+            if [[ "$name" == owner-* ]]; then
+              test "$(unzip -p "$name.zip" source-revision)" = e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+              test "$(unzip -p "$name.zip" fixture-exit-status)" = 0
+              test "$(unzip -p "$name.zip" host-build-exit-status)" = 0
+              unzip -p "$name.zip" fixtures.log > "$dest/$name.log"
+              grep -F 'PASS owned-prefix changed token, catalog and released transaction refusal' "$dest/$name.log"
+              grep -F 'Passed 1/1 execution jobs; 0 failed, 0 blocked' "$dest/$name.log"
+              unzip -p "$name.zip" host-build.log > "$dest/$name-host-build.log"
+              grep -F 'STRICT SINGLE HOST BUILD' "$dest/$name-host-build.log"
+              unzip -p "$name.zip" source.diff > "$dest/$name-source.diff"
+              unzip -p "$name.zip" added-refusal-probe.diff > "$dest/$name-probe.diff"
+            else
+              unzip -p "$name.zip" before.json > "$dest/before.json"
+              unzip -p "$name.zip" after.json > "$dest/after.json"
+              unzip -p "$name.zip" instrumentation.diff > "$dest/instrumentation.diff"
+              unzip -p "$name.zip" resume.log > "$dest/resume.log"
+              grep -F '[R2 Catalog Lane] lane=1 visits=400 calls=10353' "$dest/resume.log"
+              grep -F '[R2 Catalog Lane] lane=7 visits=400 calls=7200' "$dest/resume.log"
+              python3 - "$dest" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          before=json.loads((p/'before.json').read_text())
+          after=json.loads((p/'after.json').read_text())
+          assert before['ci_extended_assessment']==27 and after['ci_extended_assessment']==38
+          assert before['ci_extended_synthesis']==after['ci_extended_synthesis']==0
+          PY
+            fi
+          done <<'ARTIFACTS'
+          owner-ordinary 17567212018 2982811 93417b067b625aa730885268ca15ab6742c383862ee9b0d6aa9301b03bf5db75
+          owner-sanitized 17568031378 5304346 89385aede76ef58f1bd0a9515546a2f7b195389d4454442697a5d457768ddc1b
+          profile 17568945151 216627 fe40d7b02ebc52472f6525d01f11b49db76f3b90c9bfee45430f84f7b51f8dee
+          ARTIFACTS
+          test "$(wc -l < "$dest/archive-manifest.txt")" -eq 3
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve exact bounded maintenance and feed owner and diagnostic archives'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
