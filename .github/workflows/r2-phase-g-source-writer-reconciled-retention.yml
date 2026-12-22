@@ -1,0 +1,63 @@
+name: Reconcile exact source writer owner regressions by build mode
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-source-writer-reconciled-retention.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: phase-g/evidence-8720
+      - name: Verify original and corrected compile-route receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/source-writer-8f499aa
+          mkdir -p "$base/raw"
+          while read -r id size digest mode; do
+            archive="$base/raw/second-$mode.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" = "$size"
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+            tmp=$(mktemp -d)
+            unzip -p "$archive" source-writer-regression.tar.xz | tar -xJf - -C "$tmp"
+            test "$(cat "$tmp/source-revision")" = 8f499aa123022611535a466ad1479e1d40baaf53
+            test "$(cat "$tmp/fixture-exit-status")" = 1
+            test "$(cat "$tmp/host-build-exit-status")" = 0
+            grep -F 'Passed 4/7 execution jobs; 0 failed, 3 blocked' "$tmp/fixtures.log"
+            cp "$tmp/fixtures.log" "$base/second-$mode.log"
+            cp "$tmp/host-build.log" "$base/second-$mode-host.log"
+          done <<'ARTIFACTS'
+          17499046929 1398140 bf6b16a325610da282096e6f0b191ee9592fa6c6581a43cb8bfab89be57b05f0 0
+          17498981334 3227440 60ba3b7bb94168169ac7e49379f1332a841e4af175546972ec0837900a2b9f15 1
+          ARTIFACTS
+          python3 - "$base" <<'PY'
+          import json,re,sys
+          from pathlib import Path
+          base=Path(sys.argv[1])
+          expected={"role","source","extended_lane","open","cut","delivery","scheduler"}
+          out={}
+          for mode in (0,1):
+              attempts={}
+              for prefix in ("initial","second"):
+                  log=(base/f"{prefix}-{mode}.log").read_text()
+                  passed=set(re.findall(r"(?m)^PASS cognitive_prepared_(\w+)_runtime$",log))
+                  blocked=set(re.findall(r"(?m)^BUILD FAIL cognitive_prepared_(\w+)_runtime:",log))
+                  assert not (passed & blocked)
+                  assert passed|blocked==expected,(prefix,mode,passed,blocked)
+                  attempts[prefix]={"passed":sorted(passed),"blocked":sorted(blocked)}
+              combined=set(attempts["initial"]["passed"])|set(attempts["second"]["passed"])
+              assert combined==expected
+              assert (base/f"initial-{mode}-host.log").read_text()==(base/f"second-{mode}-host.log").read_text()
+              out[str(mode)]={"attempts":attempts,"unique_passed":sorted(combined),"count":len(combined)}
+          (base/"reconciled-verdict.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Reconcile all seven original fixtures in both exact-source build modes'
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
