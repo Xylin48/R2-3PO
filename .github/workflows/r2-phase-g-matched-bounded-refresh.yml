@@ -1,0 +1,71 @@
+name: G08 common source original full and deferred comparisons
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-matched-bounded-refresh.yml]
+permissions:
+  contents: read
+jobs:
+  matched-review:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [full-review, deferred-review]
+        mode: [ordinary, san]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+      MODE: ${{ matrix.mode }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 3d7554817ba6e0b8b1e95cd745fb303c038711b6
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Run pinned original matrix and its retained evidence verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/matched"
+          mkdir "$base"
+          git rev-parse HEAD > "$RUNNER_TEMP/revision"
+          test "$(git rev-parse HEAD)" = 3d7554817ba6e0b8b1e95cd745fb303c038711b6
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          test "$(git hash-object tests/r2_ci_host_delivery_fence.h)" = 86404e87de06e03f83b5b6e83e087e575bef4295
+          test "$(git hash-object tests/r2_ci_single_host_experiment.h)" = 6905e17c8f921a64d2883d670a668744217bc2c2
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = a5ddefa709f93227a9203e18a036a45cb6f0fcfa
+          test "$(git hash-object tests/cognitive_host_delivery_fence.c)" = 262f152b32d2782759b3d569b97771161813e81e
+          flags=(-Wall -Wextra -Werror)
+          extra=()
+          if [[ "$MODE" = san ]]; then
+            flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+            extra+=(--sanitize)
+          fi
+          cc "${flags[@]}" tests/cognitive_host_delivery_fence.c -lsqlite3 -o "$RUNNER_TEMP/fence"
+          "$RUNNER_TEMP/fence"
+          set +e
+          python3 -B tests/r2_cognitive_mixed_adoption_matrix.py --candidate 3d7554817ba6e0b8b1e95cd745fb303c038711b6 --output-dir "$base" --scenario "$SCENARIO" "${extra[@]}" --history 4096 --turns 32 --interval .5 --wait-seconds 900 2>&1 | tee "$RUNNER_TEMP/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$RUNNER_TEMP/exit-status"
+          exit "$status"
+      - name: Retain the original matrix including failures and witnesses
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          tar -cJf matched.tar.xz revision console.log exit-status matched/run
+          sha256sum matched.tar.xz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matched-${{ matrix.scenario }}-${{ matrix.mode }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/matched.tar.xz
