@@ -1,0 +1,53 @@
+name: Verify original concept observation behavior across other layouts
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-probe-binding-other-layout-regressions.yml]
+permissions:
+  contents: read
+jobs:
+  original:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5
+          persist-credentials: false
+      - name: Execute original native and prepared concept fixtures
+        env:
+          R2_MODE: ${{ matrix.sanitize }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5
+          test "$(git hash-object r2_ci_concept_refresh.h)" = 7ea0da19185933b843581ed3d73e4eb3acbef8cf
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsqlite3-dev libjson-c-dev libssl-dev
+          stage="$RUNNER_TEMP/r2-original-other-layouts"
+          mkdir -p "$stage/fixtures"
+          git rev-parse HEAD > "$stage/source-revision"
+          flags=()
+          if [[ "$R2_MODE" == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --output-dir "$stage/fixtures" \
+            --only cognitive_concept_continuation_runtime \
+            --only cognitive_reasoning_runtime \
+            --only cognitive_extended_semantic_runtime \
+            --only cognitive_prepared_reasoning_runtime 2>&1 | tee "$stage/fixtures.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$stage/fixture-exit-status"
+          exit "$status"
+      - name: Retain original regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-other-layouts-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/r2-original-other-layouts
