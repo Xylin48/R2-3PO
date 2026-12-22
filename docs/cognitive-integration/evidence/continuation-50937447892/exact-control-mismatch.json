@@ -1,0 +1,85 @@
+{
+  "candidate": "ffeff07f8c9ca174dd9092508b0029f15efbc884",
+  "comparison": {
+    "matched_corpus_and_foreground_controls": false,
+    "mismatches": [
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 2,
+        "trial": 1
+      }
+    ],
+    "reference_result_index": 0,
+    "scope": "complete archived conversation cohort coverage, content multiset and request controls only; context and local identities recorded separately"
+  },
+  "mismatches": [
+    {
+      "layout": "four-file",
+      "observed": {
+        "context_sha256": "e6fd11f728f14c96152525e5fd23c7bb9723373223b5651f55dadbb9428bc49c",
+        "controls": {
+          "keep_alive": "10m",
+          "model": "llama3.1:8b",
+          "options": {
+            "min_p": 0.0,
+            "num_batch": 128,
+            "num_ctx": 8192,
+            "num_predict": 720,
+            "presence_penalty": 1.5,
+            "repeat_penalty": 1.0,
+            "temperature": 0.7,
+            "top_k": 20,
+            "top_p": 0.8
+          },
+          "shift": false,
+          "stream": false,
+          "think": false,
+          "truncate": false
+        },
+        "input_bytes": 22132,
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "ordinal": 134,
+        "phase": "restart_process"
+      },
+      "reference": {
+        "context_sha256": "d6b93fe0e9d3310008d6bad51cb372fd9e9b7a746122ce03b1830cb3351150ba",
+        "controls": {
+          "keep_alive": "10m",
+          "model": "llama3.1:8b",
+          "options": {
+            "min_p": 0.0,
+            "num_batch": 128,
+            "num_ctx": 8192,
+            "num_predict": 710,
+            "presence_penalty": 1.5,
+            "repeat_penalty": 1.0,
+            "temperature": 0.7,
+            "top_k": 20,
+            "top_p": 0.8
+          },
+          "shift": false,
+          "stream": false,
+          "think": false,
+          "truncate": false
+        },
+        "input_bytes": 22163,
+        "marker": "Mixed restart turn 00000001. What did I tell you about the Marrowick cabinet before the restart?",
+        "ordinal": 105,
+        "phase": "restart_process"
+      },
+      "request_index": 33
+    }
+  ],
+  "projection_completion": {
+    "all_four_file_cuts_current": false,
+    "current_result_indices": [],
+    "missing_result_indices": [],
+    "pending_result_indices": [
+      2
+    ]
+  }
+}
