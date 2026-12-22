@@ -1,0 +1,507 @@
+name: Verify bounded one-file maintenance and feed then run original full review
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-single-maintenance-feed-original-adoption.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  owner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: [0, 1]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Execute original owners and specific mutated-prefix refusal
+        env:
+          R2_TEST_COGNITIVE: "1"
+          R2_TEST_SANITIZERS: ${{ matrix.sanitize }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          test "$(git hash-object tests/r2_ci_single_file_operations_experiment.h)" = 3e1a2f6be4f93d544e79bc985a72f9b1f98f2603
+          test "$(git hash-object tests/r2_ci_single_file_recurrent_experiment.h)" = 056b72252dcd7f9cfe190f97534331fdd5efc5c4
+          test "$(git hash-object tests/r2_ci_single_file_selection_experiment.h)" = 1cf1b452a56f90cfe6aca525b5d0e56cb637d304
+          test "$(git hash-object r2_ci_concept_refresh.h)" = 7ea0da19185933b843581ed3d73e4eb3acbef8cf
+          test "$(git hash-object tests/r2_ci_single_file_reasoning_experiment.h)" = fd8e407ba4c94ff197f5013a2fed41d7880c1d4f
+          test "$(git hash-object tests/cognitive_single_file_binding_runtime.c)" = a7863128924f6881a4066287fd3f4c16c124cae5
+          test "$(git hash-object tests/r2_ci_single_file_feed_experiment.h)" = c4728f42e0822401bb51669e5064e0d482b63d1c
+          test "$(git hash-object tests/r2_ci_single_file_foreground_experiment.h)" = 9977a60cc4e69208c36baec6d7cf3bf6c7862474
+          stage="$RUNNER_TEMP/r2-single-probe-binding"
+          mkdir -p "$stage/fixtures" "$stage/host"
+          git rev-parse HEAD > "$stage/source-revision"
+          git diff 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5 HEAD -- tests/r2_ci_single_file_operations_experiment.h tests/r2_ci_single_file_foreground_experiment.h tests/r2_ci_single_file_feed_experiment.h > "$stage/source.diff"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          p=Path("tests/cognitive_single_file_binding_runtime.c")
+          s=p.read_text()
+          point="static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)"
+          assert s.count(point)==1
+          helper="""/* Independent refusal probe in a private copy. The first scoped
+           * identity must equal the full externally expected binding. Any
+           * changed token or physical catalog must be refused; the old
+           * witness must not be usable after transaction release. */
+          static int verify_owned_prefix_refusal(sqlite3 *db,const R2CISingleFileExpected *expected)
+          {
+              R2CISingleOwnedPrefix cut={0};
+              R2EvidenceGeneration queue={0},target={0};
+              int ok=!r2_ci_single_file_begin_prefix(db,expected,&cut) &&
+                  !r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target) &&
+                  !memcmp(queue.bytes,expected->lineage.queue.bytes,16) &&
+                  !memcmp(target.bytes,expected->lineage.target.bytes,16);
+              if(ok) ok=sqlite3_exec(db,"UPDATE main.ci_queue_meta SET token=randomblob(16) WHERE id=1;",NULL,NULL,NULL)==SQLITE_OK &&
+                  r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target)!=0;
+              if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
+              if(ok) ok=!r2_ci_single_file_owned_prefix_layout(db,&cut) &&
+                  !r2_ci_single_file_begin_prefix(db,expected,&cut) &&
+                  sqlite3_exec(db,"CREATE TABLE main.r2_prefix_fault_probe(id INTEGER);",NULL,NULL,NULL)==SQLITE_OK &&
+                  !r2_ci_single_file_owned_prefix_layout(db,&cut);
+              if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
+              R2CICoordinator actual={0};
+              if(ok) ok=!r2_ci_single_file_binding_snapshot(db,expected,&actual,NULL);
+              if(ok) fprintf(stderr,"PASS owned-prefix changed token, catalog and released transaction refusal\\n");
+              return ok?0:-1;
+          }
+
+          """
+          s=s.replace(point,helper+point,1)
+          old="    int result=exercise_operations(&db,expected);"
+          assert s.count(old)==1
+          s=s.replace(old,"    int result=verify_owned_prefix_refusal(db,expected);\n    if(!result) result=exercise_operations(&db,expected);",1)
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- tests/cognitive_single_file_binding_runtime.c > "$stage/added-refusal-probe.diff"
+          flags=()
+          if [[ "$R2_TEST_SANITIZERS" == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          CC='cc -D_GNU_SOURCE' python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_single_file_binding_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          regression=${PIPESTATUS[0]}
+          printf '%s\n' "$regression" > "$stage/fixture-exit-status"
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          export R2_REGRESSION_HOST_BUILD="$stage/host"
+          python3 -B - <<'PY' 2>&1 | tee "$stage/host-build.log"
+          import os,hashlib
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          binary=compile_core(Path(os.environ['R2_REGRESSION_HOST_BUILD']),accelerate_reflection=False,single_layout=True)
+          print('STRICT SINGLE HOST BUILD',hashlib.sha256(binary.read_bytes()).hexdigest(),flush=True)
+          PY
+          host=${PIPESTATUS[0]}
+          printf '%s\n' "$host" > "$stage/host-build-exit-status"
+          test "$regression" = 0 && test "$host" = 0
+      - name: Preserve original fixture and refusal records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: single-probe-binding-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/r2-single-probe-binding/source-revision
+            ${{ runner.temp }}/r2-single-probe-binding/source.diff
+            ${{ runner.temp }}/r2-single-probe-binding/added-refusal-probe.diff
+            ${{ runner.temp }}/r2-single-probe-binding/fixtures.log
+            ${{ runner.temp }}/r2-single-probe-binding/fixture-exit-status
+            ${{ runner.temp }}/r2-single-probe-binding/host-build.log
+            ${{ runner.temp }}/r2-single-probe-binding/host-build-exit-status
+            ${{ runner.temp }}/r2-single-probe-binding/fixtures
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [e3739646f352bcc2ccbe68b3906ad0e0e325ea3f]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Attribute original SQLite work to statement templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_DIAGNOSTIC_LAYOUT: one-file
+          R2_TEST_COGNITIVE: "1"
+          R2_SQLITE_PROFILE: "1"
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          test "$(git rev-parse HEAD)" = ${{ matrix.source }}
+          stage="$RUNNER_TEMP/r2-post-synthesis-resume"
+          mkdir -p "$stage/resume-core"
+          cd "$stage"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17509850033/zip" > original.zip
+          printf '%s  %s\n' 81bcf787e417dc7d1e397b5ee15fc37f6b7a05197b1b6238d742fa4ed097918b original.zip | sha256sum -c -
+          unzip -q original.zip
+          test "$(wc -c < original.zip)" = 4454874
+          python3 - <<'PY'
+          import tarfile, zipfile
+          with zipfile.ZipFile("original.zip") as z:
+              assert z.testzip() is None
+              assert z.namelist()==["r2-individual-full.tar.xz"]
+          with tarfile.open("r2-individual-full.tar.xz") as t:
+              t.extractall(filter="data")
+          PY
+          test "$(cat revision)" = 780fe385c2a23206a5143a5c8ae2280ae6de7a9d
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import os, json, sqlite3, shutil, subprocess, time
+          from r2_cognitive_compatibility import ro, await_condition
+          from r2_cognitive_host_review import review_choice
+          from r2_cognitive_mixed_extended import semantic_path
+          from r2_cognitive_layout_fixture import activate_environment, layout_flags
+          import r2_offline_conversation_integration as fixture
+          layout=os.environ['R2_DIAGNOSTIC_LAYOUT']
+          assert layout in ('four-file','one-file')
+          root=Path.cwd()
+          base=root/'resume-core'
+          header=Path(os.environ['GITHUB_WORKSPACE'])/'r2_sqlite_profile.h'
+          source=header.read_text()
+          fields='typedef struct {\n    sqlite3 *db;'
+          source=source.replace(fields,'''typedef struct {
+              char sql[240];
+              uint64_t calls, vm, scan, time;
+          } R2DiagnosticSql;
+          typedef struct {
+              R2DiagnosticSql *hot;
+              sqlite3 *db;''',1)
+          point='    v->statements++;'
+          source=source.replace(point,'''    if(vm >= 32 && p->hot) {
+                  const char *sql=sqlite3_sql(st);
+                  if(sql) {
+                      size_t len=strnlen(sql,239);
+                      unsigned key=0;
+                      for(size_t i=0;i<len;i++) key=key*31u+(unsigned char)sql[i];
+                      for(unsigned i=0;i<512;i++) {
+                          R2DiagnosticSql *e=&p->hot[(key+i)%512];
+                          if(!e->calls) memcpy(e->sql,sql,len);
+                          if(!strncmp(e->sql,sql,239)) {
+                              e->calls++;
+                              e->vm+=(uint64_t)vm;
+                              e->scan+=(uint64_t)scan;
+                              e->time+=(uint64_t)ns;
+                              break;
+                          }
+                      }
+                  }
+              }
+          '''+point,1)
+          source=source.replace('    p->requested=1;p->db=db;',
+                                '    p->hot=calloc(512,sizeof(*p->hot));\n    p->requested=1;p->db=db;',1)
+          source=source.replace('    *out=v;*p=(R2SQLiteProfile){0};return 1;',
+                                '    free(p->hot);\n    *out=v;*p=(R2SQLiteProfile){0};return 1;',1)
+          point='    if(!r2_sqlite_profile_finish(p,&v)) return;'
+          source=source.replace(point,'''    if(p->hot && !strncmp(role,"derived-",8))
+                  for(unsigned i=0;i<512;i++) {
+                      const R2DiagnosticSql *e=&p->hot[i];
+                      if(e->vm>=1000)
+                          fprintf(stderr,"[R2 SQL diagnostic] %s %llu %llu %llu %llu %s\\n",
+                              role,(unsigned long long)e->vm,(unsigned long long)e->calls,
+                              (unsigned long long)e->scan,(unsigned long long)e->time,e->sql);
+                  }
+          '''+point,1)
+          assert source.count('R2 SQL diagnostic')==1
+          header.write_text(source)
+
+          # Observe the exact routine under the existing scheduler lock.
+          # Thread-local counting prevents an unrelated reader from being
+          # incorrectly charged to the scheduled operation.
+          binding=header.parent/"tests/r2_ci_single_file_binding_experiment.h"
+          host=header.parent/"tests/r2_ci_single_host_experiment.h"
+          def replace_once(source, previous, replacement):
+              assert source.count(previous)==1,previous
+              return source.replace(previous,replacement,1)
+          binding.write_text(replace_once(binding.read_text(),
+              "static inline int r2_ci_single_file_catalog_hash(sqlite3 *db,unsigned char out[32])\n{",
+              "static _Thread_local uint64_t r2_catalog_lane_probe;\n"
+              "static inline int r2_ci_single_file_catalog_hash(sqlite3 *db,unsigned char out[32])\n"
+              "{\n    r2_catalog_lane_probe++;"))
+          host_text=host.read_text()
+          for old,new in (
+              ("    R2CILaneMetrics dispatch;",
+               "    R2CILaneMetrics dispatch;\n"
+               "    uint64_t catalog_visits[R2_CI_SINGLE_LANE_CONCEPT_SOURCE+1];\n"
+               "    uint64_t catalog_calls[R2_CI_SINGLE_LANE_CONCEPT_SOURCE+1];\n"
+               "    uint64_t reasoning_catalog,formation_catalog,profile_pause_ms;"),
+              ("    int used=r2_single_host_formation_tick_impl(h,now);",
+               "    uint64_t before=r2_catalog_lane_probe;\n"
+               "    int used=r2_single_host_formation_tick_impl(h,now);\n"
+               "    h->formation_catalog+=r2_catalog_lane_probe-before;"),
+              ("    int used=r2_single_host_reasoning_tick_impl(h,now);",
+               "    uint64_t before=r2_catalog_lane_probe;\n"
+               "    int used=r2_single_host_reasoning_tick_impl(h,now);\n"
+               "    h->reasoning_catalog+=r2_catalog_lane_probe-before;"),
+              ("        int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,",
+               "        const uint64_t before_probe=r2_catalog_lane_probe;\n"
+               "        int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,"),
+              ("        r2_ci_lane_metrics_record(&h->dispatch,lane,",
+               "        h->catalog_visits[lane]++;\n"
+               "        h->catalog_calls[lane]+=r2_catalog_lane_probe-before_probe;\n"
+               "        r2_ci_lane_metrics_record(&h->dispatch,lane,"),
+              ("    h->fast_slices+=pause<R2_CI_IDLE_PAUSE_MS;",
+               "    h->profile_pause_ms+=pause;\n"
+               "    h->fast_slices+=pause<R2_CI_IDLE_PAUSE_MS;"),
+              ("        r2_sqlite_profile_emit(&h->profile,\"derived-single\");",
+               "        fprintf(stderr,\"[R2 Catalog Optional] reasoning=%\" PRIu64 \" formation=%\" PRIu64 "
+               "\" scheduler_PAUSE_MS=%\" PRIu64 \"\\n\",h->reasoning_catalog,h->formation_catalog,h->profile_pause_ms);\n"
+               "        for(unsigned i=0;i<=R2_CI_SINGLE_LANE_CONCEPT_SOURCE;i++)\n"
+               "            fprintf(stderr,\"[R2 Catalog Lane] lane=%u visits=%\" PRIu64 \" calls=%\" PRIu64 "
+               "\"\\n\",i,h->catalog_visits[i],h->catalog_calls[i]);\n"
+               "        r2_sqlite_profile_emit(&h->profile,\"derived-single\");"),
+          ):
+              host_text=replace_once(host_text,old,new)
+          host.write_text(host_text)
+          subprocess.run(['git','diff','--','r2_sqlite_profile.h','tests/r2_ci_single_file_binding_experiment.h','tests/r2_ci_single_host_experiment.h'],cwd=header.parent,
+                         stdout=(base/'instrumentation.diff').open('w'),check=True)
+          try:
+              binary=fixture.compile_core(base,accelerate_reflection=False,accelerate_cognitive_model=True,
+                                          **layout_flags(layout))
+          finally:
+              subprocess.run(['git','restore','--','r2_sqlite_profile.h','tests/r2_ci_single_file_binding_experiment.h','tests/r2_ci_single_host_experiment.h'],cwd=header.parent,check=True)
+          case=root/'run/full-review'/layout
+          workspace=base/'workspace'
+          workspace.rmdir()
+          shutil.copytree(case/'workspace',workspace)
+          def threads():
+              with ro(semantic_path(workspace,'workspace',layout)) as db:
+                  return db.execute('SELECT id,version FROM ci_thread').fetchall()
+          def durable():
+              state={}
+              for role,tables in (('workspace',('ci_concept_reasoning','ci_extended_assessment','ci_extended_synthesis','ci_extended_deferred_v1','ci_extended_decision_v1')),('knowledge',('ci_extended_result_v1','ci_extended_delivery_source_v1'))):
+                  with ro(semantic_path(workspace,role,layout)) as db:
+                      assert db.execute("PRAGMA quick_check(1)").fetchall()==[("ok",)]
+                      state.update({t:db.execute("SELECT count(*) FROM "+t).fetchone()[0] for t in tables})
+              if layout=="four-file":
+                  from r2_cognitive_layout_fixture import projection_receipt
+                  state["projection"]=projection_receipt(workspace,verify_current_rows=True)
+              with ro(semantic_path(workspace,'workspace',layout)) as db:
+                  state['audit_cursor']=db.execute('SELECT thread,work_epoch,index_epoch,identity_epoch,catalog_after,visited,assessed,through_count FROM ci_extended_audit_cursor').fetchall()
+                  state['manifest_tables']={name:db.execute('SELECT count(*) FROM '+name).fetchone()[0] for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('ci_extended_manifest_v1','r2w_ci_extended_manifest_v1','ci_extended_frame_v1','r2w_ci_extended_frame_v1','ci_extended_verify_v1','r2w_ci_extended_verify_v1')")}
+              state["threads"]=threads()
+              return state
+          common=json.loads((case.parent.parent/'common-6/common.json').read_text())
+          seed_base=common['bootstrap']['native_base']
+          with ro(semantic_path(workspace,'knowledge',layout)) as db:
+              candidate,=db.execute('SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL').fetchall()
+          before=durable()
+          assert before['ci_extended_assessment']==27 and before['ci_extended_synthesis']==0
+          print('initial threads',threads(),'candidate',candidate,'native base',seed_base,flush=True)
+          (base/'before.json').write_text(json.dumps(before,indent=2)+'\\n')
+          with fixture.LocalOllama.lock:
+              fixture.LocalOllama.compatibility_reasoning=lambda payload: review_choice(payload,candidate[0],seed_base)
+              fixture.LocalOllama.reflection_no_action=True
+          server, thread=fixture.serve()
+          try:
+              env=activate_environment(fixture.runtime_environment(workspace,f'http://127.0.0.1:{server.server_port}',8192),layout)
+              env['R2_SQLITE_PROFILE']='1'
+              env['R2_COGNITIVE_SCHEDULER_TRACE']='1'
+              log=base/'resume.log'
+              with log.open('w') as output:
+                  process=subprocess.Popen([binary],cwd=workspace,env=env,stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,text=True)
+                  try:
+                      await_condition(process,log,lambda:'R2-3PO ONLINE' in log.read_text(),90)
+                      time.sleep(120)
+                      process.stdin.write('exit\n')
+                      process.stdin.flush()
+                      assert process.wait(70)==0 and '[R2-3PO shut down.]' in log.read_text()
+                  finally:
+                      if process.poll() is None:
+                          process.kill()
+                          process.wait()
+                      process.stdin.close()
+              print('final durable rows',durable(),flush=True)
+              print('\n'.join(line for line in log.read_text().splitlines() if line.startswith(('[R2 Scheduler','[R2 Catalog'))),flush=True)
+              (base/'after.json').write_text(json.dumps(durable(),indent=2)+'\\n')
+              subprocess.run(['tar','-cJf',str(base/'final-workspace.tar.xz'),'-C',str(base),'workspace'],check=True)
+              profiles=[line for line in log.read_text().splitlines() if line.startswith('[R2 SQL diagnostic]')]
+              assert profiles
+              print('\n'.join(sorted(profiles,key=lambda line:int(line.split()[4]),reverse=True)[:40]))
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(3)
+          PY
+      - name: Retain statement sample and instrumentation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lane-cost-${{ matrix.source }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/r2-post-synthesis-resume/resume-core/resume.log
+            ${{ runner.temp }}/r2-post-synthesis-resume/resume-core/instrumentation.diff
+            ${{ runner.temp }}/r2-post-synthesis-resume/resume-core/before.json
+            ${{ runner.temp }}/r2-post-synthesis-resume/resume-core/after.json
+            ${{ runner.temp }}/r2-post-synthesis-resume/resume-core/final-workspace.tar.xz
+  original-case:
+    needs: [owner, profile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [full-review]
+        layout: [one-file]
+        mode: [ordinary]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Execute unchanged original trial functions on exact archived candidate
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+          LAYOUT: ${{ matrix.layout }}
+          MODE: ${{ matrix.mode }}
+          R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-individual
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          mkdir -p "$R2_EVIDENCE_DIR/run" "$R2_EVIDENCE_DIR/candidate"
+          git archive HEAD | tar -x -C "$R2_EVIDENCE_DIR/candidate"
+          git rev-parse HEAD > "$R2_EVIDENCE_DIR/revision"
+          python3 --version
+          cc --version
+          pkg-config --modversion sqlite3 libpulse libpulse-simple libcurl json-c openssl
+          cat > "$R2_EVIDENCE_DIR/execute-individual.py" <<'PY'
+          from pathlib import Path
+          import json, os, sys
+          from types import SimpleNamespace
+          import r2_cognitive_mixed_adoption_matrix as m
+          
+          base = Path(sys.argv[1]).resolve()
+          revision, scenario, layout, mode = sys.argv[2:]
+          sanitize = mode == "san"
+          assert __debug__ and scenario in ("full-review", "deferred-review")
+          assert layout in ("one-file", "four-file") and mode in ("ordinary", "san")
+          assert m.fixture.REPO.parent == base.parent and base.is_dir() and not any(base.iterdir())
+          boundary, corrected = m.SCENARIOS[scenario]
+          assert (boundary, corrected) == (6, False)
+          args = SimpleNamespace(boundary=boundary, installed_native=True,
+              correct_before_publication=corrected, feedback_revision=not corrected,
+              source_fault=scenario if corrected else None, defer_review=scenario == "deferred-review",
+              crowd_recall=not corrected, history=4096, turns=32, interval=.5, wait_seconds=900)
+          journal = base / "individual.jsonl"
+          m.append_receipt(journal, {"status":"started", "revision":revision, "sanitize":sanitize,
+              "scenario":scenario, "layout":layout, "history":4096, "turns":32, "interval":.5,
+              "wait_seconds":900, "scope":"original single layout; not a matched comparison"})
+          server = thread = None
+          try:
+              server, thread = m.fixture.serve()
+              url = f"http://127.0.0.1:{server.server_port}"
+              common = m.prepare_common(base / f"common-{boundary}", url, boundary, sanitize)
+              (base / scenario).mkdir()
+              trial_root = base / scenario / layout
+              trial = m.run_trial(trial_root, common, layout, url, args, sanitize)
+              m.verify_common(common)
+              # Original run_trial verifies retained native owners and full transcript.
+              # Additional per-layout predicates from original compare_trials, excluding
+              # ONLY cross-layout comparison, which this individual run cannot claim.
+              assert trial["physical_layout"] == trial["trial"] == layout and trial["enabled"] is True
+              assert m.valid_reasoning_observation(trial.get("model_observation"), strict=True)
+              assert m.valid_semantic_backlog(trial.get("semantic_backlog"), layout, True)
+              assert tuple(trial["terminal"]) == (m.APPLIED, 1, 53)
+              recall, feedback, disputed = (trial[k] for k in ("foreground_recall_receipt", "feedback_revision_receipt", "disputed_followup"))
+              assert recall and feedback and disputed
+              assert (recall["candidate"], recall["result"]) == (disputed["candidate"], disputed["result"])
+              assert feedback["event"] == recall["event"] and disputed["event"] != recall["event"]
+              review = trial["full_host_review"]
+              assert review and review["assessments"] == 53 and review["synthesis_pages"] == 27
+              assert len(review["roots"]) == 53 and len(review["synthesis_ranges"]) == 27
+              assert review["candidate"] == recall["candidate"]
+              assert m.has_completed_review_offer(trial["model_observation"], review["candidate"], 53,
+                  deferred=args.defer_review)
+              if args.defer_review:
+                  retry = review["retry"]
+                  assert retry and retry["first_pass_assessments"] == 52 and retry["first_pass_deferrals"] == 1
+                  assert retry["prior_dispositions_revisited"] == 53
+                  assert [retry["deferred_event"], retry["deferred_revision"]] == review["roots"][16]
+                  cut = review["restart_cut"]
+                  assert cut and cut["before_stop"] == cut["reopened"]
+                  assert cut["before_stop"]["event"] == retry["deferred_event"]
+                  assert cut["before_stop"]["revision"] == retry["deferred_revision"]
+                  assert cut["before_stop"]["receipt"] == retry["deferral_receipt"]
+                  assert len(cut["before_stop"]["assessed_prefix"]) == 16
+                  assert cut["next_native_event"] == retry["deferred_event"] + 1
+                  assert [cut["next_native_event"], cut["next_revision"]] == review["roots"][17]
+                  import math
+                  elapsed = cut["deferral_offer_to_restart_offer_ms"]
+                  assert type(elapsed) in (int,float) and math.isfinite(elapsed) and elapsed >= 0
+                  timing = retry["timing"]
+                  names = ("deferred_revisit_lower_ms", "deferred_revisit_upper_ms",
+                           "first_to_adoption_offer_ms", "retry_offer_to_revisit_ms")
+                  assert all(type(timing[k]) in (int,float) and math.isfinite(timing[k]) and timing[k] >= 0 for k in names)
+                  assert timing[names[3]] <= timing[names[0]] <= timing[names[1]] <= timing[names[2]]
+              else:
+                  assert review.get("retry") is None
+              assert not trial["progress"]["cohorts"]["foreground"]["remaining"]
+              if layout == "four-file":
+                  cut = trial["closed_projection"]
+                  assert cut and cut["acknowledged"] == cut["applied"] == cut["head"]
+                  assert cut["ack_digest"] == cut["applied_digest"]
+              m.verify_retained_native(trial_root, trial, boundary, None)
+              m.verify_trial_transcript(trial_root, trial, full_review=True, defer_review=args.defer_review, malformed=False)
+          except BaseException as error:
+              m.append_receipt(journal, {"status":"failed", "type":type(error).__name__, "message":str(error)})
+              raise
+          finally:
+              if server is not None:
+                  try:
+                      server.shutdown()
+                  finally:
+                      server.server_close()
+                      thread.join(timeout=3)
+                      if thread.is_alive():
+                          raise RuntimeError("fixture model server did not terminate")
+          m.append_receipt(journal, {"status":"passed","revision":revision,"scenario":scenario,"layout":layout,
+              "scope":"original individual case; cross-layout comparison not executed"})
+          PY
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          cd "$R2_EVIDENCE_DIR/candidate"
+          export PYTHONPATH="$PWD/tests"
+          set +e
+          python3 -B "$R2_EVIDENCE_DIR/execute-individual.py" "$R2_EVIDENCE_DIR/run" e3739646f352bcc2ccbe68b3906ad0e0e325ea3f "$SCENARIO" "$LAYOUT" "$MODE" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          exit "$status"
+      - name: Preserve complete stopped workspace including sealed hidden witnesses
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/r2-individual"
+          tar -cJf "$RUNNER_TEMP/r2-individual-full.tar.xz" revision execute-individual.py console.log exit-status run
+          sha256sum "$RUNNER_TEMP/r2-individual-full.tar.xz"
+      - name: Preserve exact individual case
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: single-probe-original-${{ matrix.scenario }}-${{ matrix.layout }}-${{ matrix.mode }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/r2-individual-full.tar.xz
