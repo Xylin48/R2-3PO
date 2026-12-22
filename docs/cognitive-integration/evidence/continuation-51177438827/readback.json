@@ -1,0 +1,6950 @@
+{
+  "17597354769": {
+    "actual": [
+      1,
+      0,
+      0
+    ],
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        1551,
+        4185
+      ],
+      "job_states": {
+        "1": 61,
+        "5": 1541
+      }
+    },
+    "counts": {
+      "ci_concept_reasoning": 135,
+      "ci_extended_assessment": 105,
+      "ci_extended_decision_v1": 1,
+      "ci_extended_deferred_v1": 1,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 27
+    },
+    "disputed": false,
+    "exit": 1,
+    "failure": "Runtime condition failed (exit=None):",
+    "feedback": false,
+    "inner": "9a3411239613201a89f2a4bfb85d0607fceb594f70d5bb32413459702889135d",
+    "layout": "four-file",
+    "prefix": {
+      "assessments_by_pass": [
+        [
+          2,
+          52,
+          1,
+          52
+        ],
+        [
+          56,
+          53,
+          1,
+          53
+        ]
+      ],
+      "cut": {
+        "assessed_prefix": [
+          [
+            1,
+            19,
+            1,
+            1,
+            1,
+            2,
+            "b6e4f55c1f2e807963838479f7f8f0d6b672f9b70391c91e41f49cfad1300fd4"
+          ],
+          [
+            2,
+            20,
+            1,
+            2,
+            1,
+            3,
+            "425cf909eadc1609dad35bdbecec3408f9c4420aa8bb4738b0c58f9c16647106"
+          ],
+          [
+            3,
+            21,
+            1,
+            3,
+            1,
+            4,
+            "aa46f4226558e0bb4d528ff51eb60ccf663d6db205886ec57a12a34ea72b8b4f"
+          ],
+          [
+            4,
+            22,
+            1,
+            4,
+            1,
+            5,
+            "632c280e0d736dfbb4ed19cf246591a95465b522207bb46c3e6a759d1c21f534"
+          ],
+          [
+            5,
+            23,
+            1,
+            5,
+            1,
+            6,
+            "3edf097607c326bc2e15ed1898185aac0cc8b9c37d563bf3d09caea009390609"
+          ],
+          [
+            6,
+            24,
+            1,
+            6,
+            1,
+            7,
+            "c3fae734aee24cb53c95e29423a653c46761c357bca02c93424a2684ba522433"
+          ],
+          [
+            7,
+            25,
+            1,
+            7,
+            1,
+            8,
+            "477a6d52808a6e85f2ee9558c31646390000874a2732a56bb0fe91bae1df3715"
+          ],
+          [
+            8,
+            26,
+            1,
+            8,
+            1,
+            9,
+            "ed2993a73fc79bf0a903377acb8b7aea4d68c265aeb0977f2ee842681122bb19"
+          ],
+          [
+            9,
+            27,
+            1,
+            9,
+            1,
+            10,
+            "a643e8f08ca48a3d5332c12baff1f4cc8c697a00a2386bf3e07f84a123164823"
+          ],
+          [
+            10,
+            28,
+            1,
+            10,
+            1,
+            11,
+            "6cde62bb9756982513636f14c31b224b753c5178ae584e1bb5919456ec099a55"
+          ],
+          [
+            11,
+            29,
+            1,
+            11,
+            1,
+            12,
+            "10c3667b91044c5a3375c50d96d0e8267803f8aac54667715089cb69b64aebc8"
+          ],
+          [
+            12,
+            30,
+            1,
+            12,
+            1,
+            13,
+            "383b06035af14aa4b6b0c6d8165047376419a40c9aa4df2e70052b5cba44247f"
+          ],
+          [
+            13,
+            31,
+            1,
+            13,
+            1,
+            14,
+            "e7de59b918d318d2879d1ae6e54b1a55c8e009c9bfe7d34901e9459546f3e5ce"
+          ],
+          [
+            14,
+            32,
+            1,
+            14,
+            1,
+            15,
+            "43279476ee59d153603440bf50f6f06010057705a10ebc376c45f604b539a002"
+          ],
+          [
+            15,
+            33,
+            1,
+            15,
+            1,
+            16,
+            "63660a4f088f8734253f6fb297b731f72b75507ed1466c5161274638b2b77430"
+          ],
+          [
+            16,
+            34,
+            1,
+            16,
+            1,
+            17,
+            "dedfe42ab67e4a20848abd0697e7d7bae0e59d369d3d71a265218ab396b88698"
+          ]
+        ],
+        "candidate": 1,
+        "checkpoint_version": 18,
+        "digest": "3a3b37e3524588fb66a25236aa38ddee770f8fec425db7863834720fdf21f40b",
+        "event": 35,
+        "fence": 0,
+        "generation": "c73ff90508038a69f8392cc0a2083605",
+        "receipt": 17,
+        "review": "47bde62d76a2de1d48780150db63ffd1dcb5adc518c9dfe8ca849e5df8974e8d",
+        "revision": 1,
+        "seal": "15d91eef6576edb3450fbfb524725f276fd639f09a509075477f7457222e6f04",
+        "session_start": 2,
+        "slot": 1,
+        "thread": 1
+      },
+      "first_restart_offer": {
+        "assessed": 16,
+        "deferred": 1,
+        "event": 36,
+        "kind": "support",
+        "ns": 128892667884,
+        "pass": 1,
+        "phase": "restart_process",
+        "revision": 1,
+        "slot": 1,
+        "visited": 17
+      },
+      "offer_interval_ms": 26892.704222,
+      "offers": [
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 9356368863,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 15228910735,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 21056910780,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 26733315299,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 32464030278,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 38160803517,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        },
+        {
+          "assessed": 6,
+          "deferred": 0,
+          "event": 25,
+          "kind": "support",
+          "ns": 43788936654,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 6
+        },
+        {
+          "assessed": 7,
+          "deferred": 0,
+          "event": 26,
+          "kind": "support",
+          "ns": 49522109627,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 7
+        },
+        {
+          "assessed": 8,
+          "deferred": 0,
+          "event": 27,
+          "kind": "support",
+          "ns": 55276011844,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 8
+        },
+        {
+          "assessed": 9,
+          "deferred": 0,
+          "event": 28,
+          "kind": "support",
+          "ns": 61155518793,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 9
+        },
+        {
+          "assessed": 10,
+          "deferred": 0,
+          "event": 29,
+          "kind": "support",
+          "ns": 67044017714,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 10
+        },
+        {
+          "assessed": 11,
+          "deferred": 0,
+          "event": 30,
+          "kind": "support",
+          "ns": 72920588908,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 11
+        },
+        {
+          "assessed": 12,
+          "deferred": 0,
+          "event": 31,
+          "kind": "support",
+          "ns": 78733998542,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 12
+        },
+        {
+          "assessed": 13,
+          "deferred": 0,
+          "event": 32,
+          "kind": "support",
+          "ns": 84585054463,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 13
+        },
+        {
+          "assessed": 14,
+          "deferred": 0,
+          "event": 33,
+          "kind": "support",
+          "ns": 90413075387,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 14
+        },
+        {
+          "assessed": 15,
+          "deferred": 0,
+          "event": 34,
+          "kind": "support",
+          "ns": 96228015114,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 15
+        },
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "defer",
+          "ns": 101999963662,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        },
+        {
+          "assessed": 16,
+          "deferred": 1,
+          "event": 36,
+          "kind": "support",
+          "ns": 128892667884,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 17
+        },
+        {
+          "assessed": 17,
+          "deferred": 1,
+          "event": 37,
+          "kind": "support",
+          "ns": 141174269489,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 18
+        },
+        {
+          "assessed": 18,
+          "deferred": 1,
+          "event": 38,
+          "kind": "support",
+          "ns": 157710955655,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 19
+        },
+        {
+          "assessed": 19,
+          "deferred": 1,
+          "event": 39,
+          "kind": "support",
+          "ns": 170012642273,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 20
+        },
+        {
+          "assessed": 20,
+          "deferred": 1,
+          "event": 40,
+          "kind": "support",
+          "ns": 182199633174,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 21
+        },
+        {
+          "assessed": 21,
+          "deferred": 1,
+          "event": 41,
+          "kind": "support",
+          "ns": 198605848891,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 22
+        },
+        {
+          "assessed": 22,
+          "deferred": 1,
+          "event": 42,
+          "kind": "support",
+          "ns": 207003235085,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 23
+        },
+        {
+          "assessed": 23,
+          "deferred": 1,
+          "event": 43,
+          "kind": "support",
+          "ns": 219321617252,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 24
+        },
+        {
+          "assessed": 24,
+          "deferred": 1,
+          "event": 44,
+          "kind": "support",
+          "ns": 231714669009,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 25
+        },
+        {
+          "assessed": 25,
+          "deferred": 1,
+          "event": 45,
+          "kind": "support",
+          "ns": 244037859492,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 26
+        },
+        {
+          "assessed": 26,
+          "deferred": 1,
+          "event": 46,
+          "kind": "support",
+          "ns": 256384510654,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 27
+        },
+        {
+          "assessed": 27,
+          "deferred": 1,
+          "event": 47,
+          "kind": "support",
+          "ns": 276937307565,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 28
+        },
+        {
+          "assessed": 28,
+          "deferred": 1,
+          "event": 48,
+          "kind": "support",
+          "ns": 289224071018,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 29
+        },
+        {
+          "assessed": 29,
+          "deferred": 1,
+          "event": 49,
+          "kind": "support",
+          "ns": 294713830932,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 30
+        },
+        {
+          "assessed": 30,
+          "deferred": 1,
+          "event": 50,
+          "kind": "support",
+          "ns": 300225729479,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 31
+        },
+        {
+          "assessed": 31,
+          "deferred": 1,
+          "event": 51,
+          "kind": "support",
+          "ns": 305723283310,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 32
+        },
+        {
+          "assessed": 32,
+          "deferred": 1,
+          "event": 52,
+          "kind": "support",
+          "ns": 311199819688,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 33
+        },
+        {
+          "assessed": 33,
+          "deferred": 1,
+          "event": 53,
+          "kind": "support",
+          "ns": 316684968013,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 34
+        },
+        {
+          "assessed": 34,
+          "deferred": 1,
+          "event": 54,
+          "kind": "support",
+          "ns": 322156238075,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 35
+        },
+        {
+          "assessed": 35,
+          "deferred": 1,
+          "event": 55,
+          "kind": "support",
+          "ns": 327697008238,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 36
+        },
+        {
+          "assessed": 36,
+          "deferred": 1,
+          "event": 56,
+          "kind": "support",
+          "ns": 333124987333,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 37
+        },
+        {
+          "assessed": 37,
+          "deferred": 1,
+          "event": 57,
+          "kind": "support",
+          "ns": 338583210051,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 38
+        },
+        {
+          "assessed": 38,
+          "deferred": 1,
+          "event": 58,
+          "kind": "support",
+          "ns": 344067107076,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 39
+        },
+        {
+          "assessed": 39,
+          "deferred": 1,
+          "event": 59,
+          "kind": "support",
+          "ns": 349528899274,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 40
+        },
+        {
+          "assessed": 40,
+          "deferred": 1,
+          "event": 60,
+          "kind": "support",
+          "ns": 355162057613,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 41
+        },
+        {
+          "assessed": 41,
+          "deferred": 1,
+          "event": 61,
+          "kind": "support",
+          "ns": 360657477423,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 42
+        },
+        {
+          "assessed": 42,
+          "deferred": 1,
+          "event": 62,
+          "kind": "support",
+          "ns": 366152002454,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 43
+        },
+        {
+          "assessed": 43,
+          "deferred": 1,
+          "event": 63,
+          "kind": "support",
+          "ns": 371748840895,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 44
+        },
+        {
+          "assessed": 44,
+          "deferred": 1,
+          "event": 64,
+          "kind": "support",
+          "ns": 377223191167,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 45
+        },
+        {
+          "assessed": 45,
+          "deferred": 1,
+          "event": 65,
+          "kind": "support",
+          "ns": 382710148490,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 46
+        },
+        {
+          "assessed": 46,
+          "deferred": 1,
+          "event": 66,
+          "kind": "support",
+          "ns": 388213194218,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 47
+        },
+        {
+          "assessed": 47,
+          "deferred": 1,
+          "event": 67,
+          "kind": "support",
+          "ns": 393715590479,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 48
+        },
+        {
+          "assessed": 48,
+          "deferred": 1,
+          "event": 68,
+          "kind": "support",
+          "ns": 399192069506,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 49
+        },
+        {
+          "assessed": 49,
+          "deferred": 1,
+          "event": 69,
+          "kind": "support",
+          "ns": 404696274589,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 50
+        },
+        {
+          "assessed": 50,
+          "deferred": 1,
+          "event": 70,
+          "kind": "support",
+          "ns": 410116635523,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 51
+        },
+        {
+          "assessed": 51,
+          "deferred": 1,
+          "event": 71,
+          "kind": "support",
+          "ns": 415627452194,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 52
+        },
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 426579122301,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 432226407536,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 437914051374,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 443564730822,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 449307577783,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 455002317945,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        },
+        {
+          "assessed": 6,
+          "deferred": 0,
+          "event": 25,
+          "kind": "support",
+          "ns": 460694670536,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 6
+        },
+        {
+          "assessed": 7,
+          "deferred": 0,
+          "event": 26,
+          "kind": "support",
+          "ns": 466376385770,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 7
+        },
+        {
+          "assessed": 8,
+          "deferred": 0,
+          "event": 27,
+          "kind": "support",
+          "ns": 472105129385,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 8
+        },
+        {
+          "assessed": 9,
+          "deferred": 0,
+          "event": 28,
+          "kind": "support",
+          "ns": 477847079036,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 9
+        },
+        {
+          "assessed": 10,
+          "deferred": 0,
+          "event": 29,
+          "kind": "support",
+          "ns": 483582114470,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 10
+        },
+        {
+          "assessed": 11,
+          "deferred": 0,
+          "event": 30,
+          "kind": "support",
+          "ns": 489293704022,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 11
+        },
+        {
+          "assessed": 12,
+          "deferred": 0,
+          "event": 31,
+          "kind": "support",
+          "ns": 495048726998,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 12
+        },
+        {
+          "assessed": 13,
+          "deferred": 0,
+          "event": 32,
+          "kind": "support",
+          "ns": 500742354318,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 13
+        },
+        {
+          "assessed": 14,
+          "deferred": 0,
+          "event": 33,
+          "kind": "support",
+          "ns": 506417190475,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 14
+        },
+        {
+          "assessed": 15,
+          "deferred": 0,
+          "event": 34,
+          "kind": "support",
+          "ns": 512085903741,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 15
+        },
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "support",
+          "ns": 517767790629,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        },
+        {
+          "assessed": 17,
+          "deferred": 0,
+          "event": 36,
+          "kind": "support",
+          "ns": 523482619923,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 17
+        },
+        {
+          "assessed": 18,
+          "deferred": 0,
+          "event": 37,
+          "kind": "support",
+          "ns": 529183015461,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 18
+        },
+        {
+          "assessed": 19,
+          "deferred": 0,
+          "event": 38,
+          "kind": "support",
+          "ns": 534839298878,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 19
+        },
+        {
+          "assessed": 20,
+          "deferred": 0,
+          "event": 39,
+          "kind": "support",
+          "ns": 540543251002,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 20
+        },
+        {
+          "assessed": 21,
+          "deferred": 0,
+          "event": 40,
+          "kind": "support",
+          "ns": 546151312542,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 21
+        },
+        {
+          "assessed": 22,
+          "deferred": 0,
+          "event": 41,
+          "kind": "support",
+          "ns": 551818811124,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 22
+        },
+        {
+          "assessed": 23,
+          "deferred": 0,
+          "event": 42,
+          "kind": "support",
+          "ns": 557415365052,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 23
+        },
+        {
+          "assessed": 24,
+          "deferred": 0,
+          "event": 43,
+          "kind": "support",
+          "ns": 563009746801,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 24
+        },
+        {
+          "assessed": 25,
+          "deferred": 0,
+          "event": 44,
+          "kind": "support",
+          "ns": 568634617417,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 25
+        },
+        {
+          "assessed": 26,
+          "deferred": 0,
+          "event": 45,
+          "kind": "support",
+          "ns": 574242086721,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 26
+        },
+        {
+          "assessed": 27,
+          "deferred": 0,
+          "event": 46,
+          "kind": "support",
+          "ns": 579856306260,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 27
+        },
+        {
+          "assessed": 28,
+          "deferred": 0,
+          "event": 47,
+          "kind": "support",
+          "ns": 585509245141,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 28
+        },
+        {
+          "assessed": 29,
+          "deferred": 0,
+          "event": 48,
+          "kind": "support",
+          "ns": 591168967663,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 29
+        },
+        {
+          "assessed": 30,
+          "deferred": 0,
+          "event": 49,
+          "kind": "support",
+          "ns": 596760930615,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 30
+        },
+        {
+          "assessed": 31,
+          "deferred": 0,
+          "event": 50,
+          "kind": "support",
+          "ns": 602396356108,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 31
+        },
+        {
+          "assessed": 32,
+          "deferred": 0,
+          "event": 51,
+          "kind": "support",
+          "ns": 608052602120,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 32
+        },
+        {
+          "assessed": 33,
+          "deferred": 0,
+          "event": 52,
+          "kind": "support",
+          "ns": 613727896723,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 33
+        },
+        {
+          "assessed": 34,
+          "deferred": 0,
+          "event": 53,
+          "kind": "support",
+          "ns": 619348488615,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 34
+        },
+        {
+          "assessed": 35,
+          "deferred": 0,
+          "event": 54,
+          "kind": "support",
+          "ns": 624930390412,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 35
+        },
+        {
+          "assessed": 36,
+          "deferred": 0,
+          "event": 55,
+          "kind": "support",
+          "ns": 630627922745,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 36
+        },
+        {
+          "assessed": 37,
+          "deferred": 0,
+          "event": 56,
+          "kind": "support",
+          "ns": 636234674187,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 37
+        },
+        {
+          "assessed": 38,
+          "deferred": 0,
+          "event": 57,
+          "kind": "support",
+          "ns": 641857845239,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 38
+        },
+        {
+          "assessed": 39,
+          "deferred": 0,
+          "event": 58,
+          "kind": "support",
+          "ns": 647471068984,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 39
+        },
+        {
+          "assessed": 40,
+          "deferred": 0,
+          "event": 59,
+          "kind": "support",
+          "ns": 653132001391,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 40
+        },
+        {
+          "assessed": 41,
+          "deferred": 0,
+          "event": 60,
+          "kind": "support",
+          "ns": 658777140653,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 41
+        },
+        {
+          "assessed": 42,
+          "deferred": 0,
+          "event": 61,
+          "kind": "support",
+          "ns": 664419523265,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 42
+        },
+        {
+          "assessed": 43,
+          "deferred": 0,
+          "event": 62,
+          "kind": "support",
+          "ns": 670033202145,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 43
+        },
+        {
+          "assessed": 44,
+          "deferred": 0,
+          "event": 63,
+          "kind": "support",
+          "ns": 675732345397,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 44
+        },
+        {
+          "assessed": 45,
+          "deferred": 0,
+          "event": 64,
+          "kind": "support",
+          "ns": 681389645715,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 45
+        },
+        {
+          "assessed": 46,
+          "deferred": 0,
+          "event": 65,
+          "kind": "support",
+          "ns": 687023674999,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 46
+        },
+        {
+          "assessed": 47,
+          "deferred": 0,
+          "event": 66,
+          "kind": "support",
+          "ns": 692605877854,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 47
+        },
+        {
+          "assessed": 48,
+          "deferred": 0,
+          "event": 67,
+          "kind": "support",
+          "ns": 698191071908,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 48
+        },
+        {
+          "assessed": 49,
+          "deferred": 0,
+          "event": 68,
+          "kind": "support",
+          "ns": 703751787223,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 49
+        },
+        {
+          "assessed": 50,
+          "deferred": 0,
+          "event": 69,
+          "kind": "support",
+          "ns": 709286318238,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 50
+        },
+        {
+          "assessed": 51,
+          "deferred": 0,
+          "event": 70,
+          "kind": "support",
+          "ns": 714812774885,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 51
+        },
+        {
+          "assessed": 52,
+          "deferred": 0,
+          "event": 71,
+          "kind": "support",
+          "ns": 720414758742,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 52
+        }
+      ],
+      "retained_prefix_verified": true,
+      "retries": [
+        [
+          55,
+          54,
+          2,
+          52,
+          1
+        ]
+      ],
+      "scope": "retained cut/prefix and observed restart offer; no separate reopened DB or terminal retry/adoption proof",
+      "sessions": [
+        [
+          2,
+          53,
+          1
+        ],
+        [
+          56,
+          53,
+          1
+        ]
+      ]
+    },
+    "projection": {
+      "ack_digest": "f5393ec6895f3b2c99b0b75ae320238599b5a40f2ab0fddb31d2a1d31808b3cd",
+      "acknowledged": 19462,
+      "applied": 19462,
+      "applied_digest": "f5393ec6895f3b2c99b0b75ae320238599b5a40f2ab0fddb31d2a1d31808b3cd",
+      "current_rows_verified": true,
+      "head": 19462
+    },
+    "records": 306,
+    "recovery": {},
+    "review_rejection": "assert state == 2 and owner_thread == thread and decision_note == reason == ADOPT and wait == 1",
+    "rows": 4230,
+    "sanitized": false,
+    "scenario": "deferred-review",
+    "stages": {
+      "initial_process/concept_reasoning": {
+        "first_ns": 9356368863,
+        "last_ns": 101999963662,
+        "requests": 17
+      },
+      "initial_process/foreground_answer": {
+        "first_ns": 179172797,
+        "last_ns": 223927345,
+        "requests": 2
+      },
+      "initial_process/formation": {
+        "first_ns": 1145903246,
+        "last_ns": 5203456853,
+        "requests": 2
+      },
+      "initial_process/other": {
+        "first_ns": 181778963,
+        "last_ns": 227383914,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 136206038,
+        "last_ns": 186258498,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 128892667884,
+        "last_ns": 963568359702,
+        "requests": 118
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 105342449873,
+        "last_ns": 122399560507,
+        "requests": 32
+      },
+      "restart_process/formation": {
+        "first_ns": 107595050367,
+        "last_ns": 284922114789,
+        "requests": 32
+      },
+      "restart_process/other": {
+        "first_ns": 105344963294,
+        "last_ns": 1006323400218,
+        "requests": 65
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 105304168424,
+        "last_ns": 122379299736,
+        "requests": 32
+      }
+    },
+    "state": 1,
+    "status": "failed",
+    "zip": "62620acd8a4484a8a769b1d8e13d3eb3437dd6138595496fe54bea82b277e9d3"
+  },
+  "17597614227": {
+    "actual": [
+      0,
+      0,
+      0
+    ],
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        375,
+        4185
+      ],
+      "job_states": {
+        "1": 19,
+        "5": 407
+      }
+    },
+    "counts": {
+      "ci_concept_reasoning": 56,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 3
+    },
+    "disputed": false,
+    "exit": 1,
+    "failure": "Runtime condition failed (exit=None):",
+    "feedback": false,
+    "inner": "94e8152f0f9cc6308ea25f8295a988c0ca1762f8d427aee4972879302f46d36e",
+    "layout": "four-file",
+    "projection": {
+      "failure": "stopped split projection is not fully acknowledged",
+      "observed": {
+        "ack_digest": "e5819e8c66f24a6692c4b86bd79a43ffea959c5533a71e0491745c123f4226a5",
+        "acknowledged": 7044,
+        "applied": 7046,
+        "applied_digest": "47aa9d9bf2e3642202abb8a56289699b288c920f5e96964b10d62772eee72b4d",
+        "head": 7046
+      }
+    },
+    "records": 230,
+    "recovery": {},
+    "review_rejection": "assert len(synthesis) == PAGES",
+    "rows": 4230,
+    "sanitized": true,
+    "scenario": "full-review",
+    "stages": {
+      "initial_process/foreground_answer": {
+        "first_ns": 531678916,
+        "last_ns": 815824832,
+        "requests": 2
+      },
+      "initial_process/other": {
+        "first_ns": 537772134,
+        "last_ns": 1355344560,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 398769705,
+        "last_ns": 701900361,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 56868004404,
+        "last_ns": 912282889229,
+        "requests": 56
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 3649599473,
+        "last_ns": 23473419960,
+        "requests": 32
+      },
+      "restart_process/formation": {
+        "first_ns": 4536421078,
+        "last_ns": 159305814154,
+        "requests": 34
+      },
+      "restart_process/other": {
+        "first_ns": 3684562184,
+        "last_ns": 923532030493,
+        "requests": 68
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 3521874606,
+        "last_ns": 23427452655,
+        "requests": 32
+      }
+    },
+    "state": 0,
+    "status": "failed",
+    "zip": "60a7e59089de0604eef9c8a2adcc7a7db45777ef921a516930da2870350e7ad1"
+  },
+  "17598652180": {
+    "actual": [
+      1,
+      0,
+      50
+    ],
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        2112,
+        4185
+      ],
+      "job_states": {
+        "1": 32,
+        "5": 2131
+      }
+    },
+    "counts": {
+      "ci_concept_reasoning": 81,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 1,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 50,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 27
+    },
+    "disputed": false,
+    "exit": 1,
+    "failure": "Runtime condition failed (exit=None):",
+    "feedback": false,
+    "inner": "d43a96fce66dbeba8f847af354451099bf25398ae855064a54ee5f5a082ba329",
+    "layout": "four-file",
+    "projection": {
+      "ack_digest": "a51d4bb418219e5f94ee6f99784a8662cd3223e52e83f1c745bc829d9d970b99",
+      "acknowledged": 18032,
+      "applied": 18032,
+      "applied_digest": "a51d4bb418219e5f94ee6f99784a8662cd3223e52e83f1c745bc829d9d970b99",
+      "current_rows_verified": true,
+      "head": 18032
+    },
+    "records": 252,
+    "recovery": {},
+    "review_rejection": "assert state == 2 and owner_thread == thread and decision_note == reason == ADOPT and wait == 1",
+    "rows": 4230,
+    "sanitized": false,
+    "scenario": "full-review",
+    "stages": {
+      "initial_process/foreground_answer": {
+        "first_ns": 211975588,
+        "last_ns": 258805911,
+        "requests": 2
+      },
+      "initial_process/formation": {
+        "first_ns": 1147585471,
+        "last_ns": 1147585471,
+        "requests": 1
+      },
+      "initial_process/other": {
+        "first_ns": 215533291,
+        "last_ns": 263208885,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 177965739,
+        "last_ns": 228553717,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 26431071672,
+        "last_ns": 617957393666,
+        "requests": 81
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 3292853286,
+        "last_ns": 20752783281,
+        "requests": 32
+      },
+      "restart_process/formation": {
+        "first_ns": 4271927570,
+        "last_ns": 191666010364,
+        "requests": 33
+      },
+      "restart_process/other": {
+        "first_ns": 3296337997,
+        "last_ns": 904315596917,
+        "requests": 65
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 3262543343,
+        "last_ns": 20739030064,
+        "requests": 32
+      }
+    },
+    "state": 1,
+    "status": "failed",
+    "zip": "9c772effdedd24afdfc638d2f43d3710aa498d4e47604bcd5ebd2ee381fa9196"
+  },
+  "17599066333": {
+    "actual": [
+      2,
+      1,
+      53
+    ],
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        2094,
+        4185
+      ],
+      "job_states": {
+        "1": 33,
+        "5": 2114
+      }
+    },
+    "counts": {
+      "ci_concept_reasoning": 136,
+      "ci_extended_assessment": 105,
+      "ci_extended_decision_v1": 1,
+      "ci_extended_deferred_v1": 1,
+      "ci_extended_delivery_source_v1": 53,
+      "ci_extended_result_v1": 1,
+      "ci_extended_synthesis": 27
+    },
+    "disputed": true,
+    "exit": 0,
+    "feedback": true,
+    "inner": "fedd4badef3d68d3115318c5564c61ed447f4fc79c1191923a8d0e98c76579a8",
+    "layout": "one-file",
+    "prefix": {
+      "assessments_by_pass": [
+        [
+          2,
+          52,
+          1,
+          52
+        ],
+        [
+          56,
+          53,
+          1,
+          53
+        ]
+      ],
+      "cut": {
+        "assessed_prefix": [
+          [
+            1,
+            19,
+            1,
+            1,
+            1,
+            2,
+            "51ccca7a519afc492f71b8c723224fd0ae62ab3b3c91d0e7c4ecc324919e9421"
+          ],
+          [
+            2,
+            20,
+            1,
+            2,
+            1,
+            3,
+            "3de88c99aa8b56af0b415be04ddf7b068b5ff0d5d01ab97e0eca678211689a6d"
+          ],
+          [
+            3,
+            21,
+            1,
+            3,
+            1,
+            4,
+            "e4ae2006254612c31394eab6e98535ffbdb5d265a730837234891ac9961f4beb"
+          ],
+          [
+            4,
+            22,
+            1,
+            4,
+            1,
+            5,
+            "1dedcea23fab7be911c058fbc275bc248b76b0b0d22ae77a327c4e2d7c72fa42"
+          ],
+          [
+            5,
+            23,
+            1,
+            5,
+            1,
+            6,
+            "12c3d2c4b7205e5895f734e4173d65edc1a57026e9c0e6e246f823fce96cffe1"
+          ],
+          [
+            6,
+            24,
+            1,
+            6,
+            1,
+            7,
+            "46434116d0b91fee42399de71593078225693096fb0aa20f97ff5d43a3150b8c"
+          ],
+          [
+            7,
+            25,
+            1,
+            7,
+            1,
+            8,
+            "e2af9e6c053aff7befe4ccb55ab4cfeebbe31395fe9a8a4aa7e444eaf9a1569a"
+          ],
+          [
+            8,
+            26,
+            1,
+            8,
+            1,
+            9,
+            "3302f84ca1685dcc198a38738a01a6a8cc0ab749943ccb0e20a7bd935cd18830"
+          ],
+          [
+            9,
+            27,
+            1,
+            9,
+            1,
+            10,
+            "1b0ca410a4c65955faf5ba296567299ab0df6d0a316bc20d7a01f75c2f14c230"
+          ],
+          [
+            10,
+            28,
+            1,
+            10,
+            1,
+            11,
+            "7a1bb633a37835e1f4850927e3cd3282808af26e1cc3ba8120b637bb19b24ae6"
+          ],
+          [
+            11,
+            29,
+            1,
+            11,
+            1,
+            12,
+            "38f268343f3f66ea0e1bf1ce67e66b642eade011e02e52f60e26737794f7dbc4"
+          ],
+          [
+            12,
+            30,
+            1,
+            12,
+            1,
+            13,
+            "4b7e1e125e2df4d6787b64bf91c8728832516eb167d6c504c85f84ee24262a49"
+          ],
+          [
+            13,
+            31,
+            1,
+            13,
+            1,
+            14,
+            "12fa065b10344923bf3a06c4abe5cc1f81afa65b761f50ea3d3112b60ccb0c7c"
+          ],
+          [
+            14,
+            32,
+            1,
+            14,
+            1,
+            15,
+            "5acba23ea642a488cc259334de402362146e2db274b28ecac7f21bd6dc547439"
+          ],
+          [
+            15,
+            33,
+            1,
+            15,
+            1,
+            16,
+            "752b22452b8d007bd8335ffe2577b864351623c20d00d56e87d3d9ac9fcd1733"
+          ],
+          [
+            16,
+            34,
+            1,
+            16,
+            1,
+            17,
+            "0b3a3ebf0275de0462ea427582fdc7dcec3dd1693a8b4ada2d7b51c17bd8f00d"
+          ]
+        ],
+        "candidate": 1,
+        "checkpoint_version": 18,
+        "digest": "20164b70507855b5fad11ec83342415e1b54943d476328c19670b91d99d15437",
+        "event": 35,
+        "fence": 0,
+        "generation": "2800054f4d4d01c08e8bf6fef9ba1820",
+        "receipt": 17,
+        "review": "d39dacb4977e704835bbba0433b8dcb4c1c764015a6e8759588108877722d8e6",
+        "revision": 1,
+        "seal": "fda7c0abfb6ace1c8bf23a396ddeaba7a5b318f4a5d0cccd22ab3a88c7de51ba",
+        "session_start": 2,
+        "slot": 1,
+        "thread": 1
+      },
+      "first_restart_offer": {
+        "assessed": 16,
+        "deferred": 1,
+        "event": 36,
+        "kind": "support",
+        "ns": 103553801219,
+        "pass": 1,
+        "phase": "restart_process",
+        "revision": 1,
+        "slot": 1,
+        "visited": 17
+      },
+      "offer_interval_ms": 29305.250767,
+      "offers": [
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 5310071050,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 13453427713,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 17475226030,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 21585580841,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 25623989326,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 29724480281,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        },
+        {
+          "assessed": 6,
+          "deferred": 0,
+          "event": 25,
+          "kind": "support",
+          "ns": 33818073428,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 6
+        },
+        {
+          "assessed": 7,
+          "deferred": 0,
+          "event": 26,
+          "kind": "support",
+          "ns": 37819439183,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 7
+        },
+        {
+          "assessed": 8,
+          "deferred": 0,
+          "event": 27,
+          "kind": "support",
+          "ns": 41834990803,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 8
+        },
+        {
+          "assessed": 9,
+          "deferred": 0,
+          "event": 28,
+          "kind": "support",
+          "ns": 45914047916,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 9
+        },
+        {
+          "assessed": 10,
+          "deferred": 0,
+          "event": 29,
+          "kind": "support",
+          "ns": 49940971121,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 10
+        },
+        {
+          "assessed": 11,
+          "deferred": 0,
+          "event": 30,
+          "kind": "support",
+          "ns": 54047964462,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 11
+        },
+        {
+          "assessed": 12,
+          "deferred": 0,
+          "event": 31,
+          "kind": "support",
+          "ns": 58089675210,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 12
+        },
+        {
+          "assessed": 13,
+          "deferred": 0,
+          "event": 32,
+          "kind": "support",
+          "ns": 62122763515,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 13
+        },
+        {
+          "assessed": 14,
+          "deferred": 0,
+          "event": 33,
+          "kind": "support",
+          "ns": 66166895599,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 14
+        },
+        {
+          "assessed": 15,
+          "deferred": 0,
+          "event": 34,
+          "kind": "support",
+          "ns": 70193125497,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 15
+        },
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "defer",
+          "ns": 74248550452,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        },
+        {
+          "assessed": 16,
+          "deferred": 1,
+          "event": 36,
+          "kind": "support",
+          "ns": 103553801219,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 17
+        },
+        {
+          "assessed": 17,
+          "deferred": 1,
+          "event": 37,
+          "kind": "support",
+          "ns": 111674396585,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 18
+        },
+        {
+          "assessed": 18,
+          "deferred": 1,
+          "event": 38,
+          "kind": "support",
+          "ns": 119751438877,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 19
+        },
+        {
+          "assessed": 19,
+          "deferred": 1,
+          "event": 39,
+          "kind": "support",
+          "ns": 127895210417,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 20
+        },
+        {
+          "assessed": 20,
+          "deferred": 1,
+          "event": 40,
+          "kind": "support",
+          "ns": 135948122995,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 21
+        },
+        {
+          "assessed": 21,
+          "deferred": 1,
+          "event": 41,
+          "kind": "support",
+          "ns": 144069966438,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 22
+        },
+        {
+          "assessed": 22,
+          "deferred": 1,
+          "event": 42,
+          "kind": "support",
+          "ns": 152095151901,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 23
+        },
+        {
+          "assessed": 23,
+          "deferred": 1,
+          "event": 43,
+          "kind": "support",
+          "ns": 160308596418,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 24
+        },
+        {
+          "assessed": 24,
+          "deferred": 1,
+          "event": 44,
+          "kind": "support",
+          "ns": 168516501016,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 25
+        },
+        {
+          "assessed": 25,
+          "deferred": 1,
+          "event": 45,
+          "kind": "support",
+          "ns": 176645002722,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 26
+        },
+        {
+          "assessed": 26,
+          "deferred": 1,
+          "event": 46,
+          "kind": "support",
+          "ns": 184693531515,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 27
+        },
+        {
+          "assessed": 27,
+          "deferred": 1,
+          "event": 47,
+          "kind": "support",
+          "ns": 192812064262,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 28
+        },
+        {
+          "assessed": 28,
+          "deferred": 1,
+          "event": 48,
+          "kind": "support",
+          "ns": 200999603053,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 29
+        },
+        {
+          "assessed": 29,
+          "deferred": 1,
+          "event": 49,
+          "kind": "support",
+          "ns": 209062016778,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 30
+        },
+        {
+          "assessed": 30,
+          "deferred": 1,
+          "event": 50,
+          "kind": "support",
+          "ns": 213176313455,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 31
+        },
+        {
+          "assessed": 31,
+          "deferred": 1,
+          "event": 51,
+          "kind": "support",
+          "ns": 221267963114,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 32
+        },
+        {
+          "assessed": 32,
+          "deferred": 1,
+          "event": 52,
+          "kind": "support",
+          "ns": 229419605675,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 33
+        },
+        {
+          "assessed": 33,
+          "deferred": 1,
+          "event": 53,
+          "kind": "support",
+          "ns": 237502297158,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 34
+        },
+        {
+          "assessed": 34,
+          "deferred": 1,
+          "event": 54,
+          "kind": "support",
+          "ns": 245658803732,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 35
+        },
+        {
+          "assessed": 35,
+          "deferred": 1,
+          "event": 55,
+          "kind": "support",
+          "ns": 253799037194,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 36
+        },
+        {
+          "assessed": 36,
+          "deferred": 1,
+          "event": 56,
+          "kind": "support",
+          "ns": 261921359345,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 37
+        },
+        {
+          "assessed": 37,
+          "deferred": 1,
+          "event": 57,
+          "kind": "support",
+          "ns": 270098750545,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 38
+        },
+        {
+          "assessed": 38,
+          "deferred": 1,
+          "event": 58,
+          "kind": "support",
+          "ns": 278135287460,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 39
+        },
+        {
+          "assessed": 39,
+          "deferred": 1,
+          "event": 59,
+          "kind": "support",
+          "ns": 286201349752,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 40
+        },
+        {
+          "assessed": 40,
+          "deferred": 1,
+          "event": 60,
+          "kind": "support",
+          "ns": 294264945601,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 41
+        },
+        {
+          "assessed": 41,
+          "deferred": 1,
+          "event": 61,
+          "kind": "support",
+          "ns": 302377026321,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 42
+        },
+        {
+          "assessed": 42,
+          "deferred": 1,
+          "event": 62,
+          "kind": "support",
+          "ns": 310543858553,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 43
+        },
+        {
+          "assessed": 43,
+          "deferred": 1,
+          "event": 63,
+          "kind": "support",
+          "ns": 318659886813,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 44
+        },
+        {
+          "assessed": 44,
+          "deferred": 1,
+          "event": 64,
+          "kind": "support",
+          "ns": 322740086353,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 45
+        },
+        {
+          "assessed": 45,
+          "deferred": 1,
+          "event": 65,
+          "kind": "support",
+          "ns": 326754025799,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 46
+        },
+        {
+          "assessed": 46,
+          "deferred": 1,
+          "event": 66,
+          "kind": "support",
+          "ns": 330787488352,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 47
+        },
+        {
+          "assessed": 47,
+          "deferred": 1,
+          "event": 67,
+          "kind": "support",
+          "ns": 334824971285,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 48
+        },
+        {
+          "assessed": 48,
+          "deferred": 1,
+          "event": 68,
+          "kind": "support",
+          "ns": 338937291877,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 49
+        },
+        {
+          "assessed": 49,
+          "deferred": 1,
+          "event": 69,
+          "kind": "support",
+          "ns": 342952759578,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 50
+        },
+        {
+          "assessed": 50,
+          "deferred": 1,
+          "event": 70,
+          "kind": "support",
+          "ns": 347072261359,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 51
+        },
+        {
+          "assessed": 51,
+          "deferred": 1,
+          "event": 71,
+          "kind": "support",
+          "ns": 351085650999,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 52
+        },
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 359233015102,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 363251689675,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 367264597432,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 371370423933,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 375401572863,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 379470320731,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        },
+        {
+          "assessed": 6,
+          "deferred": 0,
+          "event": 25,
+          "kind": "support",
+          "ns": 383484160783,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 6
+        },
+        {
+          "assessed": 7,
+          "deferred": 0,
+          "event": 26,
+          "kind": "support",
+          "ns": 387578587932,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 7
+        },
+        {
+          "assessed": 8,
+          "deferred": 0,
+          "event": 27,
+          "kind": "support",
+          "ns": 391578597437,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 8
+        },
+        {
+          "assessed": 9,
+          "deferred": 0,
+          "event": 28,
+          "kind": "support",
+          "ns": 395635857114,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 9
+        },
+        {
+          "assessed": 10,
+          "deferred": 0,
+          "event": 29,
+          "kind": "support",
+          "ns": 399655987985,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 10
+        },
+        {
+          "assessed": 11,
+          "deferred": 0,
+          "event": 30,
+          "kind": "support",
+          "ns": 403713477203,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 11
+        },
+        {
+          "assessed": 12,
+          "deferred": 0,
+          "event": 31,
+          "kind": "support",
+          "ns": 407762260148,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 12
+        },
+        {
+          "assessed": 13,
+          "deferred": 0,
+          "event": 32,
+          "kind": "support",
+          "ns": 411773019798,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 13
+        },
+        {
+          "assessed": 14,
+          "deferred": 0,
+          "event": 33,
+          "kind": "support",
+          "ns": 415887239110,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 14
+        },
+        {
+          "assessed": 15,
+          "deferred": 0,
+          "event": 34,
+          "kind": "support",
+          "ns": 419944909072,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 15
+        },
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "support",
+          "ns": 424055278736,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        },
+        {
+          "assessed": 17,
+          "deferred": 0,
+          "event": 36,
+          "kind": "support",
+          "ns": 428061450602,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 17
+        },
+        {
+          "assessed": 18,
+          "deferred": 0,
+          "event": 37,
+          "kind": "support",
+          "ns": 432144356406,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 18
+        },
+        {
+          "assessed": 19,
+          "deferred": 0,
+          "event": 38,
+          "kind": "support",
+          "ns": 436193786558,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 19
+        },
+        {
+          "assessed": 20,
+          "deferred": 0,
+          "event": 39,
+          "kind": "support",
+          "ns": 440194126557,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 20
+        },
+        {
+          "assessed": 21,
+          "deferred": 0,
+          "event": 40,
+          "kind": "support",
+          "ns": 444251914222,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 21
+        },
+        {
+          "assessed": 22,
+          "deferred": 0,
+          "event": 41,
+          "kind": "support",
+          "ns": 448366137313,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 22
+        },
+        {
+          "assessed": 23,
+          "deferred": 0,
+          "event": 42,
+          "kind": "support",
+          "ns": 452398182318,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 23
+        },
+        {
+          "assessed": 24,
+          "deferred": 0,
+          "event": 43,
+          "kind": "support",
+          "ns": 456471685567,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 24
+        },
+        {
+          "assessed": 25,
+          "deferred": 0,
+          "event": 44,
+          "kind": "support",
+          "ns": 460543367973,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 25
+        },
+        {
+          "assessed": 26,
+          "deferred": 0,
+          "event": 45,
+          "kind": "support",
+          "ns": 464657465509,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 26
+        },
+        {
+          "assessed": 27,
+          "deferred": 0,
+          "event": 46,
+          "kind": "support",
+          "ns": 468664016007,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 27
+        },
+        {
+          "assessed": 28,
+          "deferred": 0,
+          "event": 47,
+          "kind": "support",
+          "ns": 472756697030,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 28
+        },
+        {
+          "assessed": 29,
+          "deferred": 0,
+          "event": 48,
+          "kind": "support",
+          "ns": 476757661310,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 29
+        },
+        {
+          "assessed": 30,
+          "deferred": 0,
+          "event": 49,
+          "kind": "support",
+          "ns": 480785039060,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 30
+        },
+        {
+          "assessed": 31,
+          "deferred": 0,
+          "event": 50,
+          "kind": "support",
+          "ns": 484865888344,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 31
+        },
+        {
+          "assessed": 32,
+          "deferred": 0,
+          "event": 51,
+          "kind": "support",
+          "ns": 488942442753,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 32
+        },
+        {
+          "assessed": 33,
+          "deferred": 0,
+          "event": 52,
+          "kind": "support",
+          "ns": 493028133324,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 33
+        },
+        {
+          "assessed": 34,
+          "deferred": 0,
+          "event": 53,
+          "kind": "support",
+          "ns": 497145940005,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 34
+        },
+        {
+          "assessed": 35,
+          "deferred": 0,
+          "event": 54,
+          "kind": "support",
+          "ns": 501205507373,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 35
+        },
+        {
+          "assessed": 36,
+          "deferred": 0,
+          "event": 55,
+          "kind": "support",
+          "ns": 505289831401,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 36
+        },
+        {
+          "assessed": 37,
+          "deferred": 0,
+          "event": 56,
+          "kind": "support",
+          "ns": 509339682596,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 37
+        },
+        {
+          "assessed": 38,
+          "deferred": 0,
+          "event": 57,
+          "kind": "support",
+          "ns": 513417059477,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 38
+        },
+        {
+          "assessed": 39,
+          "deferred": 0,
+          "event": 58,
+          "kind": "support",
+          "ns": 517522160359,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 39
+        },
+        {
+          "assessed": 40,
+          "deferred": 0,
+          "event": 59,
+          "kind": "support",
+          "ns": 521595275331,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 40
+        },
+        {
+          "assessed": 41,
+          "deferred": 0,
+          "event": 60,
+          "kind": "support",
+          "ns": 525609032914,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 41
+        },
+        {
+          "assessed": 42,
+          "deferred": 0,
+          "event": 61,
+          "kind": "support",
+          "ns": 529657499587,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 42
+        },
+        {
+          "assessed": 43,
+          "deferred": 0,
+          "event": 62,
+          "kind": "support",
+          "ns": 533688363966,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 43
+        },
+        {
+          "assessed": 44,
+          "deferred": 0,
+          "event": 63,
+          "kind": "support",
+          "ns": 537721536863,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 44
+        },
+        {
+          "assessed": 45,
+          "deferred": 0,
+          "event": 64,
+          "kind": "support",
+          "ns": 541771676955,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 45
+        },
+        {
+          "assessed": 46,
+          "deferred": 0,
+          "event": 65,
+          "kind": "support",
+          "ns": 545813917720,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 46
+        },
+        {
+          "assessed": 47,
+          "deferred": 0,
+          "event": 66,
+          "kind": "support",
+          "ns": 549845383199,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 47
+        },
+        {
+          "assessed": 48,
+          "deferred": 0,
+          "event": 67,
+          "kind": "support",
+          "ns": 553912324267,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 48
+        },
+        {
+          "assessed": 49,
+          "deferred": 0,
+          "event": 68,
+          "kind": "support",
+          "ns": 557928653365,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 49
+        },
+        {
+          "assessed": 50,
+          "deferred": 0,
+          "event": 69,
+          "kind": "support",
+          "ns": 561980787133,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 50
+        },
+        {
+          "assessed": 51,
+          "deferred": 0,
+          "event": 70,
+          "kind": "support",
+          "ns": 566053795245,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 51
+        },
+        {
+          "assessed": 52,
+          "deferred": 0,
+          "event": 71,
+          "kind": "support",
+          "ns": 570163478043,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 52
+        }
+      ],
+      "retained_prefix_verified": true,
+      "retries": [
+        [
+          55,
+          54,
+          2,
+          52,
+          1
+        ]
+      ],
+      "scope": "retained cut/prefix and observed restart offer; no separate reopened DB or terminal retry/adoption proof",
+      "sessions": [
+        [
+          2,
+          53,
+          1
+        ],
+        [
+          56,
+          53,
+          1
+        ]
+      ]
+    },
+    "projection": null,
+    "records": 317,
+    "recovery": {},
+    "result_sha256": "2bf7a71737aed8905f14e41fcb93332d44e4246677dff6b1761b43cfdcfea934",
+    "review": {
+      "adoption_receipt": 135,
+      "adoption_seal": "0ec403e5376e1768cf2e88231dac252ae572166f690d9bbba7d1f78d4bc26cb6",
+      "assessments": 53,
+      "candidate": 1,
+      "pass_timing": {
+        "final_review_pass": 2,
+        "first_adoption_offer_ns": 762743010669,
+        "first_synthesis_offer_ns": 574301001008,
+        "passes": [
+          {
+            "first_complete_offer_ns": 355166611078,
+            "first_offer_to_completion_lower_ns": 345775579949,
+            "first_offer_to_completion_upper_ns": 349856540028,
+            "first_root_offer_ns": 5310071050,
+            "last_root_offer_ns": 351085650999,
+            "review_pass": 1,
+            "root_offers": 53
+          },
+          {
+            "first_complete_offer_ns": 574301001008,
+            "first_offer_to_completion_lower_ns": 210930462941,
+            "first_offer_to_completion_upper_ns": 215067985906,
+            "first_root_offer_ns": 359233015102,
+            "last_root_offer_ns": 570163478043,
+            "review_pass": 2,
+            "root_offers": 53
+          }
+        ],
+        "scope": "verified fixture offers on one trial clock; completion visibility bounds, not commit timestamps",
+        "synthesis_to_adoption_offer_ns": 188442009661
+      },
+      "restart_cut": {
+        "before_stop": {
+          "assessed_prefix": [
+            [
+              1,
+              19,
+              1,
+              1,
+              1,
+              2,
+              "51ccca7a519afc492f71b8c723224fd0ae62ab3b3c91d0e7c4ecc324919e9421"
+            ],
+            [
+              2,
+              20,
+              1,
+              2,
+              1,
+              3,
+              "3de88c99aa8b56af0b415be04ddf7b068b5ff0d5d01ab97e0eca678211689a6d"
+            ],
+            [
+              3,
+              21,
+              1,
+              3,
+              1,
+              4,
+              "e4ae2006254612c31394eab6e98535ffbdb5d265a730837234891ac9961f4beb"
+            ],
+            [
+              4,
+              22,
+              1,
+              4,
+              1,
+              5,
+              "1dedcea23fab7be911c058fbc275bc248b76b0b0d22ae77a327c4e2d7c72fa42"
+            ],
+            [
+              5,
+              23,
+              1,
+              5,
+              1,
+              6,
+              "12c3d2c4b7205e5895f734e4173d65edc1a57026e9c0e6e246f823fce96cffe1"
+            ],
+            [
+              6,
+              24,
+              1,
+              6,
+              1,
+              7,
+              "46434116d0b91fee42399de71593078225693096fb0aa20f97ff5d43a3150b8c"
+            ],
+            [
+              7,
+              25,
+              1,
+              7,
+              1,
+              8,
+              "e2af9e6c053aff7befe4ccb55ab4cfeebbe31395fe9a8a4aa7e444eaf9a1569a"
+            ],
+            [
+              8,
+              26,
+              1,
+              8,
+              1,
+              9,
+              "3302f84ca1685dcc198a38738a01a6a8cc0ab749943ccb0e20a7bd935cd18830"
+            ],
+            [
+              9,
+              27,
+              1,
+              9,
+              1,
+              10,
+              "1b0ca410a4c65955faf5ba296567299ab0df6d0a316bc20d7a01f75c2f14c230"
+            ],
+            [
+              10,
+              28,
+              1,
+              10,
+              1,
+              11,
+              "7a1bb633a37835e1f4850927e3cd3282808af26e1cc3ba8120b637bb19b24ae6"
+            ],
+            [
+              11,
+              29,
+              1,
+              11,
+              1,
+              12,
+              "38f268343f3f66ea0e1bf1ce67e66b642eade011e02e52f60e26737794f7dbc4"
+            ],
+            [
+              12,
+              30,
+              1,
+              12,
+              1,
+              13,
+              "4b7e1e125e2df4d6787b64bf91c8728832516eb167d6c504c85f84ee24262a49"
+            ],
+            [
+              13,
+              31,
+              1,
+              13,
+              1,
+              14,
+              "12fa065b10344923bf3a06c4abe5cc1f81afa65b761f50ea3d3112b60ccb0c7c"
+            ],
+            [
+              14,
+              32,
+              1,
+              14,
+              1,
+              15,
+              "5acba23ea642a488cc259334de402362146e2db274b28ecac7f21bd6dc547439"
+            ],
+            [
+              15,
+              33,
+              1,
+              15,
+              1,
+              16,
+              "752b22452b8d007bd8335ffe2577b864351623c20d00d56e87d3d9ac9fcd1733"
+            ],
+            [
+              16,
+              34,
+              1,
+              16,
+              1,
+              17,
+              "0b3a3ebf0275de0462ea427582fdc7dcec3dd1693a8b4ada2d7b51c17bd8f00d"
+            ]
+          ],
+          "candidate": 1,
+          "checkpoint_version": 18,
+          "digest": "20164b70507855b5fad11ec83342415e1b54943d476328c19670b91d99d15437",
+          "event": 35,
+          "fence": 0,
+          "generation": "2800054f4d4d01c08e8bf6fef9ba1820",
+          "receipt": 17,
+          "review": "d39dacb4977e704835bbba0433b8dcb4c1c764015a6e8759588108877722d8e6",
+          "revision": 1,
+          "seal": "fda7c0abfb6ace1c8bf23a396ddeaba7a5b318f4a5d0cccd22ab3a88c7de51ba",
+          "session_start": 2,
+          "slot": 1,
+          "thread": 1
+        },
+        "deferral_offer_to_restart_offer_ms": 29305.250767,
+        "next_native_event": 36,
+        "next_revision": 1,
+        "reopened": {
+          "assessed_prefix": [
+            [
+              1,
+              19,
+              1,
+              1,
+              1,
+              2,
+              "51ccca7a519afc492f71b8c723224fd0ae62ab3b3c91d0e7c4ecc324919e9421"
+            ],
+            [
+              2,
+              20,
+              1,
+              2,
+              1,
+              3,
+              "3de88c99aa8b56af0b415be04ddf7b068b5ff0d5d01ab97e0eca678211689a6d"
+            ],
+            [
+              3,
+              21,
+              1,
+              3,
+              1,
+              4,
+              "e4ae2006254612c31394eab6e98535ffbdb5d265a730837234891ac9961f4beb"
+            ],
+            [
+              4,
+              22,
+              1,
+              4,
+              1,
+              5,
+              "1dedcea23fab7be911c058fbc275bc248b76b0b0d22ae77a327c4e2d7c72fa42"
+            ],
+            [
+              5,
+              23,
+              1,
+              5,
+              1,
+              6,
+              "12c3d2c4b7205e5895f734e4173d65edc1a57026e9c0e6e246f823fce96cffe1"
+            ],
+            [
+              6,
+              24,
+              1,
+              6,
+              1,
+              7,
+              "46434116d0b91fee42399de71593078225693096fb0aa20f97ff5d43a3150b8c"
+            ],
+            [
+              7,
+              25,
+              1,
+              7,
+              1,
+              8,
+              "e2af9e6c053aff7befe4ccb55ab4cfeebbe31395fe9a8a4aa7e444eaf9a1569a"
+            ],
+            [
+              8,
+              26,
+              1,
+              8,
+              1,
+              9,
+              "3302f84ca1685dcc198a38738a01a6a8cc0ab749943ccb0e20a7bd935cd18830"
+            ],
+            [
+              9,
+              27,
+              1,
+              9,
+              1,
+              10,
+              "1b0ca410a4c65955faf5ba296567299ab0df6d0a316bc20d7a01f75c2f14c230"
+            ],
+            [
+              10,
+              28,
+              1,
+              10,
+              1,
+              11,
+              "7a1bb633a37835e1f4850927e3cd3282808af26e1cc3ba8120b637bb19b24ae6"
+            ],
+            [
+              11,
+              29,
+              1,
+              11,
+              1,
+              12,
+              "38f268343f3f66ea0e1bf1ce67e66b642eade011e02e52f60e26737794f7dbc4"
+            ],
+            [
+              12,
+              30,
+              1,
+              12,
+              1,
+              13,
+              "4b7e1e125e2df4d6787b64bf91c8728832516eb167d6c504c85f84ee24262a49"
+            ],
+            [
+              13,
+              31,
+              1,
+              13,
+              1,
+              14,
+              "12fa065b10344923bf3a06c4abe5cc1f81afa65b761f50ea3d3112b60ccb0c7c"
+            ],
+            [
+              14,
+              32,
+              1,
+              14,
+              1,
+              15,
+              "5acba23ea642a488cc259334de402362146e2db274b28ecac7f21bd6dc547439"
+            ],
+            [
+              15,
+              33,
+              1,
+              15,
+              1,
+              16,
+              "752b22452b8d007bd8335ffe2577b864351623c20d00d56e87d3d9ac9fcd1733"
+            ],
+            [
+              16,
+              34,
+              1,
+              16,
+              1,
+              17,
+              "0b3a3ebf0275de0462ea427582fdc7dcec3dd1693a8b4ada2d7b51c17bd8f00d"
+            ]
+          ],
+          "candidate": 1,
+          "checkpoint_version": 18,
+          "digest": "20164b70507855b5fad11ec83342415e1b54943d476328c19670b91d99d15437",
+          "event": 35,
+          "fence": 0,
+          "generation": "2800054f4d4d01c08e8bf6fef9ba1820",
+          "receipt": 17,
+          "review": "d39dacb4977e704835bbba0433b8dcb4c1c764015a6e8759588108877722d8e6",
+          "revision": 1,
+          "seal": "fda7c0abfb6ace1c8bf23a396ddeaba7a5b318f4a5d0cccd22ab3a88c7de51ba",
+          "session_start": 2,
+          "slot": 1,
+          "thread": 1
+        },
+        "scope": "durable deferral and exact prefix across ordinary process restart; observed HTTP offers"
+      },
+      "retry": {
+        "deferral_receipt": 17,
+        "deferred_event": 35,
+        "deferred_revision": 1,
+        "first_pass_assessments": 52,
+        "first_pass_deferrals": 1,
+        "prior_dispositions_revisited": 53,
+        "retry_receipt": 54,
+        "retry_version": 55,
+        "timing": {
+          "deferred_revisit_lower_ms": 320501.477517,
+          "deferred_revisit_upper_ms": 349806.728284,
+          "first_to_adoption_offer_ms": 757432.939619,
+          "retry_offer_to_revisit_ms": 68888.667658,
+          "scope": "observed model offer times; durable deferral between initial offer and later deferred-count offer"
+        }
+      },
+      "roots": [
+        [
+          19,
+          1
+        ],
+        [
+          20,
+          1
+        ],
+        [
+          21,
+          1
+        ],
+        [
+          22,
+          1
+        ],
+        [
+          23,
+          1
+        ],
+        [
+          24,
+          1
+        ],
+        [
+          25,
+          1
+        ],
+        [
+          26,
+          1
+        ],
+        [
+          27,
+          1
+        ],
+        [
+          28,
+          1
+        ],
+        [
+          29,
+          1
+        ],
+        [
+          30,
+          1
+        ],
+        [
+          31,
+          1
+        ],
+        [
+          32,
+          1
+        ],
+        [
+          33,
+          1
+        ],
+        [
+          34,
+          1
+        ],
+        [
+          35,
+          1
+        ],
+        [
+          36,
+          1
+        ],
+        [
+          37,
+          1
+        ],
+        [
+          38,
+          1
+        ],
+        [
+          39,
+          1
+        ],
+        [
+          40,
+          1
+        ],
+        [
+          41,
+          1
+        ],
+        [
+          42,
+          1
+        ],
+        [
+          43,
+          1
+        ],
+        [
+          44,
+          1
+        ],
+        [
+          45,
+          1
+        ],
+        [
+          46,
+          1
+        ],
+        [
+          47,
+          1
+        ],
+        [
+          48,
+          1
+        ],
+        [
+          49,
+          1
+        ],
+        [
+          50,
+          1
+        ],
+        [
+          51,
+          1
+        ],
+        [
+          52,
+          1
+        ],
+        [
+          53,
+          1
+        ],
+        [
+          54,
+          1
+        ],
+        [
+          55,
+          1
+        ],
+        [
+          56,
+          1
+        ],
+        [
+          57,
+          1
+        ],
+        [
+          58,
+          1
+        ],
+        [
+          59,
+          1
+        ],
+        [
+          60,
+          1
+        ],
+        [
+          61,
+          1
+        ],
+        [
+          62,
+          1
+        ],
+        [
+          63,
+          1
+        ],
+        [
+          64,
+          1
+        ],
+        [
+          65,
+          1
+        ],
+        [
+          66,
+          1
+        ],
+        [
+          67,
+          1
+        ],
+        [
+          68,
+          1
+        ],
+        [
+          69,
+          1
+        ],
+        [
+          70,
+          1
+        ],
+        [
+          71,
+          1
+        ]
+      ],
+      "synthesis_pages": 27,
+      "synthesis_ranges": [
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          4
+        ],
+        [
+          4,
+          6
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          8,
+          10
+        ],
+        [
+          10,
+          12
+        ],
+        [
+          12,
+          14
+        ],
+        [
+          14,
+          16
+        ],
+        [
+          16,
+          18
+        ],
+        [
+          18,
+          20
+        ],
+        [
+          20,
+          22
+        ],
+        [
+          22,
+          24
+        ],
+        [
+          24,
+          26
+        ],
+        [
+          26,
+          28
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          30,
+          32
+        ],
+        [
+          32,
+          34
+        ],
+        [
+          34,
+          36
+        ],
+        [
+          36,
+          38
+        ],
+        [
+          38,
+          40
+        ],
+        [
+          40,
+          42
+        ],
+        [
+          42,
+          44
+        ],
+        [
+          44,
+          46
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          48,
+          50
+        ],
+        [
+          50,
+          52
+        ],
+        [
+          52,
+          53
+        ]
+      ]
+    },
+    "review_complete": true,
+    "rows": 4232,
+    "sanitized": false,
+    "scenario": "deferred-review",
+    "stages": {
+      "initial_process/concept_reasoning": {
+        "first_ns": 5310071050,
+        "last_ns": 74248550452,
+        "requests": 17
+      },
+      "initial_process/foreground_answer": {
+        "first_ns": 185816389,
+        "last_ns": 230648135,
+        "requests": 2
+      },
+      "initial_process/formation": {
+        "first_ns": 1148985674,
+        "last_ns": 9357619695,
+        "requests": 2
+      },
+      "initial_process/other": {
+        "first_ns": 189776661,
+        "last_ns": 235324501,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 143780357,
+        "last_ns": 194095059,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 103553801219,
+        "last_ns": 875186084226,
+        "requests": 120
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 77338049087,
+        "last_ns": 867254147836,
+        "requests": 34
+      },
+      "restart_process/formation": {
+        "first_ns": 78296443531,
+        "last_ns": 871078860144,
+        "requests": 34
+      },
+      "restart_process/other": {
+        "first_ns": 77341624995,
+        "last_ns": 867259379727,
+        "requests": 68
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 77299489982,
+        "last_ns": 867177626442,
+        "requests": 34
+      }
+    },
+    "state": 2,
+    "status": "passed",
+    "zip": "0f633f6b944e732d2669e8dd90dfa3ffcfc5f89777c7168cea3f685661418ec7"
+  },
+  "17599697663": {
+    "actual": [
+      0,
+      0,
+      0
+    ],
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        612,
+        4185
+      ],
+      "job_states": {
+        "1": 31,
+        "5": 632
+      }
+    },
+    "counts": {
+      "ci_concept_reasoning": 134,
+      "ci_extended_assessment": 105,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 1,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 27
+    },
+    "disputed": false,
+    "exit": 1,
+    "failure": "Runtime condition failed (exit=None):",
+    "feedback": false,
+    "inner": "d67c44b0e43020cd0de0a206ed247aa97763966e44163c9ef754d6226d810e55",
+    "layout": "one-file",
+    "prefix": {
+      "assessments_by_pass": [
+        [
+          2,
+          52,
+          1,
+          52
+        ],
+        [
+          56,
+          53,
+          1,
+          53
+        ]
+      ],
+      "cut": {
+        "assessed_prefix": [
+          [
+            1,
+            19,
+            1,
+            1,
+            1,
+            2,
+            "e5ccc68e60cb7d3a1fc8a06f7a5c26fdb01077cf64de5992cf86c60835356386"
+          ],
+          [
+            2,
+            20,
+            1,
+            2,
+            1,
+            3,
+            "607750e43a10e51ebbd9fbb8a316e8d8fe0fcf2a95c8caf7aac04c3c660e4b66"
+          ],
+          [
+            3,
+            21,
+            1,
+            3,
+            1,
+            4,
+            "27cd62251b3a45d6799dbe22eda54b6c0848836ad6fdb077f2304c38c136d3f2"
+          ],
+          [
+            4,
+            22,
+            1,
+            4,
+            1,
+            5,
+            "b46ddfdada1a7fd37da60d7579315d01293a88ebf0d4290cc0213e724559664d"
+          ],
+          [
+            5,
+            23,
+            1,
+            5,
+            1,
+            6,
+            "b92796d942bfad7fc2fbcd8698327f47891ede2390c22af4c59e45b6ce8df667"
+          ],
+          [
+            6,
+            24,
+            1,
+            6,
+            1,
+            7,
+            "71c2177655ee50f092b673ebb7d3a029215205906c9a9f71731215adcb944647"
+          ],
+          [
+            7,
+            25,
+            1,
+            7,
+            1,
+            8,
+            "aa32b370794098b35dad8c312ccf9005e69dbeca08c09809929fd8522cf559a1"
+          ],
+          [
+            8,
+            26,
+            1,
+            8,
+            1,
+            9,
+            "3db0c3c6e2160bbbbd3d1353402738c8cc5ebdedbee99c70a4713cdc653ec73a"
+          ],
+          [
+            9,
+            27,
+            1,
+            9,
+            1,
+            10,
+            "e9d54366a9777081b43a60d8d59270cd56718561703f3024d9faa8a79edab14b"
+          ],
+          [
+            10,
+            28,
+            1,
+            10,
+            1,
+            11,
+            "29c2216af39dd0e350c35f4059df5d30e1861accc8f482e317df6d7e373cf942"
+          ],
+          [
+            11,
+            29,
+            1,
+            11,
+            1,
+            12,
+            "26968f9fff4115778915d7b544f960811fef9f3afeaf38e8af16e74fe81c2e99"
+          ],
+          [
+            12,
+            30,
+            1,
+            12,
+            1,
+            13,
+            "52dc43db696fc26613e64fabf036fd19bf67077f4979dbf46ce2d324db9a30a1"
+          ],
+          [
+            13,
+            31,
+            1,
+            13,
+            1,
+            14,
+            "ccfe8c5a7a6168f31461d8a14dafe6cbec9e32033aef6ee6070cb23d469c24a9"
+          ],
+          [
+            14,
+            32,
+            1,
+            14,
+            1,
+            15,
+            "53be440a60d0c741988813d25aab034efb5867e533c064aa10dd9f7a532f3824"
+          ],
+          [
+            15,
+            33,
+            1,
+            15,
+            1,
+            16,
+            "676df976a552afa8c76d79bde5a1e8a4b58fdd0124bd53ec12d9e1a1832dcecf"
+          ],
+          [
+            16,
+            34,
+            1,
+            16,
+            1,
+            17,
+            "322947cfd1033daa7d3c0e0fea31768a3c4003685ac2ceebce9ba2fd9cdf76a5"
+          ]
+        ],
+        "candidate": 1,
+        "checkpoint_version": 18,
+        "digest": "9efb2ed60f2113ea720347645b6ff62f4458f36c0b7530d86e2a7fd16716d8f2",
+        "event": 35,
+        "fence": 0,
+        "generation": "44587d1374800a809945f369fcc907d4",
+        "receipt": 17,
+        "review": "99938aaca72a8a3758f93457491e25757c650b8894539af4fe2f6d73433a29d9",
+        "revision": 1,
+        "seal": "a2d788c39f0fa121b58a2788ca71f7bb166cf184e7481879e4075d099c0d6102",
+        "session_start": 2,
+        "slot": 1,
+        "thread": 1
+      },
+      "first_restart_offer": {
+        "assessed": 16,
+        "deferred": 1,
+        "event": 36,
+        "kind": "support",
+        "ns": 148245462469,
+        "pass": 1,
+        "phase": "restart_process",
+        "revision": 1,
+        "slot": 1,
+        "visited": 17
+      },
+      "offer_interval_ms": 34984.197227,
+      "offers": [
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 10200831881,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 16660504554,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 23138645810,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 29542951685,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 35895664521,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 42282403089,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        },
+        {
+          "assessed": 6,
+          "deferred": 0,
+          "event": 25,
+          "kind": "support",
+          "ns": 48671605363,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 6
+        },
+        {
+          "assessed": 7,
+          "deferred": 0,
+          "event": 26,
+          "kind": "support",
+          "ns": 55093315541,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 7
+        },
+        {
+          "assessed": 8,
+          "deferred": 0,
+          "event": 27,
+          "kind": "support",
+          "ns": 61530268522,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 8
+        },
+        {
+          "assessed": 9,
+          "deferred": 0,
+          "event": 28,
+          "kind": "support",
+          "ns": 67942377120,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 9
+        },
+        {
+          "assessed": 10,
+          "deferred": 0,
+          "event": 29,
+          "kind": "support",
+          "ns": 74451730655,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 10
+        },
+        {
+          "assessed": 11,
+          "deferred": 0,
+          "event": 30,
+          "kind": "support",
+          "ns": 80992810205,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 11
+        },
+        {
+          "assessed": 12,
+          "deferred": 0,
+          "event": 31,
+          "kind": "support",
+          "ns": 87564501004,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 12
+        },
+        {
+          "assessed": 13,
+          "deferred": 0,
+          "event": 32,
+          "kind": "support",
+          "ns": 94105713977,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 13
+        },
+        {
+          "assessed": 14,
+          "deferred": 0,
+          "event": 33,
+          "kind": "support",
+          "ns": 100593961994,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 14
+        },
+        {
+          "assessed": 15,
+          "deferred": 0,
+          "event": 34,
+          "kind": "support",
+          "ns": 107142571766,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 15
+        },
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "defer",
+          "ns": 113261265242,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        },
+        {
+          "assessed": 16,
+          "deferred": 1,
+          "event": 36,
+          "kind": "support",
+          "ns": 148245462469,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 17
+        },
+        {
+          "assessed": 17,
+          "deferred": 1,
+          "event": 37,
+          "kind": "support",
+          "ns": 168590897704,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 18
+        },
+        {
+          "assessed": 18,
+          "deferred": 1,
+          "event": 38,
+          "kind": "support",
+          "ns": 184939859295,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 19
+        },
+        {
+          "assessed": 19,
+          "deferred": 1,
+          "event": 39,
+          "kind": "support",
+          "ns": 193138017751,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 20
+        },
+        {
+          "assessed": 20,
+          "deferred": 1,
+          "event": 40,
+          "kind": "support",
+          "ns": 201276349139,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 21
+        },
+        {
+          "assessed": 21,
+          "deferred": 1,
+          "event": 41,
+          "kind": "support",
+          "ns": 209364746344,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 22
+        },
+        {
+          "assessed": 22,
+          "deferred": 1,
+          "event": 42,
+          "kind": "support",
+          "ns": 217533898005,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 23
+        },
+        {
+          "assessed": 23,
+          "deferred": 1,
+          "event": 43,
+          "kind": "support",
+          "ns": 225705272323,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 24
+        },
+        {
+          "assessed": 24,
+          "deferred": 1,
+          "event": 44,
+          "kind": "support",
+          "ns": 234037258670,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 25
+        },
+        {
+          "assessed": 25,
+          "deferred": 1,
+          "event": 45,
+          "kind": "support",
+          "ns": 242143805511,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 26
+        },
+        {
+          "assessed": 26,
+          "deferred": 1,
+          "event": 46,
+          "kind": "support",
+          "ns": 250205664398,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 27
+        },
+        {
+          "assessed": 27,
+          "deferred": 1,
+          "event": 47,
+          "kind": "support",
+          "ns": 258307401961,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 28
+        },
+        {
+          "assessed": 28,
+          "deferred": 1,
+          "event": 48,
+          "kind": "support",
+          "ns": 266431566612,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 29
+        },
+        {
+          "assessed": 29,
+          "deferred": 1,
+          "event": 49,
+          "kind": "support",
+          "ns": 274650271637,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 30
+        },
+        {
+          "assessed": 30,
+          "deferred": 1,
+          "event": 50,
+          "kind": "support",
+          "ns": 282740873037,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 31
+        },
+        {
+          "assessed": 31,
+          "deferred": 1,
+          "event": 51,
+          "kind": "support",
+          "ns": 290836130761,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 32
+        },
+        {
+          "assessed": 32,
+          "deferred": 1,
+          "event": 52,
+          "kind": "support",
+          "ns": 298976913343,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 33
+        },
+        {
+          "assessed": 33,
+          "deferred": 1,
+          "event": 53,
+          "kind": "support",
+          "ns": 307001198317,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 34
+        },
+        {
+          "assessed": 34,
+          "deferred": 1,
+          "event": 54,
+          "kind": "support",
+          "ns": 315037372668,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 35
+        },
+        {
+          "assessed": 35,
+          "deferred": 1,
+          "event": 55,
+          "kind": "support",
+          "ns": 323082395484,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 36
+        },
+        {
+          "assessed": 36,
+          "deferred": 1,
+          "event": 56,
+          "kind": "support",
+          "ns": 331172011348,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 37
+        },
+        {
+          "assessed": 37,
+          "deferred": 1,
+          "event": 57,
+          "kind": "support",
+          "ns": 336822075170,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 38
+        },
+        {
+          "assessed": 38,
+          "deferred": 1,
+          "event": 58,
+          "kind": "support",
+          "ns": 342728358826,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 39
+        },
+        {
+          "assessed": 39,
+          "deferred": 1,
+          "event": 59,
+          "kind": "support",
+          "ns": 348583293587,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 40
+        },
+        {
+          "assessed": 40,
+          "deferred": 1,
+          "event": 60,
+          "kind": "support",
+          "ns": 354399668051,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 41
+        },
+        {
+          "assessed": 41,
+          "deferred": 1,
+          "event": 61,
+          "kind": "support",
+          "ns": 360350513948,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 42
+        },
+        {
+          "assessed": 42,
+          "deferred": 1,
+          "event": 62,
+          "kind": "support",
+          "ns": 366241844710,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 43
+        },
+        {
+          "assessed": 43,
+          "deferred": 1,
+          "event": 63,
+          "kind": "support",
+          "ns": 372122548507,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 44
+        },
+        {
+          "assessed": 44,
+          "deferred": 1,
+          "event": 64,
+          "kind": "support",
+          "ns": 377945261474,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 45
+        },
+        {
+          "assessed": 45,
+          "deferred": 1,
+          "event": 65,
+          "kind": "support",
+          "ns": 383772201098,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 46
+        },
+        {
+          "assessed": 46,
+          "deferred": 1,
+          "event": 66,
+          "kind": "support",
+          "ns": 389603191460,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 47
+        },
+        {
+          "assessed": 47,
+          "deferred": 1,
+          "event": 67,
+          "kind": "support",
+          "ns": 395523173550,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 48
+        },
+        {
+          "assessed": 48,
+          "deferred": 1,
+          "event": 68,
+          "kind": "support",
+          "ns": 401573907068,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 49
+        },
+        {
+          "assessed": 49,
+          "deferred": 1,
+          "event": 69,
+          "kind": "support",
+          "ns": 407666505625,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 50
+        },
+        {
+          "assessed": 50,
+          "deferred": 1,
+          "event": 70,
+          "kind": "support",
+          "ns": 413564374592,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 51
+        },
+        {
+          "assessed": 51,
+          "deferred": 1,
+          "event": 71,
+          "kind": "support",
+          "ns": 419517471244,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 52
+        },
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 431331102585,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 437330723672,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 443439802511,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 449656092573,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 455772142742,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 461919911847,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        },
+        {
+          "assessed": 6,
+          "deferred": 0,
+          "event": 25,
+          "kind": "support",
+          "ns": 468124899768,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 6
+        },
+        {
+          "assessed": 7,
+          "deferred": 0,
+          "event": 26,
+          "kind": "support",
+          "ns": 474253615253,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 7
+        },
+        {
+          "assessed": 8,
+          "deferred": 0,
+          "event": 27,
+          "kind": "support",
+          "ns": 480332138180,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 8
+        },
+        {
+          "assessed": 9,
+          "deferred": 0,
+          "event": 28,
+          "kind": "support",
+          "ns": 486532942544,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 9
+        },
+        {
+          "assessed": 10,
+          "deferred": 0,
+          "event": 29,
+          "kind": "support",
+          "ns": 492585583416,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 10
+        },
+        {
+          "assessed": 11,
+          "deferred": 0,
+          "event": 30,
+          "kind": "support",
+          "ns": 498480826096,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 11
+        },
+        {
+          "assessed": 12,
+          "deferred": 0,
+          "event": 31,
+          "kind": "support",
+          "ns": 504624728451,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 12
+        },
+        {
+          "assessed": 13,
+          "deferred": 0,
+          "event": 32,
+          "kind": "support",
+          "ns": 510674717735,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 13
+        },
+        {
+          "assessed": 14,
+          "deferred": 0,
+          "event": 33,
+          "kind": "support",
+          "ns": 516698578372,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 14
+        },
+        {
+          "assessed": 15,
+          "deferred": 0,
+          "event": 34,
+          "kind": "support",
+          "ns": 522614797858,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 15
+        },
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "support",
+          "ns": 528455198479,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        },
+        {
+          "assessed": 17,
+          "deferred": 0,
+          "event": 36,
+          "kind": "support",
+          "ns": 534462977141,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 17
+        },
+        {
+          "assessed": 18,
+          "deferred": 0,
+          "event": 37,
+          "kind": "support",
+          "ns": 540534773123,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 18
+        },
+        {
+          "assessed": 19,
+          "deferred": 0,
+          "event": 38,
+          "kind": "support",
+          "ns": 546705156179,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 19
+        },
+        {
+          "assessed": 20,
+          "deferred": 0,
+          "event": 39,
+          "kind": "support",
+          "ns": 552618916483,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 20
+        },
+        {
+          "assessed": 21,
+          "deferred": 0,
+          "event": 40,
+          "kind": "support",
+          "ns": 558321294537,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 21
+        },
+        {
+          "assessed": 22,
+          "deferred": 0,
+          "event": 41,
+          "kind": "support",
+          "ns": 564059917373,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 22
+        },
+        {
+          "assessed": 23,
+          "deferred": 0,
+          "event": 42,
+          "kind": "support",
+          "ns": 569913673646,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 23
+        },
+        {
+          "assessed": 24,
+          "deferred": 0,
+          "event": 43,
+          "kind": "support",
+          "ns": 575842493758,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 24
+        },
+        {
+          "assessed": 25,
+          "deferred": 0,
+          "event": 44,
+          "kind": "support",
+          "ns": 581925708800,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 25
+        },
+        {
+          "assessed": 26,
+          "deferred": 0,
+          "event": 45,
+          "kind": "support",
+          "ns": 588040715259,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 26
+        },
+        {
+          "assessed": 27,
+          "deferred": 0,
+          "event": 46,
+          "kind": "support",
+          "ns": 594033986597,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 27
+        },
+        {
+          "assessed": 28,
+          "deferred": 0,
+          "event": 47,
+          "kind": "support",
+          "ns": 600065095739,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 28
+        },
+        {
+          "assessed": 29,
+          "deferred": 0,
+          "event": 48,
+          "kind": "support",
+          "ns": 606065684218,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 29
+        },
+        {
+          "assessed": 30,
+          "deferred": 0,
+          "event": 49,
+          "kind": "support",
+          "ns": 612147165192,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 30
+        },
+        {
+          "assessed": 31,
+          "deferred": 0,
+          "event": 50,
+          "kind": "support",
+          "ns": 618266694356,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 31
+        },
+        {
+          "assessed": 32,
+          "deferred": 0,
+          "event": 51,
+          "kind": "support",
+          "ns": 624415837097,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 32
+        },
+        {
+          "assessed": 33,
+          "deferred": 0,
+          "event": 52,
+          "kind": "support",
+          "ns": 630530326858,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 33
+        },
+        {
+          "assessed": 34,
+          "deferred": 0,
+          "event": 53,
+          "kind": "support",
+          "ns": 636582903720,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 34
+        },
+        {
+          "assessed": 35,
+          "deferred": 0,
+          "event": 54,
+          "kind": "support",
+          "ns": 642624282277,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 35
+        },
+        {
+          "assessed": 36,
+          "deferred": 0,
+          "event": 55,
+          "kind": "support",
+          "ns": 648729553423,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 36
+        },
+        {
+          "assessed": 37,
+          "deferred": 0,
+          "event": 56,
+          "kind": "support",
+          "ns": 654768545257,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 37
+        },
+        {
+          "assessed": 38,
+          "deferred": 0,
+          "event": 57,
+          "kind": "support",
+          "ns": 660838493027,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 38
+        },
+        {
+          "assessed": 39,
+          "deferred": 0,
+          "event": 58,
+          "kind": "support",
+          "ns": 667020701535,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 39
+        },
+        {
+          "assessed": 40,
+          "deferred": 0,
+          "event": 59,
+          "kind": "support",
+          "ns": 673171057591,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 40
+        },
+        {
+          "assessed": 41,
+          "deferred": 0,
+          "event": 60,
+          "kind": "support",
+          "ns": 679273896536,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 41
+        },
+        {
+          "assessed": 42,
+          "deferred": 0,
+          "event": 61,
+          "kind": "support",
+          "ns": 685425758048,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 42
+        },
+        {
+          "assessed": 43,
+          "deferred": 0,
+          "event": 62,
+          "kind": "support",
+          "ns": 691646795668,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 43
+        },
+        {
+          "assessed": 44,
+          "deferred": 0,
+          "event": 63,
+          "kind": "support",
+          "ns": 697732156505,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 44
+        },
+        {
+          "assessed": 45,
+          "deferred": 0,
+          "event": 64,
+          "kind": "support",
+          "ns": 703814788826,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 45
+        },
+        {
+          "assessed": 46,
+          "deferred": 0,
+          "event": 65,
+          "kind": "support",
+          "ns": 709979456654,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 46
+        },
+        {
+          "assessed": 47,
+          "deferred": 0,
+          "event": 66,
+          "kind": "support",
+          "ns": 716160948104,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 47
+        },
+        {
+          "assessed": 48,
+          "deferred": 0,
+          "event": 67,
+          "kind": "support",
+          "ns": 722183589973,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 48
+        },
+        {
+          "assessed": 49,
+          "deferred": 0,
+          "event": 68,
+          "kind": "support",
+          "ns": 728175947088,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 49
+        },
+        {
+          "assessed": 50,
+          "deferred": 0,
+          "event": 69,
+          "kind": "support",
+          "ns": 734161246180,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 50
+        },
+        {
+          "assessed": 51,
+          "deferred": 0,
+          "event": 70,
+          "kind": "support",
+          "ns": 740230865228,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 51
+        },
+        {
+          "assessed": 52,
+          "deferred": 0,
+          "event": 71,
+          "kind": "support",
+          "ns": 746390586686,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 52
+        }
+      ],
+      "retained_prefix_verified": true,
+      "retries": [
+        [
+          55,
+          54,
+          2,
+          52,
+          1
+        ]
+      ],
+      "scope": "retained cut/prefix and observed restart offer; no separate reopened DB or terminal retry/adoption proof",
+      "sessions": [
+        [
+          2,
+          53,
+          1
+        ],
+        [
+          56,
+          53,
+          1
+        ]
+      ]
+    },
+    "projection": null,
+    "records": 305,
+    "recovery": {},
+    "review_rejection": "assert all((first_offer, deferred_offer, deferred_visible, retry_offer, revisit, final_offer))",
+    "rows": 4230,
+    "sanitized": true,
+    "scenario": "deferred-review",
+    "stages": {
+      "initial_process/concept_reasoning": {
+        "first_ns": 10200831881,
+        "last_ns": 113261265242,
+        "requests": 17
+      },
+      "initial_process/foreground_answer": {
+        "first_ns": 307231789,
+        "last_ns": 444258960,
+        "requests": 2
+      },
+      "initial_process/formation": {
+        "first_ns": 1227944862,
+        "last_ns": 5273690087,
+        "requests": 2
+      },
+      "initial_process/other": {
+        "first_ns": 314696988,
+        "last_ns": 452261997,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 198700719,
+        "last_ns": 350108209,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 148245462469,
+        "last_ns": 906951129144,
+        "requests": 117
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 115559678862,
+        "last_ns": 133782773899,
+        "requests": 32
+      },
+      "restart_process/formation": {
+        "first_ns": 116472013434,
+        "last_ns": 327051364255,
+        "requests": 32
+      },
+      "restart_process/other": {
+        "first_ns": 115566808099,
+        "last_ns": 1016512007499,
+        "requests": 65
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 115461952312,
+        "last_ns": 133742634891,
+        "requests": 32
+      }
+    },
+    "state": 0,
+    "status": "failed",
+    "zip": "61f978b23883b22cd78098d350a935ffab31aefbc230813c12fb43348c1b8502"
+  },
+  "17600150738": {
+    "actual": [
+      1,
+      0,
+      19
+    ],
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        823,
+        4185
+      ],
+      "job_states": {
+        "1": 33,
+        "5": 841
+      }
+    },
+    "counts": {
+      "ci_concept_reasoning": 81,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 1,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 19,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 27
+    },
+    "disputed": false,
+    "exit": 1,
+    "failure": "Runtime condition failed (exit=None):",
+    "feedback": false,
+    "inner": "b4f3619bffd96b08beedeb4215735fb435a74851ad7f80d9fdce45d8bd9547e7",
+    "layout": "one-file",
+    "projection": null,
+    "records": 252,
+    "recovery": {},
+    "review_rejection": "assert state == 2 and owner_thread == thread and decision_note == reason == ADOPT and wait == 1",
+    "rows": 4230,
+    "sanitized": true,
+    "scenario": "full-review",
+    "stages": {
+      "initial_process/foreground_answer": {
+        "first_ns": 309558121,
+        "last_ns": 445493742,
+        "requests": 2
+      },
+      "initial_process/formation": {
+        "first_ns": 1220213503,
+        "last_ns": 1220213503,
+        "requests": 1
+      },
+      "initial_process/other": {
+        "first_ns": 317081232,
+        "last_ns": 453831730,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 199500712,
+        "last_ns": 351091451,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 39303823999,
+        "last_ns": 737441122881,
+        "requests": 81
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 3504693690,
+        "last_ns": 21576577614,
+        "requests": 32
+      },
+      "restart_process/formation": {
+        "first_ns": 4415388783,
+        "last_ns": 202189848874,
+        "requests": 33
+      },
+      "restart_process/other": {
+        "first_ns": 3511779686,
+        "last_ns": 904456473909,
+        "requests": 65
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 3404888351,
+        "last_ns": 21536634510,
+        "requests": 32
+      }
+    },
+    "state": 1,
+    "status": "failed",
+    "zip": "39aaa796e58697c87e46288ea8123d3df736b9970ba90cda9382273d8e728462"
+  },
+  "17600365410": {
+    "actual": [
+      0,
+      0,
+      0
+    ],
+    "backlog": {
+      "cohorts": {
+        "appended": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        },
+        "foreground": {
+          "acknowledged": 34,
+          "admitted": 34,
+          "historical_acknowledged": 34,
+          "historical_admitted": 34,
+          "historical_only": 0,
+          "historical_published": 34,
+          "observed_current": 34,
+          "published": 34,
+          "remaining": 0,
+          "total": 34
+        }
+      },
+      "feed": [
+        426,
+        4185
+      ],
+      "job_states": {
+        "1": 45,
+        "2": 1,
+        "5": 431
+      }
+    },
+    "counts": {
+      "ci_concept_reasoning": 60,
+      "ci_extended_assessment": 58,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 1,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0
+    },
+    "disputed": false,
+    "exit": 1,
+    "failure": "Runtime condition failed (exit=None):",
+    "feedback": false,
+    "inner": "e93ae27b55917ee039df6185e06bc32c32781d6f3c611f2d85e01289fde44917",
+    "layout": "four-file",
+    "prefix": {
+      "assessments_by_pass": [
+        [
+          2,
+          52,
+          1,
+          52
+        ],
+        [
+          56,
+          6,
+          1,
+          6
+        ]
+      ],
+      "cut": {
+        "assessed_prefix": [
+          [
+            1,
+            19,
+            1,
+            1,
+            1,
+            2,
+            "38a33ec296dd420aea7f9136bd91018b7af42ee3110d3edf108968e99be9f609"
+          ],
+          [
+            2,
+            20,
+            1,
+            2,
+            1,
+            3,
+            "bd4ceb69dc5b65636ae75a130b28a49b24fb021e2db125025fcdf6cff1ceb286"
+          ],
+          [
+            3,
+            21,
+            1,
+            3,
+            1,
+            4,
+            "4f98b3102b4d7767b3512965505c665d9d77773dd85bbece5feeec3933364db1"
+          ],
+          [
+            4,
+            22,
+            1,
+            4,
+            1,
+            5,
+            "b6d08dac95410d8f8944a0e67880ea57a87dfdca91dcbd3da9daf438572bd4a4"
+          ],
+          [
+            5,
+            23,
+            1,
+            5,
+            1,
+            6,
+            "ebca01477e52772546a5990819aadf9ca27721e29fa0937dd4898b37f5882188"
+          ],
+          [
+            6,
+            24,
+            1,
+            6,
+            1,
+            7,
+            "22bec788a45cd1ad73ceb7d87366b70c330bb9f14c26b0f5468901c7e7d7863a"
+          ],
+          [
+            7,
+            25,
+            1,
+            7,
+            1,
+            8,
+            "fc1409043e21539096a5968bae4e71bb2787db6f756750d40337a0fc2a314f49"
+          ],
+          [
+            8,
+            26,
+            1,
+            8,
+            1,
+            9,
+            "34e8be148b3ce17f26958ad2c108b56ad4687121dee3b47cc2cb23e580c980bd"
+          ],
+          [
+            9,
+            27,
+            1,
+            9,
+            1,
+            10,
+            "9797b7e965aaa6d03bb4f4f03ac88c92d0714a0c758e96ea7599f66e73d6bdae"
+          ],
+          [
+            10,
+            28,
+            1,
+            10,
+            1,
+            11,
+            "f67e9bf41f475828e3314258e59e7a15fcfe59c53b8908e3055737221321186d"
+          ],
+          [
+            11,
+            29,
+            1,
+            11,
+            1,
+            12,
+            "d74a411051c650996523fc3df74bdbfaea7e79d9a1f260d61f360bd21e4c83f3"
+          ],
+          [
+            12,
+            30,
+            1,
+            12,
+            1,
+            13,
+            "24c0c458e84bfc7dc2cc8134beca10541daf495ece13fe0efd6772e06e04ae5f"
+          ],
+          [
+            13,
+            31,
+            1,
+            13,
+            1,
+            14,
+            "38db220f7fa7a80e5fda1b0e0a50faefd2482ae6c048a7b823e240a798e7bbb2"
+          ],
+          [
+            14,
+            32,
+            1,
+            14,
+            1,
+            15,
+            "926047806b72ff8183f788cd0f9f5a427a8a0b3a28f3860d74714c33bb3ea2d9"
+          ],
+          [
+            15,
+            33,
+            1,
+            15,
+            1,
+            16,
+            "f414c70a69584e80d485987f4e0d317ed6fc1b17b757be88aacd92383eee0596"
+          ],
+          [
+            16,
+            34,
+            1,
+            16,
+            1,
+            17,
+            "501a2591221eb18adb7a3b7c34f8c05af81ff7eed766422cc6ed4232be3fa045"
+          ]
+        ],
+        "candidate": 1,
+        "checkpoint_version": 18,
+        "digest": "d240335b123ded51e3eeb0b2c1d0fa9ec04c2f3f8bff4628d72c2f8560082414",
+        "event": 35,
+        "fence": 0,
+        "generation": "85dea08ba552e947184b9fc257bc4bd8",
+        "receipt": 17,
+        "review": "5faf8da7a099d9809d101c88f41a9bea07b58ec0345f67975e9ef233359a7729",
+        "revision": 1,
+        "seal": "50fb69424b9025dbd23be4023fbd20b48eb8c7f44d2bd3b1cf4278af2cb6492c",
+        "session_start": 2,
+        "slot": 1,
+        "thread": 1
+      },
+      "first_restart_offer": {
+        "assessed": 16,
+        "deferred": 1,
+        "event": 36,
+        "kind": "support",
+        "ns": 387517295280,
+        "pass": 1,
+        "phase": "restart_process",
+        "revision": 1,
+        "slot": 1,
+        "visited": 17
+      },
+      "offer_interval_ms": 69612.286281,
+      "offers": [
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 21877030948,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 37283765578,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 51260666758,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 65177992964,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 77817880464,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 92627561695,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        },
+        {
+          "assessed": 6,
+          "deferred": 0,
+          "event": 25,
+          "kind": "support",
+          "ns": 108847353170,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 6
+        },
+        {
+          "assessed": 7,
+          "deferred": 0,
+          "event": 26,
+          "kind": "support",
+          "ns": 125364142960,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 7
+        },
+        {
+          "assessed": 8,
+          "deferred": 0,
+          "event": 27,
+          "kind": "support",
+          "ns": 141096541036,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 8
+        },
+        {
+          "assessed": 9,
+          "deferred": 0,
+          "event": 28,
+          "kind": "support",
+          "ns": 162273826126,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 9
+        },
+        {
+          "assessed": 10,
+          "deferred": 0,
+          "event": 29,
+          "kind": "support",
+          "ns": 180568976361,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 10
+        },
+        {
+          "assessed": 11,
+          "deferred": 0,
+          "event": 30,
+          "kind": "support",
+          "ns": 197130781136,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 11
+        },
+        {
+          "assessed": 12,
+          "deferred": 0,
+          "event": 31,
+          "kind": "support",
+          "ns": 219733423269,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 12
+        },
+        {
+          "assessed": 13,
+          "deferred": 0,
+          "event": 32,
+          "kind": "support",
+          "ns": 247684123603,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 13
+        },
+        {
+          "assessed": 14,
+          "deferred": 0,
+          "event": 33,
+          "kind": "support",
+          "ns": 277980484436,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 14
+        },
+        {
+          "assessed": 15,
+          "deferred": 0,
+          "event": 34,
+          "kind": "support",
+          "ns": 297045525437,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 15
+        },
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "defer",
+          "ns": 317905008999,
+          "pass": 1,
+          "phase": "initial_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        },
+        {
+          "assessed": 16,
+          "deferred": 1,
+          "event": 36,
+          "kind": "support",
+          "ns": 387517295280,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 17
+        },
+        {
+          "assessed": 17,
+          "deferred": 1,
+          "event": 37,
+          "kind": "support",
+          "ns": 459003748504,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 18
+        },
+        {
+          "assessed": 18,
+          "deferred": 1,
+          "event": 38,
+          "kind": "support",
+          "ns": 483355281740,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 19
+        },
+        {
+          "assessed": 19,
+          "deferred": 1,
+          "event": 39,
+          "kind": "support",
+          "ns": 519281700603,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 20
+        },
+        {
+          "assessed": 20,
+          "deferred": 1,
+          "event": 40,
+          "kind": "support",
+          "ns": 540848033900,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 21
+        },
+        {
+          "assessed": 21,
+          "deferred": 1,
+          "event": 41,
+          "kind": "support",
+          "ns": 555184429868,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 22
+        },
+        {
+          "assessed": 22,
+          "deferred": 1,
+          "event": 42,
+          "kind": "support",
+          "ns": 568613125635,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 23
+        },
+        {
+          "assessed": 23,
+          "deferred": 1,
+          "event": 43,
+          "kind": "support",
+          "ns": 584449724591,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 24
+        },
+        {
+          "assessed": 24,
+          "deferred": 1,
+          "event": 44,
+          "kind": "support",
+          "ns": 598013482189,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 25
+        },
+        {
+          "assessed": 25,
+          "deferred": 1,
+          "event": 45,
+          "kind": "support",
+          "ns": 613067439994,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 26
+        },
+        {
+          "assessed": 26,
+          "deferred": 1,
+          "event": 46,
+          "kind": "support",
+          "ns": 625871698643,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 27
+        },
+        {
+          "assessed": 27,
+          "deferred": 1,
+          "event": 47,
+          "kind": "support",
+          "ns": 642158741285,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 28
+        },
+        {
+          "assessed": 28,
+          "deferred": 1,
+          "event": 48,
+          "kind": "support",
+          "ns": 667245712331,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 29
+        },
+        {
+          "assessed": 29,
+          "deferred": 1,
+          "event": 49,
+          "kind": "support",
+          "ns": 688639195082,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 30
+        },
+        {
+          "assessed": 30,
+          "deferred": 1,
+          "event": 50,
+          "kind": "support",
+          "ns": 704243612147,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 31
+        },
+        {
+          "assessed": 31,
+          "deferred": 1,
+          "event": 51,
+          "kind": "support",
+          "ns": 717494130953,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 32
+        },
+        {
+          "assessed": 32,
+          "deferred": 1,
+          "event": 52,
+          "kind": "support",
+          "ns": 737144428267,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 33
+        },
+        {
+          "assessed": 33,
+          "deferred": 1,
+          "event": 53,
+          "kind": "support",
+          "ns": 757557237102,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 34
+        },
+        {
+          "assessed": 34,
+          "deferred": 1,
+          "event": 54,
+          "kind": "support",
+          "ns": 778437911713,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 35
+        },
+        {
+          "assessed": 35,
+          "deferred": 1,
+          "event": 55,
+          "kind": "support",
+          "ns": 794051652188,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 36
+        },
+        {
+          "assessed": 36,
+          "deferred": 1,
+          "event": 56,
+          "kind": "support",
+          "ns": 809885752812,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 37
+        },
+        {
+          "assessed": 37,
+          "deferred": 1,
+          "event": 57,
+          "kind": "support",
+          "ns": 823795326683,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 38
+        },
+        {
+          "assessed": 38,
+          "deferred": 1,
+          "event": 58,
+          "kind": "support",
+          "ns": 839755320196,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 39
+        },
+        {
+          "assessed": 39,
+          "deferred": 1,
+          "event": 59,
+          "kind": "support",
+          "ns": 855145366484,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 40
+        },
+        {
+          "assessed": 40,
+          "deferred": 1,
+          "event": 60,
+          "kind": "support",
+          "ns": 869489481098,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 41
+        },
+        {
+          "assessed": 41,
+          "deferred": 1,
+          "event": 61,
+          "kind": "support",
+          "ns": 888757484951,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 42
+        },
+        {
+          "assessed": 42,
+          "deferred": 1,
+          "event": 62,
+          "kind": "support",
+          "ns": 906154023760,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 43
+        },
+        {
+          "assessed": 43,
+          "deferred": 1,
+          "event": 63,
+          "kind": "support",
+          "ns": 930990507382,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 44
+        },
+        {
+          "assessed": 44,
+          "deferred": 1,
+          "event": 64,
+          "kind": "support",
+          "ns": 945931194330,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 45
+        },
+        {
+          "assessed": 45,
+          "deferred": 1,
+          "event": 65,
+          "kind": "support",
+          "ns": 965528734115,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 46
+        },
+        {
+          "assessed": 46,
+          "deferred": 1,
+          "event": 66,
+          "kind": "support",
+          "ns": 984663211773,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 47
+        },
+        {
+          "assessed": 47,
+          "deferred": 1,
+          "event": 67,
+          "kind": "support",
+          "ns": 1002317232014,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 48
+        },
+        {
+          "assessed": 48,
+          "deferred": 1,
+          "event": 68,
+          "kind": "support",
+          "ns": 1031315694773,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 49
+        },
+        {
+          "assessed": 49,
+          "deferred": 1,
+          "event": 69,
+          "kind": "support",
+          "ns": 1050807230535,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 50
+        },
+        {
+          "assessed": 50,
+          "deferred": 1,
+          "event": 70,
+          "kind": "support",
+          "ns": 1066948324077,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 51
+        },
+        {
+          "assessed": 51,
+          "deferred": 1,
+          "event": 71,
+          "kind": "support",
+          "ns": 1087027091239,
+          "pass": 1,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 52
+        },
+        {
+          "assessed": 0,
+          "deferred": 0,
+          "event": 19,
+          "kind": "support",
+          "ns": 1118200255264,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 0
+        },
+        {
+          "assessed": 1,
+          "deferred": 0,
+          "event": 20,
+          "kind": "support",
+          "ns": 1141634384915,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 1
+        },
+        {
+          "assessed": 2,
+          "deferred": 0,
+          "event": 21,
+          "kind": "support",
+          "ns": 1161967143441,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 2
+        },
+        {
+          "assessed": 3,
+          "deferred": 0,
+          "event": 22,
+          "kind": "support",
+          "ns": 1186710424861,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 3
+        },
+        {
+          "assessed": 4,
+          "deferred": 0,
+          "event": 23,
+          "kind": "support",
+          "ns": 1203827161276,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 4
+        },
+        {
+          "assessed": 5,
+          "deferred": 0,
+          "event": 24,
+          "kind": "support",
+          "ns": 1222028733163,
+          "pass": 2,
+          "phase": "restart_process",
+          "revision": 1,
+          "slot": 1,
+          "visited": 5
+        }
+      ],
+      "retained_prefix_verified": true,
+      "retries": [
+        [
+          55,
+          54,
+          2,
+          52,
+          1
+        ]
+      ],
+      "scope": "retained cut/prefix and observed restart offer; no separate reopened DB or terminal retry/adoption proof",
+      "sessions": [
+        [
+          2,
+          53,
+          1
+        ],
+        [
+          56,
+          53,
+          1
+        ]
+      ]
+    },
+    "projection": {
+      "failure": "stopped split projection is not fully acknowledged",
+      "observed": {
+        "ack_digest": "6f516488bd0926af6cb7e322ddd1af693c0251dc7117706a425ce2f29881a005",
+        "acknowledged": 7590,
+        "applied": 7590,
+        "applied_digest": "6f516488bd0926af6cb7e322ddd1af693c0251dc7117706a425ce2f29881a005",
+        "head": 7592
+      }
+    },
+    "records": 231,
+    "recovery": {
+      "cognitive-prepared/knowledge.db": {
+        "after": "8e094b7e989435dcb26609ac5e932615be322ce45a46bc47e3587c1b3ecf1202",
+        "before": "1b0e63b918ad10f18fea6be4b36c9b1e8dae238c04c6f93024e384ee5ec332ab",
+        "bytes": 29240,
+        "journal": "d7f4a9db426fedc1a658a5a3aba681c86a805bb84735a9251160c1b58b9f53f1",
+        "journal_remaining": false
+      }
+    },
+    "review_rejection": "assert db.execute(\"SELECT count(*) FROM ci_extended_assessment WHERE thread=?\", (thread,)).fetchone() == (2*ROOTS-1,)",
+    "rows": 4230,
+    "sanitized": true,
+    "scenario": "deferred-review",
+    "stages": {
+      "initial_process/concept_reasoning": {
+        "first_ns": 21877030948,
+        "last_ns": 317905008999,
+        "requests": 17
+      },
+      "initial_process/foreground_answer": {
+        "first_ns": 786966552,
+        "last_ns": 919601420,
+        "requests": 2
+      },
+      "initial_process/formation": {
+        "first_ns": 1643179861,
+        "last_ns": 5700844642,
+        "requests": 2
+      },
+      "initial_process/other": {
+        "first_ns": 791995271,
+        "last_ns": 926057679,
+        "requests": 4
+      },
+      "initial_process/retrieval_planner": {
+        "first_ns": 655846451,
+        "last_ns": 805919102,
+        "requests": 2
+      },
+      "restart_process/concept_reasoning": {
+        "first_ns": 387517295280,
+        "last_ns": 1222028733163,
+        "requests": 43
+      },
+      "restart_process/foreground_answer": {
+        "first_ns": 320577852694,
+        "last_ns": 339734245672,
+        "requests": 32
+      },
+      "restart_process/formation": {
+        "first_ns": 321834402953,
+        "last_ns": 467270954689,
+        "requests": 32
+      },
+      "restart_process/other": {
+        "first_ns": 320687138396,
+        "last_ns": 1221302521054,
+        "requests": 65
+      },
+      "restart_process/retrieval_planner": {
+        "first_ns": 320457958273,
+        "last_ns": 339687417273,
+        "requests": 32
+      }
+    },
+    "state": 0,
+    "status": "failed",
+    "zip": "f629e62493d9c7b59518726e42e5b614b51fda5db59dcca68e45deeca3ec3dc3"
+  }
+}
