@@ -1,0 +1,53 @@
+name: Retain source interleave owner and deferral seal diagnostics
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-interleave-and-seal-diagnostics.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate original archives and exact recorded predicates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/interleave-owner-and-seal-51136439705"
+          mkdir -p "$dest/raw"
+          : > "$dest/archive-manifest.txt"
+          while read -r name id size digest revision; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$dest/raw/$name.zip"
+            test "$(wc -c < "$dest/raw/$name.zip")" -eq "$size"
+            printf '%s  %s\n' "$digest" "$dest/raw/$name.zip" | sha256sum -c -
+            unzip -tq "$dest/raw/$name.zip"
+            test "$(unzip -p "$dest/raw/$name.zip" source-revision)" = "$revision"
+            unzip -p "$dest/raw/$name.zip" fixtures.log > "$dest/$name.log"
+            case "$name" in
+              owner-*) test "$(unzip -p "$dest/raw/$name.zip" fixture-exit-status)" = 0
+                       test "$(unzip -p "$dest/raw/$name.zip" host-build-exit-status)" = 0
+                       grep -F 'PASS source interleave earned visit, foreground yield, wrong binding, preserved ordinary rotation' "$dest/$name.log"
+                       grep -F 'Passed 1/1 execution jobs; 0 failed, 0 blocked' "$dest/$name.log";;
+              repair-*) grep -aF 'DIAG_SEAL ordinal12_rc=-1 fence=0' "$dest/$name.log"
+                        grep -aF 'cache_rc=0 cold_gap_rc=0 cold_deferred_rc=-1 attention_rc=-1' "$dest/$name.log";;
+              baseline-*) grep -aF 'SELECT visited FROM ci_extended_audit_cursor;' "$dest/$name.log";;
+            esac
+            printf '%s %s %s %s %s\n' "$name" "$id" "$size" "$digest" "$revision" >> "$dest/archive-manifest.txt"
+          done <<'ARTIFACTS'
+          owner-ordinary 17578554487 2986238 c6839bd562a5f7e4e0d70e58cc53ed005aaf41e1bc5ed38100ff25d57e9e252f f834f382134c349008e367ad8ebef859e733a174
+          owner-sanitized 17580303739 5308668 a215d9d7b3d27be419162ae0b187465b125817af2dfafeb4b41561250f6bcc18 f834f382134c349008e367ad8ebef859e733a174
+          repair-ordinary 17579373163 634351 fed7a84a9df7b4310b9c9af3f696f1dfe3789eea2f37e913aca9ac7d931df029 306d2725f3f6f9ed03667a62575e5e892167f175
+          repair-sanitized 17579824739 1347500 f73d79740a2d2c1f1092118737158d8fab95ba80195d18b774a52b6afcd99453 306d2725f3f6f9ed03667a62575e5e892167f175
+          baseline-ordinary 17579219167 631359 55c3461cd148bbcd9731af9f100f37e866a32550c17f7e1998c7e5d202c06d5f 8790f7f91cd9bec67e5f7e87846119905ad12771
+          baseline-sanitized 17580372019 1343982 fe42de6caefeceb55f79c8fbf758e90c234a56e334abdeea738053136e5fb15a 8790f7f91cd9bec67e5f7e87846119905ad12771
+          ARTIFACTS
+          test "$(wc -l < "$dest/archive-manifest.txt")" -eq 6
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve exact source interleave owner and seal diagnostic archives'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
