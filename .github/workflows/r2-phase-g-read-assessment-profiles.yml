@@ -32,6 +32,7 @@ jobs:
           17561411455 203285 392bfcf5a98500ca88d6b1ef6c149e554cd37a1d32b8b7f3eebaae932f82f6b0 780fe385c2a23206a5143a5c8ae2280ae6de7a9d
           17561350723 206234 76e52fdf954e16603e3f4fef80cc9892b01a4958f0a87e7a6842876c76bb6674 277254c2e08a27c657b24a028d36021c8256c004
           17560447103 197131 300d5e66a13e6cedddf668d51ebe24fe5a3d9903c6d71fc21f6bc7220f8888d1 807508a574834dde267ed849d8d1ddb7fc6fc1ad
+          17562150661 205516 5c2c8e023a1c4115490042c36ef958aafbcd7ad41d842e1eaa209b1a6374ff82 8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5
           ARTIFACTS
           python3 - "$base" <<'PY'
           import hashlib
@@ -70,11 +71,11 @@ jobs:
                       "assessments_completed":assessments,"before":before,"after":after,
                       "catalog_vm_steps":vm,"catalog_calls":calls,"catalog_fullscan_steps":scans,
                       "catalog_sqlite_ns":elapsed,"scheduler":timer.group().decode()}
-          assert len(summary)==3
+          assert len(summary)==4
           assert len({v["instrumentation_sha256"] for v in summary.values()})==1
           assert all(v["before"]==next(iter(summary.values()))["before"] for v in summary.values())
           (base/"readback.json").write_text(json.dumps({"scope":"same-cut diagnostic; no acceptance credit",
-              "original_cut_run":50964993297,"profile_run":51090538590,"sampling_seconds":150,
+              "original_cut_run":50964993297,"profile_runs":[51090538590,51091905019],"sampling_seconds":150,
               "cases":summary},indent=2,sort_keys=True)+"\n")
           PY
           git add "$base"
