@@ -26,7 +26,6 @@ jobs:
       - name: Verify original cut, open, delivery and source owners
         env:
           R2_TEST_COGNITIVE: "1"
-          CC: "cc -D_GNU_SOURCE"
           R2_TEST_SANITIZERS: ${{ matrix.sanitize }}
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1
@@ -44,8 +43,11 @@ jobs:
           flags=()
           if [[ "$R2_TEST_SANITIZERS" == 1 ]]; then flags=(--sanitize); fi
           set +e
-          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_role_runtime --only cognitive_prepared_cut_runtime --only cognitive_prepared_open_runtime --only cognitive_prepared_group_runtime --only cognitive_prepared_delivery_runtime --only cognitive_prepared_source_runtime --only cognitive_prepared_extended_build_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
-          regression=${PIPESTATUS[0]}
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_role_runtime --only cognitive_prepared_cut_runtime --only cognitive_prepared_open_runtime --only cognitive_prepared_group_runtime --only cognitive_prepared_extended_build_runtime --output-dir "$stage/fixtures" 2>&1 | tee "$stage/fixtures.log"
+          first=${PIPESTATUS[0]}
+          CC="cc -D_GNU_SOURCE" python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_delivery_runtime --only cognitive_prepared_source_runtime --output-dir "$stage/fixtures-gnu" 2>&1 | tee -a "$stage/fixtures.log"
+          second=${PIPESTATUS[0]}
+          regression=$(( first || second ))
           printf '%s\n' "$regression" > "$stage/fixture-exit-status"
           export PYTHONPATH="$GITHUB_WORKSPACE/tests"
           export R2_REGRESSION_HOST_BUILD="$stage/host"
@@ -73,3 +75,4 @@ jobs:
             ${{ runner.temp }}/r2-same-snapshot-cut/host-build.log
             ${{ runner.temp }}/r2-same-snapshot-cut/host-build-exit-status
             ${{ runner.temp }}/r2-same-snapshot-cut/fixtures
+            ${{ runner.temp }}/r2-same-snapshot-cut/fixtures-gnu
