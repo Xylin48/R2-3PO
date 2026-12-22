@@ -1,0 +1,70 @@
+name: Verify exact reasoning owned read artifacts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-single-selection-prefix.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify pinned source and original execution records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/single-selection-prefix-8790f7f
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17507941223 2981198 8e0f25b128086b23bb6ba4ee5fde3c84c0860c3e74be7a170ec2634037287dad ordinary
+          17508091923 5302555 66f7c2163f602be5b9bb86af6a13908904678406f7b9704ee71fa85f1d794cfb sanitizer
+          ARTIFACTS
+          git fetch --depth=1 origin 780fe385c2a23206a5143a5c8ae2280ae6de7a9d
+          git worktree add --detach "$RUNNER_TEMP/pinned" 780fe385c2a23206a5143a5c8ae2280ae6de7a9d
+          python3 -B - "$base" "$RUNNER_TEMP/pinned" <<'PY'
+          from pathlib import Path
+          import hashlib,json,re,subprocess,sys,zipfile
+          base,pinned=map(Path,sys.argv[1:])
+          expected={"tests/r2_ci_single_file_selection_experiment.h":"c97be5d99af0c4bc74e655db4abc5b390e7e35ad","tests/r2_ci_single_file_reasoning_experiment.h":"fd8e407ba4c94ff197f5013a2fed41d7880c1d4f"}
+          for path,sha in expected.items():
+              assert subprocess.check_output(["git","hash-object",path],cwd=pinned).decode().strip()==sha
+          cases={}
+          source_diff=None
+          for mode in ("ordinary","sanitizer"):
+              p=base/"raw"/(mode+".zip")
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None
+                  assert z.read("source-revision").strip()==b"780fe385c2a23206a5143a5c8ae2280ae6de7a9d"
+                  assert z.read("fixture-exit-status").strip()==z.read("host-build-exit-status").strip()==b"0"
+                  log=z.read("fixtures.log").decode()
+                  names=("binding",)
+                  for name in names:
+                      assert f"PASS cognitive_single_file_{name}_runtime" in log
+                      assert f"FAIL cognitive_single_file_{name}_runtime" not in log
+                  assert "Passed 1/1 execution jobs; 0 failed, 0 blocked" in log
+                  a=z.read("source.diff")
+                  if source_diff is None: source_diff=a
+                  else: assert a==source_diff
+                  h=re.search(r"STRICT SINGLE HOST BUILD ([0-9a-f]{64})",z.read("host-build.log").decode())
+                  assert h
+                  cases[mode]={"archive_sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"host_sha256":h.group(1),"fixture_passes":list(names)}
+          (base/"source.diff").write_bytes(source_diff)
+          (base/"readback.json").write_text(json.dumps({"source":"780fe385c2a23206a5143a5c8ae2280ae6de7a9d","run":50963969265,"scope":"original single-file owner fixture; no original workload pass","cases":cases,"source_blobs":expected},indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain pinned single-file selection owner regression artifacts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
