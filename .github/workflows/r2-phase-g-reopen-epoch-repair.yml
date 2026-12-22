@@ -1,4 +1,4 @@
-name: Verify isolated epoch reopen and stale-receipt replay correction
+name: Verify isolated epoch repair and separate seal and rank probes
 on:
   push:
     branches: [phase-g/acceptance-8719]
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [306d2725f3f6f9ed03667a62575e5e892167f175]
+        source: [943bc68d161cc406c7e3285f777383948040004e]
         sanitize: [0, 1]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -19,7 +19,7 @@ jobs:
         with:
           ref: ${{ matrix.source }}
           persist-credentials: false
-      - name: Execute original native and prepared concept fixtures
+      - name: Execute full corrected and unchanged native fixtures
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1
@@ -30,6 +30,7 @@ jobs:
           test "$(git hash-object r2_ci_history_epoch.h)" = 5d638ff152804646a754ec4fb6be5da1e5843cbd
           test "$(git hash-object r2_ci_inventory_state.h)" = ce6262a3611f150d2ac40633b6555fd81022ea96
           test "$(git hash-object tests/cognitive_concept_continuation_runtime.c)" = 723134b7bf367e525d6b14cecb3a75c7caef77cd
+          test "$(git hash-object tests/cognitive_extended_semantic_runtime.c)" = 56d90c86df34587b382f47498a96ca11872877ad
           sudo apt-get update -qq
           sudo apt-get install -y -qq libsqlite3-dev libjson-c-dev libssl-dev
           stage="$RUNNER_TEMP/r2-original-other-layouts"
@@ -46,7 +47,7 @@ jobs:
           status=${PIPESTATUS[0]}
           printf '%s\n' "$status" > "$stage/fixture-exit-status"
           exit "$status"
-      - name: Retain original regression evidence
+      - name: Retain full corrected regression evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
