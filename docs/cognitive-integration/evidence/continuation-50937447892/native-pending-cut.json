@@ -1,0 +1,32 @@
+{
+  "original": {
+    "ack_digest": "46219d62983b07332aacc0f82e577ef6610e00833c362671565e5b7416c28a0f",
+    "acknowledged": 4154,
+    "applied": 4154,
+    "applied_digest": "46219d62983b07332aacc0f82e577ef6610e00833c362671565e5b7416c28a0f",
+    "current": false,
+    "current_rows_verified": false,
+    "head": 4155
+  },
+  "pending": {
+    "digest": "6335fe8568f2e4fec93492ac904f8136907aaa1057cf34f2fcd3a12f5b0f68fe",
+    "event_identity": [
+      [
+        4155,
+        "ci_ref",
+        "insert"
+      ]
+    ],
+    "first": 4155,
+    "last": 4155
+  },
+  "source": "ffeff07f8c9ca174dd9092508b0029f15efbc884",
+  "verified_cut": {
+    "ack_digest": "46219d62983b07332aacc0f82e577ef6610e00833c362671565e5b7416c28a0f",
+    "acknowledged": 4154,
+    "applied": 4154,
+    "applied_digest": "46219d62983b07332aacc0f82e577ef6610e00833c362671565e5b7416c28a0f",
+    "current_rows_verified": false,
+    "head": 4155
+  }
+}
