@@ -1,0 +1,71 @@
+diff --git a/r2_sqlite_profile.h b/r2_sqlite_profile.h
+index 1d45e55..197a436 100644
+--- a/r2_sqlite_profile.h
++++ b/r2_sqlite_profile.h
+@@ -27,6 +27,11 @@ typedef struct {
+     int64_t cache[4],cache_bytes;
+ } R2SQLiteProfileReport;
+ typedef struct {
++    char sql[240];
++    uint64_t calls, vm, scan, time;
++} R2DiagnosticSql;
++typedef struct {
++    R2DiagnosticSql *hot;
+     sqlite3 *db;
+     int requested,attached,cache_start[4];
+     int transaction_open,transaction_started;
+@@ -102,6 +107,25 @@ static inline int r2_sqlite_profile_callback(unsigned event,void *context,void *
+     int vm=sqlite3_stmt_status(st,SQLITE_STMTSTATUS_VM_STEP,1);
+     int scan=sqlite3_stmt_status(st,SQLITE_STMTSTATUS_FULLSCAN_STEP,1);
+     int sorts=sqlite3_stmt_status(st,SQLITE_STMTSTATUS_SORT,1);
++    if(vm >= 32 && p->hot) {
++        const char *sql=sqlite3_sql(st);
++        if(sql) {
++            size_t len=strnlen(sql,239);
++            unsigned key=0;
++            for(size_t i=0;i<len;i++) key=key*31u+(unsigned char)sql[i];
++            for(unsigned i=0;i<512;i++) {
++                R2DiagnosticSql *e=&p->hot[(key+i)%512];
++                if(!e->calls) memcpy(e->sql,sql,len);
++                if(!strncmp(e->sql,sql,239)) {
++                    e->calls++;
++                    e->vm+=(uint64_t)vm;
++                    e->scan+=(uint64_t)scan;
++                    e->time+=(uint64_t)ns;
++                    break;
++                }
++            }
++        }
++    }
+     v->statements++;
+     v->readonly_statements+=sqlite3_stmt_readonly(st)!=0;
+     if(ns<0 || vm<0 || scan<0 || sorts<0) v->valid=0;
+@@ -115,6 +139,7 @@ static inline void r2_sqlite_profile_begin(R2SQLiteProfile *p,sqlite3 *db,int en
+ {
+     *p=(R2SQLiteProfile){0};
+     if(!enabled) return;
++    p->hot=calloc(512,sizeof(*p->hot));
+     p->requested=1;p->db=db;
+     if(!db) return;
+     p->report.cache_valid=!r2_sqlite_profile_cache(db,p->cache_start);
+@@ -138,11 +163,20 @@ static inline int r2_sqlite_profile_finish(R2SQLiteProfile *p,R2SQLiteProfileRep
+         if(end[i]<p->cache_start[i]) v.cache_valid=0;
+     for(size_t i=0;i<4;i++) v.cache[i]=v.cache_valid?(int64_t)end[i]-p->cache_start[i]:-1;
+     v.cache_bytes=v.cache_valid?bytes:-1;
++    free(p->hot);
+     *out=v;*p=(R2SQLiteProfile){0};return 1;
+ }
+ static inline void r2_sqlite_profile_emit(R2SQLiteProfile *p,const char *role)
+ {
+     R2SQLiteProfileReport v={0};
++    if(p->hot && !strncmp(role,"derived-",8))
++        for(unsigned i=0;i<512;i++) {
++            const R2DiagnosticSql *e=&p->hot[i];
++            if(e->vm>=1000)
++                fprintf(stderr,"[R2 SQL diagnostic] %s %llu %llu %llu %llu %s\n",
++                    role,(unsigned long long)e->vm,(unsigned long long)e->calls,
++                    (unsigned long long)e->scan,(unsigned long long)e->time,e->sql);
++        }
+     if(!r2_sqlite_profile_finish(p,&v)) return;
+     fprintf(stderr,"[R2 SQLite Profile] role=%s valid=%d cache_valid=%d statements=%" PRIu64
+         " readonly=%" PRIu64 " elapsed_ns=%" PRIu64 " vm_steps=%" PRIu64
