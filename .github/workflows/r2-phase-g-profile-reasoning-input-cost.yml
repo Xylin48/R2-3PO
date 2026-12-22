@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          ref: 3a53203eeb70df4f0b8b1dd92a2bb9d7991b0adc
           persist-credentials: false
       - name: Install exact native build dependencies
         run: |
@@ -151,7 +151,7 @@ jobs:
           diff -u "$R2_EVIDENCE_DIR/original-reasoning.h" tests/r2_ci_single_file_reasoning_experiment.h > "$R2_EVIDENCE_DIR/reasoning.patch" || test $? -eq 1
           cat "$R2_EVIDENCE_DIR/selection.patch" "$R2_EVIDENCE_DIR/reasoning.patch" > "$R2_EVIDENCE_DIR/instrumentation.patch"
           test -s "$R2_EVIDENCE_DIR/instrumentation.patch"
-          echo e3739646f352bcc2ccbe68b3906ad0e0e325ea3f > "$R2_EVIDENCE_DIR/source-revision"
+          echo 3a53203eeb70df4f0b8b1dd92a2bb9d7991b0adc > "$R2_EVIDENCE_DIR/source-revision"
       - name: Run the original one-file full-review workload for diagnostic profiling only
         env:
           R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-reasoning-profile
@@ -174,7 +174,7 @@ jobs:
               feedback_revision=True,source_fault=None,defer_review=False,crowd_recall=True,
               history=4096,turns=32,interval=.5,wait_seconds=180)
           server=thread=None
-          outcome={'source':'e3739646f352bcc2ccbe68b3906ad0e0e325ea3f','scenario':'full-review',
+          outcome={'source':'3a53203eeb70df4f0b8b1dd92a2bb9d7991b0adc','scenario':'full-review',
               'layout':'one-file','history':4096,'turns':32,'interval':.5,'diagnostic_wait_seconds':180,
               'acceptance':False,'original_acceptance_deadline_seconds':900}
           try:
@@ -215,6 +215,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: reasoning-payload-profile-e373-180s
+          name: reasoning-scheduler-profile-3a53203e-180s
           if-no-files-found: error
           path: ${{ runner.temp }}/r2-reasoning-profile
