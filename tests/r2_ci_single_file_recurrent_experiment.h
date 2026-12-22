@@ -19,32 +19,58 @@ static inline int r2_ci_single_file_job_next(sqlite3 *db,const R2CISingleFileExp
     *after=a;*through=t;*out=id;return n;
 }
 
+/* Select the finite-round identity in one authenticated read snapshot.
+ * No claim, receipt, callback or durable update belongs to this unit.
+ * The original visit order and deferred pacing are retained; a failed
+ * selection never publishes a partially examined disposable cursor. */
+static inline int r2_ci_single_file_job_select(sqlite3 *db,const R2CISingleFileExpected *expected,
+    R2CICoordinator *c,int64_t *out,R2CIJobState *state)
+{
+    if(!out || !state) return -1;
+    *out=0;*state=0;
+    if(!db || !expected || !c || !sqlite3_get_autocommit(db) ||
+        sqlite3_exec(db,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    R2CICoordinator next=*c;
+    int64_t id=0;
+    int selected=-1,replay=next.replay_first;
+    R2CIJobState wanted=R2_CI_JOB_PENDING;
+    if(r2_ci_single_file_current_tx(db,expected)) {
+        selected=0;
+        if(next.retry_deferred) {
+            if(next.deferred_wait) next.deferred_wait--;
+            else {
+                next.deferred_wait=R2_CI_DEFERRED_INTERVAL-1;
+                selected=r2_ci_coordinator_job_next_query(db,R2_CI_JOB_DEFERRED,
+                    &next.deferred_after,&next.deferred_through,&id);
+                if(selected>0) {wanted=R2_CI_JOB_DEFERRED;replay=0;}
+            }
+        }
+        if(!selected) next.replay_first=!replay;
+        for(int visit=0;!selected && visit<2;visit++) {
+            wanted=replay?R2_CI_JOB_CLAIMED:R2_CI_JOB_PENDING;
+            selected=r2_ci_coordinator_job_next_query(db,wanted,
+                replay?&next.claimed_after:&next.pending_after,
+                replay?&next.claimed_through:&next.pending_through,&id);
+            if(selected) break;
+            replay=!replay;
+        }
+    }
+    if(r2_ci_finish(db,selected>=0)) return -1;
+    if(selected<0) return -1;
+    *c=next;*out=id;
+    if(selected) *state=wanted;
+    return selected;
+}
+
 static inline int r2_ci_single_file_consolidation_visit(sqlite3 *db,const R2CISingleFileExpected *expected,
     R2CICoordinator *c,R2CISourceReader read,void *source,R2CITick *out)
 {
     int64_t id=0;
-    int selected=0,replay=c->replay_first;
-    R2CIJobState state=R2_CI_JOB_PENDING;
-    if(c->retry_deferred) {
-        if(c->deferred_wait) c->deferred_wait--;
-        else {
-            c->deferred_wait=R2_CI_DEFERRED_INTERVAL-1;
-            selected=r2_ci_single_file_job_next(db,expected,R2_CI_JOB_DEFERRED,
-                &c->deferred_after,&c->deferred_through,&id);
-            if(selected>0) {state=R2_CI_JOB_DEFERRED;replay=0;}
-        }
-    }
-    if(!selected) c->replay_first=!replay;
-    for(int visit=0;!selected && visit<2;visit++) {
-        selected=replay?r2_ci_single_file_job_next(db,expected,R2_CI_JOB_CLAIMED,
-            &c->claimed_after,&c->claimed_through,&id):
-            r2_ci_single_file_job_next(db,expected,R2_CI_JOB_PENDING,
-                &c->pending_after,&c->pending_through,&id);
-        if(selected) break;
-        replay=!replay;
-    }
+    R2CIJobState state=0;
+    int selected=r2_ci_single_file_job_select(db,expected,c,&id,&state);
     if(selected<0) return -1;
     if(!selected) return 0;
+    int replay=state==R2_CI_JOB_CLAIMED;
     R2CIJob j={0};
     if(replay) {
         int found=r2_ci_single_file_job_read(db,expected,id,&j);
