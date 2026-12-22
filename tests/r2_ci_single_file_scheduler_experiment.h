@@ -34,6 +34,8 @@ typedef struct {
     unsigned flight_next;
     int discover_first;
     int host_recent,recent_due,recent_manual;
+    unsigned host_delivery_left;
+    int host_delivery_due;
     int host_source_due; /* one extra source visit earned by ordinary maintenance */
     R2CITurnScan recent;
     R2CISchedulerAuxMetrics observation;
@@ -443,9 +445,15 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
         selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS &&
         s->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE;
     s->host_source_due=0;
-    R2CISingleLane lane=extra_source?R2_CI_SINGLE_LANE_CONCEPT_SOURCE:s->next;
+    /* A progressing receipt may need one empty discovery round before
+     * selection resumes. Earn each extra visit from ordinary service.
+     * Never advance the ordinary cursor or bypass foreground priority. */
+    const int extra_delivery=s->host_recent && s->host_delivery_due &&
+        !extra_source && s->next!=R2_CI_SINGLE_LANE_EXTENDED &&
+        s->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE && !s->recurrent.recent_queue_work;
+    R2CISingleLane lane=extra_delivery?R2_CI_SINGLE_LANE_EXTENDED:extra_source?R2_CI_SINGLE_LANE_CONCEPT_SOURCE:s->next;
     out->lane=lane;
-    if(!extra_source) s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:
+    if(!extra_source && !extra_delivery) s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:
         lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE?R2_CI_SINGLE_LANE_CLASSIFICATION:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE) {
@@ -541,8 +549,18 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
         selected && selected->db==s->db && selected->selection.thread &&
         selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS)
         s->host_source_due=1;
+    if(s->host_recent && n!=2) {
+        if(lane==R2_CI_SINGLE_LANE_EXTENDED) {
+            s->host_delivery_due=0;
+            if(n>0 && out->receipt) s->host_delivery_left=2;
+            else if(n<0 || out->receipt) s->host_delivery_left=0;
+            else if(s->host_delivery_left) s->host_delivery_left--;
+        } else if(n>=0 && lane!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE && s->host_delivery_left)
+            s->host_delivery_due=1;
+    }
     if(n==2) {
-        if(extra_source) s->host_source_due=1;
+        if(extra_delivery) s->host_delivery_due=1;
+        else if(extra_source) s->host_source_due=1;
         else s->next=lane;
     }
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:

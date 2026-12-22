@@ -22,6 +22,8 @@ typedef struct {
     R2CIPreparedMaintenanceVisits maintenance;
     unsigned ticks_until_feed,ticks_until_gap,ticks_until_intent,intent_lane;
     int recent_due,extended_first,extended_due;
+    unsigned host_delivery_left;
+    int host_delivery_due;
     int host_source_due; /* one earned extra source visit, host policy only */
     R2CISchedulerAuxMetrics observation;
 } R2CIPreparedScheduler;
@@ -195,7 +197,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
     const int extended_due=!s->core.host_reasoning_disabled && s->extended_due;
     const int intent_due=!s->core.host_reasoning_disabled && !s->ticks_until_intent;
     const int gap_due=!s->ticks_until_gap;
-    const int outer_visit=feed_due || recent_due || extended_due || intent_due || gap_due;
+    const int delivery_due=host_interleave && !s->core.host_reasoning_disabled &&
+        s->host_delivery_due && !s->core.recurrent.recent_queue_work && !s->host_source_due;
+    const int outer_visit=delivery_due || feed_due || recent_due || extended_due || intent_due || gap_due;
     R2CIPreparedTickStatus rc;
     /* The recurrent owner already checks projection before using any
      * role. Probe here only when an outer lane can run before it. */
@@ -258,6 +262,25 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
         if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             s->ticks_until_intent=4;
+        if(host_interleave && out->extended_progress>0 && rc==R2_CI_PREPARED_TICK_PROGRESS)
+            s->host_delivery_left=2;
+        return out->status=rc;
+    }
+    /* Stage through the original finite pool only after all outer
+     * priorities and projection. One empty discovery round may precede
+     * the next stage. Each extra visit costs an ordinary recurrent turn. */
+    if(delivery_due) {
+        out->lane=R2_CI_PREPARED_SCHED_EXTENDED;
+        rc=r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,0);
+        if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) {
+            if(idle_gap_probe) s->ticks_until_gap=0;
+        } else {
+            s->host_delivery_due=0;
+            if(rc==R2_CI_PREPARED_TICK_PROGRESS && out->extended_progress>0) s->host_delivery_left=2;
+            else if(rc!=R2_CI_PREPARED_TICK_IDLE || out->receipt) s->host_delivery_left=0;
+            else if(s->host_delivery_left) s->host_delivery_left--;
+        }
         return out->status=rc;
     }
     out->lane=R2_CI_PREPARED_SCHED_RECURRENT;
@@ -282,6 +305,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
      * unit. A projection-only result or a yield never spends that credit.
      * The original detached schedule and ordinary cursor stay unchanged. */
     if(host_interleave) {
+        if(s->host_delivery_left && lane && lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
+            (rc==R2_CI_PREPARED_TICK_PROGRESS || rc==R2_CI_PREPARED_TICK_IDLE))
+            s->host_delivery_due=1;
         if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) s->host_source_due=0;
         else if(lane==R2_CI_RECURRENT_MAINTENANCE && rc==R2_CI_PREPARED_TICK_PROGRESS &&
             !s->core.host_reasoning_disabled && r->selection.thread &&
