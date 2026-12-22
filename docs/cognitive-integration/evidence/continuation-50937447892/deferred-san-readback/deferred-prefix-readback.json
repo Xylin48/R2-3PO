@@ -1,0 +1,269 @@
+{
+  "layouts": {
+    "four-file": {
+      "assessment_counts_by_session": [
+        [
+          2,
+          52
+        ],
+        [
+          56,
+          3
+        ]
+      ],
+      "deferred_root_revisit_offers": [],
+      "durable_retry_rows": [
+        [
+          55,
+          54,
+          2,
+          52,
+          1,
+          "Reconsider the full inventory and prior dispositions.",
+          0
+        ]
+      ],
+      "final_deferral_identity_and_prefix_verified": true,
+      "first_cut_sha256": "ca63909e9ca40c193256b5a29a31def04b590130e3f194526e0f6cef7886bcdd",
+      "first_restart_offer": {
+        "assessed": 16,
+        "deferred": 1,
+        "event": 36,
+        "kind": "support",
+        "ordinal": 165,
+        "phase": "restart_process",
+        "request_elapsed_ns": 416536791424,
+        "review_pass": 1,
+        "revision": 1,
+        "slot": 1,
+        "visited": 17
+      },
+      "original_deferral_offers": [
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "defer",
+          "ordinal": 26,
+          "phase": "initial_process",
+          "request_elapsed_ns": 367986509400,
+          "review_pass": 1,
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        }
+      ],
+      "retry_offer_ordinals": [
+        223
+      ],
+      "second_pass_first_offer": {
+        "assessed": 0,
+        "deferred": 0,
+        "event": 19,
+        "kind": "support",
+        "ordinal": 224,
+        "phase": "restart_process",
+        "request_elapsed_ns": 1230643869685,
+        "review_pass": 2,
+        "revision": 1,
+        "slot": 1,
+        "visited": 0
+      },
+      "second_pass_verified_offer_count": 3,
+      "sessions": [
+        [
+          2,
+          53,
+          1
+        ],
+        [
+          56,
+          53,
+          1
+        ]
+      ]
+    },
+    "one-file": {
+      "assessment_counts_by_session": [
+        [
+          2,
+          52
+        ],
+        [
+          56,
+          4
+        ]
+      ],
+      "deferred_root_revisit_offers": [],
+      "durable_retry_rows": [
+        [
+          55,
+          54,
+          2,
+          52,
+          1,
+          "Reconsider the full inventory and prior dispositions.",
+          0
+        ]
+      ],
+      "final_deferral_identity_and_prefix_verified": true,
+      "first_cut_sha256": "ca63909e9ca40c193256b5a29a31def04b590130e3f194526e0f6cef7886bcdd",
+      "first_restart_offer": {
+        "assessed": 16,
+        "deferred": 1,
+        "event": 36,
+        "kind": "support",
+        "ordinal": 165,
+        "phase": "restart_process",
+        "request_elapsed_ns": 419002627760,
+        "review_pass": 1,
+        "revision": 1,
+        "slot": 1,
+        "visited": 17
+      },
+      "original_deferral_offers": [
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "defer",
+          "ordinal": 26,
+          "phase": "initial_process",
+          "request_elapsed_ns": 370142718705,
+          "review_pass": 1,
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        }
+      ],
+      "retry_offer_ordinals": [
+        223
+      ],
+      "second_pass_first_offer": {
+        "assessed": 0,
+        "deferred": 0,
+        "event": 19,
+        "kind": "support",
+        "ordinal": 224,
+        "phase": "restart_process",
+        "request_elapsed_ns": 1214074617486,
+        "review_pass": 2,
+        "revision": 1,
+        "slot": 1,
+        "visited": 0
+      },
+      "second_pass_verified_offer_count": 4,
+      "sessions": [
+        [
+          2,
+          53,
+          1
+        ],
+        [
+          56,
+          53,
+          1
+        ]
+      ]
+    },
+    "three-file": {
+      "assessment_counts_by_session": [
+        [
+          2,
+          52
+        ],
+        [
+          56,
+          53
+        ]
+      ],
+      "deferred_root_revisit_offers": [
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "support",
+          "ordinal": 240,
+          "phase": "restart_process",
+          "request_elapsed_ns": 457765965160,
+          "review_pass": 2,
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        }
+      ],
+      "durable_retry_rows": [
+        [
+          55,
+          54,
+          2,
+          52,
+          1,
+          "Reconsider the full inventory and prior dispositions.",
+          0
+        ]
+      ],
+      "final_deferral_identity_and_prefix_verified": true,
+      "first_cut_sha256": "ca63909e9ca40c193256b5a29a31def04b590130e3f194526e0f6cef7886bcdd",
+      "first_restart_offer": {
+        "assessed": 16,
+        "deferred": 1,
+        "event": 36,
+        "kind": "support",
+        "ordinal": 159,
+        "phase": "restart_process",
+        "request_elapsed_ns": 107460242902,
+        "review_pass": 1,
+        "revision": 1,
+        "slot": 1,
+        "visited": 17
+      },
+      "original_deferral_offers": [
+        {
+          "assessed": 16,
+          "deferred": 0,
+          "event": 35,
+          "kind": "defer",
+          "ordinal": 26,
+          "phase": "initial_process",
+          "request_elapsed_ns": 84649598871,
+          "review_pass": 1,
+          "revision": 1,
+          "slot": 1,
+          "visited": 16
+        }
+      ],
+      "retry_offer_ordinals": [
+        223
+      ],
+      "second_pass_first_offer": {
+        "assessed": 0,
+        "deferred": 0,
+        "event": 19,
+        "kind": "support",
+        "ordinal": 224,
+        "phase": "restart_process",
+        "request_elapsed_ns": 377406263875,
+        "review_pass": 2,
+        "revision": 1,
+        "slot": 1,
+        "visited": 0
+      },
+      "second_pass_verified_offer_count": 53,
+      "sessions": [
+        [
+          2,
+          53,
+          1
+        ],
+        [
+          56,
+          53,
+          1
+        ]
+      ]
+    }
+  },
+  "scope": "retained first-cut bytes and persisted historical prefix/deferral identity at final stopped store, plus original verified_choices transport; no independently retained intermediate reopened DB; no full second-pass/adoption credit for failed layouts",
+  "source": "ffeff07f8c9ca174dd9092508b0029f15efbc884"
+}
