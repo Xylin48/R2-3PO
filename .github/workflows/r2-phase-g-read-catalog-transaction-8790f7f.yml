@@ -1,0 +1,71 @@
+name: Retain exact catalog transaction diagnostic archives
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-catalog-transaction-8790f7f.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate exact archived observations and retain raw bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/catalog-transaction-8790f7f
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17501899255 5039 012e4c19a0bd9b81510fd991308fa41ce847ebb787f34f450def34d2c0431be9 four-file
+          17501874535 4348 05c6379c5c475b05ed27ebdc07f4c0efe4d9e11f44c2e0f68edd83cafe134bfc one-file
+          ARTIFACTS
+          python3 -B - "$base" <<'PY'
+          from pathlib import Path
+          import json, zipfile, hashlib, sys
+          base=Path(sys.argv[1])
+          result={}
+          for layout in ("four-file","one-file"):
+              path=base/"raw"/(layout+".zip")
+              with zipfile.ZipFile(path) as z:
+                  assert set(z.namelist())=={"resume.log","instrumentation.diff","before.json","after.json"}
+                  assert z.testzip() is None
+                  diff=z.read("instrumentation.diff")
+                  assert hashlib.sha256(diff).hexdigest()=="97d6e386a625f3ec81f2d847c7ebf42e880e67d8b4c4c474fdb227f676dd3d9b"
+                  before=json.loads(z.read("before.json")); after=json.loads(z.read("after.json"))
+                  log=z.read("resume.log").decode()
+                  assert "[R2-3PO shut down.]" in log
+                  rows=[]
+                  for line in log.splitlines():
+                      if line.startswith("[R2 catalog transaction] "):
+                          row=dict(item.split("=",1) for item in line.split()[3:])
+                          rows.append({k:int(v) if k not in ("role","kind") else v for k,v in row.items()})
+                  assert len(rows)==(8 if layout=="four-file" else 2)
+                  assert all(r["open"]==0 and 0<=r["repeat_scans"]<=r["scans"] and 0<=r["repeat_vm"]<=r["vm"] for r in rows)
+                  totals={k:sum(r[k] for r in rows) for k in ("scans","vm","repeat_scans","repeat_vm")}
+                  expected=(46991,76994505,16506,26391610) if layout=="four-file" else (18554,110099436,6407,38019138)
+                  assert tuple(totals[k] for k in ("scans","vm","repeat_scans","repeat_vm"))==expected
+                  assert before["ci_extended_assessment"]==(45 if layout=="four-file" else 53)
+                  assert before["ci_extended_synthesis"]==0
+                  assert after["ci_extended_assessment"]==(49 if layout=="four-file" else 53)
+                  assert after["ci_extended_synthesis"]==(0 if layout=="four-file" else 3)
+                  result[layout]={"archive_sha256":hashlib.sha256(path.read_bytes()).hexdigest(),"instrumentation_sha256":hashlib.sha256(diff).hexdigest(),"log_sha256":hashlib.sha256(z.read("resume.log")).hexdigest(),"before":before,"after":after,"rows":rows,"totals":totals}
+          (base/"readback.json").write_text(json.dumps({"source":"8790f7f91cd9bec67e5f7e87846119905ad12771","run":50952301505,"scope":"archive and emitted diagnostic receipt verification; no independent final database or original deadline credit","layouts":result},indent=2,sort_keys=True)+"\n")
+          PY
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain catalog transaction diagnostic archives and readback'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
