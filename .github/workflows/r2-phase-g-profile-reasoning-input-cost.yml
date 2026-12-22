@@ -166,7 +166,7 @@ jobs:
           import r2_cognitive_mixed_adoption_matrix as m
           base=Path(__import__('os').environ['R2_EVIDENCE_DIR'])/'run'
           assert m.fixture.REPO.parent==base.parent and base.is_dir() and not any(base.iterdir())
-          args=SimpleNamespace(boundary=6,installed_native=True,correct_before_publication=False,
+          args=SimpleNamespace(scenario='full-review',boundary=6,installed_native=True,correct_before_publication=False,
               feedback_revision=True,source_fault=None,defer_review=False,crowd_recall=True,
               history=4096,turns=32,interval=.5,wait_seconds=180)
           server=thread=None
