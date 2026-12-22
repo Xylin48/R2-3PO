@@ -1,0 +1,132 @@
+name: Profile original four-file source refresh and ordinary lanes
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-four-file-source-cycle-profile.yml]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: f834f382134c349008e367ad8ebef859e733a174
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Instrument private four-file host and run 120-second original diagnostic
+        env:
+          R2_EVIDENCE_DIR: ${{ runner.temp }}/r2-four-source-cycle
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = f834f382134c349008e367ad8ebef859e733a174
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 2860f2578bc4e9321e284013fbda2148dced9f84
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = ead66f390a3c515f95c4490d20d323b70f894990
+          test "$(git hash-object r2_ci_prepared_recurrent.h)" = 1b1c8ad41249c4ad37581f953c280c263566c2be
+          mkdir -p "$R2_EVIDENCE_DIR/candidate" "$R2_EVIDENCE_DIR/run"
+          git rev-parse HEAD > "$R2_EVIDENCE_DIR/source-revision"
+          git archive HEAD | tar -x -C "$R2_EVIDENCE_DIR/candidate"
+          cd "$R2_EVIDENCE_DIR/candidate"
+          cp tests/r2_ci_prepared_host_experiment.h "$R2_EVIDENCE_DIR/original-host.h"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('tests/r2_ci_prepared_host_experiment.h')
+          s=p.read_text()
+          a='    R2CIPreparedTickStatus n=r2_ci_prepared_scheduler_reasoning_input_mode(&h->placement,&h->scheduler,'
+          b=r'''    const R2CIConceptSelection *diag=&h->scheduler.core.recurrent.selection;
+              fprintf(stderr,"DIAG_FOUR_REASON_BEGIN now=%" PRIu64 " thread=%" PRId64 " result=%d next=%zu total=%zu model_due=%d",
+                  now,diag->thread,(int)diag->result,(size_t)diag->refresh.next,(size_t)diag->refresh.sources.count,r2_prepared_host_model_due(h,now)); fputc(10,stderr);
+          '''
+          assert s.count(a)==1
+          s=s.replace(a,b+a)
+          a='        r2_ci_owner_reader,NULL,r2_cognitive_scheduler_yield,NULL,1,r2_prepared_host_model_due(h,now),&in);'
+          b=r'''
+              fprintf(stderr,"DIAG_FOUR_REASON_END now=%" PRIu64 " status=%d thread=%" PRId64 " result=%d next=%zu total=%zu",
+                  now,(int)n,diag->thread,(int)diag->result,(size_t)diag->refresh.next,(size_t)diag->refresh.sources.count); fputc(10,stderr);'''
+          assert s.count(a)==1
+          s=s.replace(a,a+b)
+          a='        int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);'
+          b=r'''
+                  const R2CIConceptSelection *diag=&h->scheduler.core.recurrent.selection;
+                  fprintf(stderr,"DIAG_FOUR_LANE now=%" PRIu64 " elapsed=%" PRIu64 " outer=%d lane=%d status=%d thread=%" PRId64 " result=%d next=%zu total=%zu",
+                      now,r2_log_elapsed_ms(),(int)report.lane,(int)report.recurrent.step.lane,(int)status,diag->thread,(int)diag->result,
+                      (size_t)diag->refresh.next,(size_t)diag->refresh.sources.count); fputc(10,stderr);'''
+          assert s.count(a)==1
+          s=s.replace(a,a+b)
+          a='    int used=r2_prepared_host_formation_tick_impl(h,now);'
+          b=r'''
+              fprintf(stderr,"DIAG_FOUR_OPTIONAL now=%" PRIu64 " lane=formation used=%d last=%" PRIu64,now,used,h->last_attempt); fputc(10,stderr);'''
+          assert s.count(a)==1
+          s=s.replace(a,a+b)
+          a='    int used=r2_prepared_host_reasoning_tick_impl(h,now);'
+          b=r'''
+              fprintf(stderr,"DIAG_FOUR_OPTIONAL now=%" PRIu64 " lane=reasoning used=%d last=%" PRIu64,now,used,h->last_attempt); fputc(10,stderr);'''
+          assert s.count(a)==1
+          p.write_text(s.replace(a,a+b))
+          PY
+          diff -u "$R2_EVIDENCE_DIR/original-host.h" tests/r2_ci_prepared_host_experiment.h > "$R2_EVIDENCE_DIR/host.patch" || test $? -eq 1
+          test -s "$R2_EVIDENCE_DIR/host.patch"
+          cat > "$R2_EVIDENCE_DIR/profile.py" <<'PY'
+          from pathlib import Path
+          from types import SimpleNamespace
+          import json, traceback
+          import r2_cognitive_mixed_adoption_matrix as m
+          base=Path(__import__('os').environ['R2_EVIDENCE_DIR'])/'run'
+          assert m.fixture.REPO.parent==base.parent and base.is_dir() and not any(base.iterdir())
+          args=SimpleNamespace(scenario='full-review',boundary=6,installed_native=True,correct_before_publication=False,
+              feedback_revision=True,source_fault=None,defer_review=False,crowd_recall=True,
+              history=4096,turns=32,interval=.5,wait_seconds=120)
+          server=thread=None
+          outcome={'source':'f834f382134c349008e367ad8ebef859e733a174','scenario':'full-review',
+              'layout':'four-file','history':4096,'turns':32,'interval':.5,'diagnostic_wait_seconds':120,
+              'acceptance':False,'original_acceptance_deadline_seconds':900}
+          try:
+              server,thread=m.fixture.serve()
+              url=f'http://127.0.0.1:{server.server_port}'
+              common=m.prepare_common(base/'common-6',url,6,False)
+              m.verify_common(common)
+              trial_root=base/'full-review'/'four-file'
+              trial_root.parent.mkdir(parents=True,exist_ok=True)
+              trial=m.run_trial(trial_root,common,'four-file',url,args,False)
+              outcome.update({'status':'completed','trial':trial})
+          except BaseException as e:
+              outcome.update({'status':'stopped','error_type':type(e).__name__,'error':str(e),'traceback':traceback.format_exc()})
+              traceback.print_exc()
+          finally:
+              try:
+                  if server is not None:
+                      server.shutdown();server.server_close()
+                  if thread is not None: thread.join(timeout=3)
+              finally:
+                  try:
+                      if 'common' in locals(): m.verify_common(common)
+                  except BaseException as e:
+                      outcome['common_verification_error']=repr(e)
+                  (base/'full-review'/'four-file').mkdir(parents=True,exist_ok=True)
+                  (base/'full-review'/'four-file'/'profile-outcome.json').write_text(json.dumps(outcome,indent=2,default=str))
+          PY
+          export PYTHONPATH="$PWD/tests"
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          set +e
+          python3 -B "$R2_EVIDENCE_DIR/profile.py" > "$R2_EVIDENCE_DIR/profile.log" 2>&1
+          status=$?
+          cat "$R2_EVIDENCE_DIR/profile.log"
+          echo "$status" > "$R2_EVIDENCE_DIR/profile-exit-status"
+          rm -rf "$R2_EVIDENCE_DIR/candidate"
+          exit "$status"
+      - name: Retain exact four-file diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: four-file-source-cycle-profile-120s
+          if-no-files-found: error
+          include-hidden-files: true
+          path: ${{ runner.temp }}/r2-four-source-cycle
