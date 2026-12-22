@@ -1,0 +1,217 @@
+{
+  "layouts": {
+    "four-file": {
+      "after": {
+        "audit_cursor": [
+          [
+            1,
+            81,
+            155,
+            0,
+            53,
+            53,
+            53,
+            22
+          ]
+        ],
+        "ci_concept_reasoning": 80,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27,
+        "manifest_tables": {
+          "ci_extended_frame_v1": 0,
+          "ci_extended_manifest_v1": 0,
+          "ci_extended_verify_v1": 0
+        },
+        "projection": {
+          "ack_digest": "924e35151f87afd90a01f5f167a8853b6e8d6b7f20eb9cee1fd91d3b1e592e9e",
+          "acknowledged": 23079,
+          "applied": 23079,
+          "applied_digest": "924e35151f87afd90a01f5f167a8853b6e8d6b7f20eb9cee1fd91d3b1e592e9e",
+          "current_rows_verified": true,
+          "head": 23079
+        },
+        "threads": [
+          [
+            1,
+            81
+          ]
+        ]
+      },
+      "artifact_sha256": "0577a9b94e9f8f341086ff96ec9dd9d1df9b1d6403a3a4f4cea9a862bc02a4c8",
+      "before": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 69,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 16,
+        "manifest_tables": {
+          "ci_extended_frame_v1": 0,
+          "ci_extended_manifest_v1": 0,
+          "ci_extended_verify_v1": 0
+        },
+        "projection": {
+          "ack_digest": "49b9df2555a0dd2530f3c35d2f63f41c452313465fb401e7f8402b3142862da2",
+          "acknowledged": 19184,
+          "applied": 19184,
+          "applied_digest": "49b9df2555a0dd2530f3c35d2f63f41c452313465fb401e7f8402b3142862da2",
+          "current_rows_verified": true,
+          "head": 19184
+        },
+        "threads": [
+          [
+            1,
+            70
+          ]
+        ]
+      },
+      "final_archive_sha256": "9c251aee50aa5b12cf18e1cf8ff1b257a58664d5da7926f67ccb391a0d7af1ec",
+      "instrumentation_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+      "manifest_details": {
+        "ci_extended_manifest_v1": {
+          "columns": [
+            "id",
+            "header",
+            "position",
+            "cursor",
+            "checksum",
+            "seal"
+          ],
+          "count": 0
+        },
+        "ci_extended_verify_v1": {
+          "columns": [
+            "manifest",
+            "position",
+            "cursor",
+            "checksum",
+            "verified"
+          ],
+          "count": 0
+        }
+      }
+    },
+    "one-file": {
+      "after": {
+        "audit_cursor": [
+          [
+            1,
+            81,
+            155,
+            0,
+            53,
+            53,
+            53,
+            53
+          ]
+        ],
+        "ci_concept_reasoning": 81,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 80,
+          "r2w_ci_extended_manifest_v1": 1,
+          "r2w_ci_extended_verify_v1": 1
+        },
+        "threads": [
+          [
+            1,
+            82
+          ]
+        ]
+      },
+      "artifact_sha256": "9a737a8a704be71cbb03ce7c0f98d23373a422c255282aa1356ec92fe2f02547",
+      "before": {
+        "audit_cursor": [
+          [
+            1,
+            81,
+            155,
+            0,
+            32,
+            32,
+            32,
+            0
+          ]
+        ],
+        "ci_concept_reasoning": 80,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            81
+          ]
+        ]
+      },
+      "final_archive_sha256": "27774254be213c3ec53d57fa8ea1ddb1529164e693e9e097e4de9f106eec49c0",
+      "instrumentation_sha256": "4fffaeeb1b8511ab72761f2e4a9268dfbd61ad8bfb656a0481860e04cd6daff3",
+      "manifest_details": {
+        "r2i_ci_extended_manifest_v1": {
+          "columns": [
+            "id",
+            "header",
+            "position",
+            "cursor",
+            "checksum",
+            "seal"
+          ],
+          "count": 1
+        },
+        "r2i_ci_extended_verify_v1": {
+          "columns": [
+            "manifest",
+            "position",
+            "cursor",
+            "checksum",
+            "verified"
+          ],
+          "count": 1
+        },
+        "r2w_ci_extended_manifest_v1": {
+          "columns": [
+            "id",
+            "header",
+            "position",
+            "cursor",
+            "checksum",
+            "seal"
+          ],
+          "count": 1
+        },
+        "r2w_ci_extended_verify_v1": {
+          "columns": [
+            "manifest",
+            "position",
+            "cursor",
+            "checksum",
+            "verified"
+          ],
+          "count": 1
+        }
+      }
+    }
+  },
+  "original_run": 50953959005,
+  "scope": "independent final database and emitted receipt inspection, no deadline or acceptance credit",
+  "source": "8790f7f91cd9bec67e5f7e87846119905ad12771"
+}
