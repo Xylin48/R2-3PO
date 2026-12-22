@@ -43,12 +43,12 @@ typedef struct {
     const int64_t *after;
     R2CIConceptRefresh refresh;
 } R2CIPreparedConceptBegin;
-static inline int r2_ci_prepared_concept_begin_read(sqlite3 *knowledge,void *context)
+static inline int r2_ci_prepared_concept_begin_read(sqlite3 *knowledge,void *context,const R2CIPreparedKnowledgeReadCut *cut)
 {
     R2CIPreparedConceptBegin *c=context;R2CIConceptReview review={0};
     R2CIIndexTokens t=r2_ci_prepared_concept_tokens(&c->p->manifest);
     int n=r2_ci_concept_sources_attention_owned_tx(knowledge,c->candidate,c->after,c->comparison_after,
-        &c->refresh.sources,&review,r2_ci_prepared_knowledge_bound_tx,&c->p->manifest,&t);
+        &c->refresh.sources,&review,r2_ci_prepared_knowledge_read_bound,cut,&t);
     return n==1?0:n==0?1:-1;
 }
 static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_begin(R2CIPreparedConnections *p,
@@ -60,7 +60,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_begin(R2CIPrepare
     R2CIPreparedConceptStatus status=r2_ci_prepared_concept_cut(p);
     if(status!=R2_CI_PREPARED_CONCEPT_PROGRESS) return status;
     R2CIPreparedConceptBegin c={.p=p,.candidate=candidate,.comparison_after=comparison_after,.after=after};
-    int rc=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_begin_read,&c);
+    int rc=r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_begin_read,&c);
     if(rc) return rc==1?R2_CI_PREPARED_CONCEPT_ABSENT:rc==-2?R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:R2_CI_PREPARED_CONCEPT_ERROR;
     *out=c.refresh;return R2_CI_PREPARED_CONCEPT_PROGRESS;
 }
@@ -70,12 +70,12 @@ typedef struct {
     R2CIConceptReview review;
     R2CIConceptRefreshResult result;
 } R2CIPreparedConceptFinish;
-static inline int r2_ci_prepared_concept_finish_read(sqlite3 *knowledge,void *context)
+static inline int r2_ci_prepared_concept_finish_read(sqlite3 *knowledge,void *context,const R2CIPreparedKnowledgeReadCut *cut)
 {
     R2CIPreparedConceptFinish *c=context;
     R2CIIndexTokens t=r2_ci_prepared_concept_tokens(&c->p->manifest);
     c->result=r2_ci_concept_refresh_finish_owned_tx(knowledge,c->refresh,
-        r2_ci_prepared_knowledge_bound_tx,&c->p->manifest,&t,&c->review);
+        r2_ci_prepared_knowledge_read_bound,cut,&t,&c->review);
     return c->result==R2_CI_CONCEPT_REFRESH_COMPLETE?0:c->result==R2_CI_CONCEPT_REFRESH_ERROR?-1:1;
 }
 static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_finish(R2CIPreparedConnections *p,
@@ -87,7 +87,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_finish(R2CIPrepar
     R2CIPreparedConceptStatus status=r2_ci_prepared_concept_cut(p);
     if(status!=R2_CI_PREPARED_CONCEPT_PROGRESS) return status;
     R2CIPreparedConceptFinish c={.p=p,.refresh=r,.result=R2_CI_CONCEPT_REFRESH_ERROR};
-    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_finish_read,&c);
+    int n=r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_finish_read,&c);
     if(n) return n==-2?R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:n<0?R2_CI_PREPARED_CONCEPT_ERROR:
         c.result==R2_CI_CONCEPT_REFRESH_ABSENT?R2_CI_PREPARED_CONCEPT_ABSENT:R2_CI_PREPARED_CONCEPT_RETRY;
     *out=c.review;return R2_CI_PREPARED_CONCEPT_COMPLETE;
