@@ -38,6 +38,15 @@ def exercise(binary, seed, journal, stale):
             dbs = source, target, work, queue
             for db in (*dbs, native):
                 assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+            # WAL readers lazily create the empty log and shared-memory
+            # sidecars on their first real database read. Initialize the
+            # existing observer connection before measuring exact native
+            # bytes, rather than mistake pager setup for a native write.
+            # The original main/WAL byte comparison below stays exact.
+            assert native.execute("SELECT count(*) FROM main.sqlite_schema").fetchone()[0] > 0
+            if journal == "WAL":
+                assert Path(str(native_path) + "-wal").is_file()
+                assert Path(str(native_path) + "-shm").is_file()
             schema = schema_hash(source)
             base = rows_hash(source, schema)
             quota = work.execute("SELECT q1,q2,q3,q4,q5 FROM ci_workspace_meta").fetchone()
