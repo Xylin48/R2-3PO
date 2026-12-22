@@ -480,7 +480,7 @@ static inline int r2_ci_history_epoch_init(sqlite3 *db)
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_ref_update AFTER UPDATE ON ci_ref "
         "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_BARRIER " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_hist_epoch_v2_ref_delete AFTER DELETE ON ci_ref "
-        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_BARRIER " END;"
+        "BEGIN " R2_CI_EPOCH_BUMP R2_CI_EPOCH_BARRIER " END;",
         NULL,NULL,NULL)==SQLITE_OK;
     int64_t epoch=0;
     /* Initialization is not a request for candidate 1's current proof.

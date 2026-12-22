@@ -114,7 +114,7 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_delete AFTER DELETE ON ci_formation_result "
         "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("old") " END;"
         "CREATE TRIGGER IF NOT EXISTS main.ci_inventory_formation_update AFTER UPDATE ON ci_formation_result "
-        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("old") R2_CI_INV_OFFER("new") " END;"
+        "BEGIN " R2_CI_INV_BUMP R2_CI_INV_OFFER("old") R2_CI_INV_OFFER("new") " END;",
         NULL,NULL,NULL)==SQLITE_OK;
     return r2_ci_finish(db,ok);
 }
