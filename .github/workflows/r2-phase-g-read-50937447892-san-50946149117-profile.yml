@@ -1,0 +1,80 @@
+name: Independently read original deferred sanitizer and promoted V40
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-50937447892-san-50946149117-profile.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify exact archives and independently read native and profile evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONOPTIMIZE: ""
+        shell: bash
+        run: |
+          set -euo pipefail
+          helper="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-50893135538/read-retained.py"
+          test "$(git hash-object "$helper")" = 0967b78d2233398dde8871db2974bde286a9e32d
+          while read -r source id size sha name folder; do
+            pinned="$RUNNER_TEMP/r2-pinned-$id"
+            git fetch --depth=1 origin "$source"
+            git worktree add --detach "$pinned" "$source"
+            test "$(git hash-object "$pinned/tests/r2_cognitive_mixed_adoption_matrix.py")" = 80e167ec098922da961f49fb27212f8691390e6c
+            test "$(git hash-object "$pinned/r2_ci_prepared_role.h")" = 572801b42acb9395d0fe5dffcb1b52c5e17b0c2f
+            test "$(git hash-object "$pinned/tests/r2_cognitive_sqlite_profile.py")" = 20353f405bb6293332a13add1d4e53a678acb7ed
+            test "$(git hash-object "$pinned/tests/r2_cognitive_reproducible_workload.py")" = 9be43ef3651b32485fb09220c6c057944ef8ea37
+            base="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/$folder"
+            mkdir -p "$base/raw"
+            archive="$base/raw/original-$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+            PYTHONPATH="$pinned/tests" python3 -B "$helper" "$base/raw" original "$source" "$base/readback.json"
+            if [ "$name" = sqlite-profile ]; then
+              PYTHONPATH="$pinned/tests" python3 -B - "$archive" "$base/profile-original-verifier.json" "$source" <<'PY'
+          from pathlib import Path
+          from hashlib import file_digest
+          import json, sys, zipfile, tarfile, tempfile, shutil
+          from r2_cognitive_reproducible_workload import acceptance_errors
+          from r2_cognitive_mixed_adoption_matrix import projection_receipt
+          archive, output, source = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              with zipfile.ZipFile(archive) as bundle:
+                  (inner,) = [n for n in bundle.namelist() if n.endswith(".tar.xz")]
+                  with bundle.open(inner) as src, (root/"archive.tar.xz").open("wb") as dst:
+                      shutil.copyfileobj(src, dst)
+              with tarfile.open(root/"archive.tar.xz") as bundle:
+                  bundle.extractall(root, filter="data")
+              report=json.loads((root/"console.log").read_text())
+              assert report["candidate"]==source
+              verdict=acceptance_errors(report["result"],report["effective_configuration"],artifact_root=root/"run")
+              projection=[]
+              for trial in report["result"]["results"]:
+                  if trial["physical_layout"]=="four-file" and trial["enabled"]:
+                      trial_root=root/"run"/str(trial["trial"])/("four-file-"+trial["drain_observer"])
+                      actual=projection_receipt(trial_root/"workspace",verify_current_rows=True)
+                      projection.append({"reported":trial["closed_projection"],"actual":actual,"equal":actual==trial["closed_projection"]})
+              output.write_text(json.dumps({"source":source,"original_errors":report["acceptance_errors"],"recomputed_errors":verdict,"errors_match":verdict==report["acceptance_errors"],"projection":projection},indent=2,sort_keys=True)+"\n")
+          PY
+            fi
+          done <<'ARTIFACTS'
+          ffeff07f8c9ca174dd9092508b0029f15efbc884 17499214931 11567274 7506982881bc826c659e4324c4e2287f09f265dfc25916c5cf3e032ffbe5e66f deferred-review-san continuation-50937447892/deferred-san-readback
+          8790f7f91cd9bec67e5f7e87846119905ad12771 17501086961 6374000 1362f9ddb8e000819ba3021603b74bfa4965e3d00c8c88e8778eb5fe77e8a893 sqlite-profile continuation-50946149117/profile-readback
+          ARTIFACTS
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          git add docs/cognitive-integration/evidence/continuation-50937447892/deferred-san-readback docs/cognitive-integration/evidence/continuation-50946149117/profile-readback
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain original deferred sanitizer and V40 pinned readbacks'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d)==1; assert all("readback_error" not in r for r in d.values()); assert all(len(r.get("cases",r.get("layouts",[])))==3 for r in d.values())' docs/cognitive-integration/evidence/continuation-50937447892/deferred-san-readback/readback.json
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d)==1; assert all("readback_error" not in r for r in d.values()); assert all(len(r.get("cases",r.get("layouts",[])))==3 for r in d.values())' docs/cognitive-integration/evidence/continuation-50946149117/profile-readback/readback.json
