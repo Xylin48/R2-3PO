@@ -1,0 +1,81 @@
+name: Authenticate and retain source refresh diagnostic profiles
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-scheduler-source-profiles.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify exact source and archive bytes and independently count full native traces
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/scheduler-source-profiles-51135734021"
+          mkdir -p "$dest/raw"
+          : > "$dest/archive-manifest.txt"
+          while read -r name id size digest revision; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$dest/raw/$name.zip"
+            test "$(wc -c < "$dest/raw/$name.zip")" -eq "$size"
+            printf '%s  %s\n' "$digest" "$dest/raw/$name.zip" | sha256sum -c -
+            unzip -tq "$dest/raw/$name.zip"
+            test "$(unzip -p "$dest/raw/$name.zip" source-revision)" = "$revision"
+            printf '%s %s %s %s %s\n' "$name" "$id" "$size" "$digest" "$revision" >> "$dest/archive-manifest.txt"
+          done <<'ARTIFACTS'
+          input-control 17571063732 3328573 633773b8ff94200fb880e44f09a8710de4866d66a1ad470e8237756cad8e1dcc e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          formation-fallback 17571809818 3292074 8ce4761c0a00c660826a347876de3d8d18b79943379a05a48a379f477c79b867 3a53203eeb70df4f0b8b1dd92a2bb9d7991b0adc
+          lane-control 17574204608 3333144 1001ae57cddf7e31a84cb07ffde28bef131e620c2f320f1c8656a7e78f6dd7a8 e3739646f352bcc2ccbe68b3906ad0e0e325ea3f
+          source-interleave 17578144394 3260654 80468d5fc044c6781ed0a0d8032c90afa2bffb27a9c39e32978d9465883c8c2d f834f382134c349008e367ad8ebef859e733a174
+          ARTIFACTS
+          python3 - "$dest" <<'PY'
+          import collections, json, pathlib, re, statistics, sys, zipfile
+          dest=pathlib.Path(sys.argv[1])
+          result={}
+          for row in (dest/'archive-manifest.txt').read_text().splitlines():
+              name,artifact,size,digest,revision=row.split()
+              with zipfile.ZipFile(dest/'raw'/f'{name}.zip') as z:
+                  assert z.testzip() is None
+                  log=z.read('run/full-review/one-file/phase-1.log').decode()
+                  outcome=json.loads(z.read('run/full-review/one-file/profile-outcome.json'))
+                  assert outcome['source']==revision and not outcome['acceptance']
+                  assert outcome['original_acceptance_deadline_seconds']==900
+                  assert outcome['history']==4096 and outcome['turns']==32 and outcome['interval']==.5
+                  commits=[int(v) for v in re.findall(r'Concept thread \d+ checkpoint (\d+) committed',log)]
+                  begins=[list(map(int,m)) for m in re.findall(r'DIAG_OPTIONAL_BEGIN now=(\d+) first=(\d+) due=(\d+) selected=(\d+) result=(-?\d+) extended=(\d+) next=(\d+) last=(\d+) attempts=(\d+)',log)]
+                  attempts=[(int(a),b) for a,b,c in re.findall(r'DIAG_OPTIONAL_(?:PRIMARY|FALLBACK) now=(\d+) lane=(\w+) first=\d+ used=1 selected=\d+ result=-?\d+ extended=\d+ next=\d+ last=(\d+)',log) if a==c]
+                  gaps=[]; ready=[]
+                  for i,(t,lane) in enumerate(attempts):
+                      if lane!='reasoning': continue
+                      next_reason=next((v[0] for v in attempts[i+1:] if v[1]=='reasoning'),None)
+                      if next_reason is None: continue
+                      completed=next((x[0] for x in begins if t<x[0]<=next_reason and x[3] and x[4]==1),None)
+                      gaps.append(next_reason-t)
+                      if completed is not None: ready.append(completed-t)
+                  lanes=collections.Counter(re.findall(r'DIAG_LANE .*? lane=(\d+)',log))
+                  skips=collections.Counter(re.findall(r'DIAG_REASONING_SKIP .*?reason=(\w+)',log))
+                  tick_gaps=[b[0]-a[0] for a,b in zip(begins,begins[1:])]
+                  result[name]={'artifact':int(artifact),'sha256':digest,'revision':revision,
+                      'diagnostic_only':True,'window_seconds':outcome['diagnostic_wait_seconds'],
+                      'outcome':outcome['status'],'checkpoints':commits,'optional_begins':len(begins),
+                      'attempts':dict(collections.Counter(x[1] for x in attempts)),
+                      'source_visits':lanes.get('18',0),'maintenance_visits':lanes.get('1',0),
+                      'lanes':dict(lanes),'skips':dict(skips),'reasoning_gaps_ms':gaps,'selection_ready_ms':ready,
+                      'median_tick_gap_ms':statistics.median(tick_gaps) if tick_gaps else None}
+          c=result['lane-control'];n=result['source-interleave']
+          assert c['checkpoints']==list(range(2,9)) and n['checkpoints']==[2,3]
+          assert c['source_visits']==244 and c['maintenance_visits']==269 and n['source_visits']==101 and n['maintenance_visits']==54
+          assert c['attempts']=={'formation':27,'reasoning':7} and n['attempts']=={'formation':31,'reasoning':2}
+          (dest/'readback.json').write_text(json.dumps(result,indent=2)+chr(10))
+          print(json.dumps(result,indent=2))
+          PY
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact source refresh diagnostics and independent trace readback'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
