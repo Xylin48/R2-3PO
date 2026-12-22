@@ -1,0 +1,60 @@
+name: Retain exact latest stopped-cut continuation and native state receipts
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-stopped-cut-diagnostic-retention.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate both original diagnostic ZIPs and read their before/after receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/stopped-cut-8790f7f
+          mkdir -p "$base/raw"
+          while read -r id size digest layout; do
+            archive="$base/raw/$layout.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" = "$size"
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+            for file in before.json after.json resume.log instrumentation.diff; do
+              unzip -p "$archive" "$file" > "$base/$layout-$file"
+            done
+            grep -F '[R2-3PO shut down.]' "$base/$layout-resume.log"
+          done <<'ARTIFACTS'
+          17498284747 7678 e7c5471941de2a1696117ee45c6b593f6208afeb331c239853e44c7d3c650768 four-file
+          17500590993 6151 d837c6827833117c35c1d7cb4368db004cfea663243309a941d7a16560cb9d60 one-file
+          ARTIFACTS
+          python3 - "$base" <<'PY'
+          import json,sys
+          from pathlib import Path
+          base=Path(sys.argv[1])
+          out={}
+          for layout,expected in (("four-file",45),("one-file",53)):
+              states={}
+              for phase in ("before","after"):
+                  raw=(base/f"{layout}-{phase}.json").read_text()
+                  # The original diagnostic emitter wrote a literal backslash-n
+                  # suffix. Retain its bytes and decode only the JSON prefix.
+                  decoder=json.JSONDecoder()
+                  state,end=decoder.raw_decode(raw)
+                  assert raw[end:] in ("","\n",r"\n"),repr(raw[end:])
+                  states[phase]=state
+              assert states["before"]["ci_extended_assessment"]==expected
+              assert states["before"]["ci_extended_synthesis"]==0
+              assert states["after"]["threads"][0][1]>=states["before"]["threads"][0][1]
+              assert states["after"]["ci_extended_assessment"]>=expected
+              out[layout]=states
+          (base/"readback.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact latest stopped-cut diagnostic and native state receipts'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
