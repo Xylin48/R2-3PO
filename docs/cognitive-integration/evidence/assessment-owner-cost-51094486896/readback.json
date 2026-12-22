@@ -1,0 +1,146 @@
+{
+  "cases": {
+    "8abc277cc780b5d8b4d5df2ad262a53c8d7c2ca5": {
+      "after": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 33,
+        "ci_extended_assessment": 33,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            34
+          ]
+        ]
+      },
+      "archive_sha256": "76f3a5ad3c37f7ac0a99af33751c6c6374ce3863d63919a6674c5920358fff41",
+      "assessments_completed": 6,
+      "before": {
+        "audit_cursor": [],
+        "ci_concept_reasoning": 27,
+        "ci_extended_assessment": 27,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "manifest_tables": {
+          "r2w_ci_extended_frame_v1": 0,
+          "r2w_ci_extended_manifest_v1": 0,
+          "r2w_ci_extended_verify_v1": 0
+        },
+        "threads": [
+          [
+            1,
+            28
+          ]
+        ]
+      },
+      "catalog_calls": 32645,
+      "catalog_fullscan_steps": 13515030,
+      "catalog_sqlite_ns": 14116000000,
+      "catalog_vm_steps": 193715430,
+      "instrumentation_sha256": "7b6efc8e0a8b0fa6542eb77af9fb7cce82e903abd4cef634bb0ef93c3af57dde",
+      "lanes": {
+        "0": {
+          "calls": 0,
+          "visits": 0
+        },
+        "1": {
+          "calls": 8067,
+          "visits": 237
+        },
+        "2": {
+          "calls": 948,
+          "visits": 237
+        },
+        "3": {
+          "calls": 948,
+          "visits": 237
+        },
+        "4": {
+          "calls": 1352,
+          "visits": 237
+        },
+        "5": {
+          "calls": 948,
+          "visits": 237
+        },
+        "6": {
+          "calls": 711,
+          "visits": 237
+        },
+        "7": {
+          "calls": 4977,
+          "visits": 237
+        },
+        "8": {
+          "calls": 2067,
+          "visits": 237
+        },
+        "9": {
+          "calls": 474,
+          "visits": 237
+        },
+        "10": {
+          "calls": 297,
+          "visits": 237
+        },
+        "11": {
+          "calls": 474,
+          "visits": 237
+        },
+        "12": {
+          "calls": 474,
+          "visits": 237
+        },
+        "13": {
+          "calls": 0,
+          "visits": 0
+        },
+        "14": {
+          "calls": 2799,
+          "visits": 237
+        },
+        "15": {
+          "calls": 1662,
+          "visits": 237
+        },
+        "16": {
+          "calls": 949,
+          "visits": 237
+        },
+        "17": {
+          "calls": 1369,
+          "visits": 69
+        },
+        "18": {
+          "calls": 3002,
+          "visits": 230
+        }
+      },
+      "log_sha256": "984684fcddb939569228407cce92afa3af9699e691a6b8895960e8e0082442d3",
+      "optional_catalog": {
+        "formation": 674,
+        "reasoning": 453
+      },
+      "scheduled_pause_ms": 97820,
+      "scheduler": "[R2 Single Scheduler] units=3854 progress=1058 blocked=0 yielded=0 optional=6 model_attempts=6 work_ms=24256 foreground_reads=0 foreground_offers=0 recent=69 recent_offers=68 slices=799 fast_slices=793 foreground_skips=0"
+    }
+  },
+  "original_cut_run": 50964993297,
+  "profile_runs": [
+    51094486896
+  ],
+  "sampling_seconds": 120,
+  "scope": "same-cut diagnostic; no acceptance credit"
+}
