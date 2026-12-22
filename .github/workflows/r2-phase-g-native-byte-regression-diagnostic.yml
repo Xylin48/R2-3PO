@@ -41,28 +41,22 @@ jobs:
           code=Path(original).read_text()
           point='                raw = invoke([*args, mode, str(thread), *map(str, quota)]).split(":")'
           assert code.count(point)==1
-          code=code.replace(point,'''                def inspect_native(label):
-                              for suffix in ("", "-wal", "-shm"):
-                                  p=Path(str(native_path)+suffix)
-                                  if p.exists():
-                                      data=p.read_bytes()
-                                      dest=DIAGNOSTIC / (mode+"-"+label+("main" if not suffix else suffix))
-                                      dest.write_bytes(data)
-                                      print(json.dumps({"mode":mode,"side":label,"suffix":suffix,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}),flush=True)
-                                  else:
-                                      print(json.dumps({"mode":mode,"side":label,"suffix":suffix,"missing":True}),flush=True)
-                          inspect_native("before")
-          '''+point+'''
-                          inspect_native("after")
-                          print(json.dumps({"mode":mode,"raw":raw,"journal":journal,"same_native_bytes":native_bytes()==prior}),flush=True)''')
-          # Normalize the inserted block to the original call's indentation.
-          lines=code.splitlines()
-          start=next(i for i,l in enumerate(lines) if "def inspect_native(label)" in l)
-          end=next(i for i,l in enumerate(lines[start:],start) if "assert len(raw)" in l)
-          for i in range(start,end):
-              if lines[i].startswith("                          "):
-                  lines[i]=lines[i][10:]
-          code="\n".join(lines)+"\n"
+          import textwrap
+          probe = """
+          def inspect_native(label):
+              for suffix in ("", "-wal", "-shm"):
+                  p=Path(str(native_path)+suffix)
+                  if p.exists():
+                      data=p.read_bytes()
+                      dest=DIAGNOSTIC / (mode+"-"+label+("main" if not suffix else suffix))
+                      dest.write_bytes(data)
+                      print(json.dumps({"mode":mode,"side":label,"suffix":suffix,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}),flush=True)
+                  else:
+                      print(json.dumps({"mode":mode,"side":label,"suffix":suffix,"missing":True}),flush=True)
+          inspect_native("before")
+          """.strip("\n")
+          after = 'inspect_native("after")\nprint(json.dumps({"mode":mode,"raw":raw,"journal":journal,"same_native_bytes":native_bytes()==prior}),flush=True)'
+          code=code.replace(point,textwrap.indent(probe," "*16)+"\n"+point+"\n"+textwrap.indent(after," "*16))
           anchor='            call("deny", -1, 1, initial)'
           assert code.count(anchor)==1
           code=code.replace(anchor,'            return checks',1)
