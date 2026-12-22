@@ -1,0 +1,85 @@
+name: Verify original and scoped predecision regression evidence
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-read-predecision-proof-experiment.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Read exact ordinary and leak-enabled archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=docs/cognitive-integration/evidence/predecision-proof-8790f7f
+          mkdir -p "$base/raw"
+          while read -r id size sha name; do
+            archive="$base/raw/$name.zip"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            test "$(wc -c < "$archive")" -eq "$size"
+            printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+            unzip -tq "$archive"
+          done <<'ARTIFACTS'
+          17503712656 798563 1ed03b5d02bcd30dacd3bead900984a01aad06e6698332e751b46b2602bc3c2e original-0
+          17504192443 800702 f611d74923f7d2bd00054037e1bbd413d4b38d42720cb80ef298555fde7d27ee scoped-0
+          17505130615 1740435 8e894f83befc0c7919179c729367ed537668be462103bc430412152ab01ce6ea original-1
+          17504866660 1743236 f98993e723e21346ce3b2479b10cbad0f8ebf9cbf79ff37132f12d4da38f4a73 scoped-1
+          ARTIFACTS
+          git fetch --depth=1 origin 8790f7f91cd9bec67e5f7e87846119905ad12771
+          git worktree add --detach "$RUNNER_TEMP/pinned" 8790f7f91cd9bec67e5f7e87846119905ad12771
+          python3 -B - "$base" "$RUNNER_TEMP/pinned" <<'PY'
+          from pathlib import Path
+          import collections, hashlib, json, re, subprocess, sys, zipfile
+          base, pinned=map(Path,sys.argv[1:])
+          cases={}
+          trace=None
+          source=None
+          for variant in ("original","scoped"):
+              for sanitizer in (0,1):
+                  name=f"{variant}-{sanitizer}"
+                  with zipfile.ZipFile(base/"raw"/(name+".zip")) as z:
+                      assert z.testzip() is None
+                      assert z.read("source-revision").strip()==b"8790f7f91cd9bec67e5f7e87846119905ad12771"
+                      assert z.read("variant").strip().decode()==variant
+                      assert z.read("fixture-exit-status").strip()==z.read("host-build-exit-status").strip()==b"0"
+                      log=z.read("fixtures.log").decode()
+                      assert "prepared predecision audit/stage/offer: 494/494 units passed" in log
+                      counts=collections.Counter((mode,int(status),int(a),int(b)) for mode,status,a,b in re.findall(r"^\[R2 predecision catalog\] mode=(\w+) status=(-?\d+) source=(\d+) knowledge=(\d+)$",log,re.M))
+                      assert sum(counts.values())==494
+                      expected={("yield",5,0,0):2,("normal",4,4,3):2,("deny",-1,4,14 if variant=="original" else 3):4,("normal",1,4,14 if variant=="original" else 3):160,("normal",2,4,14 if variant=="original" else 3):322,("normal",3,4,24 if variant=="original" else 3):4}
+                      assert counts==expected,(name,counts)
+                      diff=z.read("experimental-source.diff")
+                      actual_blob=z.read("experimental-source-blob").strip().decode()
+                      assert actual_blob==("80fed04326c6c73d60caf9d2d65df5027b1ae5b6" if variant=="original" else "8f4eb9412318d8757e0214205cbdb8a0ff78a83c")
+                      if variant=="original": assert not diff
+                      elif source is None: source=diff
+                      else: assert source==diff
+                      trace_diff=z.read("trace-only.diff")
+                      if trace is None: trace=trace_diff
+                      else: assert trace==trace_diff
+                      h=re.search(r"STRICT PREPARED HOST BUILD ([0-9a-f]{64})",z.read("host-build.log").decode())
+                      assert h
+                      cases[name]={"archive_sha256":hashlib.sha256((base/"raw"/(name+".zip")).read_bytes()).hexdigest(),"source_blob":actual_blob,"host_sha256":h.group(1),"fixture_sha256":hashlib.sha256(z.read("fixtures/bin/cognitive_prepared_extended_build_runtime")).hexdigest(),"counts":[{"mode":m,"status":s,"source":a,"knowledge":b,"units":n} for (m,s,a,b),n in sorted(counts.items())]}
+          assert source and trace
+          patch=base/"scoped.diff";patch.write_bytes(source)
+          (base/"trace-only.diff").write_bytes(trace)
+          subprocess.run(["git","apply","--check",str(patch.resolve())],cwd=pinned,check=True)
+          subprocess.run(["git","apply",str(patch.resolve())],cwd=pinned,check=True)
+          assert subprocess.check_output(["git","hash-object","r2_ci_prepared_extended_build.h"],cwd=pinned).strip()==b"8f4eb9412318d8757e0214205cbdb8a0ff78a83c"
+          assert subprocess.check_output(["git","diff","--name-only"],cwd=pinned).strip()==b"r2_ci_prepared_extended_build.h"
+          (base/"scoped-header.txt").write_bytes((pinned/"r2_ci_prepared_extended_build.h").read_bytes())
+          (base/"readback.json").write_text(json.dumps({"source":"8790f7f91cd9bec67e5f7e87846119905ad12771","run":50955952311,"scope":"original fixture assertions preserved; isolated source experiment only; no full workload timing or gate credit","cases":cases},indent=2,sort_keys=True)+"\n")
+          PY
+          git add "$base"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain paired original predecision fixture archives and exact experimental source'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
