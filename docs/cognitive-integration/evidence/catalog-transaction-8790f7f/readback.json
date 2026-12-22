@@ -1,0 +1,249 @@
+{
+  "layouts": {
+    "four-file": {
+      "after": {
+        "ci_concept_reasoning": 49,
+        "ci_extended_assessment": 49,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "projection": {
+          "ack_digest": "6cceb5c18df80ac529374dd6828df44f20510da92fbd20cd6e2656c4c6280c6b",
+          "acknowledged": 13925,
+          "applied": 13925,
+          "applied_digest": "6cceb5c18df80ac529374dd6828df44f20510da92fbd20cd6e2656c4c6280c6b",
+          "current_rows_verified": false,
+          "head": 13926
+        },
+        "threads": [
+          [
+            1,
+            50
+          ]
+        ]
+      },
+      "archive_sha256": "012e4c19a0bd9b81510fd991308fa41ce847ebb787f34f450def34d2c0431be9",
+      "before": {
+        "ci_concept_reasoning": 45,
+        "ci_extended_assessment": 45,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "projection": {
+          "ack_digest": "ea9c881f165b0d80df72ccf0e036417ef2c1e64d296cede3b14281a30c104379",
+          "acknowledged": 12406,
+          "applied": 12406,
+          "applied_digest": "ea9c881f165b0d80df72ccf0e036417ef2c1e64d296cede3b14281a30c104379",
+          "current_rows_verified": true,
+          "head": 12406
+        },
+        "threads": [
+          [
+            1,
+            46
+          ]
+        ]
+      },
+      "instrumentation_sha256": "97d6e386a625f3ec81f2d847c7ebf42e880e67d8b4c4c474fdb227f676dd3d9b",
+      "log_sha256": "76422063ba4a89ff64e496927e59991f08e2fd7a3481bb6ebc879acb8c4b9496",
+      "rows": [
+        {
+          "completed": 1467,
+          "kind": "read",
+          "max_scans": 0,
+          "multiple": 0,
+          "open": 0,
+          "read_only_multiple": 0,
+          "repeat_scans": 0,
+          "repeat_vm": 0,
+          "role": "derived-workspace",
+          "scans": 0,
+          "vm": 0,
+          "with_scans": 0
+        },
+        {
+          "completed": 277,
+          "kind": "write",
+          "max_scans": 0,
+          "multiple": 0,
+          "open": 0,
+          "read_only_multiple": 0,
+          "repeat_scans": 0,
+          "repeat_vm": 0,
+          "role": "derived-workspace",
+          "scans": 0,
+          "vm": 0,
+          "with_scans": 0
+        },
+        {
+          "completed": 1738,
+          "kind": "read",
+          "max_scans": 0,
+          "multiple": 0,
+          "open": 0,
+          "read_only_multiple": 0,
+          "repeat_scans": 0,
+          "repeat_vm": 0,
+          "role": "derived-queue",
+          "scans": 0,
+          "vm": 0,
+          "with_scans": 0
+        },
+        {
+          "completed": 715,
+          "kind": "write",
+          "max_scans": 0,
+          "multiple": 0,
+          "open": 0,
+          "read_only_multiple": 0,
+          "repeat_scans": 0,
+          "repeat_vm": 0,
+          "role": "derived-queue",
+          "scans": 0,
+          "vm": 0,
+          "with_scans": 0
+        },
+        {
+          "completed": 1519,
+          "kind": "read",
+          "max_scans": 1,
+          "multiple": 0,
+          "open": 0,
+          "read_only_multiple": 0,
+          "repeat_scans": 0,
+          "repeat_vm": 0,
+          "role": "derived-episodic",
+          "scans": 1519,
+          "vm": 1295707,
+          "with_scans": 1519
+        },
+        {
+          "completed": 12912,
+          "kind": "write",
+          "max_scans": 8,
+          "multiple": 4132,
+          "open": 0,
+          "read_only_multiple": 2290,
+          "repeat_scans": 9554,
+          "repeat_vm": 8149562,
+          "role": "derived-episodic",
+          "scans": 24630,
+          "vm": 21009390,
+          "with_scans": 12912
+        },
+        {
+          "completed": 10074,
+          "kind": "read",
+          "max_scans": 29,
+          "multiple": 1884,
+          "open": 0,
+          "read_only_multiple": 1884,
+          "repeat_scans": 2877,
+          "repeat_vm": 7549248,
+          "role": "derived-knowledge",
+          "scans": 12951,
+          "vm": 33983424,
+          "with_scans": 10074
+        },
+        {
+          "completed": 2028,
+          "kind": "write",
+          "max_scans": 8,
+          "multiple": 2028,
+          "open": 0,
+          "read_only_multiple": 240,
+          "repeat_scans": 4075,
+          "repeat_vm": 10692800,
+          "role": "derived-knowledge",
+          "scans": 7891,
+          "vm": 20705984,
+          "with_scans": 2028
+        }
+      ],
+      "totals": {
+        "repeat_scans": 16506,
+        "repeat_vm": 26391610,
+        "scans": 46991,
+        "vm": 76994505
+      }
+    },
+    "one-file": {
+      "after": {
+        "ci_concept_reasoning": 56,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 3,
+        "threads": [
+          [
+            1,
+            57
+          ]
+        ]
+      },
+      "archive_sha256": "05c6379c5c475b05ed27ebdc07f4c0efe4d9e11f44c2e0f68edd83cafe134bfc",
+      "before": {
+        "ci_concept_reasoning": 53,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0,
+        "threads": [
+          [
+            1,
+            54
+          ]
+        ]
+      },
+      "instrumentation_sha256": "97d6e386a625f3ec81f2d847c7ebf42e880e67d8b4c4c474fdb227f676dd3d9b",
+      "log_sha256": "074b8da701cf0ad4a94fa3eec937c321177af522ee25761f0af255fb420e0524",
+      "rows": [
+        {
+          "completed": 7401,
+          "kind": "read",
+          "max_scans": 8,
+          "multiple": 1091,
+          "open": 0,
+          "read_only_multiple": 1091,
+          "repeat_scans": 1523,
+          "repeat_vm": 9037482,
+          "role": "derived-single",
+          "scans": 8924,
+          "vm": 52955016,
+          "with_scans": 7401
+        },
+        {
+          "completed": 2526,
+          "kind": "write",
+          "max_scans": 12,
+          "multiple": 2526,
+          "open": 0,
+          "read_only_multiple": 449,
+          "repeat_scans": 4884,
+          "repeat_vm": 28981656,
+          "role": "derived-single",
+          "scans": 9630,
+          "vm": 57144420,
+          "with_scans": 2526
+        }
+      ],
+      "totals": {
+        "repeat_scans": 6407,
+        "repeat_vm": 38019138,
+        "scans": 18554,
+        "vm": 110099436
+      }
+    }
+  },
+  "run": 50952301505,
+  "scope": "archive and emitted diagnostic receipt verification; no independent final database or original deadline credit",
+  "source": "8790f7f91cd9bec67e5f7e87846119905ad12771"
+}
