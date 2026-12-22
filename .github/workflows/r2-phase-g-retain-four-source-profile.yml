@@ -1,0 +1,91 @@
+name: Retain original four-file diagnostic and independent native cut
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-four-source-profile.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate full archive and independent stopped cut
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=f834f382134c349008e367ad8ebef859e733a174
+          pinned="$RUNNER_TEMP/r2-pinned"
+          git fetch --depth=1 origin "$source"
+          git worktree add --detach "$pinned" "$source"
+          test "$(git hash-object "$pinned/tests/r2_cognitive_mixed_adoption_matrix.py")" = 80e167ec098922da961f49fb27212f8691390e6c
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/four-source-cycle-51148999673"
+          mkdir -p "$dest/raw"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17585659085/zip" > "$dest/raw/ordinary.zip"
+          test "$(wc -c < "$dest/raw/ordinary.zip")" = 3603134
+          printf '%s  %s\n' 06304bcaad11322ef43dd2595d0c84b15ab2af18ddfcd6a13384f913e83a9781 "$dest/raw/ordinary.zip" | sha256sum -c -
+          unzip -tq "$dest/raw/ordinary.zip"
+          test "$(unzip -p "$dest/raw/ordinary.zip" source-revision)" = "$source"
+          PYTHONPATH="$pinned/tests" python3 - "$dest" <<'PY'
+          import collections, json, pathlib, re, sqlite3, statistics, sys, tempfile, zipfile
+          from contextlib import closing
+          from r2_cognitive_layout_fixture import projection_receipt
+          from r2_cognitive_mixed_extended import native_snapshot, native_conversation_receipt, require_complete_archive, preserve_conversation_receipt, preserve_history, native_owner_history, progress
+          import r2_cognitive_mixed_adoption_matrix as matrix
+          dest=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(dest/'raw/ordinary.zip') as z, tempfile.TemporaryDirectory() as temp:
+              assert z.testzip() is None
+              z.extractall(temp)
+              root=pathlib.Path(temp)
+              trial=root/'run/full-review/four-file'
+              workspace=trial/'workspace'
+              common=root/'run/common-6'
+              receipt=json.loads((common/'common.json').read_text())
+              assert matrix.audit.verify_snapshot_manifest(common/'sealed')==receipt['manifest']
+              assert matrix.audit.verify_snapshot_manifest(common/'detached')==receipt['manifest']
+              original,generation=native_snapshot(common/'workspace')
+              rows,now_generation=native_snapshot(workspace)
+              assert generation==now_generation and all(rows.get(k)==v for k,v in original.items())
+              assert native_conversation_receipt(common/'workspace')==receipt['native_conversations']
+              archive=native_conversation_receipt(workspace)
+              require_complete_archive(archive,rows,'four-source-cycle')
+              preserve_conversation_receipt(receipt['native_conversations'],archive,'four-source-cycle')
+              preserve_history(native_owner_history(common/'workspace'),native_owner_history(workspace),'four-source-cycle')
+              result=json.loads((trial/'profile-outcome.json').read_text())
+              assert result['status']=='stopped' and not result['acceptance'] and result['diagnostic_wait_seconds']==120 and result['original_acceptance_deadline_seconds']==900
+              log=(trial/'phase-1.log').read_text(errors='replace')
+              lanes=[tuple(map(int,m)) for m in re.findall(r'DIAG_FOUR_LANE now=(\d+) elapsed=(\d+) outer=(\d+) lane=(\d+) status=(-?\d+) thread=(\d+) result=(-?\d+) next=(\d+) total=(\d+)',log)]
+              opts=[(int(a),b,int(c),int(d)) for a,b,c,d in re.findall(r'DIAG_FOUR_OPTIONAL now=(\d+) lane=(\w+) used=(\d+) last=(\d+)',log)]
+              attempts=[(a,b) for a,b,c,d in opts if c and a==d]
+              reasoning=[a for a,b in attempts if b=='reasoning']
+              gaps=[b-a for a,b in zip(reasoning,reasoning[1:])]
+              ready=[min(x[1]-a for x in lanes if a<x[1]<=b and x[5] and x[6]==1) for a,b in zip(reasoning,reasoning[1:])]
+              commits=[int(x) for x in re.findall(r'Concept thread \d+ checkpoint (\d+) committed',log)]
+              assert commits==[2,3,4,5,6] and gaps==[24372,20420,20554,20877] and ready==[21240,18388,18308,17357]
+              assert collections.Counter(b for a,b in attempts)=={'formation':28,'reasoning':5}
+              counts=collections.Counter((x[2],x[3]) for x in lanes)
+              assert counts[(1,8)]==197 and counts[(1,1)]==227 and counts[(2,0)]==371
+              append={f"Mixed workload appended observation {i:08d}." for i in range(34)}
+              foreground={f"Mixed adoption fixture pass {phase} turn {i}" for phase,turns in ((0,2),(1,32)) for i in range(turns)}
+              cohorts={"appended":{k for k,row in rows.items() if row[-2] in append},"foreground":{k for k,row in rows.items() if row[-2] in foreground}}
+              backlog=progress(workspace,cohorts,prepared_layout=True)
+              cut=projection_receipt(workspace,verify_current_rows=True)
+              out={'source':result['source'],'diagnostic_only':True,'native_events':len(rows),'checkpoints':commits,
+                   'attempts':dict(collections.Counter(b for a,b in attempts)),
+                   'lane_counts':{f'{o}/{l}':n for (o,l),n in counts.items()},'gaps_ms':gaps,'ready_ms':ready,
+                   'median_gap_ms':statistics.median(gaps),'median_ready_ms':statistics.median(ready),'projection':cut,'backlog':backlog}
+              assert len(rows)==4272
+              assert all(v['remaining']==0 and v['total']==34 for v in backlog['cohorts'].values())
+              (dest/'readback.json').write_text(json.dumps(out,indent=2)+'\n')
+              print(json.dumps(out,indent=2))
+          PY
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve original four-file source-cycle diagnostic and native cut'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
