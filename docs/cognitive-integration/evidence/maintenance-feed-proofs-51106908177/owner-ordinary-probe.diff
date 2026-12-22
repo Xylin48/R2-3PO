@@ -1,0 +1,44 @@
+diff --git a/tests/cognitive_single_file_binding_runtime.c b/tests/cognitive_single_file_binding_runtime.c
+index a7863128..1dd2e549 100644
+--- a/tests/cognitive_single_file_binding_runtime.c
++++ b/tests/cognitive_single_file_binding_runtime.c
+@@ -1337,11 +1337,38 @@ static int exercise_operations(sqlite3 **connection,const R2CISingleFileExpected
+     return ok?0:-1;
+ }
+ 
++/* Independent refusal probe in a private copy. The first scoped
++ * identity must equal the full externally expected binding. Any
++ * changed token or physical catalog must be refused; the old
++ * witness must not be usable after transaction release. */
++static int verify_owned_prefix_refusal(sqlite3 *db,const R2CISingleFileExpected *expected)
++{
++    R2CISingleOwnedPrefix cut={0};
++    R2EvidenceGeneration queue={0},target={0};
++    int ok=!r2_ci_single_file_begin_prefix(db,expected,&cut) &&
++        !r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target) &&
++        !memcmp(queue.bytes,expected->lineage.queue.bytes,16) &&
++        !memcmp(target.bytes,expected->lineage.target.bytes,16);
++    if(ok) ok=sqlite3_exec(db,"UPDATE main.ci_queue_meta SET token=randomblob(16) WHERE id=1;",NULL,NULL,NULL)==SQLITE_OK &&
++        r2_ci_single_file_owned_prefix_queue(db,&cut,&queue,&target)!=0;
++    if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
++    if(ok) ok=!r2_ci_single_file_owned_prefix_layout(db,&cut) &&
++        !r2_ci_single_file_begin_prefix(db,expected,&cut) &&
++        sqlite3_exec(db,"CREATE TABLE main.r2_prefix_fault_probe(id INTEGER);",NULL,NULL,NULL)==SQLITE_OK &&
++        !r2_ci_single_file_owned_prefix_layout(db,&cut);
++    if(!sqlite3_get_autocommit(db)) ok=(sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)==SQLITE_OK) && ok;
++    R2CICoordinator actual={0};
++    if(ok) ok=!r2_ci_single_file_binding_snapshot(db,expected,&actual,NULL);
++    if(ok) fprintf(stderr,"PASS owned-prefix changed token, catalog and released transaction refusal\n");
++    return ok?0:-1;
++}
++
+ static int exercise_copy(sqlite3 *source,const R2CISingleFileExpected *expected)
+ {
+     sqlite3 *db=exercise_private_copy(source);
+     if(!db) return -1;
+-    int result=exercise_operations(&db,expected);
++    int result=verify_owned_prefix_refusal(db,expected);
++    if(!result) result=exercise_operations(&db,expected);
+     return sqlite3_close(db)==SQLITE_OK?result:-1;
+ }
+ 

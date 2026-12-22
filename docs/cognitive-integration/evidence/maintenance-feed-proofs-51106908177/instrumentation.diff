@@ -1,0 +1,152 @@
+diff --git a/r2_sqlite_profile.h b/r2_sqlite_profile.h
+index 1d45e55..197a436 100644
+--- a/r2_sqlite_profile.h
++++ b/r2_sqlite_profile.h
+@@ -27,6 +27,11 @@ typedef struct {
+     int64_t cache[4],cache_bytes;
+ } R2SQLiteProfileReport;
+ typedef struct {
++    char sql[240];
++    uint64_t calls, vm, scan, time;
++} R2DiagnosticSql;
++typedef struct {
++    R2DiagnosticSql *hot;
+     sqlite3 *db;
+     int requested,attached,cache_start[4];
+     int transaction_open,transaction_started;
+@@ -102,6 +107,25 @@ static inline int r2_sqlite_profile_callback(unsigned event,void *context,void *
+     int vm=sqlite3_stmt_status(st,SQLITE_STMTSTATUS_VM_STEP,1);
+     int scan=sqlite3_stmt_status(st,SQLITE_STMTSTATUS_FULLSCAN_STEP,1);
+     int sorts=sqlite3_stmt_status(st,SQLITE_STMTSTATUS_SORT,1);
++    if(vm >= 32 && p->hot) {
++        const char *sql=sqlite3_sql(st);
++        if(sql) {
++            size_t len=strnlen(sql,239);
++            unsigned key=0;
++            for(size_t i=0;i<len;i++) key=key*31u+(unsigned char)sql[i];
++            for(unsigned i=0;i<512;i++) {
++                R2DiagnosticSql *e=&p->hot[(key+i)%512];
++                if(!e->calls) memcpy(e->sql,sql,len);
++                if(!strncmp(e->sql,sql,239)) {
++                    e->calls++;
++                    e->vm+=(uint64_t)vm;
++                    e->scan+=(uint64_t)scan;
++                    e->time+=(uint64_t)ns;
++                    break;
++                }
++            }
++        }
++    }
+     v->statements++;
+     v->readonly_statements+=sqlite3_stmt_readonly(st)!=0;
+     if(ns<0 || vm<0 || scan<0 || sorts<0) v->valid=0;
+@@ -115,6 +139,7 @@ static inline void r2_sqlite_profile_begin(R2SQLiteProfile *p,sqlite3 *db,int en
+ {
+     *p=(R2SQLiteProfile){0};
+     if(!enabled) return;
++    p->hot=calloc(512,sizeof(*p->hot));
+     p->requested=1;p->db=db;
+     if(!db) return;
+     p->report.cache_valid=!r2_sqlite_profile_cache(db,p->cache_start);
+@@ -138,11 +163,20 @@ static inline int r2_sqlite_profile_finish(R2SQLiteProfile *p,R2SQLiteProfileRep
+         if(end[i]<p->cache_start[i]) v.cache_valid=0;
+     for(size_t i=0;i<4;i++) v.cache[i]=v.cache_valid?(int64_t)end[i]-p->cache_start[i]:-1;
+     v.cache_bytes=v.cache_valid?bytes:-1;
++    free(p->hot);
+     *out=v;*p=(R2SQLiteProfile){0};return 1;
+ }
+ static inline void r2_sqlite_profile_emit(R2SQLiteProfile *p,const char *role)
+ {
+     R2SQLiteProfileReport v={0};
++    if(p->hot && !strncmp(role,"derived-",8))
++        for(unsigned i=0;i<512;i++) {
++            const R2DiagnosticSql *e=&p->hot[i];
++            if(e->vm>=1000)
++                fprintf(stderr,"[R2 SQL diagnostic] %s %llu %llu %llu %llu %s\n",
++                    role,(unsigned long long)e->vm,(unsigned long long)e->calls,
++                    (unsigned long long)e->scan,(unsigned long long)e->time,e->sql);
++        }
+     if(!r2_sqlite_profile_finish(p,&v)) return;
+     fprintf(stderr,"[R2 SQLite Profile] role=%s valid=%d cache_valid=%d statements=%" PRIu64
+         " readonly=%" PRIu64 " elapsed_ns=%" PRIu64 " vm_steps=%" PRIu64
+diff --git a/tests/r2_ci_single_file_binding_experiment.h b/tests/r2_ci_single_file_binding_experiment.h
+index d125da5..6c8599a 100644
+--- a/tests/r2_ci_single_file_binding_experiment.h
++++ b/tests/r2_ci_single_file_binding_experiment.h
+@@ -15,8 +15,10 @@ typedef struct {
+     unsigned char source_schema[3][32]; /* workspace, queue, index */
+ } R2CISingleFileExpected;
+ 
++static _Thread_local uint64_t r2_catalog_lane_probe;
+ static inline int r2_ci_single_file_catalog_hash(sqlite3 *db,unsigned char out[32])
+ {
++    r2_catalog_lane_probe++;
+     static const char tag[]="R2-CI-layout-catalog-v1";
+     static const char runtime_set[]="ci_runtime_set_v1";
+     EVP_MD_CTX *ctx=EVP_MD_CTX_new();
+diff --git a/tests/r2_ci_single_host_experiment.h b/tests/r2_ci_single_host_experiment.h
+index 5ecb7a5..4cc3570 100644
+--- a/tests/r2_ci_single_host_experiment.h
++++ b/tests/r2_ci_single_host_experiment.h
+@@ -23,6 +23,9 @@ typedef struct {
+     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
+     uint64_t slices,fast_slices,foreground_skips;
+     R2CILaneMetrics dispatch;
++    uint64_t catalog_visits[R2_CI_SINGLE_LANE_CONCEPT_SOURCE+1];
++    uint64_t catalog_calls[R2_CI_SINGLE_LANE_CONCEPT_SOURCE+1];
++    uint64_t reasoning_catalog,formation_catalog,profile_pause_ms;
+ } R2SingleHostExperiment;
+ static R2SingleHostExperiment single_host;
+ static pthread_mutex_t single_host_lock=PTHREAD_MUTEX_INITIALIZER;
+@@ -276,12 +279,16 @@ idle_release:
+ 
+ static int r2_single_host_formation_tick(R2SingleHostExperiment *h,uint64_t now)
+ {
++    uint64_t before=r2_catalog_lane_probe;
+     int used=r2_single_host_formation_tick_impl(h,now);
++    h->formation_catalog+=r2_catalog_lane_probe-before;
+     return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_FORMATION],used);
+ }
+ static int r2_single_host_reasoning_tick(R2SingleHostExperiment *h,uint64_t now)
+ {
++    uint64_t before=r2_catalog_lane_probe;
+     int used=r2_single_host_reasoning_tick_impl(h,now);
++    h->reasoning_catalog+=r2_catalog_lane_probe-before;
+     return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING],used);
+ }
+ 
+@@ -335,6 +342,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
+         R2CISingleScheduler *s=&h->scheduler;
+         s->next=r2_ci_single_file_host_next(s->next,h->reasoning,h->selected.selection.thread!=0);
+         s->recurrent.pair_maintenance=r2_single_host_backlog_locked(h);
++        const uint64_t before_probe=r2_catalog_lane_probe;
+         int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,
+             r2_ci_owner_reader,r2_cognitive_turn_discovery,r2_cognitive_scheduler_bounds,NULL,
+             (int64_t)wall,1,r2_cognitive_scheduler_yield,NULL,&report);
+@@ -351,6 +359,8 @@ static unsigned r2_layout_host_tick(uint64_t now)
+         pthread_mutex_unlock(&single_host_lock);h->steps++;
+         unsigned lane=report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE && report.lane<=R2_CI_SINGLE_LANE_CONCEPT_SOURCE?
+             (unsigned)report.lane:0;
++        h->catalog_visits[lane]++;
++        h->catalog_calls[lane]+=r2_catalog_lane_probe-before_probe;
+         r2_ci_lane_metrics_record(&h->dispatch,lane,!rc && report.status==R2_CI_RECURRENT_PROGRESS,
+             rc || report.status==R2_CI_RECURRENT_BLOCKED,!rc && report.status==R2_CI_RECURRENT_YIELDED);
+         if(!rc && report.status==R2_CI_RECURRENT_YIELDED) {h->yielded++;interrupted=1;break;}
+@@ -370,6 +380,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
+         backlog || source_pending || h->extended_slices_left ||
+         reasoning->preparation_progress!=before_preparation,advanced,
+         interrupted || r2_cognitive_scheduler_yield(NULL));
++    h->profile_pause_ms+=pause;
+     h->fast_slices+=pause<R2_CI_IDLE_PAUSE_MS;
+     return pause;
+ }
+@@ -379,6 +390,9 @@ static void r2_layout_host_close(void)
+     pthread_mutex_lock(&single_host_lock);R2SingleHostExperiment *h=&single_host;
+     atomic_store(&cognitive_formation_ready,0);atomic_store(&cognitive_context_ready,0);
+     if(h->db) {
++        fprintf(stderr,"[R2 Catalog Optional] reasoning=%" PRIu64 " formation=%" PRIu64 " scheduler_PAUSE_MS=%" PRIu64 "\n",h->reasoning_catalog,h->formation_catalog,h->profile_pause_ms);
++        for(unsigned i=0;i<=R2_CI_SINGLE_LANE_CONCEPT_SOURCE;i++)
++            fprintf(stderr,"[R2 Catalog Lane] lane=%u visits=%" PRIu64 " calls=%" PRIu64 "\n",i,h->catalog_visits[i],h->catalog_calls[i]);
+         r2_sqlite_profile_emit(&h->profile,"derived-single");
+         fprintf(stderr,"[R2 Single Scheduler] units=%" PRIu64 " progress=%" PRIu64 " blocked=%" PRIu64
+             " yielded=%" PRIu64 " optional=%" PRIu64 " model_attempts=%" PRIu64 " work_ms=%" PRIu64

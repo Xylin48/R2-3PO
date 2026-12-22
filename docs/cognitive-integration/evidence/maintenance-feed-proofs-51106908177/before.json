@@ -1,0 +1,21 @@
+{
+  "ci_concept_reasoning": 27,
+  "ci_extended_assessment": 27,
+  "ci_extended_synthesis": 0,
+  "ci_extended_deferred_v1": 0,
+  "ci_extended_decision_v1": 0,
+  "ci_extended_result_v1": 0,
+  "ci_extended_delivery_source_v1": 0,
+  "audit_cursor": [],
+  "manifest_tables": {
+    "r2w_ci_extended_manifest_v1": 0,
+    "r2w_ci_extended_frame_v1": 0,
+    "r2w_ci_extended_verify_v1": 0
+  },
+  "threads": [
+    [
+      1,
+      28
+    ]
+  ]
+}\n

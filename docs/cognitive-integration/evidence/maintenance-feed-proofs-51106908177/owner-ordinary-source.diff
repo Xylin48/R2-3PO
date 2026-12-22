@@ -1,0 +1,74 @@
+diff --git a/tests/r2_ci_single_file_feed_experiment.h b/tests/r2_ci_single_file_feed_experiment.h
+index 7bdb1382..c4728f42 100644
+--- a/tests/r2_ci_single_file_feed_experiment.h
++++ b/tests/r2_ci_single_file_feed_experiment.h
+@@ -25,10 +25,11 @@ static inline R2CIFeedResult r2_ci_single_file_feed_select(sqlite3 *db,const R2C
+ {
+     if(!out) return R2_CI_FEED_ERROR;
+     *out=0;
+-    if(!bounds || r2_ci_single_file_begin_write(db,expected)) return R2_CI_FEED_ERROR;
++    R2CISingleOwnedPrefix cut={0};
++    if(!bounds || r2_ci_single_file_begin_prefix(db,expected,&cut)) return R2_CI_FEED_ERROR;
+     int64_t id=0;
+     R2CIFeedResult n=r2_ci_turn_feed_select_using_tx(db,&expected->lineage.queue,bounds,
+-        r2_ci_single_file_index_layout,expected,r2_ci_single_file_index_layout,expected,&id);
++        r2_ci_single_file_owned_prefix_layout,&cut,r2_ci_single_file_owned_prefix_layout,&cut,&id);
+     if(r2_ci_single_file_finish_write(db,expected,n!=R2_CI_FEED_ERROR)) return R2_CI_FEED_ERROR;
+     if(n==R2_CI_FEED_ATTACH) *out=id;
+     return n;
+@@ -93,12 +94,13 @@ static inline int r2_ci_single_file_scan_step(sqlite3 *db,const R2CISingleFileEx
+     if(s.done) return 1;
+     R2CISingleScanVisit visit={db,expected,read,discovery,source};
+     R2CITurnObservation observed={0};
++    R2CISingleOwnedPrefix cut={0};
+     if(r2_ci_turn_scan_observe(db,&s,r2_ci_single_file_scan_read_bound,&visit,
+         r2_ci_single_file_scan_visit,&visit,&observed) ||
+-        r2_ci_single_file_begin_write(db,expected)) return -1;
++        r2_ci_single_file_begin_prefix(db,expected,&cut)) return -1;
+     int ok=!r2_ci_turn_scan_checkpoint_using_tx(db,&s,observed.next,observed.done,observed.gap,
+-        &expected->lineage.queue,1,r2_ci_single_file_index_layout,expected,
+-        r2_ci_single_file_index_layout,expected);
++        &expected->lineage.queue,1,r2_ci_single_file_owned_prefix_layout,&cut,
++        r2_ci_single_file_owned_prefix_layout,&cut);
+     return r2_ci_single_file_finish_write(db,expected,ok)?-1:observed.done;
+ }
+ 
+diff --git a/tests/r2_ci_single_file_foreground_experiment.h b/tests/r2_ci_single_file_foreground_experiment.h
+index a37efb66..9977a60c 100644
+--- a/tests/r2_ci_single_file_foreground_experiment.h
++++ b/tests/r2_ci_single_file_foreground_experiment.h
+@@ -74,11 +74,12 @@ static inline R2CITurnResult r2_ci_single_file_turn_publish(sqlite3 *db,const R2
+     R2CITurnResult n=r2_ci_turn_refresh_using(db,NULL,key,read,source,
+         r2_ci_single_file_index_layout,expected,&result.receipt);
+     if(n!=R2_CI_TURN_OK) return n;
+-    if(r2_ci_single_file_begin_write(db,expected)) return R2_CI_TURN_ERROR;
++    R2CISingleOwnedPrefix cut={0};
++    if(r2_ci_single_file_begin_prefix(db,expected,&cut)) return R2_CI_TURN_ERROR;
+     R2CIRevision current={0};
+     int ok=r2_ci_single_file_current_revision_tx(db,&result.receipt,&current) &&
+         r2_ci_registry_dependency_tx(db,&result.receipt)==R2_CI_RESOLVED &&
+-        !r2_ci_job_enqueue_using_tx(db,r2_ci_single_file_queue_identity,expected,
++        !r2_ci_job_enqueue_using_tx(db,r2_ci_single_file_owned_prefix_queue,&cut,
+             &expected->lineage.queue,&expected->lineage.target,&result.receipt,&result.job);
+     if(r2_ci_single_file_finish_write(db,expected,ok)) return R2_CI_TURN_ERROR;
+     *out=result;return R2_CI_TURN_OK;
+diff --git a/tests/r2_ci_single_file_operations_experiment.h b/tests/r2_ci_single_file_operations_experiment.h
+index 05393c8e..3e1a2f6b 100644
+--- a/tests/r2_ci_single_file_operations_experiment.h
++++ b/tests/r2_ci_single_file_operations_experiment.h
+@@ -273,9 +273,14 @@ static inline int r2_ci_single_file_process_claim(sqlite3 *db,const R2CISingleFi
+     R2CISingleClaimBinding binding={expected,job,owner};
+     int64_t episode=0;
+     R2CIRevision replacement={0};
++    /* The claim predicate authenticates the complete layout before reading
++     * the exact job and owner. Use it as the combined layout predicate,
++     * retaining the generic target check without repeating the same catalog.
++     * Independent layout checks also require the current claim. No witness
++     * crosses a native owner callback or SQLite transaction boundary. */
+     R2CIBindResult rc=r2_ci_bind_turn_result_using(db,&expected->lineage.target,&job->input,
+         read,context,&episode,follow_revision?&replacement:NULL,
+-        r2_ci_single_file_index_layout,expected,r2_ci_single_file_claim_bound,&binding);
++        r2_ci_single_file_claim_bound,&binding,NULL,NULL);
+     R2CISingleOwnedPrefix cut={0};
+     if(rc==R2_CI_BIND_ERROR || r2_ci_single_file_begin_prefix(db,expected,&cut)) return -1;
+     int64_t committed=0,confirmed=0;
