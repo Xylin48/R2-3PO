@@ -1,0 +1,1254 @@
+{
+  "ordinary": {
+    "actual_adoption_state": 0,
+    "applied_state": 2,
+    "artifact_sha256": "a3bbf5fec2081bd815202096d11d9ce57151ba4c29f0610ca8e6e44d3221d7b7",
+    "binary_sha256": "466365c293ec58276130d50007a6a532bfb3245e22d0d8fb24c2aa1cb1fa4a23",
+    "console_sha256": "ff66d374c048308ac048117ea8afac2f445a971de6fc47fe6fe3fabab23f3aa4",
+    "database_tables": [
+      "ci_association",
+      "ci_basis_reaffirmation",
+      "ci_candidate",
+      "ci_candidate_cue",
+      "ci_candidate_evidence",
+      "ci_change",
+      "ci_change_meta",
+      "ci_concept_checkpoint",
+      "ci_concept_comparison_receipt",
+      "ci_concept_knowledge_intent",
+      "ci_concept_reasoning",
+      "ci_concept_reasoning_source",
+      "ci_concept_rotation_gap",
+      "ci_concept_rotation_receipt",
+      "ci_consolidation_meta",
+      "ci_cue_event",
+      "ci_cue_reconcile_candidate",
+      "ci_cue_reconcile_state",
+      "ci_cumulative_assessment",
+      "ci_cumulative_session",
+      "ci_cumulative_step",
+      "ci_cumulative_synthesis",
+      "ci_cumulative_synthesis_source",
+      "ci_delivery",
+      "ci_episode",
+      "ci_extended_assessment",
+      "ci_extended_audit_cursor",
+      "ci_extended_decision_v1",
+      "ci_extended_deferral_seal_v1",
+      "ci_extended_deferred_v1",
+      "ci_extended_delivery_epoch_v1",
+      "ci_extended_delivery_proof_v1",
+      "ci_extended_delivery_source_v1",
+      "ci_extended_gap",
+      "ci_extended_gap_cursor_v1",
+      "ci_extended_gap_epoch_v1",
+      "ci_extended_progress_cache_v1",
+      "ci_extended_progress_rebuild_v1",
+      "ci_extended_rank_cursor_v1",
+      "ci_extended_result_v1",
+      "ci_extended_retry_v1",
+      "ci_extended_review_edge_v1",
+      "ci_extended_root_cursor_v1",
+      "ci_extended_root_epoch_v1",
+      "ci_extended_session",
+      "ci_extended_synthesis",
+      "ci_formation_offer",
+      "ci_formation_result",
+      "ci_history_candidate_epoch",
+      "ci_history_completed",
+      "ci_history_epoch",
+      "ci_history_epoch_barrier",
+      "ci_history_focus",
+      "ci_history_reduction",
+      "ci_history_rotation_pass",
+      "ci_history_rotation_root",
+      "ci_history_scan",
+      "ci_inventory_extra_epoch",
+      "ci_inventory_membership_epoch",
+      "ci_inventory_native_pass",
+      "ci_inventory_native_source",
+      "ci_inventory_pass",
+      "ci_inventory_source",
+      "ci_job",
+      "ci_job_claim_owner",
+      "ci_knowledge_result",
+      "ci_knowledge_result_source",
+      "ci_member",
+      "ci_owner_probe",
+      "ci_queue_meta",
+      "ci_ref",
+      "ci_relation",
+      "ci_revision_epoch_checked",
+      "ci_revision_epoch_pending",
+      "ci_runtime_set_v1",
+      "ci_source_revision",
+      "ci_thread",
+      "ci_thread_dep",
+      "ci_trigger",
+      "ci_turn_feed",
+      "ci_turn_gap_progress",
+      "ci_turn_receipt",
+      "ci_turn_scan",
+      "ci_turn_scan_gap",
+      "ci_turn_scan_queue",
+      "ci_workspace_item",
+      "ci_workspace_meta",
+      "r2_ci_layout_roles_v1",
+      "r2_ci_layout_source_v1",
+      "r2i_ci_cumulative_manifest",
+      "r2i_ci_cumulative_manifest_identity",
+      "r2i_ci_cumulative_manifest_page",
+      "r2i_ci_cumulative_manifest_source",
+      "r2i_ci_extended_audit_epoch",
+      "r2i_ci_extended_frame_v1",
+      "r2i_ci_extended_manifest_v1",
+      "r2i_ci_extended_stage_epoch_v1",
+      "r2i_ci_extended_verify_v1",
+      "r2w_ci_cumulative_manifest",
+      "r2w_ci_cumulative_manifest_identity",
+      "r2w_ci_cumulative_manifest_page",
+      "r2w_ci_cumulative_manifest_source",
+      "r2w_ci_extended_audit_epoch",
+      "r2w_ci_extended_frame_v1",
+      "r2w_ci_extended_manifest_v1",
+      "r2w_ci_extended_stage_epoch_v1",
+      "r2w_ci_extended_verify_v1",
+      "sqlite_sequence"
+    ],
+    "decision_states": [],
+    "exit_status": 1,
+    "failure_type": "AssertionError",
+    "inner_sha256": "0a64d7df20e79ae9478a01d3ab677f02cb5ae4370791ccadedec1129c7a5b618",
+    "logs": {
+      "phase-0.log": {
+        "first": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ]
+        ],
+        "last": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            84,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.62"
+          ],
+          [
+            99,
+            "[R2 Single Scheduler] units=19 progress=10 blocked=0 yielded=0 optional=1 model_attempts=1 work_ms=241 foreground_reads=2 foreground_offers=2 recent=3 recent_offers=3 slices=6 fast_slices=5 foreground_skips=0"
+          ],
+          [
+            100,
+            "[R2 Scheduler Lane] layout=one-file lane=0 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            101,
+            "[R2 Scheduler Lane] layout=one-file lane=1 attempts=2 progress=2 blocked=0 yielded=0"
+          ],
+          [
+            102,
+            "[R2 Scheduler Lane] layout=one-file lane=2 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            103,
+            "[R2 Scheduler Lane] layout=one-file lane=3 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            104,
+            "[R2 Scheduler Lane] layout=one-file lane=4 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            105,
+            "[R2 Scheduler Lane] layout=one-file lane=5 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            106,
+            "[R2 Scheduler Lane] layout=one-file lane=6 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            107,
+            "[R2 Scheduler Lane] layout=one-file lane=7 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            108,
+            "[R2 Scheduler Lane] layout=one-file lane=8 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            109,
+            "[R2 Scheduler Lane] layout=one-file lane=9 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            110,
+            "[R2 Scheduler Lane] layout=one-file lane=10 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            111,
+            "[R2 Scheduler Lane] layout=one-file lane=11 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            112,
+            "[R2 Scheduler Lane] layout=one-file lane=12 attempts=1 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            113,
+            "[R2 Scheduler Lane] layout=one-file lane=13 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            114,
+            "[R2 Scheduler Lane] layout=one-file lane=14 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            115,
+            "[R2 Scheduler Lane] layout=one-file lane=15 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            116,
+            "[R2 Scheduler Lane] layout=one-file lane=16 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            117,
+            "[R2 Scheduler Lane] layout=one-file lane=17 attempts=3 progress=3 blocked=0 yielded=0"
+          ],
+          [
+            118,
+            "[R2 Scheduler Lane] layout=one-file lane=18 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            119,
+            "[R2 Scheduler Optional] layout=one-file lane=formation visits=6 consumed=1 preparation_progress=0 model_attempts=1 accepted=1"
+          ],
+          [
+            120,
+            "[R2 Scheduler Formation Capacity] layout=one-file context_deferrals=0"
+          ],
+          [
+            121,
+            "[R2 Scheduler Optional] layout=one-file lane=reasoning visits=5 consumed=0 preparation_progress=0 model_attempts=0 accepted=0"
+          ],
+          [
+            122,
+            "[R2 Scheduler Probes] layout=one-file recent_idle=0 gap_idle=0 resume_empty=0 projection_idle=0 reasoning_projection_idle=0 knowledge_fallback=0 extended_fallback=0 discovery_fallback=0"
+          ]
+        ],
+        "lines": 128,
+        "sha256": "4201405e9b9f37ec6b1670b1dc0f64303f791f4660fb9841b69ca66b332e376d",
+        "trace_tags": {
+          "R2_D": 2
+        }
+      },
+      "phase-1.log": {
+        "first": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.65"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.65"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.65"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ]
+        ],
+        "last": [
+          [
+            707,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            708,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            711,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            718,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            719,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            733,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            734,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            737,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            744,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            745,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            759,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            760,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            763,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            770,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            771,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            785,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            786,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            789,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            796,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            797,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            811,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            812,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            815,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            822,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            823,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            837,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            838,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            841,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            848,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            849,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            863,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            864,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ],
+          [
+            867,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            874,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            875,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.67"
+          ]
+        ],
+        "lines": 1220,
+        "sha256": "01d490f34ddc6772671a6d06d5fa2467beeee8e50d886c951232b56921ad18b0",
+        "trace_tags": {
+          "R2_D": 2
+        }
+      }
+    },
+    "native_events": 4230,
+    "native_generation": "1f087d41d13f9e08a8f5b889b4c05da3",
+    "original_phase_one_predicate": "adoption_state == APPLIED and no appended or foreground backlog",
+    "owner_columns": {
+      "ci_concept_reasoning": [
+        "id",
+        "thread",
+        "version",
+        "wait",
+        "note",
+        "polarity",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "quote_offset",
+        "quote_length",
+        "status"
+      ],
+      "ci_extended_assessment": [
+        "thread",
+        "start_version",
+        "ordinal",
+        "ref",
+        "receipt",
+        "slot",
+        "version",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "kind",
+        "note",
+        "prior",
+        "chain"
+      ],
+      "ci_extended_decision_v1": [
+        "workspace",
+        "receipt",
+        "manifest",
+        "seal",
+        "note",
+        "operation",
+        "state"
+      ],
+      "ci_extended_deferred_v1": [
+        "thread",
+        "fence",
+        "review",
+        "ref",
+        "ordinal",
+        "version",
+        "receipt",
+        "slot",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "note",
+        "seal_required"
+      ],
+      "ci_extended_delivery_source_v1": [
+        "manifest",
+        "position",
+        "observation",
+        "revision",
+        "digest"
+      ],
+      "ci_extended_result_v1": [
+        "id",
+        "candidate",
+        "workspace",
+        "receipt",
+        "thread",
+        "version",
+        "manifest",
+        "seal",
+        "operation",
+        "note",
+        "slots"
+      ],
+      "ci_extended_synthesis": [
+        "thread",
+        "start_version",
+        "receipt",
+        "version",
+        "from_count",
+        "through_count",
+        "prior_receipt",
+        "prior",
+        "assessment_before",
+        "assessment_after",
+        "chain",
+        "note"
+      ]
+    },
+    "revision": "780fe385c2a23206a5143a5c8ae2280ae6de7a9d",
+    "seed_events": 54,
+    "stopped_counts": {
+      "ci_concept_reasoning": 54,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 1
+    },
+    "transcript_fields": [
+      "ordinal",
+      "phase",
+      "request",
+      "request_elapsed_ns",
+      "response",
+      "stage"
+    ],
+    "transcript_records": 225,
+    "transcript_sha256": "176d174e66d572f027856b4421046dad0921a7194d603f3f4b973ec204314dd0",
+    "wrapper_sha256": "4d9767f39f1ee8acc81cf96b4a1ee7dee7ccafdba1bb89d81e3e7ad3ae7c1b7e"
+  },
+  "san": {
+    "actual_adoption_state": 0,
+    "applied_state": 2,
+    "artifact_sha256": "81bcf787e417dc7d1e397b5ee15fc37f6b7a05197b1b6238d742fa4ed097918b",
+    "binary_sha256": "5ea2ece02f4404a1d8f6a945e573aad9330771e6db35fd4822d13f42637ea1b4",
+    "console_sha256": "43b09455626740f191282198c72e02a5e5f7ae13010a752d6cfe52fb04ba2620",
+    "database_tables": [
+      "ci_association",
+      "ci_basis_reaffirmation",
+      "ci_candidate",
+      "ci_candidate_cue",
+      "ci_candidate_evidence",
+      "ci_change",
+      "ci_change_meta",
+      "ci_concept_checkpoint",
+      "ci_concept_comparison_receipt",
+      "ci_concept_knowledge_intent",
+      "ci_concept_reasoning",
+      "ci_concept_reasoning_source",
+      "ci_concept_rotation_gap",
+      "ci_concept_rotation_receipt",
+      "ci_consolidation_meta",
+      "ci_cue_event",
+      "ci_cue_reconcile_candidate",
+      "ci_cue_reconcile_state",
+      "ci_cumulative_assessment",
+      "ci_cumulative_session",
+      "ci_cumulative_step",
+      "ci_cumulative_synthesis",
+      "ci_cumulative_synthesis_source",
+      "ci_delivery",
+      "ci_episode",
+      "ci_extended_assessment",
+      "ci_extended_audit_cursor",
+      "ci_extended_decision_v1",
+      "ci_extended_deferral_seal_v1",
+      "ci_extended_deferred_v1",
+      "ci_extended_delivery_epoch_v1",
+      "ci_extended_delivery_proof_v1",
+      "ci_extended_delivery_source_v1",
+      "ci_extended_gap",
+      "ci_extended_gap_cursor_v1",
+      "ci_extended_gap_epoch_v1",
+      "ci_extended_progress_cache_v1",
+      "ci_extended_progress_rebuild_v1",
+      "ci_extended_rank_cursor_v1",
+      "ci_extended_result_v1",
+      "ci_extended_retry_v1",
+      "ci_extended_review_edge_v1",
+      "ci_extended_root_cursor_v1",
+      "ci_extended_root_epoch_v1",
+      "ci_extended_session",
+      "ci_extended_synthesis",
+      "ci_formation_offer",
+      "ci_formation_result",
+      "ci_history_candidate_epoch",
+      "ci_history_completed",
+      "ci_history_epoch",
+      "ci_history_epoch_barrier",
+      "ci_history_focus",
+      "ci_history_reduction",
+      "ci_history_rotation_pass",
+      "ci_history_rotation_root",
+      "ci_history_scan",
+      "ci_inventory_extra_epoch",
+      "ci_inventory_membership_epoch",
+      "ci_inventory_native_pass",
+      "ci_inventory_native_source",
+      "ci_inventory_pass",
+      "ci_inventory_source",
+      "ci_job",
+      "ci_job_claim_owner",
+      "ci_knowledge_result",
+      "ci_knowledge_result_source",
+      "ci_member",
+      "ci_owner_probe",
+      "ci_queue_meta",
+      "ci_ref",
+      "ci_relation",
+      "ci_revision_epoch_checked",
+      "ci_revision_epoch_pending",
+      "ci_runtime_set_v1",
+      "ci_source_revision",
+      "ci_thread",
+      "ci_thread_dep",
+      "ci_trigger",
+      "ci_turn_feed",
+      "ci_turn_gap_progress",
+      "ci_turn_receipt",
+      "ci_turn_scan",
+      "ci_turn_scan_gap",
+      "ci_turn_scan_queue",
+      "ci_workspace_item",
+      "ci_workspace_meta",
+      "r2_ci_layout_roles_v1",
+      "r2_ci_layout_source_v1",
+      "r2i_ci_cumulative_manifest",
+      "r2i_ci_cumulative_manifest_identity",
+      "r2i_ci_cumulative_manifest_page",
+      "r2i_ci_cumulative_manifest_source",
+      "r2i_ci_extended_audit_epoch",
+      "r2i_ci_extended_frame_v1",
+      "r2i_ci_extended_manifest_v1",
+      "r2i_ci_extended_stage_epoch_v1",
+      "r2i_ci_extended_verify_v1",
+      "r2w_ci_cumulative_manifest",
+      "r2w_ci_cumulative_manifest_identity",
+      "r2w_ci_cumulative_manifest_page",
+      "r2w_ci_cumulative_manifest_source",
+      "r2w_ci_extended_audit_epoch",
+      "r2w_ci_extended_frame_v1",
+      "r2w_ci_extended_manifest_v1",
+      "r2w_ci_extended_stage_epoch_v1",
+      "r2w_ci_extended_verify_v1",
+      "sqlite_sequence"
+    ],
+    "decision_states": [],
+    "exit_status": 1,
+    "failure_type": "AssertionError",
+    "inner_sha256": "5b12efa72ef6bc19729d7f7b8bc4823a9a9e5274ddd753dd78cbd9e905af6097",
+    "logs": {
+      "phase-0.log": {
+        "first": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.54"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=2 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.51"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.50"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ]
+        ],
+        "last": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.54"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=2 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.51"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.50"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            84,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.47"
+          ],
+          [
+            99,
+            "[R2 Single Scheduler] units=2 progress=2 blocked=0 yielded=0 optional=1 model_attempts=1 work_ms=212 foreground_reads=2 foreground_offers=2 recent=1 recent_offers=1 slices=2 fast_slices=2 foreground_skips=0"
+          ],
+          [
+            100,
+            "[R2 Scheduler Lane] layout=one-file lane=0 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            101,
+            "[R2 Scheduler Lane] layout=one-file lane=1 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            102,
+            "[R2 Scheduler Lane] layout=one-file lane=2 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            103,
+            "[R2 Scheduler Lane] layout=one-file lane=3 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            104,
+            "[R2 Scheduler Lane] layout=one-file lane=4 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            105,
+            "[R2 Scheduler Lane] layout=one-file lane=5 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            106,
+            "[R2 Scheduler Lane] layout=one-file lane=6 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            107,
+            "[R2 Scheduler Lane] layout=one-file lane=7 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            108,
+            "[R2 Scheduler Lane] layout=one-file lane=8 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            109,
+            "[R2 Scheduler Lane] layout=one-file lane=9 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            110,
+            "[R2 Scheduler Lane] layout=one-file lane=10 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            111,
+            "[R2 Scheduler Lane] layout=one-file lane=11 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            112,
+            "[R2 Scheduler Lane] layout=one-file lane=12 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            113,
+            "[R2 Scheduler Lane] layout=one-file lane=13 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            114,
+            "[R2 Scheduler Lane] layout=one-file lane=14 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            115,
+            "[R2 Scheduler Lane] layout=one-file lane=15 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            116,
+            "[R2 Scheduler Lane] layout=one-file lane=16 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            117,
+            "[R2 Scheduler Lane] layout=one-file lane=17 attempts=1 progress=1 blocked=0 yielded=0"
+          ],
+          [
+            118,
+            "[R2 Scheduler Lane] layout=one-file lane=18 attempts=0 progress=0 blocked=0 yielded=0"
+          ],
+          [
+            119,
+            "[R2 Scheduler Optional] layout=one-file lane=formation visits=2 consumed=1 preparation_progress=0 model_attempts=1 accepted=1"
+          ],
+          [
+            120,
+            "[R2 Scheduler Formation Capacity] layout=one-file context_deferrals=0"
+          ],
+          [
+            121,
+            "[R2 Scheduler Optional] layout=one-file lane=reasoning visits=1 consumed=0 preparation_progress=0 model_attempts=0 accepted=0"
+          ],
+          [
+            122,
+            "[R2 Scheduler Probes] layout=one-file recent_idle=0 gap_idle=0 resume_empty=0 projection_idle=0 reasoning_projection_idle=0 knowledge_fallback=0 extended_fallback=0 discovery_fallback=0"
+          ]
+        ],
+        "lines": 128,
+        "sha256": "646d337bbf5494ab1c92f6c533c98274c55df4242f8102b72b955f88b4e52d9a",
+        "trace_tags": {
+          "R2_D": 2
+        }
+      },
+      "phase-1.log": {
+        "first": [
+          [
+            5,
+            "[R2 Cognitive] Recurrent storage coordinator attached (single-file offline fixture)."
+          ],
+          [
+            48,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            49,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.46"
+          ],
+          [
+            52,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            58,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            59,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.46"
+          ],
+          [
+            73,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            74,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.46"
+          ],
+          [
+            77,
+            "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            83,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ]
+        ],
+        "last": [
+          [
+            707,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            708,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.30"
+          ],
+          [
+            711,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            718,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            719,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.30"
+          ],
+          [
+            733,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            734,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.30"
+          ],
+          [
+            737,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            744,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            745,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.31"
+          ],
+          [
+            759,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            760,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.30"
+          ],
+          [
+            763,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            770,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            771,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.30"
+          ],
+          [
+            785,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            786,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.29"
+          ],
+          [
+            789,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            796,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            797,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.29"
+          ],
+          [
+            811,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            812,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.29"
+          ],
+          [
+            815,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            822,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            823,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.29"
+          ],
+          [
+            837,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            838,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.28"
+          ],
+          [
+            841,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            848,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            849,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.28"
+          ],
+          [
+            863,
+            "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=0 curl=0"
+          ],
+          [
+            864,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.27"
+          ],
+          [
+            867,
+            "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          ],
+          [
+            874,
+            "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+          ],
+          [
+            875,
+            "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.27"
+          ]
+        ],
+        "lines": 1112,
+        "sha256": "b281b84173d560950629367425cfb15135923379387d79c9ee4c126c61164927",
+        "trace_tags": {
+          "R2_D": 2
+        }
+      }
+    },
+    "native_events": 4230,
+    "native_generation": "85b1008a7d376eecc18b23acf5be2efe",
+    "original_phase_one_predicate": "adoption_state == APPLIED and no appended or foreground backlog",
+    "owner_columns": {
+      "ci_concept_reasoning": [
+        "id",
+        "thread",
+        "version",
+        "wait",
+        "note",
+        "polarity",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "quote_offset",
+        "quote_length",
+        "status"
+      ],
+      "ci_extended_assessment": [
+        "thread",
+        "start_version",
+        "ordinal",
+        "ref",
+        "receipt",
+        "slot",
+        "version",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "kind",
+        "note",
+        "prior",
+        "chain"
+      ],
+      "ci_extended_decision_v1": [
+        "workspace",
+        "receipt",
+        "manifest",
+        "seal",
+        "note",
+        "operation",
+        "state"
+      ],
+      "ci_extended_deferred_v1": [
+        "thread",
+        "fence",
+        "review",
+        "ref",
+        "ordinal",
+        "version",
+        "receipt",
+        "slot",
+        "generation",
+        "native_id",
+        "observation",
+        "revision",
+        "digest",
+        "note",
+        "seal_required"
+      ],
+      "ci_extended_delivery_source_v1": [
+        "manifest",
+        "position",
+        "observation",
+        "revision",
+        "digest"
+      ],
+      "ci_extended_result_v1": [
+        "id",
+        "candidate",
+        "workspace",
+        "receipt",
+        "thread",
+        "version",
+        "manifest",
+        "seal",
+        "operation",
+        "note",
+        "slots"
+      ],
+      "ci_extended_synthesis": [
+        "thread",
+        "start_version",
+        "receipt",
+        "version",
+        "from_count",
+        "through_count",
+        "prior_receipt",
+        "prior",
+        "assessment_before",
+        "assessment_after",
+        "chain",
+        "note"
+      ]
+    },
+    "revision": "780fe385c2a23206a5143a5c8ae2280ae6de7a9d",
+    "seed_events": 54,
+    "stopped_counts": {
+      "ci_concept_reasoning": 27,
+      "ci_extended_assessment": 27,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0
+    },
+    "transcript_fields": [
+      "ordinal",
+      "phase",
+      "request",
+      "request_elapsed_ns",
+      "response",
+      "stage"
+    ],
+    "transcript_records": 198,
+    "transcript_sha256": "ca3f798514ee70a9a3da0a00a4048d06ef7a0126c666c682b9820390f7129f4f",
+    "wrapper_sha256": "4d9767f39f1ee8acc81cf96b4a1ee7dee7ccafdba1bb89d81e3e7ad3ae7c1b7e"
+  }
+}
