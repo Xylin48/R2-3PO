@@ -51,7 +51,7 @@ jobs:
                   ack=source_cursor(db,manifest)
                   group=read_group_tx(db,manifest.binding,ack[0])
                   assert group is not None and group.first==ack[0]+1 and group.last==cut["head"]
-                  events=db.execute("SELECT id,entity,operation FROM main.r2_ci_projection_event_v1 WHERE id BETWEEN ? AND ? ORDER BY id",(group.first,group.last)).fetchall()
+                  events=db.execute("SELECT sequence,entity,operation FROM main.r2_ci_projection_event_v1 WHERE sequence BETWEEN ? AND ? ORDER BY sequence",(group.first,group.last)).fetchall()
                   out={"source":report["candidate"],"original":original,"verified_cut":cut,"pending":{"first":group.first,"last":group.last,"digest":group.digest.hex(),"event_identity":events}}
               (base/"native-pending-cut.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
           PY
