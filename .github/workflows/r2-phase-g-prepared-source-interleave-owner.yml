@@ -1,0 +1,105 @@
+name: Verify isolated prepared host source interleave
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-prepared-source-interleave-owner.yml]
+permissions:
+  contents: read
+jobs:
+  owner:
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 456c866ccb757fc092d8358fc755cb6fe313ce37
+          persist-credentials: false
+      - name: Original detached scheduler and strict prepared host
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+          R2_TEST_SANITIZERS: ${{ matrix.sanitize }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 456c866ccb757fc092d8358fc755cb6fe313ce37
+          test "$(git hash-object r2_ci_prepared_recurrent.h)" = de2cfcba75d76df32078c28ff3b90f6760d125dc
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = d1428672c81f7a2f56da295b615b4521c91d58d9
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = fe79e071978de114ec7caf17eabf34f17b7dab59
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          stage="$RUNNER_TEMP/prepared-interleave-owner"
+          mkdir -p "$stage/original" "$stage/host" "$stage/opt-in"
+          git rev-parse HEAD > "$stage/source-revision"
+          flags=()
+          if [[ '${{ matrix.sanitize }}' == 1 ]]; then flags=(--sanitize); fi
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_scheduler_runtime --output-dir "$stage/original" 2>&1 | tee "$stage/original.log"
+          status=${PIPESTATUS[0]}
+          echo "$status" > "$stage/original-exit-status"
+          set -e
+          test "$status" = 0
+          export PYTHONPATH="$GITHUB_WORKSPACE/tests" R2_REGRESSION_HOST_BUILD="$stage/host"
+          python3 -B - <<'PY' 2>&1 | tee "$stage/host-build.log"
+          import os, hashlib
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          from r2_cognitive_layout_fixture import layout_flags
+          binary=compile_core(Path(os.environ['R2_REGRESSION_HOST_BUILD']),accelerate_reflection=False,**layout_flags('four-file'))
+          print('STRICT PREPARED HOST BUILD',hashlib.sha256(binary.read_bytes()).hexdigest(),flush=True)
+          PY
+          echo 0 > "$stage/host-build-exit-status"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('tests/cognitive_prepared_scheduler_runtime.c')
+          s=p.read_text()
+          a='    for(unsigned i=0;i<ticks;i++) {'
+          assert s.count(a)==1
+          s=s.replace(a,'    unsigned extra_visits=0;\n'+a)
+          a='if(r2_ci_prepared_scheduler_step(&p,s,bounds,reader,reader,&f,100,4,4,yield_now,NULL,&report)!='
+          assert s.count(a)==1
+          s=s.replace(a,'if(r2_ci_prepared_scheduler_step_mode(&p,s,bounds,reader,reader,&f,100,4,4,yield_now,NULL,1,&report)!=')
+          a='        R2CIPreparedTickStatus n=r2_ci_prepared_scheduler_step(&p,s,bounds,reader,reader,&f,100,4,4,NULL,NULL,&report);'
+          b=r'''        R2CIPreparedTickStatus n=r2_ci_prepared_scheduler_step_mode(&p,s,bounds,reader,reader,&f,100,4,4,NULL,NULL,1,&report);
+                  if(report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+                     report.recurrent.step.lane==R2_CI_RECURRENT_CONCEPT_SOURCE &&
+                     before->core.recurrent.next!=R2_CI_RECURRENT_CONCEPT_SOURCE) {
+                      if(!before->host_source_due || s->host_source_due ||
+                          s->core.recurrent.next!=before->core.recurrent.next) return 2;
+                      if(n==R2_CI_PREPARED_TICK_PROGRESS &&
+                          s->core.recurrent.selection.thread==before->core.recurrent.selection.thread) {
+                          if(s->core.recurrent.selection.refresh.next!=before->core.recurrent.selection.refresh.next+1) return 2;
+                          extra_visits++;
+                      }
+                  }
+                  if(report.lane==R2_CI_PREPARED_SCHED_PROJECTION &&
+                      before->host_source_due!=s->host_source_due) return 2;
+                  if(!before->host_source_due && s->host_source_due &&
+                      (report.lane!=R2_CI_PREPARED_SCHED_RECURRENT ||
+                       report.recurrent.step.lane!=R2_CI_RECURRENT_MAINTENANCE ||
+                       n!=R2_CI_PREPARED_TICK_PROGRESS)) return 2;'''
+          assert s.count(a)==1
+          s=s.replace(a,b)
+          a='    } else if(inputs!=1 || accepted!=(unsigned)!strcmp(mode,"reasoning")) return 2;'
+          assert s.count(a)==1
+          s=s.replace(a,'    } else if(inputs!=1 || accepted!=(unsigned)!strcmp(mode,"reasoning") || !extra_visits) return 2;')
+          p.write_text(s)
+          PY
+          git diff --check
+          git diff -- tests/cognitive_prepared_scheduler_runtime.c > "$stage/opt-in-probe.diff"
+          set +e
+          python3 -B tests/run_cognitive_runtime.py "${flags[@]}" --only cognitive_prepared_scheduler_runtime --output-dir "$stage/opt-in" 2>&1 | tee "$stage/opt-in.log"
+          status=${PIPESTATUS[0]}
+          echo "$status" > "$stage/opt-in-exit-status"
+          exit "$status"
+      - name: Retain owner proof and strict host build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prepared-interleave-owner-${{ matrix.sanitize }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/prepared-interleave-owner
