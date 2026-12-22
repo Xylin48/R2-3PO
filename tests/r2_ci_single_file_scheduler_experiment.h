@@ -34,6 +34,7 @@ typedef struct {
     unsigned flight_next;
     int discover_first;
     int host_recent,recent_due,recent_manual;
+    int host_source_due; /* one extra source visit earned by ordinary maintenance */
     R2CITurnScan recent;
     R2CISchedulerAuxMetrics observation;
 } R2CISingleScheduler;
@@ -433,8 +434,18 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
         }
         s->observation.probes.recent_idle++;
     }
-    R2CISingleLane lane=s->next;out->lane=lane;
-    s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:
+    /* A pending selected refresh can consume one extra authenticated source
+     * visit after successful ordinary maintenance. Preserve the ordinary
+     * lane cursor: the extra visit is not a discovery round or a skipped
+     * maintenance unit. Recent/foreground checks still precede this choice. */
+    const int extra_source=s->host_recent && s->host_source_due && selected &&
+        selected->db==s->db && selected->selection.thread &&
+        selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS &&
+        s->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE;
+    s->host_source_due=0;
+    R2CISingleLane lane=extra_source?R2_CI_SINGLE_LANE_CONCEPT_SOURCE:s->next;
+    out->lane=lane;
+    if(!extra_source) s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:
         lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE?R2_CI_SINGLE_LANE_CLASSIFICATION:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE) {
@@ -526,7 +537,14 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
     } else n=r2_ci_single_file_extended_visit(s,read,source,yield,yield_ctx,out);
     if(s->host_recent && n>=0 && n!=2 && (lane==R2_CI_SINGLE_LANE_FEED || lane==R2_CI_SINGLE_LANE_PROSPECTIVE))
         s->recent_due=s->recent.id || s->recurrent.turn_scan;
-    if(n==2) s->next=lane;
+    if(s->host_recent && lane==R2_CI_SINGLE_LANE_MAINTENANCE && n>=0 && n!=2 &&
+        selected && selected->db==s->db && selected->selection.thread &&
+        selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS)
+        s->host_source_due=1;
+    if(n==2) {
+        if(extra_source) s->host_source_due=1;
+        else s->next=lane;
+    }
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
         n?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
     return 0;
