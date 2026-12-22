@@ -50,8 +50,16 @@ jobs:
           import json,sys
           from pathlib import Path
           p=Path(sys.argv[1])
-          before=json.loads((p/'before.json').read_text())
-          after=json.loads((p/'after.json').read_text())
+          def read_snapshot(path):
+              # Prior diagnostic writes a literal backslash-n suffix.
+              # Authenticate untouched ZIP bytes above; tolerate only this
+              # exact serialization suffix, preserving the raw file.
+              raw=path.read_text()
+              value,end=json.JSONDecoder().raw_decode(raw)
+              assert raw[end:] in ('','\n','\\n'),repr(raw[end:])
+              return value
+          before=read_snapshot(p/'before.json')
+          after=read_snapshot(p/'after.json')
           assert before['ci_extended_assessment']==27 and after['ci_extended_assessment']==38
           assert before['ci_extended_synthesis']==after['ci_extended_synthesis']==0
           PY
