@@ -203,8 +203,8 @@ static inline int r2_ci_prepared_reasoning_gap(const void *context,size_t positi
 {
     const R2CIPreparedReasoningCollect *c=context;
     R2CIPreparedReasoningGap gap={.s=c->s,.position=position,.reason=reason};
-    R2CIPreparedReasonWorkStatus rc=r2_ci_prepared_reasoning_work_bound(c->p,c->quota,
-        r2_ci_prepared_reasoning_gap_tx,&gap,r2_ci_prepared_reasoning_gap_authorize,1,NULL);
+    R2CIPreparedReasonWorkStatus rc=r2_ci_prepared_reasoning_work_scoped(c->p,c->quota,
+        r2_ci_prepared_reasoning_gap_scoped_tx,&gap,r2_ci_prepared_reasoning_gap_authorize,NULL);
     if(rc==R2_CI_PREPARED_REASON_WORK_COMMITTED) return 0;
     *c->status=rc==R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED?R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED:
         rc==R2_CI_PREPARED_REASON_WORK_WAIT?R2_CI_PREPARED_REASON_INPUT_RETRY:R2_CI_PREPARED_REASON_INPUT_ERROR;

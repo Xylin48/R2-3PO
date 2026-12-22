@@ -69,8 +69,13 @@ typedef struct {
     R2CIThread saved;
 } R2CIPreparedReasoningSave;
 
-static inline int r2_ci_prepared_reasoning_save_tx(R2CIPreparedConnections *p,void *context)
+static inline int r2_ci_prepared_reasoning_save_scoped_tx(R2CIPreparedConnections *p,void *context,
+    const R2CIPreparedKnowledgeReadCut *cut)
 {
+    if(cut && (cut->manifest!=&p->manifest || cut->source!=p->episodic ||
+        !r2_ci_prepared_knowledge_read_bound(p->knowledge,cut))) return -1;
+    R2CIIndexBinding layout=cut?r2_ci_prepared_knowledge_read_bound:r2_ci_prepared_knowledge_bound_tx;
+    const void *expected=cut?(const void *)cut:(const void *)&p->manifest;
     R2CIPreparedReasoningSave *c=context;
     const R2CIConceptSelection *s=c->s;
     const R2CIReasoningDecision *d=c->decision;
@@ -79,7 +84,7 @@ static inline int r2_ci_prepared_reasoning_save_tx(R2CIPreparedConnections *p,vo
         !r2_ci_concept_selection_bases_same(&s->base,&d->base)) return 0;
     R2CIReasoningInput verified={0};
     R2CIPreparedReasoningPlan plan={.p=p,.s=s,.input=&verified,.status=R2_CI_PREPARED_REASON_INPUT_ERROR};
-    int n=r2_ci_prepared_reasoning_plan_tx(&plan);
+    int n=r2_ci_prepared_reasoning_plan_using_tx(&plan,layout,expected);
     if(n) return n<0?-1:0;
     R2CIReasoningScope scope=r2_ci_reasoning_scope(&s->refresh.sources);
     if(!r2_ci_reasoning_scope_same(&scope,&d->scope) ||
@@ -102,7 +107,7 @@ static inline int r2_ci_prepared_reasoning_save_tx(R2CIPreparedConnections *p,vo
             verified.extended_slot=i+1;
     }
     plan.final=1;
-    n=r2_ci_prepared_reasoning_plan_tx(&plan);
+    n=r2_ci_prepared_reasoning_plan_using_tx(&plan,layout,expected);
     if(n) return n<0?-1:0;
     /* Recompute eligibility, but do not add an option omitted by the
        original bounded JSON contract. The original parser already
@@ -141,10 +146,13 @@ static inline int r2_ci_prepared_reasoning_save_tx(R2CIPreparedConnections *p,vo
         .cumulative=&verified.cumulative,.extended_epoch=epoch,.names=R2_CI_STAGE_NAMES_LEGACY};
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
     R2CIConceptResult result=r2_ci_concept_checkpoint_save_owned_tx(&binding,p->work,p->knowledge,
-        &s->review,&continuation.saved,&next,r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,
+        &s->review,&continuation.saved,&next,layout,expected,&tokens,
         r2_ci_reasoning_append_scoped,&append,&c->saved);
     return result==R2_CI_CONCEPT_OK?1:result==R2_CI_CONCEPT_RETRY?0:-1;
 }
+
+static inline int r2_ci_prepared_reasoning_save_tx(R2CIPreparedConnections *p,void *context)
+{return r2_ci_prepared_reasoning_save_scoped_tx(p,context,NULL);}
 
 /* The original attention-gap decision must still match its selected
  * source. A resolved but inadmissible utterance is re-read, not assumed
@@ -245,8 +253,8 @@ static inline R2CIPreparedReasonSaveStatus r2_ci_prepared_reasoning_accept(R2CIP
     }
     if(yield && yield(yield_context)) return R2_CI_PREPARED_REASON_SAVE_YIELDED;
     R2CIPreparedReasoningSave c={.s=s,.input=in,.decision=&d};
-    R2CIPreparedReasonWorkStatus n=r2_ci_prepared_reasoning_work_bound(p,quota,
-        r2_ci_prepared_reasoning_save_tx,&c,r2_ci_prepared_reasoning_save_authorize,1,&c.saved);
+    R2CIPreparedReasonWorkStatus n=r2_ci_prepared_reasoning_work_scoped(p,quota,
+        r2_ci_prepared_reasoning_save_scoped_tx,&c,r2_ci_prepared_reasoning_save_authorize,&c.saved);
     if(n==R2_CI_PREPARED_REASON_WORK_COMMITTED) {*out=c.saved;return R2_CI_PREPARED_REASON_SAVE_COMMITTED;}
     return n==R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED?R2_CI_PREPARED_REASON_SAVE_RECOVERY_REQUIRED:
         n==R2_CI_PREPARED_REASON_WORK_WAIT?R2_CI_PREPARED_REASON_SAVE_RETRY:R2_CI_PREPARED_REASON_SAVE_ERROR;
