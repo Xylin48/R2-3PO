@@ -2172,3 +2172,5 @@ Historical obligations remain resolved. No separate open source regression at 34
 2026-12-23 — Exact original full failure/compile success and pinned readback durably retained; retention pending status superseded. No new confirmed promoted-source defect, no new credit.
 
 2026-12-23 — Isolated same-snapshot planner 7311873 reduces redundant verified reads; 12 scoped local actual plan/input/save executions pass ordinary/san. No confirmed promoted-source defect, source promotion, new original credit or original runtime verdict. Deferred run 51358143383 pending; E052 and historical repairs unchanged.
+
+2026-12-23 — Original deferred b6acd matrix terminal failed despite all four strict compile exits0; three/one complete assessments+synthesis but terminal adoption absent, four stops84 assessments. Raw archives and exact readback retained; retention metadata/readback hash comparison typo documented and independently reconciled. 7311873 isolated retry save four scoped tests pass, no promoted-source defect or new original credit. E052 and historical repairs unchanged.

@@ -1,0 +1,6 @@
+{'ci_concept_reasoning': 134, 'ci_extended_assessment': 105, 'ci_extended_synthesis': 27, 'ci_extended_deferred_v1': 1, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 305
+assert all((first_offer, deferred_offer, deferred_visible, retry_offer, revisit, final_offer))
+{'ci_concept_reasoning': 86, 'ci_extended_assessment': 84, 'ci_extended_synthesis': 0, 'ci_extended_deferred_v1': 1, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 257
+assert db.execute("SELECT count(*) FROM ci_extended_assessment WHERE thread=?", (thread,)).fetchone() == (2*ROOTS-1,)
+{'ci_concept_reasoning': 134, 'ci_extended_assessment': 105, 'ci_extended_synthesis': 27, 'ci_extended_deferred_v1': 1, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 305
+assert all((first_offer, deferred_offer, deferred_visible, retry_offer, revisit, final_offer))
