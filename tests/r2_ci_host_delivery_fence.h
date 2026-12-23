@@ -45,6 +45,14 @@ static inline int r2_ci_host_continue_source(unsigned *left,int pending,
     if(!source_progress) *left=0;
     return 0;
 }
+/* Single-file policy cancels a burst across every intervening lane.
+ * Synchronize the issued flag as well as its unissued remainder. */
+static inline void r2_ci_host_continue_source_credit(unsigned *left,int *due,int pending,
+    int source_progress,int ordinary_clear,int recent_debt)
+{
+    *due=r2_ci_host_continue_source(left,pending,source_progress,ordinary_clear,recent_debt);
+}
+
 /* The split scheduler has independent outer dispatches. Preserve a
  * bounded remainder across those checks without replenishing it.
  * Recent debt, an interrupted unit or lost selection cancels it. */

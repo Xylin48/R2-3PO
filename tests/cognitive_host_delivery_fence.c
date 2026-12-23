@@ -50,6 +50,23 @@ int main(void){
  assert(!r2_ci_host_split_source(&left,1,0,0,1,1) && !left);
  assert(r2_ci_host_split_source(&left,1,0,1,0,0));
  assert(!r2_ci_host_split_source(&left,1,0,0,0,0) && !left);
+ /* Single-file policy cancels even the last issued credit, including
+  * ordinary-lane interruption and recent debt after an outer return. */
+ int single_due=0;
+ r2_ci_host_continue_source_credit(&left,&single_due,1,0,1,0);
+ assert(left==3 && single_due);
+ for(unsigned i=3;i;i--) {
+    r2_ci_host_continue_source_credit(&left,&single_due,1,1,0,0);
+    assert(left==i-1 && single_due);
+ }
+ r2_ci_host_continue_source_credit(&left,&single_due,1,0,0,1);
+ assert(!left && !single_due);
+ r2_ci_host_continue_source_credit(&left,&single_due,1,0,1,0);
+ r2_ci_host_continue_source_credit(&left,&single_due,1,0,0,0);
+ assert(!left && !single_due);
+ r2_ci_host_continue_source_credit(&left,&single_due,1,0,1,0);
+ r2_ci_host_continue_source_credit(&left,&single_due,0,1,0,0);
+ assert(!left && !single_due);
  /* A canceled burst must not leave its already issued dispatch live.
   * This includes the final issued credit when its remainder is zero. */
  int due=0;

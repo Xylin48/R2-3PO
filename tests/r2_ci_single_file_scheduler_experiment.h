@@ -37,6 +37,7 @@ typedef struct {
     unsigned host_delivery_left;
     int host_delivery_due;
     int host_source_due; /* one extra source visit earned by ordinary maintenance */
+    int host_burst_due; /* separately cancelable post-fence credit */
     R2CITurnScan recent;
     R2CISchedulerAuxMetrics observation;
 } R2CISingleScheduler;
@@ -426,10 +427,16 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
         !r2_ci_coordinator_same(&actual,&s->recurrent.maintenance)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
+    /* Burst credit belongs only to the selected refresh and caught-up
+     * recent cut, not the independent ordinary maintenance credit. */
+    if(s->host_recent && (!s->recent.id || s->recent.after!=s->recent.through ||
+        s->recurrent.recent_queue_work || !selected || selected->db!=s->db ||
+        !r2_ci_concept_source_pending(&selected->selection))) s->host_burst_due=0;
     if(s->host_recent && s->recent_due && bounds && (s->recurrent.turn_scan || s->recent.id)) {
         int recent=r2_ci_single_file_host_recent(s,bounds,read,discovery,source,yield,yield_ctx,out);
         if(recent!=2) s->recent_due=0;
         if(recent) {
+            s->host_burst_due=0; /* ordinary credit survives the outer visit */
             out->lane=R2_CI_SINGLE_LANE_RECENT;
             out->status=recent<0?R2_CI_RECURRENT_BLOCKED:recent==2?R2_CI_RECURRENT_YIELDED:R2_CI_RECURRENT_PROGRESS;
             return 0;
@@ -440,11 +447,12 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
      * visit after successful ordinary maintenance. Preserve the ordinary
      * lane cursor: the extra visit is not a discovery round or a skipped
      * maintenance unit. Recent/foreground checks still precede this choice. */
-    const int extra_source=s->host_recent && s->host_source_due && selected &&
+    const int ordinary_credit=s->host_source_due,burst_credit=s->host_burst_due;
+    const int extra_source=s->host_recent && (ordinary_credit || burst_credit) && selected &&
         selected->db==s->db && selected->selection.thread &&
         selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS &&
         s->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE;
-    s->host_source_due=0;
+    s->host_source_due=s->host_burst_due=0;
     /* A progressing receipt may need one empty discovery round before
      * selection resumes. Earn each extra visit from ordinary service.
      * Never advance the ordinary cursor or bypass foreground priority. */
@@ -560,7 +568,10 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
     }
     if(n==2) {
         if(extra_delivery) s->host_delivery_due=1;
-        else if(extra_source) s->host_source_due=1;
+        else if(extra_source) {
+            s->host_source_due=ordinary_credit;
+            s->host_burst_due=burst_credit;
+        }
         else s->next=lane;
     }
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
