@@ -1,0 +1,112 @@
+name: G08 original full review on bounded stage-owner candidate
+on:
+  push:
+    branches: [phase-g/acceptance-8719]
+    paths: [.github/workflows/r2-phase-g-matched-stage-owner-full.yml]
+permissions:
+  contents: read
+jobs:
+  matched-review:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [full-review]
+        mode: [san]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+      MODE: ${{ matrix.mode }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 87281d7a8f179b6eb2a4ec12ae51fc9134488668
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Run pinned original matrix and its retained evidence verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/matched"
+          mkdir "$base"
+          git rev-parse HEAD > "$RUNNER_TEMP/revision"
+          test "$(git rev-parse HEAD)" = 87281d7a8f179b6eb2a4ec12ae51fc9134488668
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          test "$(git hash-object tests/r2_ci_host_delivery_fence.h)" = 2955b94b8f0213c513ce3b8ac9c7bc820f37f9fc
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = f721bfef0c1d43d2db8e8c567e7dc77fc8eb052e
+          test "$(git hash-object tests/cognitive_host_delivery_fence.c)" = c5943556fbfa4b5b805b00031723fe41117d323e
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = a9858f60050bd1f577799434d4f66571a83038c7
+          test "$(git hash-object r2_ci_prepared_recurrent.h)" = 32d757895a272411e1bdb19dcb176e98eb4002bb
+          test "$(git hash-object tests/r2_ci_single_host_experiment.h)" = 6905e17c8f921a64d2883d670a668744217bc2c2
+          flags=(-Wall -Wextra -Werror)
+          extra=()
+          if [[ "$MODE" = san ]]; then
+            flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+            extra+=(--sanitize)
+          fi
+          cc "${flags[@]}" tests/cognitive_host_delivery_fence.c -lsqlite3 -o "$RUNNER_TEMP/fence"
+          "$RUNNER_TEMP/fence"
+          test -f holidays/XmasShell.c
+          test -f holidays/SpookyShell.c
+          mkdir -p "$RUNNER_TEMP/compile-check-ordinary" "$RUNNER_TEMP/compile-check-san"
+          for check_mode in ordinary san; do
+            unset R2_TEST_SANITIZERS
+            if [[ "$check_mode" = san ]]; then export R2_TEST_SANITIZERS=1; fi
+            set +e
+            PYTHONPATH="$PWD/tests" R2_TEST_COGNITIVE=1 python3 -B - "$check_mode" <<'PY' > "$RUNNER_TEMP/compile-$check_mode.log" 2>&1
+          import hashlib, os, sys
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          path = compile_core(Path(os.environ["RUNNER_TEMP"])/("compile-check-"+sys.argv[1]), accelerate_reflection=False, prepared_layout=True, accelerate_cognitive_model=True)
+          with path.open("rb") as f: print(path.name, hashlib.file_digest(f,"sha256").hexdigest())
+          PY
+            compile_status=$?
+            set -e
+            printf '%s\n' "$compile_status" > "$RUNNER_TEMP/compile-$check_mode.exit"
+            if [[ "$compile_status" != 0 ]]; then
+              cat "$RUNNER_TEMP/compile-$check_mode.log"
+              exit "$compile_status"
+            fi
+          done
+          unset R2_TEST_SANITIZERS
+          set +e
+          python3 -B tests/r2_cognitive_mixed_adoption_matrix.py --candidate 87281d7a8f179b6eb2a4ec12ae51fc9134488668 --output-dir "$base" --scenario "$SCENARIO" "${extra[@]}" --history 4096 --turns 32 --interval .5 --wait-seconds 900 2>&1 | tee "$RUNNER_TEMP/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$RUNNER_TEMP/exit-status"
+          exit "$status"
+      - name: Retain the original matrix including failures and witnesses
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          # Preserve real compile failures separately; do not manufacture
+          # an original matrix exit or journal when execution never began.
+          if [[ -f console.log && -f exit-status && -d matched/run ]]; then
+            tar -cJf matched.tar.xz revision console.log exit-status matched/run
+            sha256sum matched.tar.xz
+          fi
+          files=(revision)
+          for f in compile-ordinary.log compile-ordinary.exit compile-san.log compile-san.exit; do
+            if [[ -f "$f" ]]; then files+=("$f"); fi
+          done
+          tar -cJf compile-checks.tar.xz "${files[@]}"
+          sha256sum compile-checks.tar.xz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matched-${{ matrix.scenario }}-${{ matrix.mode }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/matched.tar.xz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-stage-owner-compile-checks
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/compile-checks.tar.xz
