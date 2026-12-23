@@ -1,0 +1,10 @@
+{
+  "id": 17613410521,
+  "job": 158161429215,
+  "sha": "dfa27d03192cdb487a1320916f1f9c546ed09ef789c58a4ed1297d5a5be9bcae",
+  "size": 6518234,
+  "source": "5c2a9a8cb5e7e964d709dfb7259768709185b2fe",
+  "san": true,
+  "scenario": "deferred-review",
+  "exit": 1
+}
