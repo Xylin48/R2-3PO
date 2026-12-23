@@ -25,7 +25,8 @@ typedef struct {
     int host_discovery_wait;
     unsigned host_delivery_left;
     int host_delivery_due;
-    int host_source_due; /* one earned extra source visit, host policy only */
+    int host_source_due; /* one ordinary maintenance credit, host policy only */
+    int host_burst_due; /* separately cancelable bounded post-fence credit */
     R2CISchedulerAuxMetrics observation;
 } R2CIPreparedScheduler;
 typedef enum {
@@ -189,6 +190,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
         (s->extended_first!=0 && s->extended_first!=1) ||
         (host_interleave!=0 && host_interleave!=1) ||
         (s->host_source_due!=0 && s->host_source_due!=1) ||
+        (s->host_burst_due!=0 && s->host_burst_due!=1) ||
         r2_ci_prepared_extended_pool_active(&s->extended)<0 ||
         !r2_ci_prepared_source_state_valid(&s->core.source) ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return out->status;
@@ -198,8 +200,17 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
     const int extended_due=!s->core.host_reasoning_disabled && s->extended_due;
     const int intent_due=!s->core.host_reasoning_disabled && !s->ticks_until_intent;
     const int gap_due=!s->ticks_until_gap;
+    /* A burst credit is not the original maintenance credit. Cancel it
+     * before it can suppress delivery or dispatch across observed debt. */
+    if(host_interleave && (!s->core.source.recent.id ||
+        s->core.source.recent.after!=s->core.source.recent.through ||
+        s->core.recurrent.recent_queue_work || s->core.host_reasoning_disabled ||
+        !s->core.recurrent.selection.thread ||
+        s->core.recurrent.selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS))
+        s->host_burst_due=0;
     const int delivery_due=host_interleave && !s->core.host_reasoning_disabled &&
-        s->host_delivery_due && !s->core.recurrent.recent_queue_work && !s->host_source_due;
+        s->host_delivery_due && !s->core.recurrent.recent_queue_work &&
+        !s->host_source_due && !s->host_burst_due;
     const int outer_visit=delivery_due || feed_due || recent_due || extended_due || intent_due || gap_due;
     R2CIPreparedTickStatus rc;
     /* The recurrent owner already checks projection before using any
@@ -291,8 +302,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
     R2CIRecurrent *r=&s->core.recurrent;
     const int pending=!s->core.host_reasoning_disabled && r->selection.thread &&
         r->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS;
-    if(host_interleave && !pending) s->host_source_due=0;
-    const int extra_source=host_interleave && s->host_source_due && pending &&
+    if(host_interleave && !pending) s->host_source_due=s->host_burst_due=0;
+    const int extra_source=host_interleave && (s->host_source_due || s->host_burst_due) && pending &&
         r->next!=R2_CI_RECURRENT_CONCEPT_SOURCE;
     /* A saved continuation can earn one normal cursor discovery after
      * ordinary service. Do not select a particular thread or rewind a page. */
@@ -317,7 +328,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
         if(s->host_delivery_left && lane && lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
             (rc==R2_CI_PREPARED_TICK_PROGRESS || rc==R2_CI_PREPARED_TICK_IDLE))
             s->host_delivery_due=1;
-        if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) s->host_source_due=0;
+        if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) s->host_source_due=s->host_burst_due=0;
         else if(lane==R2_CI_RECURRENT_MAINTENANCE && rc==R2_CI_PREPARED_TICK_PROGRESS &&
             !s->core.host_reasoning_disabled && r->selection.thread &&
             r->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) s->host_source_due=1;

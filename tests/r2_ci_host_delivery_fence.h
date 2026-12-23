@@ -57,4 +57,14 @@ static inline int r2_ci_host_split_source(unsigned *left,int pending,
     if(!outer_idle_or_progress) *left=0;
     return 0;
 }
+/* Keep an already issued burst credit across a successful outer check,
+ * but cancel both the remainder and issued credit on debt, loss or interruption.
+ * This flag must not be the scheduler's ordinary maintenance credit. */
+static inline void r2_ci_host_split_source_credit(unsigned *left,int *due,int pending,
+    int source_progress,int ordinary_clear,int outer_idle_or_progress,int debt)
+{
+    if(r2_ci_host_split_source(left,pending,source_progress,ordinary_clear,
+        outer_idle_or_progress,debt)) *due=1;
+    else if(!pending || debt || !outer_idle_or_progress) *due=0;
+}
 #endif

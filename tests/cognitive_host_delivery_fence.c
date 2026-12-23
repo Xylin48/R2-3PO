@@ -50,5 +50,36 @@ int main(void){
  assert(!r2_ci_host_split_source(&left,1,0,0,1,1) && !left);
  assert(r2_ci_host_split_source(&left,1,0,1,0,0));
  assert(!r2_ci_host_split_source(&left,1,0,0,0,0) && !left);
+ /* A canceled burst must not leave its already issued dispatch live.
+  * This includes the final issued credit when its remainder is zero. */
+ int due=0;
+ r2_ci_host_split_source_credit(&left,&due,1,0,1,0,0);
+ assert(left==7 && due==1);
+ r2_ci_host_split_source_credit(&left,&due,1,0,0,1,0);
+ assert(left==7 && due==1);
+ r2_ci_host_split_source_credit(&left,&due,1,0,0,1,1);
+ assert(!left && !due);
+ r2_ci_host_split_source_credit(&left,&due,1,0,1,0,0);
+ for(unsigned i=7;i;i--) {
+    due=0; /* scheduler consumed the previous credit */
+    r2_ci_host_split_source_credit(&left,&due,1,1,0,0,0);
+    assert(left==i-1 && due==1);
+ }
+ r2_ci_host_split_source_credit(&left,&due,1,0,0,1,1);
+ assert(!left && !due);
+ r2_ci_host_split_source_credit(&left,&due,1,0,1,0,0);
+ r2_ci_host_split_source_credit(&left,&due,0,0,0,1,0);
+ assert(!left && !due);
+ r2_ci_host_split_source_credit(&left,&due,1,0,1,0,0);
+ r2_ci_host_split_source_credit(&left,&due,1,0,0,0,0);
+ assert(!left && !due);
+ r2_ci_host_split_source_credit(&left,&due,1,0,1,0,0);
+ for(unsigned i=7;i;i--) {
+    due=0;
+    r2_ci_host_split_source_credit(&left,&due,1,1,0,0,0);
+ }
+ due=0;
+ r2_ci_host_split_source_credit(&left,&due,1,1,0,0,0);
+ assert(!left && !due);
  assert(sqlite3_close(db)==SQLITE_OK);
 }

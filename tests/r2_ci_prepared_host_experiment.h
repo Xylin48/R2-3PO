@@ -21,6 +21,7 @@ typedef struct {
     int recovery_pause; /* one scheduler slice, not a durable recovery state */
     R2CIHostDeliveryFence delivery_fence;
     unsigned source_left;
+    int source_burst_interrupted; /* worker-owned cancellation before next locked visit */
     unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
@@ -315,13 +316,24 @@ static unsigned r2_prepared_host_metrics_lane(const R2CIPreparedSchedulerReport 
     }
 }
 
+static void r2_prepared_host_cancel_source_burst_locked(R2PreparedHostExperiment *h)
+{
+    h->source_left=0;
+    h->scheduler.host_burst_due=0;
+    h->source_burst_interrupted=0;
+}
+
 static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2PreparedHostExperiment *h=&prepared_host;
     if(!atomic_load(&cognitive_context_ready)) return R2_CI_IDLE_PAUSE_MS;
-    if(r2_cognitive_scheduler_yield(NULL)) {h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;}
+    if(r2_cognitive_scheduler_yield(NULL)) {
+        h->source_burst_interrupted=1;h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;
+    }
     pthread_mutex_lock(&prepared_host_lock);
+    if(h->source_burst_interrupted) r2_prepared_host_cancel_source_burst_locked(h);
     int ready=r2_prepared_host_ready_locked();
+    if(!ready) r2_prepared_host_cancel_source_burst_locked(h);
     pthread_mutex_unlock(&prepared_host_lock);
     if(!ready) return R2_CI_IDLE_PAUSE_MS;
     h->recovery_pause=0;
@@ -345,11 +357,13 @@ static unsigned r2_layout_host_tick(uint64_t now)
          * before another optional attempt. Do not count this as a
          * recurrent blocked unit: no recurrent step ran. */
         h->maintenance_due=1;
+        h->source_burst_interrupted=1;
         const uint64_t finished=r2_log_elapsed_ms();
         if(finished>=started) h->work_ms+=finished-started;
         return R2_CI_IDLE_PAUSE_MS;
     }
     if(r2_cognitive_scheduler_yield(NULL)) {
+        h->source_burst_interrupted=1;
         h->foreground_skips++;
         const uint64_t finished=r2_log_elapsed_ms();
         if(finished>=started) h->work_ms+=finished-started;
@@ -362,6 +376,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         R2CIPreparedSchedulerReport report={0};
         pthread_mutex_lock(&prepared_host_lock);
         if(!r2_prepared_host_ready_locked() || r2_cognitive_scheduler_yield(NULL)) {
+            r2_prepared_host_cancel_source_burst_locked(h);
             pthread_mutex_unlock(&prepared_host_lock);interrupted=1;break;
         }
         backlog=r2_prepared_host_backlog_locked(h);
@@ -395,9 +410,8 @@ static unsigned r2_layout_host_tick(uint64_t now)
             h->scheduler.host_discovery_wait=0;
         else if(clear && h->scheduler.host_discovery_wait==1)
             h->scheduler.host_discovery_wait=2;
-        if(r2_ci_host_split_source(&h->source_left,source_pending,progress,
-            clear,outer,debt))
-            h->scheduler.host_source_due=1;
+        r2_ci_host_split_source_credit(&h->source_left,&h->scheduler.host_burst_due,
+            source_pending,progress,clear,outer,debt);
         h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
