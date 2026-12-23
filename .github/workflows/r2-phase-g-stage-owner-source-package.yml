@@ -1,0 +1,79 @@
+name: Exact prepared-stage source package and strict offline host compilation
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-stage-owner-source-package.yml]
+permissions:
+  contents: read
+jobs:
+  source-and-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Package exact candidate and control source for independent local owner execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/stage-source"
+          mkdir -p "$base"
+          while read -r name sha; do
+            mkdir "$base/$name"
+            git cat-file -e "$sha^{commit}"
+            mapfile -t paths < <(git ls-tree -r --name-only "$sha" | grep -E '^([^/]+\.(c|h)$|tests/|tools/)')
+            git archive "$sha" "${paths[@]}" | tar -x -C "$base/$name"
+            git ls-tree -r "$sha" -- "${paths[@]}" > "$base/$name.git-tree"
+            printf '%s\n' "$sha" > "$base/$name.revision"
+          done <<'REVISIONS'
+          control d429544866d7a790544c06861040c7df4d50bae9
+          candidate 87281d7a8f179b6eb2a4ec12ae51fc9134488668
+          REVISIONS
+          tar -cJf "$RUNNER_TEMP/stage-source.tar.xz" -C "$base" .
+          sha256sum "$RUNNER_TEMP/stage-source.tar.xz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-owner-pinned-source
+          path: ${{ runner.temp }}/stage-source.tar.xz
+          if-no-files-found: error
+      - name: Install original offline build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Strict prepared host compile ordinary and leak-enabled
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          export R2_TEST_COGNITIVE=1
+          base="$RUNNER_TEMP/stage-source/candidate"
+          export PYTHONPATH="$base/tests:$base/tools"
+          mkdir "$RUNNER_TEMP/compile-results"
+          for mode in ordinary san; do
+            if [[ "$mode" = san ]]; then export R2_TEST_SANITIZERS=1; else unset R2_TEST_SANITIZERS; fi
+            mkdir "$RUNNER_TEMP/compile-$mode"
+            set +e
+            python3 -B - "$RUNNER_TEMP/compile-$mode" "$base" <<'PY' > "$RUNNER_TEMP/compile-results/$mode.log" 2>&1
+          import sys
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          p=compile_core(Path(sys.argv[1]),source_root=Path(sys.argv[2]),accelerate_reflection=False,prepared_layout=True,accelerate_cognitive_model=True)
+          import hashlib
+          with p.open("rb") as f: print(p.name,hashlib.file_digest(f,"sha256").hexdigest())
+          PY
+            status=$?
+            set -e
+            echo "$status" > "$RUNNER_TEMP/compile-results/$mode.exit"
+          done
+          test "$(cat "$RUNNER_TEMP/compile-results/ordinary.exit")" = 0
+          test "$(cat "$RUNNER_TEMP/compile-results/san.exit")" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-prepared-host-compile-results
+          path: ${{ runner.temp }}/compile-results
+          if-no-files-found: warn
