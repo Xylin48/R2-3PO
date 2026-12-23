@@ -1,5 +1,111 @@
-# R2-3PO Phase G — complete return handoff (December 22, 2026)
-Xylin48/R2-3PO · phase-g/migration-resource-evaluation-2026-12-13. Resolve branch HEAD before work. Permanent book 26bf4de198326f798e39031d491e1e9ea0bde857 unchanged. No main, deployment, live database, topology choice or G12.
+# R2-3PO Phase G — full continuation handoff
+
+**December 22, 2026 · America/New_York**  
+Xylin48/R2-3PO · `phase-g/migration-resource-evaluation-2026-12-13`
+
+**Pick up run 51211308674 before making any new submission.** The cumulative inventory, including earlier scoped evidence, is 40/42 individual scripted cases and 36/42 matched cases. Ordinary comparisons are complete across the seven scenarios at their recorded scopes. The two uncredited individual cases are leak-enabled four-file full and deferred review. G08 and G11 remain open. The inherited gate count does not establish current whole-system or creator acceptance.
+
+## Continue at the live checkpoint
+
+This is ongoing Phase G work. Preserve the original five-volume workbook, permanent information book, cumulative history, every qualifying receipt and every adverse result. Resume the work already in flight. Resolve the development branch tip, read this handoff to the end, and reconcile any commits made after the checkpoint. The evidence and record commits that follow 8ab74b5 do not promote the experimental scheduler. The branch's newest record commit cannot contain its own SHA. Use the verified revision in the accompanying continuation prompt and resolve the live ref again.
+
+### First operation — reconcile an existing run
+
+[Run 51211308674](https://github.com/Xylin48/R2-3PO/actions/runs/51211308674) was **in progress** at the last check on December 22 Eastern time. Both jobs were in the combined precompile and execution step. The step's state cannot prove which internal operation completed. Neither job has been credited. The next chat must obtain the actual current state and artifacts. Do not launch a duplicate.
+
+| Identity | Value |
+|---|---|
+| Active branch | `phase-g/migration-resource-evaluation-2026-12-13` |
+| Source under test | `038c302f1c0b4ac2ce96c93ce1d6590654eade30` on `phase-g/prepared-continuation-3d7554` |
+| Workflow branch and commit | `phase-g/acceptance-8719` · `821a537aaef1818ff32082b3f5d05fc59a29a235` |
+| Workflow file | `.github/workflows/r2-phase-g-matched-prepared-checked.yml` |
+| Full sanitizer | [158178382166](https://github.com/Xylin48/R2-3PO/actions/runs/51211308674/job/158178382166) · expected artifact name `matched-full-review-san` |
+| Deferred sanitizer | [158178382254](https://github.com/Xylin48/R2-3PO/actions/runs/51211308674/job/158178382254) · expected artifact name `matched-deferred-review-san` |
+| Permanent book | `docs/cognitive-integration/R2_DEVELOPMENT_INFORMATION_BOOK.md` · blob `26bf4de198326f798e39031d491e1e9ea0bde857` |
+
+1. Query the exact run and both jobs, including each step, conclusion and artifact inventory. When looking up a workflow by commit through the GitHub connector, set the event to `push`. An unfiltered lookup returned an empty list for a known run. Do not interpret that empty response as evidence that a job never existed. Use run ID directly for jobs and artifacts.
+2. For each finished job, download the exact ZIP. Match the run, workflow head, scenario, build, artifact ID, byte size and GitHub SHA-256. Preserve its original bytes, including failures. Check ZIP CRC, exact member `matched.tar.xz`, inner SHA-256, revision, exit-status, console and `matched/run/matrix.jsonl`. If the archive is incomplete or the build stopped before creating the matrix, retain the actual log and mark the missing evidence. Do not make a replacement receipt.
+3. The retained evidence roots are `docs/cognitive-integration/evidence/continuation-51195715562/` and `.../continuation-51206279420/`. Each includes `raw/<id>.zip`, `<id>.json`, `<id>-readback.json` and `verify-matrix.py`. For the new run create a separate `continuation-51211308674/` with fresh metadata. Use the reader from 51195715562 for runtime evidence. The variant in 51206279420 recognizes the specific previous compiler failure at line 20. It is not a general waiver for a missing workspace.
+4. In a disposable directory, use the exact candidate source at 038c302 and the original verifier modules from its tests and tools. Check the matrix blob `80e167ec098922da961f49fb27212f8691390e6c` and mixed driver `cdfa6515df10f4bedc3fda2152268c1caca8caae`. Set PYTHONPATH to those two directories, enable Python assertions, and run `python3 verify-matrix.py <artifact-id>.json` from the evidence directory. The metadata keys are id, job, sha (plain SHA-256), size, source (full SHA), san (true), scenario (full-review or deferred-review) and exit (actual integer). Use Python with tarfile's data extraction filter. Preserve the original ZIP and work on fresh copies. A hot rollback journal may need SQLite recovery on a temporary copy only. Record before/after bytes and keep any failure a failure.
+5. Verify binary and common-manifest identity, original native generation, installed rows, pre-existing owner histories, exact transcript controls, foreground and appended admission/publication/ACK, integrity and foreign keys, and four-file current canonical projection rows. Compare original run_trial, verify_retained_native, verify_trial_transcript, verify_review and compare_trials to their actual stored evidence. The reader's success only means its assertions completed. Read the matched flag, each layout, exit and errors. Verify the three ordered layout results share the exact common source, initial corpus, archive allocations and original model controls. A valid comparison requires the original matrix report and independently recomputed comparison, not just three successful case journals.
+6. Full review must cover the original 53 ordered roots, 27 synthesis pages, explicit adoption, result and all 53 attributed sources, actual recall, corrective feedback and disputed follow-up. Deferred must additionally retain the exact cut and reopened evidence, assessed prefix, deferral identity, next offer, retry, 52 first-pass assessments, one deferral, all 53 revisits, valid timing bounds and the same terminal behavior. Preserve history 4096, 32 foreground turns, interval 0.5s, original 900s condition, ASan leak detection and UBSan halt-on-error. Do not use the workflow timeout as the behavioral deadline.
+7. Only two new individual credits remain possible, both four-file leak cases. Each qualifying new individual adds one. Each wholly qualifying matched leak scenario adds three matched cases, even if two of its individual layouts had passed previously. A new failure in an already credited layout must be reported for its new source and cannot be hidden by a historical success. No cross-run splicing. If both matrices qualify, verify all five historical scenarios and exact G08-A3/A4 obligations against their original scope before moving ledger entries. The scripted comparisons cannot establish G08-A5 or G11 real-model acceptance.
+8. For a failure, compare the stopped stage against the last same-scenario receipt. Look first at the actual failure line, scheduler owner and the exact database state. Distinguish build, pre-restart deferral, selection refresh, final audit, manifest construction, decision, delivery, ACK, projection and feedback. A final audit of 53/53/53 is insufficient to establish the final offer or an applied decision. A pending decision with zero result is different from a missing decision. Trace the affected path before changing it. No extra diagnostics without a specific unresolved question, no unchanged failed retry and no pacing or deadline relaxation.
+
+### Source map and limits
+
+- In `tests/r2_ci_prepared_host_experiment.h`, follow the saved extended continuation, optional service and recurrent loop. In `tests/r2_ci_host_delivery_fence.h`, check the queue watermark through recent catch-up, cancellation on recent debt, and bounded remaining service. Never equate a superseded job with an ACK. The helper is a scheduling hint only.
+- In `r2_ci_prepared_scheduler.h`, check projection and outer priority before extra dispatch, receipt and ordinary cursor preservation, and the finite discovery counter. In `r2_ci_prepared_recurrent.h`, check the separate internal dispatcher and compatibility wrapper, yield/recovery paths, original selection begin/step and ordinary cursor advancement. The corrected wrapper follows the dispatcher. The original boolean-mode API must continue rejecting invalid mode values.
+- For absent decisions follow `r2_ci_prepared_concept_selection.h`, `r2_ci_prepared_extended_build.h`, `r2_ci_extended_audit_cursor.h` and the reasoning input/save owners. For pending decisions inspect `r2_ci_prepared_extended_pool.h`, `r2_ci_prepared_extended_lane.h` and the real destination publication path. Single-file has its own tests/r2_ci_single_file_scheduler_experiment.h and host. Preserve exact source checks, non-starvation of ordinary and recent work, foreground yield, model cadence, transaction cleanup and audit identity. Passes do not authorize wholesale candidate promotion.
+- The existing local R2-3PO checkout was on an unrelated audit branch with modified files. The root-level older handoff and phase-g-d0f9de7 snapshot are stale. Do not reset, clean, switch or overwrite that checkout. Work from the verified development ref or an isolated exact source. Local review/ files are working copies only. The retained ZIPs and pinned source are the reproducible evidence. No credentials or signed download URLs belong in records.
+
+### G11 and the basis for acceptance
+
+Start with the original workbook, particularly Volume III's acceptance and performance sections and Volume V V40, then PHASE_G_STORAGE_EVALUATION.md lines 979–1002 and 2318–2329, the later acceptance ledger and source. The earlier five G08 scenarios are recorded around ledger lines 740–786. Historical G05/G06/G10 were scoped component passes. See G02 around line 259, G07 around 635, G03/G04/G09 around 663, and G01 around 716 at 8ab74b5. These are references for tracing prior evidence. Neither a PR, CL, CI result, fixture name, commit nor recorded percentage substitutes for checking the actual contract and implementation.
+
+I rechecked the original 40-trial G11 archive using the retained reader during this continuation. The frozen source omitted the required event-29 texts in 12 initial and four restart requests spanning every baseline trial. The two actual control digest sets differed at zero-based positions 4, 16, 22, 28 and 33. The original report also records 32 enabled live-drain failures and an incomplete candidate four-file projection. Keep this failed result. The exact artifact, hashes and source IDs appear below. A candidate scheduler change cannot repair a frozen historical response. There is no authorization to change the baseline, normalize away control differences, substitute a different model comparison, select a layout or deploy. Complete any independently achievable original measurements and review, preserving genuine failures. If the unchanged comparator still requires a condition the frozen baseline cannot meet, explain that precise conflict to the creator. A separate proposed comparison needs explicit direction before use. Candidate-only 140/140 review and the scripted matrix are insufficient.
+
+### Recordkeeping
+
+Keep the active branch separate from experiment, workflow and evidence branches. Verify the exact current parent before any non-forced update. Keep the book byte-identical, preserve failure history, leave main and all live systems untouched, and do not launch R2 against real data. Before ending the next work session update cumulative handoff.md, IMPLEMENTATION_LOG.txt, PHASE_G_ACCEPTANCE_CLOSURE.md, error.txt and the complete return handoff. Maintain the live error ledger for confirmed open defects only. Do not re-open E052 based solely on a timing failure. Verify final branch tip, changed files, records and book hash. Earlier history below is retained for continuity. Its previous counts, pending statements and next steps are superseded by the current section.
+
+## December 22, 2026 — Full continuation, G08 ordinary comparisons verified
+
+The development branch is `phase-g/migration-resource-evaluation-2026-12-13` in Xylin48/R2-3PO. Previous verified development checkpoint `8ab74b514b9f6fc2a8ec750d158b2044188f197c`. The latest promoted source repair is still `34fc387a2a8d2f048326b73cb8ce5cee4de3800c` for E052. This continuation adds records and retained evidence only to the development branch. The newer scheduling changes remain on isolated experiment branches.
+
+### What the numbers mean
+
+The creator specifically challenged treating GitHub, PRs, CLs and CI as acceptance. Apply the permanent information book §§15–16 and 18. Report what was read, what actually executed, what was observed, and what is unresolved at each exact revision. The fixed ledger's inherited 9/11 counts G01–G07, G09 and G10. G08 and G11 are open. G12 is deferred and excluded. This is historical scoped bookkeeping. No independent current requalification of all nine was performed. No verified percentage of R2 correctness, live readiness, or creator acceptance is available. The 55 source entries, 55 prerequisite entries, 28 historical repairs and separate E052 resolution are different inventories. Prior records list 49 executed, five partial and one blocked prerequisite. Do not turn those numbers into a single completion percentage.
+
+| Original scripted G08 inventory | Ordinary | Leak-enabled ASan/UBSan |
+|---|---:|---:|
+| Individual cases with qualifying evidence across revisions | 21/21 | 19/21 |
+| Cases backed by a complete same-source three-layout comparison within each scenario | 21/21 | 15/21 |
+| Full review | matched | three-file and one-file individually passed, four-file open |
+| Deferred review | matched | three-file and one-file individually passed, four-file open |
+
+The previous five scenarios are adoption, ACK replay, correction, missing source and malformed source. Their earlier scope is retained from the ledger, including Audit 8729 and the 15/21 inventory. This continuation independently checked the new full and deferred evidence. Total individual coverage is 40/42. Total matched coverage is 36/42. There is no single 42-case run on one revision. Do not combine different manifests to claim a matched scenario. Neither count closes the real-model requirement. Keep these numbers until newer evidence is reconciled.
+
+### Run 51195715562 — original complete comparisons
+
+Workflow `e40ffafd32d53419de507ddce4a60940232d085d`, source `3d7554817ba6e0b8b1e95cd745fb303c038711b6` on `phase-g/bounded-refresh-29adb6`, child of `29adb60577d41436d2277ab42bf0be74f4c830d6`. Evidence commit `96747b6789a8f484abc3ef6af2cde4824bdebcad`. Both ordinary jobs passed the original ordered three-layout matrix and independent transcript verification. Both sanitizer jobs failed overall. Two unique individual gains since 8ab74b5 are ordinary full four-file and leak deferred one-file. Both ordinary scenarios now have genuine common-source matches, including the already individually earned deferred cases.
+
+| Scenario | Build | Job | Artifact | Bytes | Original verdict |
+|---|---|---|---|---:|---|
+| full-review | ordinary | 158125809764 | 17606848979 | 5235707 | matched pass |
+| full-review | leak | 158125809725 | 17609760162 | 9298594 | failed |
+| deferred-review | ordinary | 158125809802 | 17609221013 | 5574474 | matched pass |
+| deferred-review | leak | 158125809184 | 17609152800 | 9384565 | failed |
+
+- 17606848979 ZIP `5ac38aab1678bdf4bb93214e7429d75bcf6663390aa36c959495160c8bd8012b`, inner `321216bb26fcc39a6c1a0bea9e0c216bf2ac59e61d409894e03758f7dd0100ba`. Report `31d9d6cfb2b95d705ddb54adc0ae082d69c58a2434f8117b4c80152fb953cce8`, common manifest `d226c34b8ad1f98313ba8fb16064c30ea6fdefd29f443472fea531de53d13bf3`.
+- 17609760162 ZIP `3145ee793e16485cefa63cc773749ec33fbdc3e6ae0b94316c37e48947647a39`, inner `25a0d40db569131010c58726dd39d00e3e2b1954b44353a11da6e53d4a9f0597`.
+- 17609221013 ZIP `fd2a36f00e7980e7d6f85560a49917dbd2f6d4bd99df198d35d33fa39e4b938f`, inner `a0945c6175c9eaa0f4c8569ceca2259cb68c3e4718c1f1d7455daf1a10c1ad37`. Report `c7e73638d25ab2e8bb77c90ebd59eebaa66e6d569f0e8650cc39e3318043a018`, common manifest `e9cecdcbf91872752f3f46c6dee989ea3e454909c97f833620f0392e12e27967`.
+- 17609152800 ZIP `44f52fcc4e4ebbd18042d3c11c69d26a24e67d6734c65f718161c79394ee5e26`, inner `af65cfd3e9728a2007375411049ae5c7ee170f238a0efa02fa984a7d4c9a217b`.
+
+- Full ordinary verified 53 assessments, 27 pages, decision applied, one result, 53 attribution rows, preserved native history, actual foreground recall, feedback and disputed follow-up for all three layouts. Four-file ACK/applied/head 12659/12659/12659, current rows checked.
+- Deferred ordinary verified 52 first-pass assessments and one deferral, restart after a 16-row assessed prefix, retry with 53 revisited dispositions, 105 assessment rows in total, 27 pages and the same terminal and foreground predicates. Four-file current at 18359. Both ordinary reports were rechecked using the unmodified original comparison and transcript verifier.
+- Full leak four-file stopped after 53 assessments and 27 synthesis pages. Saved audit visited/assessed/through was 53/53/53. The last of 80 restart reasoning offers occurred at 794.053s from observer origin. No adoption decision, result, feedback or disputed turn. Projection 9585/9585/9586. Do not infer that projection lag alone caused the timeout.
+- Deferred leak four-file had 52+50 assessments, no synthesis or decision, and no saved audit cursor. Its projection was current at 10991. Three-file and one-file passed individually in both leak jobs. All 12 cases had both named cohorts acknowledged 34/34. The corresponding historical feed was not necessarily drained.
+
+### Why the source changed
+
+Comparing 51185141061 against 51181400793 on 29adb60 showed that reaching 105/27 and a current projection could still leave the final adoption offer absent. The failed four-file full case 17601186920 had audited 53 sources but reached through_count 46. The earlier prepared host lost source opportunities while interleaving ordinary service. On 3d75548, after the recent scan catches up and the frozen queue prefix clears, a completed ordinary visit can earn a bounded sequence of at most four source visits. Each dispatch still runs its original owner checks. Debt, yields, lost selection and intervening lanes cut the sequence short. This stays in the offline test hosts. No change to the model interval, turn slice, deadline, source validation, original matrix or success criteria. Focused queue tests passed in ordinary and leak-enabled builds.
+
+### Run 51206279420 — preserve the build failure
+
+Workflow `e95aa96753bfb6bd2b28e06fdc8fbbf9027aab87`, experimental source `5c2a9a8cb5e7e964d709dfb7259768709185b2fe`, evidence commit `ae5d56ad28560535020a3642bbc4cafba54b7c2a`. The prepared host experiment distinguishes outer visits from ordinary service. It allows up to eight selected-source visits after recent work clears and one additional original finite-cursor discovery after ordinary service following a saved extended continuation. No direct thread selection, checkpoint reuse across changed identities, or replacement verifier. This is a hypothesis about scheduling, not proof of improved fairness or acceptance.
+
+| Scenario | Build | Job | Artifact | Bytes | Original verdict |
+|---|---|---|---|---:|---|
+| full-review | leak | 158161428601 | 17612675012 | 6903627 | failed |
+| deferred-review | leak | 158161429215 | 17613410521 | 6518234 | failed |
+
+- 17612675012 ZIP `5ea406ca8c7d07b0a28987e0b558f00d8e6bd924d91d8ea5c9d7b23898424653`, inner `7e04239664050657167a783b8fad196deb174a9c08ee183fdb55d41af42f73e3`.
+- 17613410521 ZIP `dfa27d03192cdb487a1320916f1f9c546ed09ef789c58a4ed1297d5a5be9bcae`, inner `e76b213b6287a7cac1290fc0fb7172dbffeac80fe5fd60067e7fa7704e24c984`.
+
+The assistant placed the step-mode compatibility wrapper inside the R2CIPreparedRecurrent struct at r2_ci_prepared_recurrent.h:20. The focused helper compiled, but the full prepared executable could not build. Both four-file trials were blocked before runtime. No four-file databases or results should be inferred. Three-file and one-file full passed as duplicates. Deferred three-file and one-file both timed out at 105/27 without decisions, with audit through_count 53 and 12 respectively. Earlier qualifying passes remain scoped to their own revisions. The isolated header was corrected in `038c302f1c0b4ac2ce96c93ce1d6590654eade30` by moving the wrapper after the dispatch definition. The correction has no effect on the promoted source. A strict prepared sanitizer host compile was added ahead of the matrix in the next workflow. Do not erase the bad run or count compilation as behavioral proof.
+
+## Preserved history through 8ab74b514b9f6fc2a8ec750d158b2044188f197c
 
 ## 2026-12-22 — Three new G08 individual passes on isolated host schedules
 
@@ -38,12 +144,6 @@ All three passes have 4232 native rows, original generation preserved, exact man
 Workflow f51735494ffa7f473517613ec61725e27bca7b71, job 158089560298, pinned 29adb60577d41436d2277ab42bf0be74f4c830d6. Ran the original matrix main entry point for deferred-review with shared installed source, history 4096, 32 turns, .5s, 900s, three-file then four-file then one-file. ZIP 17605560408 (5058059 bytes) SHA256 e65943843b926eb33d4e1f57059bcea180e643ab0a7d1c1c8c08301a9d254253, inner eb6159bd9f7e380855a9f7f45b648ba544f2d64f040dcd2faf5862dc764421e0, retained at 2581dbb9c17c64f0d72cc8b25d20de52f3712ea0 in docs/cognitive-integration/evidence/continuation-51185141061/ with matched.json, matched.py and matched-readback.json. Same pinned tests/tools reader environment.
 Three-file and one-file both passed [2,1,53] with exact feedback, disputed follow-up and 4232 native rows. Both duplicate individual successes. Four-file failed the runtime condition before adoption, despite 105 assessments, 27 synthesis pages, 4230 native rows, verified prefix and current canonical projection 17252/17252/17252. No decision, attributed source, result, feedback or disputed exchange. Original deferred verifier fails on incomplete offer sequence. Last restart reasoning request at 944.722s from observer start, not elapsed time from the completion wait. All three had 34/34 ACK in each named cohort. No complete compare_trials verdict. Matched remains 15/21 per mode. Never combine individual archives as a matched success. No jobs pending in these three runs.
 G08 combined 38/42, ordinary 20/21 (95.24%), leak 18/21 (85.71%). Original formal 9/11 unchanged. All trial revisions remain isolated experiments, not active production changes. G11 unchanged under the previously verified frozen baseline and strict control requirements. No new source defect established by timing failures alone.
-
-## Next acceptance work
-1. Prioritize the four-file path leading from final synthesis through audit, stage construction and the adoption offer. Compare matched 51185141061 four-file against passing same-source 51181400793 deferred four-file, including retained stage times and exact stopped rows. Both have current projections. Do not assume that a later delivery scheduling change can fix an absent decision. Ordinary full 17601186920 also lacks a decision, with one projection group outstanding. Preserve all authentication, owner boundaries, original cadence, foreground service and the 900s limit. No unchanged failure reruns.
-2. Remaining individual cases are ordinary four-file full, leak four-file full, leak deferred one-file and four-file. Leak deferred one-file 17599697663 reached 105/27 without the final offer. Leak four-file failures are earlier. Apply a verified relevant repair before original reruns. Retain prior individual credit by exact source. Use the original matrix with a single common source for each full/deferred comparison in each mode. All original G08-A3/A4/A5 criteria remain mandatory.
-3. Continue G08/G11 unchanged original criteria. Frozen G11 historical d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc missed required recall all12 baseline trials (16 requests), effective controls differ; strict baseline/criteria unchanged, supplemental comparator unapproved. Candidate-only model review140/140 not matched. Complete original actual model/control/corpus/restart/resource/drain/variance/fairness/shutdown evidence; no topology decision.
-4. Before ending each working turn replace this entire return handoff with a fresh complete checkpoint; update cumulative handoff, implementation, acceptance and error ledger, verify live head and unchanged permanent book. Work normally before checkpoint. Keep exact evidence, original failures and IDs. No renumber/reuse, delete live resolved entry only once verified.
 
 ## Historical checkpoints — counts and next steps superseded above
 ## 2026-12-22 — Original four-file verdict, frozen comparison and E052 resolution
