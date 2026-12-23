@@ -1,0 +1,5 @@
+plan status=1 native_reads=0 knowledge_read_begin=2 knowledge_write_begin=0 statements=1104 vm_steps=97043
+plan thread=1 version=72 done=53 next=0 synthesized=36
+input status=1 native_reads=2 knowledge_read_begin=11 knowledge_write_begin=2 statements=4601 vm_steps=438166
+input count=1 bytes=2465 sha256=1652b476c5ebfce4a65c6522b6215f11fbe863d412770fd2c3b445117d7e1f22
+stale status=3 native_reads=0 knowledge_read_begin=2 knowledge_write_begin=0 statements=56 vm_steps=11093

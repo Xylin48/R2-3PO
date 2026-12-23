@@ -1,0 +1,4 @@
+input status=1 native_reads=2 knowledge_read_begin=11 knowledge_write_begin=2 statements=4601 vm_steps=438166
+save status=1 native_reads=2 knowledge_read_begin=11 knowledge_write_begin=2 statements=6583 vm_steps=593006
+saved thread=1 version=73 integrated=38 pages=19 decisions=0
+replay status=0 native_reads=0 knowledge_read_begin=2 knowledge_write_begin=0 statements=56 vm_steps=11093

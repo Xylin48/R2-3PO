@@ -2170,3 +2170,5 @@ Historical obligations remain resolved. No separate open source regression at 34
 2026-12-23 — 87281 full original host ordinary/san compile artifacts exit0; four-file full matrix failed earlier synthesis at 18/27, no new confirmed promoted-source defect or causal regression finding. Same-version workspace fork during native reread rejected in four scoped control/candidate executions. G11 recorded budget diagnostic only; strict original failures preserved. E052 and historical repairs unchanged. Full raw retention pending 51361023871 and deferred original 51358143383 pending. No new acceptance credit.
 
 2026-12-23 — Exact original full failure/compile success and pinned readback durably retained; retention pending status superseded. No new confirmed promoted-source defect, no new credit.
+
+2026-12-23 — Isolated same-snapshot planner 7311873 reduces redundant verified reads; 12 scoped local actual plan/input/save executions pass ordinary/san. No confirmed promoted-source defect, source promotion, new original credit or original runtime verdict. Deferred run 51358143383 pending; E052 and historical repairs unchanged.
