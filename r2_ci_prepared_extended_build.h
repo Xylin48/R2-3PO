@@ -72,16 +72,16 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
         layout,expected,&tokens);
     if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     int advanced=0;
-    R2CIExtendedAuditResult audit=r2_ci_extended_audit_durable_owned_tx(work,knowledge,&binding,thread,version,
-        layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&advanced);
+    R2CIExtendedAudit completed={0};R2CIExtendedAuditEpoch epoch={0};
+    R2CIExtendedAuditResult audit=r2_ci_extended_audit_durable_owned_snapshot_tx(work,knowledge,&binding,thread,version,
+        layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&advanced,&completed,&epoch);
     if(audit==R2_CI_EXT_AUDIT_STALE) return R2_CI_PREPARED_EXT_BUILD_STALE;
     if(audit==R2_CI_EXT_AUDIT_INCOMPLETE) return R2_CI_PREPARED_EXT_BUILD_WAIT;
     if(audit!=R2_CI_EXT_AUDIT_PROGRESS && audit!=R2_CI_EXT_AUDIT_COMPLETE) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(advanced) return R2_CI_PREPARED_EXT_BUILD_AUDIT;
     if(audit!=R2_CI_EXT_AUDIT_COMPLETE) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     R2CIExtendedManifestExport e={0};
-    n=r2_ci_extended_manifest_export_owned_tx(work,knowledge,&binding,thread,version,
-        layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&e);
+    n=r2_ci_extended_manifest_export_completed_owned_tx(work,knowledge,&binding,layout,expected,&completed,&epoch,&e);
     if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     n=r2_ci_extended_decision_after_synthesis_tx(work,&e.header);
     if(n) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;

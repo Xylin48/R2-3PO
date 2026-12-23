@@ -316,6 +316,39 @@ static inline int r2_ci_extended_manifest_export_next(sqlite3 *work,sqlite3 *ind
 /* Reconstruct the stream from an independently completed shared audit.
  * The caller owns this snapshot; no native access or stage write here.
  * Never carry this disposable export across a transaction boundary. */
+/* The caller supplies an audit just authenticated in this same owned
+ * snapshot, never a cursor retained across a commit or native/model call. */
+static inline int r2_ci_extended_manifest_export_completed_owned_tx(sqlite3 *work,sqlite3 *index,
+    const R2CICoordinator *binding,R2CIIndexBinding layout,const void *expected,
+    const R2CIExtendedAudit *completed,const R2CIExtendedAuditEpoch *epoch,R2CIExtendedManifestExport *out)
+{
+    if(!out) return -1;
+    *out=(R2CIExtendedManifestExport){0};
+    if(!completed || !epoch || !binding || !layout || !work || !index ||
+        completed->result!=R2_CI_EXT_AUDIT_COMPLETE || !completed->shared_layout ||
+        completed->work.db!=work || completed->index.db!=index ||
+        sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) ||
+        sqlite3_total_changes64(work)!=completed->work.changes ||
+        sqlite3_total_changes64(index)!=completed->index.changes ||
+        !layout(index,expected)) return -1;
+    R2CIExtendedManifestExport e={.scan=*completed};
+    R2CIExtendedAudit *audit=&e.scan;
+    R2CIExtendedManifest *m=&e.header;
+    if(r2_ci_extended_audit_cursor_hash(audit,epoch,m->audit)) return -1;
+    m->workspace=binding->workspace;m->assessment=audit->expected;
+    m->sources=audit->catalog.sources;
+    m->classified_through=audit->catalog.boundary.classification_through;
+    m->cue_through=audit->catalog.boundary.cue_through;
+    m->synthesis_receipt=audit->tail.receipt;m->synthesis_version=audit->tail.version;
+    memcpy(m->synthesis,audit->tail.chain,32);
+    if(r2_ci_extended_manifest_scope(index,m) || r2_ci_extended_manifest_header_hash(m,m->digest) ||
+        r2_ci_extended_manifest_cursor_init(m,&e.cursor) || !layout(index,expected)) return -1;
+    audit->cursor=(R2CIInventoryCursor){0};audit->assessed=0;audit->mirrors=0;
+    audit->assessment=e.cursor.assessment;audit->page=e.cursor.page;
+    audit->result=R2_CI_EXT_AUDIT_PROGRESS;
+    *out=e;return 1;
+}
+
 static inline int r2_ci_extended_manifest_export_owned_tx(sqlite3 *work,sqlite3 *index,
     const R2CICoordinator *binding,int64_t thread,int64_t version,R2CIIndexBinding layout,const void *expected,
     const R2CIIndexTokens *projected,const unsigned char *placement,int mode,R2CIExtendedManifestExport *out)
@@ -332,20 +365,9 @@ static inline int r2_ci_extended_manifest_export_owned_tx(sqlite3 *work,sqlite3 
     int n=r2_ci_extended_audit_resume_tx(work,audit,&epoch);
     if(n<0) return -1;
     if(n!=1 || audit->result!=R2_CI_EXT_AUDIT_COMPLETE) return 0;
-    R2CIExtendedManifest *m=&e.header;
-    if(r2_ci_extended_audit_cursor_hash(audit,&epoch,m->audit)) return -1;
-    m->workspace=binding->workspace;m->assessment=audit->expected;
-    m->sources=audit->catalog.sources;
-    m->classified_through=audit->catalog.boundary.classification_through;
-    m->cue_through=audit->catalog.boundary.cue_through;
-    m->synthesis_receipt=audit->tail.receipt;m->synthesis_version=audit->tail.version;
-    memcpy(m->synthesis,audit->tail.chain,32);
-    if(r2_ci_extended_manifest_scope(index,m) || r2_ci_extended_manifest_header_hash(m,m->digest) ||
-        r2_ci_extended_manifest_cursor_init(m,&e.cursor) || !layout(index,expected)) return -1;
-    audit->cursor=(R2CIInventoryCursor){0};audit->assessed=0;audit->mirrors=0;
-    audit->assessment=e.cursor.assessment;audit->page=e.cursor.page;
-    audit->result=R2_CI_EXT_AUDIT_PROGRESS;
-    *out=e;return 1;
+    audit->work.changes=sqlite3_total_changes64(work);
+    audit->index.changes=sqlite3_total_changes64(index);
+    return r2_ci_extended_manifest_export_completed_owned_tx(work,index,binding,layout,expected,audit,&epoch,out);
 }
 
 static inline int r2_ci_extended_manifest_export_shared_tx(sqlite3 *db,

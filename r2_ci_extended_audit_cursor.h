@@ -182,10 +182,14 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_step(
 /* One durable audit unit. The externally validated owner holds one
  * write snapshot over both role ledgers. Save/readback and epoch checks
  * are part of that unit. Caller commits only non-error results. */
-static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
+static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_snapshot_tx(
     sqlite3 *work,sqlite3 *index,const R2CICoordinator *binding,int64_t thread,int64_t version,
-    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,const unsigned char *placement,int mode,int *advanced)
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,const unsigned char *placement,int mode,int *advanced,
+    R2CIExtendedAudit *completed,R2CIExtendedAuditEpoch *completed_epoch)
 {
+    if(completed) *completed=(R2CIExtendedAudit){0};
+    if(completed_epoch) *completed_epoch=(R2CIExtendedAuditEpoch){0};
+    if((completed==NULL)!=(completed_epoch==NULL)) return R2_CI_EXT_AUDIT_ERROR;
     if(!advanced) return R2_CI_EXT_AUDIT_ERROR;
     *advanced=0;
     if(!work || !index || sqlite3_get_autocommit(work) || sqlite3_get_autocommit(index) ||
@@ -198,7 +202,16 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
     R2CIExtendedAuditEpoch epoch={0},after={0};
     if(r2_ci_extended_audit_epochs(work,index,&audit,&epoch) ||
         r2_ci_extended_audit_resume_tx(work,&audit,&epoch)<0) return R2_CI_EXT_AUDIT_ERROR;
-    if(audit.result==R2_CI_EXT_AUDIT_COMPLETE) return R2_CI_EXT_AUDIT_COMPLETE;
+    if(audit.result==R2_CI_EXT_AUDIT_COMPLETE) {
+        /* Only the unchanged, already completed owned cut may export a
+         * disposable snapshot. An advancing audit always returns no witness. */
+        if(completed) {
+            audit.work.changes=sqlite3_total_changes64(work);
+            audit.index.changes=sqlite3_total_changes64(index);
+            *completed=audit;*completed_epoch=epoch;
+        }
+        return R2_CI_EXT_AUDIT_COMPLETE;
+    }
     audit.result=audit.cursor.visited<audit.catalog.sources?
         r2_ci_extended_audit_dependency_mode(work,index,&audit,mode):r2_ci_extended_audit_synthesis_mode(work,&audit,mode);
     if(audit.result!=R2_CI_EXT_AUDIT_PROGRESS && audit.result!=R2_CI_EXT_AUDIT_COMPLETE)
@@ -219,6 +232,11 @@ static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
         !layout(index,expected)) return R2_CI_EXT_AUDIT_ERROR;
     *advanced=1;return audit.result;
 }
+static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_owned_tx(
+    sqlite3 *work,sqlite3 *index,const R2CICoordinator *binding,int64_t thread,int64_t version,
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,const unsigned char *placement,int mode,int *advanced)
+{return r2_ci_extended_audit_durable_owned_snapshot_tx(work,index,binding,thread,version,
+    layout,expected,projected,placement,mode,advanced,NULL,NULL);}
 static inline R2CIExtendedAuditResult r2_ci_extended_audit_durable_shared_tx(
     sqlite3 *db,const R2CICoordinator *binding,int64_t thread,int64_t version,
     R2CIIndexBinding layout,const void *expected,int *advanced)
