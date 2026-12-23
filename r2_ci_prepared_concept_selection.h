@@ -292,7 +292,12 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_payload(R2CIPre
     R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_check(p,quota,s,1,&review);
     if(rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) return rc;
     R2EvidenceScopedPage page={0};
-    rc=r2_ci_prepared_concept_payload(p,&s->refresh,&review,position,read,native,&page);
+    /* The complete selection check above and below already includes
+     * the same refresh_finish_owned_tx inventory proof and review
+     * equality, in addition to workspace/checkpoint/cursor validation.
+     * Keep both checks around the native reread, but do not nest a
+     * second pair of review-only snapshots inside them. */
+    rc=r2_ci_prepared_concept_payload_observe(p,&s->refresh,position,read,native,&page);
     if(rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) {r2_evidence_scoped_release(&page);return rc;}
     rc=r2_ci_prepared_selection_check(p,quota,s,1,&review);
     if(rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) {r2_evidence_scoped_release(&page);return rc;}
