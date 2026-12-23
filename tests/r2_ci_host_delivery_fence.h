@@ -45,4 +45,16 @@ static inline int r2_ci_host_continue_source(unsigned *left,int pending,
     if(!source_progress) *left=0;
     return 0;
 }
+/* The split scheduler has independent outer dispatches. Preserve a
+ * bounded remainder across those checks without replenishing it.
+ * Recent debt, an interrupted unit or lost selection cancels it. */
+static inline int r2_ci_host_split_source(unsigned *left,int pending,
+    int source_progress,int ordinary_clear,int outer_idle_or_progress,int debt)
+{
+    if(!pending || debt) {*left=0;return 0;}
+    if(ordinary_clear) {*left=7;return 1;}
+    if(source_progress && *left) {--*left;return 1;}
+    if(!outer_idle_or_progress) *left=0;
+    return 0;
+}
 #endif

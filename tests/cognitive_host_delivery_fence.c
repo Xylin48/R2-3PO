@@ -40,5 +40,15 @@ int main(void){
  assert(!r2_ci_host_continue_source(&left,0,1,0,0) && !left);
  assert(r2_ci_host_continue_source(&left,1,0,1,0));
  assert(!r2_ci_host_continue_source(&left,1,0,0,0) && !left);
+ assert(r2_ci_host_split_source(&left,1,0,1,0,0));
+ for(unsigned i=7;i;i--) {
+    assert(!r2_ci_host_split_source(&left,1,0,0,1,0) && left==i);
+    assert(r2_ci_host_split_source(&left,1,1,0,0,0));
+ }
+ assert(!r2_ci_host_split_source(&left,1,1,0,0,0) && !left);
+ assert(r2_ci_host_split_source(&left,1,0,1,0,0));
+ assert(!r2_ci_host_split_source(&left,1,0,0,1,1) && !left);
+ assert(r2_ci_host_split_source(&left,1,0,1,0,0));
+ assert(!r2_ci_host_split_source(&left,1,0,0,0,0) && !left);
  assert(sqlite3_close(db)==SQLITE_OK);
 }

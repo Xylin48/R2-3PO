@@ -17,7 +17,14 @@ typedef struct {
     size_t quota[5];
     int ready;
     uint64_t projection_idle_probes;
-    /* Detached callers default to enabled; only the original-host
+    static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step_mode(R2CIPreparedConnections *p,
+    R2CIPreparedRecurrent *s,R2CISourceReader read,R2CISourceReader discovery,void *native,
+    int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,int extra_source,R2CIPreparedRecurrentReport *out)
+{
+    return r2_ci_prepared_recurrent_dispatch(p,s,read,discovery,native,now,limit,yield,yield_ctx,
+        extra_source==0 || extra_source==1?extra_source:-1,out);
+}
+/* Detached callers default to enabled; only the original-host
        adapter applies its explicit runtime reasoning opt-in. */
     int host_reasoning_disabled;
 } R2CIPreparedRecurrent;
@@ -200,7 +207,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
 /* Exactly one recurrent opportunity after projection preflight. A pure
  * yield retains the same visit. An accepted claim is durable even when
  * foreground priority interrupts the following consolidation. */
-static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step_mode(R2CIPreparedConnections *p,
+static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_dispatch(R2CIPreparedConnections *p,
     R2CIPreparedRecurrent *s,R2CISourceReader read,R2CISourceReader discovery,void *native,
     int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,int extra_source,R2CIPreparedRecurrentReport *out)
 {
@@ -209,13 +216,17 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step_mode(R2CIPrep
     if(!r2_ci_prepared_recurrent_bound(p,s) || !read || now<0 || !limit ||
         limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX) return R2_CI_PREPARED_TICK_ERROR;
     R2CIRecurrent *r=&s->recurrent;
-    if((extra_source!=0 && extra_source!=1) || (extra_source &&
+    if((extra_source<0 || extra_source>2) || (extra_source==2 &&
+        (s->host_reasoning_disabled || !r->concept_enabled || r->selection.thread ||
+         r->next==R2_CI_RECURRENT_CONCEPT_SOURCE || r->next==R2_CI_RECURRENT_CONCEPT)) ||
+        (extra_source==1 &&
         (s->host_reasoning_disabled || r->next==R2_CI_RECURRENT_CONCEPT_SOURCE ||
          !r->selection.thread || r->selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS)))
         return R2_CI_PREPARED_TICK_ERROR;
     if(r->next<R2_CI_RECURRENT_MAINTENANCE || r->next>R2_CI_RECURRENT_CONCEPT_SOURCE)
         return R2_CI_PREPARED_TICK_ERROR;
-    R2CIRecurrentLane lane=extra_source?R2_CI_RECURRENT_CONCEPT_SOURCE:r->next;
+    R2CIRecurrentLane lane=extra_source==2?R2_CI_RECURRENT_CONCEPT:
+        extra_source?R2_CI_RECURRENT_CONCEPT_SOURCE:r->next;
     if(lane<R2_CI_RECURRENT_MAINTENANCE || lane>R2_CI_RECURRENT_CONCEPT_SOURCE ||
         (r->knowledge_next!=R2_CI_KNOWLEDGE_HYPOTHESIS && r->knowledge_next!=R2_CI_KNOWLEDGE_ASSOCIATION))
         return R2_CI_PREPARED_TICK_ERROR;

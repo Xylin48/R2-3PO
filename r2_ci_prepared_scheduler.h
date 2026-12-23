@@ -22,6 +22,7 @@ typedef struct {
     R2CIPreparedMaintenanceVisits maintenance;
     unsigned ticks_until_feed,ticks_until_gap,ticks_until_intent,intent_lane;
     int recent_due,extended_first,extended_due;
+    int host_discovery_wait;
     unsigned host_delivery_left;
     int host_delivery_due;
     int host_source_due; /* one earned extra source visit, host policy only */
@@ -293,8 +294,16 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
     if(host_interleave && !pending) s->host_source_due=0;
     const int extra_source=host_interleave && s->host_source_due && pending &&
         r->next!=R2_CI_RECURRENT_CONCEPT_SOURCE;
-    rc=r2_ci_prepared_recurrent_step_mode(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,
-        extra_source,&out->recurrent);
+    /* A saved continuation can earn one normal cursor discovery after
+     * ordinary service. Do not select a particular thread or rewind a page. */
+    const int discover=host_interleave && s->host_discovery_wait==2 &&
+        !s->core.host_reasoning_disabled && !r->selection.thread && r->concept_enabled &&
+        !r->recent_queue_work && r->next!=R2_CI_RECURRENT_CONCEPT &&
+        r->next!=R2_CI_RECURRENT_CONCEPT_SOURCE;
+    rc=r2_ci_prepared_recurrent_dispatch(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,
+        discover?2:extra_source,&out->recurrent);
+    if(discover && !out->recurrent.projection_only && rc!=R2_CI_PREPARED_TICK_YIELDED &&
+        rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->host_discovery_wait=0;
     if(out->recurrent.projection_only) {out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;}
     if(!outer_visit && out->recurrent.step.lane) s->observation.probes.projection_idle++;
     if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;

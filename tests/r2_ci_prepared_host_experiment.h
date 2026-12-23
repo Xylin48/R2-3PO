@@ -258,7 +258,10 @@ static int r2_prepared_host_reasoning_tick_impl(R2PreparedHostExperiment *h,uint
             h->recovery_pause=1;
         if(rc==R2_CI_PREPARED_REASON_SAVE_COMMITTED) {
             metric->accepted++;
-            if(r2_cognitive_extended_review_continues(&in,&saved)) h->extended_slices_left=R2_CI_TICK_MAX;
+            if(r2_cognitive_extended_review_continues(&in,&saved)) {
+                h->extended_slices_left=R2_CI_TICK_MAX;
+                h->scheduler.host_discovery_wait=1;
+            }
             fprintf(stderr,"[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64 " committed.\n",saved.id,saved.version);
         } else fprintf(stderr,"[R2 Cognitive] Prepared concept reasoning checkpoint not committed (result %d).\n",(int)rc);
     }
@@ -372,8 +375,8 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             backlog=r2_prepared_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->scheduler.core.recurrent.selection);
-        /* Only ordinary progress can open a new bounded run. A
-         * projection, yield or other intervening lane ends the burst. */
+        /* Only ordinary progress can open a new bounded run. An
+         * outer visit is separate from the ordinary rotation. */
         if(report.source.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
         const int ordinary=report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
             report.recurrent.step.lane && report.recurrent.step.lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
@@ -383,10 +386,17 @@ static unsigned r2_layout_host_tick(uint64_t now)
             status==R2_CI_PREPARED_TICK_PROGRESS;
         const int debt=!h->scheduler.core.source.recent.id || h->scheduler.core.source.recent.after!=h->scheduler.core.source.recent.through ||
             h->scheduler.core.recurrent.recent_queue_work || r2_cognitive_scheduler_yield(NULL);
-        const int clear=ordinary && source_pending && !debt &&
+        const int clear=ordinary && (source_pending || h->scheduler.host_discovery_wait) && !debt &&
             r2_ci_host_delivery_clear(h->placement.queue,&h->delivery_fence,
                 h->scheduler.core.source.recent.after,h->scheduler.core.source.recent.through,h->scheduler.core.recurrent.recent_queue_work);
-        if(r2_ci_host_continue_source(&h->source_left,source_pending,progress,clear,debt))
+        const int outer=report.lane!=R2_CI_PREPARED_SCHED_RECURRENT &&
+            (status==R2_CI_PREPARED_TICK_IDLE || status==R2_CI_PREPARED_TICK_PROGRESS);
+        if(debt || source_pending || (ordinary && report.recurrent.step.lane==R2_CI_RECURRENT_CONCEPT))
+            h->scheduler.host_discovery_wait=0;
+        else if(clear && h->scheduler.host_discovery_wait==1)
+            h->scheduler.host_discovery_wait=2;
+        if(r2_ci_host_split_source(&h->source_left,source_pending,progress,
+            clear,outer,debt))
             h->scheduler.host_source_due=1;
         h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
