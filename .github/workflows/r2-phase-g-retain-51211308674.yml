@@ -1,0 +1,78 @@
+name: Preserve original 51211308674 archives and execute pinned readback
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-51211308674.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Preserve exact original ZIP bytes and run independent reader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          source=038c302f1c0b4ac2ce96c93ce1d6590654eade30
+          reader=087f2bb1e3a3ba02aad16cb924ad25cad8126e4e
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-51211308674"
+          mkdir -p "$dest/raw"
+          git fetch origin "$source" "$reader"
+          git worktree add --detach "$RUNNER_TEMP/source" "$source"
+          test "$(git -C "$RUNNER_TEMP/source" rev-parse HEAD)" = "$source"
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          git show "$reader:docs/cognitive-integration/evidence/continuation-51195715562/verify-matrix.py" > "$dest/verify-matrix.py"
+          test "$(git hash-object "$dest/verify-matrix.py")" = 6510940cd7f79598139cc06935851252a42c3c07
+          cd "$dest"
+          while read -r id job scenario size sha inner; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$id-original-metadata.json"
+            jq -e --arg sha "sha256:$sha" --argjson size "$size" --arg name "matched-$scenario-san" '.digest==$sha and .size_in_bytes==$size and .name==$name and .workflow_run.id==51211308674 and .workflow_run.head_sha=="821a537aaef1818ff32082b3f5d05fc59a29a235"' "$id-original-metadata.json"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "raw/$id.zip"
+            test "$(stat -c %s "raw/$id.zip")" = "$size"
+            printf '%s  %s\n' "$sha" "raw/$id.zip" | sha256sum -c -
+            unzip -tq "raw/$id.zip"
+            test "$(unzip -p "raw/$id.zip" matched.tar.xz | sha256sum | cut -d' ' -f1)" = "$inner"
+            jq -n --argjson id "$id" --argjson job "$job" --arg scenario "$scenario" --argjson size "$size" --arg sha "$sha" --arg source "$source" '{id:$id,job:$job,scenario:$scenario,size:$size,sha:$sha,source:$source,san:true,exit:1}' > "$id.json"
+          done <<'ARTIFACTS'
+          17614444754 158178382166 full-review 9271086 feed900267688ea907adeb4385d29846dc7d788796685e65d118adf4db1829bb 3ee674f16a6a4fbe0a27176e3b3a59a0daffed22891683568f954b66aa24fe9b
+          17615694136 158178382254 deferred-review 8747654 b04754209c80a09a5e70cce055d3d292d076e553038464e86d21e0d277800480 e8207e7ae7fb98d57ffa25bb6d18bb9584a88d825d63cccd09eac815f0a5f3a9
+          ARTIFACTS
+          # Keep raw evidence even if the original verifier rejects a stopped case.
+          unset PYTHONOPTIMIZE
+          export PYTHONPATH="$RUNNER_TEMP/source/tests:$RUNNER_TEMP/source/tools"
+          for id in 17614444754 17615694136; do
+            set +e
+            python3 -B verify-matrix.py "$id.json" > "$id-reader.log" 2>&1
+            status=$?
+            set -e
+            printf '%s\n' "$status" > "$id-reader-exit.txt"
+          done
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original 51211308674 archives and pinned reader output'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
+      - name: Package exact pinned verifier dependencies for local execution
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pinned-verifier"
+          git -C "$RUNNER_TEMP/source" archive 038c302f1c0b4ac2ce96c93ce1d6590654eade30 tests tools | tar -x -C "$RUNNER_TEMP/pinned-verifier"
+          git show 087f2bb1e3a3ba02aad16cb924ad25cad8126e4e:docs/cognitive-integration/evidence/continuation-51195715562/verify-matrix.py > "$RUNNER_TEMP/pinned-verifier/verify-matrix.py"
+          tar -cJf "$RUNNER_TEMP/pinned-verifier.tar.xz" -C "$RUNNER_TEMP/pinned-verifier" .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pinned-verifier-038c302
+          path: ${{ runner.temp }}/pinned-verifier.tar.xz
+          if-no-files-found: error
