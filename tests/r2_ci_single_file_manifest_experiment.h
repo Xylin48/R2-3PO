@@ -113,12 +113,28 @@ static inline int r2_ci_single_file_selection_offer(const R2CISingleSelection *v
     int n=status==R2_CI_CONCEPT_REFRESH_ERROR?-1:0;
     if(status==R2_CI_CONCEPT_REFRESH_PROGRESS) {
         R2CIConceptReview current={0};
+        /* Full selection authentication just succeeded in this read
+         * snapshot. Reuse the existing private read-only witness for
+         * repeated binding callbacks, not the review or offer proof.
+         * The witness never leaves this transaction. */
+        R2CISingleSelectionRead cut={v->db,sqlite3_total_changes64(v->db),0};
+        R2CIIndexBinding layout=r2_ci_single_file_selection_layout;
+        const void *expected=v;
+        int pinned=!sqlite3_next_stmt(v->db,NULL) &&
+            r2_ci_single_file_selection_read_bound(v->db,&cut) &&
+            !r2_ci_scalar(v->db,"PRAGMA main.schema_version;",&cut.schema);
+        if(pinned) {layout=r2_ci_single_file_selection_read_bound;expected=&cut;}
         status=r2_ci_concept_refresh_finish_using_tx(v->db,&s->refresh,
-            r2_ci_single_file_selection_layout,v,&current);
+            layout,expected,&current);
         if(status==R2_CI_CONCEPT_REFRESH_ERROR) n=-1;
         else if(status==R2_CI_CONCEPT_REFRESH_COMPLETE && r2_ci_concept_same(&s->review,&current)) {
             n=r2_ci_extended_offer_shared_tx(v->db,&v->expected.lineage,s->thread,s->version,
-                &current,r2_ci_single_file_selection_layout,v,&offer);
+                &current,layout,expected,&offer);
+        }
+        if(pinned) {
+            int64_t schema=0;
+            if(!r2_ci_single_file_selection_read_bound(v->db,&cut) || sqlite3_next_stmt(v->db,NULL) ||
+                r2_ci_scalar(v->db,"PRAGMA main.schema_version;",&schema) || schema!=cut.schema) n=-1;
         }
     }
     if(r2_ci_finish(v->db,n>=0)) return -1;
