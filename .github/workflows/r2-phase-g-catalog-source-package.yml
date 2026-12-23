@@ -1,0 +1,37 @@
+name: Package pinned source for independent catalog owner comparison
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-catalog-source-package.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - name: Archive source and required reading without executing R2
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 61aa862ebf8a9d7aad3fc561f88cfc5662d687d6 832b169317d90369c4cd8ed9ea276cc277798ef0
+          mkdir -p "$RUNNER_TEMP/package/source" "$RUNNER_TEMP/package/reading"
+          git ls-tree -r 61aa862ebf8a9d7aad3fc561f88cfc5662d687d6 > "$RUNNER_TEMP/package/source.git-tree"
+          printf '%s\n' 61aa862ebf8a9d7aad3fc561f88cfc5662d687d6 > "$RUNNER_TEMP/package/source.revision"
+          git ls-tree -r --name-only 61aa862ebf8a9d7aad3fc561f88cfc5662d687d6 | grep -E '(^[^/]+\.(c|h|py|sh|txt|md)$|^tests/|^tools/)' | while IFS= read -r path; do
+            mkdir -p "$RUNNER_TEMP/package/source/$(dirname "$path")"
+            git show "61aa862ebf8a9d7aad3fc561f88cfc5662d687d6:$path" > "$RUNNER_TEMP/package/source/$path"
+          done
+          for path in READ_FIRST.txt R2_DEVELOPMENT_INFORMATION_BOOK.md R2_PHASE_G_CONTINUATION_GUIDE.md R2_PHASE_G_RETURN_HANDOFF.md handoff.md IMPLEMENTATION_LOG.txt PHASE_G_ACCEPTANCE_CLOSURE.md PHASE_G_STORAGE_EVALUATION.md R2_COGNITIVE_INTEGRATION_VOLUME_I.txt R2_COGNITIVE_INTEGRATION_VOLUME_II.txt R2_COGNITIVE_INTEGRATION_VOLUME_III.txt R2_COGNITIVE_INTEGRATION_VOLUME_IV.txt R2_COGNITIVE_INTEGRATION_VOLUME_V.txt; do
+            git show "832b169317d90369c4cd8ed9ea276cc277798ef0:docs/cognitive-integration/$path" > "$RUNNER_TEMP/package/reading/$path"
+          done
+          git show 832b169317d90369c4cd8ed9ea276cc277798ef0:error.txt > "$RUNNER_TEMP/package/reading/error.txt"
+          tar -C "$RUNNER_TEMP/package" -cJf "$RUNNER_TEMP/pinned-catalog-source.tar.xz" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pinned-catalog-source
+          path: ${{ runner.temp }}/pinned-catalog-source.tar.xz
+          if-no-files-found: error
