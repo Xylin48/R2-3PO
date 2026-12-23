@@ -140,9 +140,18 @@ done:
 /* Revalidate the saved continuation and the exact selected proof in an
  * externally pinned current cut. Never call a legacy three-file owner
  * with a knowledge partition in place of its full index. */
-static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_using_tx(R2CIPreparedConnections *p,
-    const R2CIConceptSelection *s,R2CIIndexBinding layout,const void *expected)
+typedef struct {
+    R2CIThread thread;
+    R2CIConceptReview review;
+    R2CIExtendedAttention attention;
+    int extended;
+} R2CIPreparedSelectionSnapshot;
+/* A successful witness belongs only to the caller's existing transactions.
+ * It is not a cache and may not survive release of either snapshot. */
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_snapshot_using_tx(R2CIPreparedConnections *p,
+    const R2CIConceptSelection *s,R2CIIndexBinding layout,const void *expected,R2CIPreparedSelectionSnapshot *snapshot)
 {
+    if(snapshot) *snapshot=(R2CIPreparedSelectionSnapshot){0};
     sqlite3 *work=p->work,*index=p->knowledge;
     R2CICoordinator b=r2_ci_prepared_extended_binding(&p->manifest);
     if(!s || s->thread<=0 || s->version<=0 || memcmp(b.workspace.bytes,s->workspace.bytes,16) ||
@@ -173,6 +182,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_using_t
     if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(n==R2_CI_EXT_PROGRESS_PENDING || (n==1)!=(s->extended.progress.session.start>0))
         return R2_CI_PREPARED_CONCEPT_RETRY;
+    const int extended=n;
     if(n==1) {
         if(!r2_ci_extended_attention_same(&attention,&s->extended)) return R2_CI_PREPARED_CONCEPT_RETRY;
         unsigned char placement[32],scope[32];
@@ -211,8 +221,13 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_using_t
                 return R2_CI_PREPARED_CONCEPT_RETRY;
         }
     }
+    if(snapshot) *snapshot=(R2CIPreparedSelectionSnapshot){.thread=v.thread,.review=v.current,
+        .attention=attention,.extended=extended};
     return R2_CI_PREPARED_CONCEPT_PROGRESS;
 }
+static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_using_tx(R2CIPreparedConnections *p,
+    const R2CIConceptSelection *s,R2CIIndexBinding layout,const void *expected)
+{return r2_ci_prepared_selection_snapshot_using_tx(p,s,layout,expected,NULL);}
 
 static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_current_tx(R2CIPreparedConnections *p,
     const R2CIConceptSelection *s)

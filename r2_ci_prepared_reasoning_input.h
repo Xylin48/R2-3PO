@@ -85,7 +85,8 @@ static inline int r2_ci_prepared_reasoning_plan_using_tx(R2CIPreparedReasoningPl
 {
     R2CIPreparedConnections *p=c->p;const R2CIConceptSelection *s=c->s;
     R2CIReasoningInput *v=c->input;sqlite3 *work=p->work,*index=p->knowledge;
-    R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_current_using_tx(p,s,layout,expected);
+    R2CIPreparedSelectionSnapshot snapshot={0};
+    R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_snapshot_using_tx(p,s,layout,expected,&snapshot);
     if(rc!=R2_CI_PREPARED_CONCEPT_PROGRESS) {c->status=r2_ci_prepared_reason_input_status(rc);return rc<0?-1:1;}
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
     R2CIConceptReview current={0};
@@ -95,8 +96,14 @@ static inline int r2_ci_prepared_reasoning_plan_using_tx(R2CIPreparedReasoningPl
     if(result!=R2_CI_CONCEPT_REFRESH_COMPLETE || !r2_ci_concept_same(&current,&s->review)) {
         c->status=R2_CI_PREPARED_REASON_INPUT_RETRY;return 1;
     }
-    R2CIThread thread={0};int n=r2_ci_thread_load_tx(work,s->thread,&thread);
-    if(n!=1) return -1;
+    /* The full selected-source proof above and the continuation witness
+     * refer to the same pinned work/index transactions. Keep the
+     * refresh finish check; reuse only its already validated thread
+     * and attention when the independent review is identical. */
+    if(!r2_ci_concept_same(&snapshot.review,&current)) {
+        c->status=R2_CI_PREPARED_REASON_INPUT_RETRY;return 1;
+    }
+    R2CIThread thread=snapshot.thread;int n=0;
     if(thread.version!=s->version || !r2_ci_concept_selection_thread_same(&s->base,&thread) ||
         (c->final && (!r2_ci_thread_equal(&thread,&c->thread) ||
                      !r2_ci_concept_selection_bases_same(&v->base,&s->base)))) {
@@ -107,9 +114,7 @@ static inline int r2_ci_prepared_reasoning_plan_using_tx(R2CIPreparedReasoningPl
     if(r2_ci_cumulative_plan_tx(work,s,&cumulative)<0 ||
         (cumulative.start && cumulative.done==cumulative.total &&
          r2_ci_synthesis_plan_tx(work,s,&cumulative,&synthesis)<0)) return -1;
-    n=r2_ci_extended_attention_owned_tx(work,index,s->thread,s->version,&current,0,
-        layout,expected,&attention);
-    if(n<0) return -1;
+    n=snapshot.extended;attention=snapshot.attention;
     if(n==R2_CI_EXT_PROGRESS_PENDING || !r2_ci_extended_attention_same(&attention,&s->extended)) {
         c->status=R2_CI_PREPARED_REASON_INPUT_RETRY;return 1;
     }
