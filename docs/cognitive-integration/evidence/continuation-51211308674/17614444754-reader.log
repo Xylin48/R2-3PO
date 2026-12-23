@@ -1,0 +1,4 @@
+{'ci_concept_reasoning': 82, 'ci_extended_assessment': 53, 'ci_extended_synthesis': 27, 'ci_extended_deferred_v1': 0, 'ci_extended_decision_v1': 1, 'ci_extended_result_v1': 1, 'ci_extended_delivery_source_v1': 53} 2 4232 264
+{'ci_concept_reasoning': 80, 'ci_extended_assessment': 53, 'ci_extended_synthesis': 27, 'ci_extended_deferred_v1': 0, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 251
+((receipt, seal, state, decision_note, reason, wait, owner_thread),) = db.execute(
+{'ci_concept_reasoning': 82, 'ci_extended_assessment': 53, 'ci_extended_synthesis': 27, 'ci_extended_deferred_v1': 0, 'ci_extended_decision_v1': 1, 'ci_extended_result_v1': 1, 'ci_extended_delivery_source_v1': 53} 2 4232 263
