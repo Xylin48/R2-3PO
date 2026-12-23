@@ -34,6 +34,10 @@ typedef struct {
     unsigned flight_next;
     int discover_first;
     int host_recent,recent_due,recent_manual;
+    unsigned host_delivery_left;
+    int host_delivery_due;
+    int host_source_due; /* one extra source visit earned by ordinary maintenance */
+    int host_burst_due; /* separately cancelable post-fence credit */
     R2CITurnScan recent;
     R2CISchedulerAuxMetrics observation;
 } R2CISingleScheduler;
@@ -423,18 +427,41 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
     if(r2_ci_single_file_binding_snapshot(s->db,&s->expected,&actual,NULL) ||
         !r2_ci_coordinator_same(&actual,&s->recurrent.maintenance)) return -1;
     if(yield && yield(yield_ctx)) {out->status=R2_CI_RECURRENT_YIELDED;return 0;}
+    /* Burst credit belongs only to the selected refresh and caught-up
+     * recent cut, not the independent ordinary maintenance credit. */
+    if(s->host_recent && (!s->recent.id || s->recent.after!=s->recent.through ||
+        s->recurrent.recent_queue_work || !selected || selected->db!=s->db ||
+        !r2_ci_concept_source_pending(&selected->selection))) s->host_burst_due=0;
     if(s->host_recent && s->recent_due && bounds && (s->recurrent.turn_scan || s->recent.id)) {
         int recent=r2_ci_single_file_host_recent(s,bounds,read,discovery,source,yield,yield_ctx,out);
         if(recent!=2) s->recent_due=0;
         if(recent) {
+            s->host_burst_due=0; /* ordinary credit survives the outer visit */
             out->lane=R2_CI_SINGLE_LANE_RECENT;
             out->status=recent<0?R2_CI_RECURRENT_BLOCKED:recent==2?R2_CI_RECURRENT_YIELDED:R2_CI_RECURRENT_PROGRESS;
             return 0;
         }
         s->observation.probes.recent_idle++;
     }
-    R2CISingleLane lane=s->next;out->lane=lane;
-    s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:
+    /* A pending selected refresh can consume one extra authenticated source
+     * visit after successful ordinary maintenance. Preserve the ordinary
+     * lane cursor: the extra visit is not a discovery round or a skipped
+     * maintenance unit. Recent/foreground checks still precede this choice. */
+    const int ordinary_credit=s->host_source_due,burst_credit=s->host_burst_due;
+    const int extra_source=s->host_recent && (ordinary_credit || burst_credit) && selected &&
+        selected->db==s->db && selected->selection.thread &&
+        selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS &&
+        s->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE;
+    s->host_source_due=s->host_burst_due=0;
+    /* A progressing receipt may need one empty discovery round before
+     * selection resumes. Earn each extra visit from ordinary service.
+     * Never advance the ordinary cursor or bypass foreground priority. */
+    const int extra_delivery=s->host_recent && s->host_delivery_due &&
+        !extra_source && s->next!=R2_CI_SINGLE_LANE_EXTENDED &&
+        s->next!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE && !s->recurrent.recent_queue_work;
+    R2CISingleLane lane=extra_delivery?R2_CI_SINGLE_LANE_EXTENDED:extra_source?R2_CI_SINGLE_LANE_CONCEPT_SOURCE:s->next;
+    out->lane=lane;
+    if(!extra_source && !extra_delivery) s->next=lane==R2_CI_SINGLE_LANE_CUES?R2_CI_SINGLE_LANE_MAINTENANCE:
         lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE?R2_CI_SINGLE_LANE_CLASSIFICATION:(R2CISingleLane)(lane+1);
     int n=0;
     if(lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE) {
@@ -526,7 +553,27 @@ static inline int r2_ci_single_file_scheduler_step_mode(R2CISingleScheduler *s,
     } else n=r2_ci_single_file_extended_visit(s,read,source,yield,yield_ctx,out);
     if(s->host_recent && n>=0 && n!=2 && (lane==R2_CI_SINGLE_LANE_FEED || lane==R2_CI_SINGLE_LANE_PROSPECTIVE))
         s->recent_due=s->recent.id || s->recurrent.turn_scan;
-    if(n==2) s->next=lane;
+    if(s->host_recent && lane==R2_CI_SINGLE_LANE_MAINTENANCE && n>=0 && n!=2 &&
+        selected && selected->db==s->db && selected->selection.thread &&
+        selected->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS)
+        s->host_source_due=1;
+    if(s->host_recent && n!=2) {
+        if(lane==R2_CI_SINGLE_LANE_EXTENDED) {
+            s->host_delivery_due=0;
+            if(n>0 && out->receipt) s->host_delivery_left=2;
+            else if(n<0 || out->receipt) s->host_delivery_left=0;
+            else if(s->host_delivery_left) s->host_delivery_left--;
+        } else if(n>=0 && lane!=R2_CI_SINGLE_LANE_CONCEPT_SOURCE && s->host_delivery_left)
+            s->host_delivery_due=1;
+    }
+    if(n==2) {
+        if(extra_delivery) s->host_delivery_due=1;
+        else if(extra_source) {
+            s->host_source_due=ordinary_credit;
+            s->host_burst_due=burst_credit;
+        }
+        else s->next=lane;
+    }
     out->status=n<0?R2_CI_RECURRENT_BLOCKED:n==2?R2_CI_RECURRENT_YIELDED:
         n?R2_CI_RECURRENT_PROGRESS:R2_CI_RECURRENT_IDLE;
     return 0;

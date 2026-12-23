@@ -74,11 +74,12 @@ static inline R2CITurnResult r2_ci_single_file_turn_publish(sqlite3 *db,const R2
     R2CITurnResult n=r2_ci_turn_refresh_using(db,NULL,key,read,source,
         r2_ci_single_file_index_layout,expected,&result.receipt);
     if(n!=R2_CI_TURN_OK) return n;
-    if(r2_ci_single_file_begin_write(db,expected)) return R2_CI_TURN_ERROR;
+    R2CISingleOwnedPrefix cut={0};
+    if(r2_ci_single_file_begin_prefix(db,expected,&cut)) return R2_CI_TURN_ERROR;
     R2CIRevision current={0};
     int ok=r2_ci_single_file_current_revision_tx(db,&result.receipt,&current) &&
         r2_ci_registry_dependency_tx(db,&result.receipt)==R2_CI_RESOLVED &&
-        !r2_ci_job_enqueue_using_tx(db,r2_ci_single_file_queue_identity,expected,
+        !r2_ci_job_enqueue_using_tx(db,r2_ci_single_file_owned_prefix_queue,&cut,
             &expected->lineage.queue,&expected->lineage.target,&result.receipt,&result.job);
     if(r2_ci_single_file_finish_write(db,expected,ok)) return R2_CI_TURN_ERROR;
     *out=result;return R2_CI_TURN_OK;

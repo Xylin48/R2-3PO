@@ -6,6 +6,7 @@
 #include "r2_ci_single_file_scheduler_experiment.h"
 #include "r2_ci_single_file_foreground_experiment.h"
 #include "r2_ci_prepared_native_open.h"
+#include "r2_ci_host_delivery_fence.h"
 
 /* Existing-only placement. The assembly report supplies the independently
  * sealed identities, never the database whose binding is being checked.
@@ -18,6 +19,9 @@ typedef struct {
     R2CISingleSelection selected;
     R2SQLiteProfile profile;
     int reasoning,attempted,formation_first,maintenance_due;
+    R2CIHostDeliveryFence delivery_fence;
+    unsigned source_left;
+    int source_burst_interrupted;
     unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
@@ -298,11 +302,22 @@ static int r2_single_host_backlog_locked(const R2SingleHostExperiment *h)
  * visit. Concept selection is bounded to a single actual discovered cue.
  * Recent work uses the original supplemental window and bounded paired
  * maintenance; measured cadence parity remains an acceptance test. */
+static void r2_single_host_cancel_burst_locked(R2SingleHostExperiment *h)
+{
+    h->source_left=0;
+    h->scheduler.host_burst_due=0;
+    h->source_burst_interrupted=0;
+}
+
 static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2SingleHostExperiment *h=&single_host;
-    if(!atomic_load(&cognitive_context_ready)) return R2_CI_IDLE_PAUSE_MS;
-    if(r2_cognitive_scheduler_yield(NULL)) {h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;}
+    if(!atomic_load(&cognitive_context_ready)) {
+        h->source_burst_interrupted=1;return R2_CI_IDLE_PAUSE_MS;
+    }
+    if(r2_cognitive_scheduler_yield(NULL)) {
+        h->source_burst_interrupted=1;h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;
+    }
     uint64_t started=r2_log_elapsed_ms();
     if(h->extended_slices_left) h->extended_slices_left--;
     const R2CIOptionalCount *reasoning=&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING];
@@ -319,6 +334,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!first;}
     }
     if(r2_cognitive_scheduler_yield(NULL)) {
+        h->source_burst_interrupted=1;
         h->foreground_skips++;
         const uint64_t finished=r2_log_elapsed_ms();
         if(finished>=started) h->work_ms+=finished-started;
@@ -330,9 +346,13 @@ static unsigned r2_layout_host_tick(uint64_t now)
         R2CISingleSchedulerReport report={0};
         pthread_mutex_lock(&single_host_lock);
         if(!r2_single_host_ready_locked() || r2_cognitive_scheduler_yield(NULL)) {
+            r2_single_host_cancel_burst_locked(h);
             pthread_mutex_unlock(&single_host_lock);interrupted=1;break;
         }
         R2CISingleScheduler *s=&h->scheduler;
+        if(h->source_burst_interrupted || !s->recent.id || s->recent.after!=s->recent.through ||
+            s->recurrent.recent_queue_work || !r2_ci_concept_source_pending(&h->selected.selection))
+            r2_single_host_cancel_burst_locked(h);
         s->next=r2_ci_single_file_host_next(s->next,h->reasoning,h->selected.selection.thread!=0);
         s->recurrent.pair_maintenance=r2_single_host_backlog_locked(h);
         int rc=r2_ci_single_file_scheduler_step_select(s,&h->selected,h->reasoning,
@@ -345,6 +365,21 @@ static unsigned r2_layout_host_tick(uint64_t now)
                 report.selection_thread);
         backlog=r2_single_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->selected.selection);
+        /* Only ordinary progress can open a new bounded run. A
+         * projection, yield or other intervening lane ends the burst. */
+        if(report.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
+        const int ordinary=!rc && report.lane>=R2_CI_SINGLE_LANE_MAINTENANCE &&
+            report.lane<=R2_CI_SINGLE_LANE_CUES &&
+            (report.status==R2_CI_RECURRENT_IDLE || report.status==R2_CI_RECURRENT_PROGRESS);
+        const int progress=!rc && report.lane==R2_CI_SINGLE_LANE_CONCEPT_SOURCE &&
+            report.status==R2_CI_RECURRENT_PROGRESS;
+        const int debt=!s->recent.id || s->recent.after!=s->recent.through ||
+            s->recurrent.recent_queue_work || r2_cognitive_scheduler_yield(NULL);
+        const int clear=ordinary && source_pending && !debt &&
+            r2_ci_host_delivery_clear(h->db,&h->delivery_fence,
+                s->recent.after,s->recent.through,s->recurrent.recent_queue_work);
+        r2_ci_host_continue_source_credit(&h->source_left,&s->host_burst_due,
+            source_pending,progress,clear,debt);
         h->recent_visits+=report.recent_visited;h->recent_offers+=report.recent_offered;
         int extended=0;
         for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) if(s->flights[i].freshness.receipt) extended=1;

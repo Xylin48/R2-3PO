@@ -7,6 +7,7 @@
  * projected knowledge database. The callback must finish its semantic
  * checks before returning; the owner publishes nothing on retry. */
 typedef int (*R2CIPreparedReasoningWork)(R2CIPreparedConnections *,void *);
+typedef int (*R2CIPreparedReasoningScopedWork)(R2CIPreparedConnections *,void *,const R2CIPreparedKnowledgeReadCut *);
 typedef enum {
     R2_CI_PREPARED_REASON_WORK_FAILED=-1,R2_CI_PREPARED_REASON_WORK_WAIT=0,
     R2_CI_PREPARED_REASON_WORK_COMMITTED,R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED
@@ -14,12 +15,12 @@ typedef enum {
 /* Only the original audited owners may request reuse. A writer that can
  * change ci_thread supplies its exact persisted and reread checkpoint;
  * the gap and historical scan guards do not authorize ci_thread DML. */
-static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_bound(R2CIPreparedConnections *p,
-    const size_t quota[5],R2CIPreparedReasoningWork write,void *context,
+static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_bound_mode(R2CIPreparedConnections *p,
+    const size_t quota[5],R2CIPreparedReasoningWork write,R2CIPreparedReasoningScopedWork scoped,void *context,
     int (*authorize)(void *,int,const char *,const char *,const char *,const char *),
     int guarded,const R2CIThread *saved_thread)
 {
-    if(!quota || !write || !authorize || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_WORK_FAILED;
+    if(!quota || (!!write==!!scoped) || !authorize || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_WORK_FAILED;
     R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
     if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS)
         return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_REASON_WORK_WAIT:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
@@ -45,7 +46,13 @@ static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_bound(R
     if(sqlite3_set_authorizer(work,authorize,&wg)!=SQLITE_OK) goto done;
     wi=1;
     sqlite3_int64 prior=sqlite3_total_changes64(work);
-    int n=write(p,context);
+    /* This witness exists only within the already authenticated and guarded
+     * source reservation and knowledge read transaction. Workspace writes do
+     * not mutate either. All end-of-unit checks remain independent. */
+    R2CIPreparedKnowledgeReadCut witness={source,index,&p->manifest,
+        sqlite3_total_changes64(source),sqlite3_total_changes64(index)};
+    int n=scoped?scoped(p,context,&witness):write(p,context);
+    if(scoped && !r2_ci_prepared_knowledge_read_bound(index,&witness)) goto done;
     if(sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     wi=0;
     if(sqlite3_set_authorizer(index,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
@@ -82,6 +89,16 @@ done:
         r2_ci_prepared_cut_proof_clear(&p->cut_proof);
     return cleanup?R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED:status;
 }
+static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_bound(R2CIPreparedConnections *p,
+    const size_t quota[5],R2CIPreparedReasoningWork write,void *context,
+    int (*authorize)(void *,int,const char *,const char *,const char *,const char *),
+    int guarded,const R2CIThread *saved_thread)
+{return r2_ci_prepared_reasoning_work_bound_mode(p,quota,write,NULL,context,authorize,guarded,saved_thread);}
+static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_scoped(R2CIPreparedConnections *p,
+    const size_t quota[5],R2CIPreparedReasoningScopedWork write,void *context,
+    int (*authorize)(void *,int,const char *,const char *,const char *,const char *),
+    const R2CIThread *saved_thread)
+{return r2_ci_prepared_reasoning_work_bound_mode(p,quota,NULL,write,context,authorize,1,saved_thread);}
 static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_current(R2CIPreparedConnections *p,
     const size_t quota[5],R2CIPreparedReasoningWork write,void *context,
     int (*authorize)(void *,int,const char *,const char *,const char *,const char *))
@@ -106,8 +123,13 @@ typedef struct {
     size_t position;
     R2CIExtendedGapReason reason;
 } R2CIPreparedReasoningGap;
-static inline int r2_ci_prepared_reasoning_gap_tx(R2CIPreparedConnections *p,void *context)
+static inline int r2_ci_prepared_reasoning_gap_scoped_tx(R2CIPreparedConnections *p,void *context,
+    const R2CIPreparedKnowledgeReadCut *cut)
 {
+    if(cut && (cut->manifest!=&p->manifest || cut->source!=p->episodic ||
+        !r2_ci_prepared_knowledge_read_bound(p->knowledge,cut))) return -1;
+    R2CIIndexBinding layout=cut?r2_ci_prepared_knowledge_read_bound:r2_ci_prepared_knowledge_bound_tx;
+    const void *expected=cut?(const void *)cut:(const void *)&p->manifest;
     R2CIPreparedReasoningGap *c=context;const R2CIConceptSelection *s=c->s;
     sqlite3 *work=p->work;
     if(!s || s->result!=R2_CI_CONCEPT_REFRESH_COMPLETE || c->position>=s->refresh.sources.count ||
@@ -117,11 +139,11 @@ static inline int r2_ci_prepared_reasoning_gap_tx(R2CIPreparedConnections *p,voi
     if(c->reason<R2_CI_EXT_GAP_NO_TEXT) {
         if(c->reason!=r2_ci_extended_resolution_gap(o->status)) return -1;
     } else if(!o->exact_observation || o->status!=R2_CI_RESOLVED) return -1;
-    R2CIPreparedConceptStatus status=r2_ci_prepared_selection_current_tx(p,s);
+    R2CIPreparedConceptStatus status=r2_ci_prepared_selection_current_using_tx(p,s,layout,expected);
     if(status!=R2_CI_PREPARED_CONCEPT_PROGRESS) return status<0?-1:0;
     R2CIConceptReview current={0};R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
     R2CIConceptRefreshResult result=r2_ci_concept_refresh_finish_owned_tx(p->knowledge,&s->refresh,
-        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,&current);
+        layout,expected,&tokens,&current);
     if(result!=R2_CI_CONCEPT_REFRESH_COMPLETE) return result==R2_CI_CONCEPT_REFRESH_ERROR?-1:0;
     if(!r2_ci_concept_same(&current,&s->review)) return 0;
     const R2CIExtendedProgress *prior=&s->extended.progress;
@@ -132,4 +154,6 @@ static inline int r2_ci_prepared_reasoning_gap_tx(R2CIPreparedConnections *p,voi
         r2_ci_extended_gap_advance_tx(work,s->version,&current,prior,&s->extended.next,fence,epoch)) return -1;
     return 1;
 }
+static inline int r2_ci_prepared_reasoning_gap_tx(R2CIPreparedConnections *p,void *context)
+{return r2_ci_prepared_reasoning_gap_scoped_tx(p,context,NULL);}
 #endif

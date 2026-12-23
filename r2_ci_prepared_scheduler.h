@@ -22,6 +22,11 @@ typedef struct {
     R2CIPreparedMaintenanceVisits maintenance;
     unsigned ticks_until_feed,ticks_until_gap,ticks_until_intent,intent_lane;
     int recent_due,extended_first,extended_due;
+    int host_discovery_wait;
+    unsigned host_delivery_left;
+    int host_delivery_due;
+    int host_source_due; /* one ordinary maintenance credit, host policy only */
+    int host_burst_due; /* separately cancelable bounded post-fence credit */
     R2CISchedulerAuxMetrics observation;
 } R2CIPreparedScheduler;
 typedef enum {
@@ -172,10 +177,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_intent(R2CIPrepare
 /* Match original feed/intent opportunity cadence. One normal recurrent
  * unit advances counters. Projection recovery, explicit source units,
  * and optional active extended delivery do not consume those counters. */
-static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedConnections *p,
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPreparedConnections *p,
     R2CIPreparedScheduler *s,R2CIBoundsReader bounds,R2CISourceReader read,R2CISourceReader discovery,
     void *native,int64_t now,unsigned feed_interval,size_t limit,R2CIYield yield,void *yield_ctx,
-    R2CIPreparedSchedulerReport *out)
+    int host_interleave,R2CIPreparedSchedulerReport *out)
 {
     if(!out) return R2_CI_PREPARED_TICK_ERROR;
     *out=(R2CIPreparedSchedulerReport){.status=R2_CI_PREPARED_TICK_ERROR};
@@ -183,6 +188,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         limit>R2_CI_THREAD_PAGE_MAX || limit>R2_CI_TRIGGER_PAGE_MAX || s->intent_lane>=6 ||
         (s->recent_due!=0 && s->recent_due!=1) || (s->extended_due!=0 && s->extended_due!=1) ||
         (s->extended_first!=0 && s->extended_first!=1) ||
+        (host_interleave!=0 && host_interleave!=1) ||
+        (s->host_source_due!=0 && s->host_source_due!=1) ||
+        (s->host_burst_due!=0 && s->host_burst_due!=1) ||
         r2_ci_prepared_extended_pool_active(&s->extended)<0 ||
         !r2_ci_prepared_source_state_valid(&s->core.source) ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return out->status;
@@ -192,7 +200,18 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     const int extended_due=!s->core.host_reasoning_disabled && s->extended_due;
     const int intent_due=!s->core.host_reasoning_disabled && !s->ticks_until_intent;
     const int gap_due=!s->ticks_until_gap;
-    const int outer_visit=feed_due || recent_due || extended_due || intent_due || gap_due;
+    /* A burst credit is not the original maintenance credit. Cancel it
+     * before it can suppress delivery or dispatch across observed debt. */
+    if(host_interleave && (!s->core.source.recent.id ||
+        s->core.source.recent.after!=s->core.source.recent.through ||
+        s->core.recurrent.recent_queue_work || s->core.host_reasoning_disabled ||
+        !s->core.recurrent.selection.thread ||
+        s->core.recurrent.selection.result!=R2_CI_CONCEPT_REFRESH_PROGRESS))
+        s->host_burst_due=0;
+    const int delivery_due=host_interleave && !s->core.host_reasoning_disabled &&
+        s->host_delivery_due && !s->core.recurrent.recent_queue_work &&
+        !s->host_source_due && !s->host_burst_due;
+    const int outer_visit=delivery_due || feed_due || recent_due || extended_due || intent_due || gap_due;
     R2CIPreparedTickStatus rc;
     /* The recurrent owner already checks projection before using any
      * role. Probe here only when an outer lane can run before it. */
@@ -255,16 +274,65 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
         if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             s->ticks_until_intent=4;
+        if(host_interleave && out->extended_progress>0 && rc==R2_CI_PREPARED_TICK_PROGRESS)
+            s->host_delivery_left=2;
+        return out->status=rc;
+    }
+    /* Stage through the original finite pool only after all outer
+     * priorities and projection. One empty discovery round may precede
+     * the next stage. Each extra visit costs an ordinary recurrent turn. */
+    if(delivery_due) {
+        out->lane=R2_CI_PREPARED_SCHED_EXTENDED;
+        rc=r2_ci_prepared_scheduler_extended(p,s,read,native,yield,yield_ctx,out,0);
+        if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) {
+            if(idle_gap_probe) s->ticks_until_gap=0;
+        } else {
+            s->host_delivery_due=0;
+            if(rc==R2_CI_PREPARED_TICK_PROGRESS && out->extended_progress>0) s->host_delivery_left=2;
+            else if(rc!=R2_CI_PREPARED_TICK_IDLE || out->receipt) s->host_delivery_left=0;
+            else if(s->host_delivery_left) s->host_delivery_left--;
+        }
         return out->status=rc;
     }
     out->lane=R2_CI_PREPARED_SCHED_RECURRENT;
-    rc=r2_ci_prepared_recurrent_step(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,&out->recurrent);
+    /* All existing outer priorities have already had their opportunity.
+     * The extra visit still runs the recurrent projection preflight and
+     * the same bounded source owner, without consuming the ordinary cursor. */
+    R2CIRecurrent *r=&s->core.recurrent;
+    const int pending=!s->core.host_reasoning_disabled && r->selection.thread &&
+        r->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS;
+    if(host_interleave && !pending) s->host_source_due=s->host_burst_due=0;
+    const int extra_source=host_interleave && (s->host_source_due || s->host_burst_due) && pending &&
+        r->next!=R2_CI_RECURRENT_CONCEPT_SOURCE;
+    /* A saved continuation can earn one normal cursor discovery after
+     * ordinary service. Do not select a particular thread or rewind a page. */
+    const int discover=host_interleave && s->host_discovery_wait==2 &&
+        !s->core.host_reasoning_disabled && !r->selection.thread && r->concept_enabled &&
+        !r->recent_queue_work && r->next!=R2_CI_RECURRENT_CONCEPT &&
+        r->next!=R2_CI_RECURRENT_CONCEPT_SOURCE;
+    rc=r2_ci_prepared_recurrent_dispatch(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,
+        discover?2:extra_source,&out->recurrent);
+    if(discover && !out->recurrent.projection_only && rc!=R2_CI_PREPARED_TICK_YIELDED &&
+        rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->host_discovery_wait=0;
     if(out->recurrent.projection_only) {out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;}
     if(!outer_visit && out->recurrent.step.lane) s->observation.probes.projection_idle++;
     if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
     if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || rc==R2_CI_PREPARED_TICK_ERROR)
         return out->status=rc;
     R2CIRecurrentLane lane=out->recurrent.step.lane;
+    /* A real ordinary maintenance visit earns at most one extra source
+     * unit. A projection-only result or a yield never spends that credit.
+     * The original detached schedule and ordinary cursor stay unchanged. */
+    if(host_interleave) {
+        if(s->host_delivery_left && lane && lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
+            (rc==R2_CI_PREPARED_TICK_PROGRESS || rc==R2_CI_PREPARED_TICK_IDLE))
+            s->host_delivery_due=1;
+        if(lane==R2_CI_RECURRENT_CONCEPT_SOURCE) s->host_source_due=s->host_burst_due=0;
+        else if(lane==R2_CI_RECURRENT_MAINTENANCE && rc==R2_CI_PREPARED_TICK_PROGRESS &&
+            !s->core.host_reasoning_disabled && r->selection.thread &&
+            r->selection.result==R2_CI_CONCEPT_REFRESH_PROGRESS) s->host_source_due=1;
+    }
     if(lane==R2_CI_RECURRENT_SOURCE || (lane==R2_CI_RECURRENT_PROSPECTIVE && !s->core.source.attached))
         s->recent_due=s->core.source.attached || s->core.source.recent.id;
     if(!s->core.host_reasoning_disabled && lane==R2_CI_RECURRENT_MAINTENANCE) {
@@ -277,6 +345,13 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     if(s->ticks_until_intent) s->ticks_until_intent--;
     return out->status=rc;
 }
+
+/* Preserve the detached scheduler API and its original lane order. */
+static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedConnections *p,
+    R2CIPreparedScheduler *s,R2CIBoundsReader bounds,R2CISourceReader read,R2CISourceReader discovery,
+    void *native,int64_t now,unsigned feed_interval,size_t limit,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedSchedulerReport *out)
+{return r2_ci_prepared_scheduler_step_mode(p,s,bounds,read,discovery,native,now,feed_interval,limit,yield,yield_ctx,0,out);}
 
 /* Optional inference opportunities stay outside scheduler_step. The
  * serialized caller owns the returned input and the existing model.
@@ -357,6 +432,29 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
     if(recovery!=R2_CI_PREPARED_TICK_IDLE) return recovery;
     s->observation.probes.reasoning_projection_idle++;
     R2CIConceptContinuation continuation={0};
+    const int stage_candidate=v->extended.progress.session.start && !v->extended.next.ref &&
+        !v->extended.progress.gaps && !v->extended.progress.deferred;
+    const int host_build=host_policy && stage_candidate &&
+        v->extended.progress.done==v->extended.progress.session.total;
+    R2CIPreparedExtendedBuildStatus host_result=R2_CI_PREPARED_EXT_BUILD_WAIT;
+    if(host_build) {
+        /* A committed bounded audit/stage visit does not consume the
+         * model continuation. The build owner already authenticates
+         * the current cut, workspace binding, thread/version, pending
+         * decisions and current review in its own transaction.
+         * Do not open a second read-only preflight for that same unit.
+         * WAIT/OFFER and non-recovery errors still pass the original
+         * preflight before any model input or ordinary outcome. */
+        R2CIExtendedOffer offer={0};
+        host_result=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,
+            yield,yield_ctx,&offer);
+        if(host_result==R2_CI_PREPARED_EXT_BUILD_AUDIT || host_result==R2_CI_PREPARED_EXT_BUILD_STAGE) {
+            if(r2_ci_concept_preparation_rotate(v)) r2_ci_recurrent_release_concept(&s->core.recurrent);
+            return R2_CI_PREPARED_TICK_PROGRESS;
+        }
+        if(host_result==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
+        if(host_result==R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    }
     if(host_policy) {
         R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_preflight(p,s->core.quota,
             v->thread,v->version,&continuation);
@@ -370,9 +468,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
     /* The build owner independently verifies complete synthesis. The
        host must not collect a full reasoning plan just to check cadence.
        Keep detached callers' existing plan/offer gate. */
-    if(v->extended.progress.session.start && !v->extended.next.ref &&
-        !v->extended.progress.gaps && !v->extended.progress.deferred) {
-        int build=host_policy && v->extended.progress.done==v->extended.progress.session.total;
+    if(stage_candidate) {
+        int build=host_build;
         if(!host_policy) {
             R2CIReasoningInput metadata={0};
             R2CIPreparedReasoningPlan plan={.p=p,.quota=s->core.quota,.s=v,.input=&metadata};
@@ -386,12 +483,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
         }
         if(build) {
             R2CIExtendedOffer offer={0};
-            R2CIPreparedExtendedBuildStatus b=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
-            if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE) {
-                if(host_policy && r2_ci_concept_preparation_rotate(v))
-                    r2_ci_recurrent_release_concept(&s->core.recurrent);
+            R2CIPreparedExtendedBuildStatus b=host_policy?host_result:
+                r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
+            if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE)
                 return R2_CI_PREPARED_TICK_PROGRESS;
-            }
             if(b==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
             if(b==R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             if(b==R2_CI_PREPARED_EXT_BUILD_STALE || b==R2_CI_PREPARED_EXT_BUILD_ERROR) {

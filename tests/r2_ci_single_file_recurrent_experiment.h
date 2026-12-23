@@ -123,9 +123,10 @@ static inline int r2_ci_single_file_maintenance(sqlite3 *db,const R2CISingleFile
         out->attempted++;
         int n=-1;
         if(lane==R2_CI_LANE_DELIVERY) {
-            if(!r2_ci_single_file_begin_write(db,expected)) {
+            R2CISingleOwnedPrefix cut={0};
+            if(!r2_ci_single_file_begin_prefix(db,expected,&cut)) {
                 R2CIDeliveryFault fault={0};
-                n=r2_ci_delivery_step_using(db,db,&fault,r2_ci_single_file_index_layout,expected);
+                n=r2_ci_delivery_step_using(db,db,&fault,r2_ci_single_file_owned_prefix_layout,&cut);
                 if(r2_ci_single_file_finish_write(db,expected,n>=0)) n=-1;
                 if(n<0) out->delivery_fault=fault;
                 else if(n) out->delivery_steps++;

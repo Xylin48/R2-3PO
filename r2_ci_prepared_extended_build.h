@@ -1,6 +1,7 @@
 #ifndef R2_CI_PREPARED_EXTENDED_BUILD_H
 #define R2_CI_PREPARED_EXTENDED_BUILD_H
 #include "r2_ci_prepared_extended_transfer.h"
+#include "r2_ci_prepared_read.h"
 
 /* Pre-decision audit, stage and offer owner. This is not model selection:
  * no native read, inference, decision receipt or result write occurs.
@@ -47,10 +48,15 @@ static inline int r2_ci_prepared_extended_build_authorize(void *context,int acti
     g->denied=1;return SQLITE_DENY;
 }
 
-static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_tx(R2CIPreparedConnections *p,
-    int64_t thread,int64_t version,R2CIExtendedOffer *offer)
+/* Experiment: only the owner below can supply its protected current-cut witness. */
+static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scoped_tx(R2CIPreparedConnections *p,
+    int64_t thread,int64_t version,R2CIExtendedOffer *offer,const R2CIPreparedKnowledgeReadCut *cut)
 {
     sqlite3 *work=p->work,*knowledge=p->knowledge;
+    if(cut && (cut->manifest!=&p->manifest || cut->source!=p->episodic ||
+        !r2_ci_prepared_knowledge_read_bound(knowledge,cut))) return R2_CI_PREPARED_EXT_BUILD_ERROR;
+    R2CIIndexBinding layout=cut?r2_ci_prepared_knowledge_read_bound:r2_ci_prepared_knowledge_bound_tx;
+    const void *expected=cut?(const void *)cut:(const void *)&p->manifest;
     R2CICoordinator binding=r2_ci_prepared_extended_binding(&p->manifest);
     R2CIIndexTokens tokens={.target=binding.target,.journal=binding.journal};
     unsigned char placement[32];memcpy(placement,p->manifest.placement,16);
@@ -63,11 +69,11 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_tx(R
     n=r2_ci_decision_thread_pending_query(work,thread);
     if(n) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     n=r2_ci_concept_review_owned_tx(knowledge,continuation.saved.candidate,&continuation.current,
-        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens);
+        layout,expected,&tokens);
     if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     int advanced=0;
     R2CIExtendedAuditResult audit=r2_ci_extended_audit_durable_owned_tx(work,knowledge,&binding,thread,version,
-        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&advanced);
+        layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&advanced);
     if(audit==R2_CI_EXT_AUDIT_STALE) return R2_CI_PREPARED_EXT_BUILD_STALE;
     if(audit==R2_CI_EXT_AUDIT_INCOMPLETE) return R2_CI_PREPARED_EXT_BUILD_WAIT;
     if(audit!=R2_CI_EXT_AUDIT_PROGRESS && audit!=R2_CI_EXT_AUDIT_COMPLETE) return R2_CI_PREPARED_EXT_BUILD_ERROR;
@@ -75,7 +81,7 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_tx(R
     if(audit!=R2_CI_EXT_AUDIT_COMPLETE) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     R2CIExtendedManifestExport e={0};
     n=r2_ci_extended_manifest_export_owned_tx(work,knowledge,&binding,thread,version,
-        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&e);
+        layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,&e);
     if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     n=r2_ci_extended_decision_after_synthesis_tx(work,&e.header);
     if(n) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
@@ -99,9 +105,14 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_tx(R
     if(n<0) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(n==1) return R2_CI_PREPARED_EXT_BUILD_STAGE;
     n=r2_ci_extended_offer_owned_tx(work,knowledge,&binding,thread,version,&continuation.current,
-        r2_ci_prepared_knowledge_bound_tx,&p->manifest,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,offer);
+        layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,offer);
     return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:n==1?R2_CI_PREPARED_EXT_BUILD_OFFER:R2_CI_PREPARED_EXT_BUILD_WAIT;
 }
+
+/* Preserve the original unscoped predicate for direct callers. */
+static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_tx(R2CIPreparedConnections *p,
+    int64_t thread,int64_t version,R2CIExtendedOffer *offer)
+{return r2_ci_prepared_extended_build_scoped_tx(p,thread,version,offer,NULL);}
 
 /* Source writer reservation -> current knowledge read -> independent
  * workspace writer. No workspace cursor or thread version changes.
@@ -137,7 +148,10 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
     if(sqlite3_set_authorizer(work,r2_ci_prepared_extended_build_authorize,&wg)!=SQLITE_OK) goto done;
     wi=1;
     sqlite3_int64 changes=sqlite3_total_changes64(work);
-    R2CIPreparedExtendedBuildStatus n=r2_ci_prepared_extended_build_tx(p,thread,version,&offer);
+    R2CIPreparedKnowledgeReadCut cut={source,knowledge,&p->manifest,
+        sqlite3_total_changes64(source),sqlite3_total_changes64(knowledge)};
+    R2CIPreparedExtendedBuildStatus n=r2_ci_prepared_extended_build_scoped_tx(p,thread,version,&offer,&cut);
+    if(!r2_ci_prepared_knowledge_read_bound(knowledge,&cut)) goto done;
     if(sqlite3_set_authorizer(work,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}
     wi=0;
     if(sqlite3_set_authorizer(knowledge,NULL,NULL)!=SQLITE_OK) {cleanup=1;goto done;}

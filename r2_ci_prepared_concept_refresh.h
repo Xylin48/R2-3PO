@@ -154,6 +154,28 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_step(R2CIPrepared
     r->observations[r->next++]=observed;
     return r->next==r->sources.count?R2_CI_PREPARED_CONCEPT_COMPLETE:R2_CI_PREPARED_CONCEPT_PROGRESS;
 }
+/* Native reread and exact revision comparison shared by both checked
+ * payload entry points. This internal observation does not authenticate
+ * the selection or review by itself; callers keep the page private until
+ * their final current-cut check succeeds. */
+static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_payload_observe(R2CIPreparedConnections *p,
+    const R2CIConceptRefresh *r,size_t position,R2CISourceReader read,void *context,R2EvidenceScopedPage *out)
+{
+    if(!out) return R2_CI_PREPARED_CONCEPT_ERROR;
+    *out=(R2EvidenceScopedPage){0};
+    if(!read || !r2_ci_prepared_concept_bound(p,r) || position>=r->sources.count)
+        return R2_CI_PREPARED_CONCEPT_ERROR;
+    const R2CIConceptObservation *old=&r->observations[position];
+    if(!old->exact_observation || old->status!=R2_CI_RESOLVED) return R2_CI_PREPARED_CONCEPT_UNAVAILABLE;
+    R2CIPreparedEvidence observed={0};R2EvidenceScopedPage page={0};
+    R2CIPreparedConceptStatus s=r2_ci_prepared_concept_evidence_status(r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&r->sources.sources[position].key,read,context,0,&observed,&page));
+    if(s!=R2_CI_PREPARED_CONCEPT_PROGRESS) goto done;
+    if(observed.resolution!=R2_CI_RESOLVED || !observed.has_revision) {s=R2_CI_PREPARED_CONCEPT_UNAVAILABLE;goto done;}
+    if(!r2_ci_revision_matches(&old->receipt,&observed.revision)) {s=R2_CI_PREPARED_CONCEPT_RETRY;goto done;}
+    *out=page;page=(R2EvidenceScopedPage){0};s=R2_CI_PREPARED_CONCEPT_COMPLETE;
+done:
+    r2_evidence_scoped_release(&page);return s;
+}
 /* Resolve only an exact selected source, between two current-cut
  * inventory checks. A changed revision or review releases the page
  * instead of supplying old text to an inference consumer. */
@@ -163,19 +185,14 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_payload(R2CIPrepa
 {
     if(!out) return R2_CI_PREPARED_CONCEPT_ERROR;
     *out=(R2EvidenceScopedPage){0};
-    if(!review || !read || !r2_ci_prepared_concept_bound(p,r) || position>=r->sources.count)
-        return R2_CI_PREPARED_CONCEPT_ERROR;
+    if(!review || !read || !r2_ci_prepared_concept_bound(p,r) || position>=r->sources.count) return R2_CI_PREPARED_CONCEPT_ERROR;
     R2CIConceptReview current={0};
     R2CIPreparedConceptStatus s=r2_ci_prepared_concept_finish(p,r,&current);
     if(s!=R2_CI_PREPARED_CONCEPT_COMPLETE) return s;
     if(!r2_ci_concept_same(review,&current)) return R2_CI_PREPARED_CONCEPT_RETRY;
-    const R2CIConceptObservation *old=&r->observations[position];
-    if(!old->exact_observation || old->status!=R2_CI_RESOLVED) return R2_CI_PREPARED_CONCEPT_UNAVAILABLE;
-    R2CIPreparedEvidence observed={0};R2EvidenceScopedPage page={0};
-    s=r2_ci_prepared_concept_evidence_status(r2_ci_prepared_evidence_observe_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&r->sources.sources[position].key,read,context,0,&observed,&page));
-    if(s!=R2_CI_PREPARED_CONCEPT_PROGRESS) goto done;
-    if(observed.resolution!=R2_CI_RESOLVED || !observed.has_revision) {s=R2_CI_PREPARED_CONCEPT_UNAVAILABLE;goto done;}
-    if(!r2_ci_revision_matches(&old->receipt,&observed.revision)) {s=R2_CI_PREPARED_CONCEPT_RETRY;goto done;}
+    R2EvidenceScopedPage page={0};
+    s=r2_ci_prepared_concept_payload_observe(p,r,position,read,context,&page);
+    if(s!=R2_CI_PREPARED_CONCEPT_COMPLETE) goto done;
     s=r2_ci_prepared_concept_finish(p,r,&current);
     if(s!=R2_CI_PREPARED_CONCEPT_COMPLETE) goto done;
     if(!r2_ci_concept_same(review,&current)) {s=R2_CI_PREPARED_CONCEPT_RETRY;goto done;}

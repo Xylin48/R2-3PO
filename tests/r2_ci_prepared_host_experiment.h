@@ -5,6 +5,7 @@
 #endif
 #include "r2_ci_prepared_scheduler.h"
 #include "r2_ci_prepared_turn_context.h"
+#include "r2_ci_host_delivery_fence.h"
 
 /* Included only by the original host's offline fixture build, after its
  * native readers, model gate, priority callback and context budget functions.
@@ -18,6 +19,9 @@ typedef struct {
     R2SQLiteProfile profiles[4];
     int reasoning,attempted,formation_first,maintenance_due;
     int recovery_pause; /* one scheduler slice, not a durable recovery state */
+    R2CIHostDeliveryFence delivery_fence;
+    unsigned source_left;
+    int source_burst_interrupted; /* worker-owned cancellation before next locked visit */
     unsigned extended_slices_left;
     uint64_t last_attempt,steps,progress,blocked,yielded,optional,model_attempts;
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
@@ -255,7 +259,10 @@ static int r2_prepared_host_reasoning_tick_impl(R2PreparedHostExperiment *h,uint
             h->recovery_pause=1;
         if(rc==R2_CI_PREPARED_REASON_SAVE_COMMITTED) {
             metric->accepted++;
-            if(r2_cognitive_extended_review_continues(&in,&saved)) h->extended_slices_left=R2_CI_TICK_MAX;
+            if(r2_cognitive_extended_review_continues(&in,&saved)) {
+                h->extended_slices_left=R2_CI_TICK_MAX;
+                h->scheduler.host_discovery_wait=1;
+            }
             fprintf(stderr,"[R2 Cognitive] Concept thread %" PRId64 " checkpoint %" PRId64 " committed.\n",saved.id,saved.version);
         } else fprintf(stderr,"[R2 Cognitive] Prepared concept reasoning checkpoint not committed (result %d).\n",(int)rc);
     }
@@ -309,13 +316,26 @@ static unsigned r2_prepared_host_metrics_lane(const R2CIPreparedSchedulerReport 
     }
 }
 
+static void r2_prepared_host_cancel_source_burst_locked(R2PreparedHostExperiment *h)
+{
+    h->source_left=0;
+    h->scheduler.host_burst_due=0;
+    h->source_burst_interrupted=0;
+}
+
 static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2PreparedHostExperiment *h=&prepared_host;
-    if(!atomic_load(&cognitive_context_ready)) return R2_CI_IDLE_PAUSE_MS;
-    if(r2_cognitive_scheduler_yield(NULL)) {h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;}
+    if(!atomic_load(&cognitive_context_ready)) {
+        h->source_burst_interrupted=1;return R2_CI_IDLE_PAUSE_MS;
+    }
+    if(r2_cognitive_scheduler_yield(NULL)) {
+        h->source_burst_interrupted=1;h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;
+    }
     pthread_mutex_lock(&prepared_host_lock);
+    if(h->source_burst_interrupted) r2_prepared_host_cancel_source_burst_locked(h);
     int ready=r2_prepared_host_ready_locked();
+    if(!ready) r2_prepared_host_cancel_source_burst_locked(h);
     pthread_mutex_unlock(&prepared_host_lock);
     if(!ready) return R2_CI_IDLE_PAUSE_MS;
     h->recovery_pause=0;
@@ -339,11 +359,13 @@ static unsigned r2_layout_host_tick(uint64_t now)
          * before another optional attempt. Do not count this as a
          * recurrent blocked unit: no recurrent step ran. */
         h->maintenance_due=1;
+        h->source_burst_interrupted=1;
         const uint64_t finished=r2_log_elapsed_ms();
         if(finished>=started) h->work_ms+=finished-started;
         return R2_CI_IDLE_PAUSE_MS;
     }
     if(r2_cognitive_scheduler_yield(NULL)) {
+        h->source_burst_interrupted=1;
         h->foreground_skips++;
         const uint64_t finished=r2_log_elapsed_ms();
         if(finished>=started) h->work_ms+=finished-started;
@@ -356,19 +378,50 @@ static unsigned r2_layout_host_tick(uint64_t now)
         R2CIPreparedSchedulerReport report={0};
         pthread_mutex_lock(&prepared_host_lock);
         if(!r2_prepared_host_ready_locked() || r2_cognitive_scheduler_yield(NULL)) {
+            r2_prepared_host_cancel_source_burst_locked(h);
             pthread_mutex_unlock(&prepared_host_lock);interrupted=1;break;
         }
+        /* Clear both the issued burst and its remainder before the owner
+         * checks outer lanes. A successful recent visit can change the debt
+         * flags again before the post-dispatch accounting runs. */
+        if(!h->scheduler.core.source.recent.id ||
+            h->scheduler.core.source.recent.after!=h->scheduler.core.source.recent.through ||
+            h->scheduler.core.recurrent.recent_queue_work ||
+            !r2_ci_concept_source_pending(&h->scheduler.core.recurrent.selection))
+            r2_prepared_host_cancel_source_burst_locked(h);
         backlog=r2_prepared_host_backlog_locked(h);
         h->scheduler.core.recurrent.pair_maintenance=backlog;
-        R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step(&h->placement,&h->scheduler,
+        R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step_mode(&h->placement,&h->scheduler,
             r2_cognitive_scheduler_bounds,r2_ci_owner_reader,r2_cognitive_turn_discovery,NULL,
-            (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,&report);
+            (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,h->reasoning,&report);
         if(!r2_ci_prepared_aux_connections(&h->placement))
             status=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(report.extended_progress) h->extended_slices_left=report.extended_progress>0?R2_CI_TICK_MAX:0;
         if(status!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED)
             backlog=r2_prepared_host_backlog_locked(h);
         source_pending=r2_ci_concept_source_pending(&h->scheduler.core.recurrent.selection);
+        /* Only ordinary progress can open a new bounded run. An
+         * outer visit is separate from the ordinary rotation. */
+        if(report.source.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
+        const int ordinary=report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+            report.recurrent.step.lane && report.recurrent.step.lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
+            (status==R2_CI_PREPARED_TICK_IDLE || status==R2_CI_PREPARED_TICK_PROGRESS);
+        const int progress=report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+            report.recurrent.step.lane==R2_CI_RECURRENT_CONCEPT_SOURCE &&
+            status==R2_CI_PREPARED_TICK_PROGRESS;
+        const int debt=!h->scheduler.core.source.recent.id || h->scheduler.core.source.recent.after!=h->scheduler.core.source.recent.through ||
+            h->scheduler.core.recurrent.recent_queue_work || r2_cognitive_scheduler_yield(NULL);
+        const int clear=ordinary && (source_pending || h->scheduler.host_discovery_wait) && !debt &&
+            r2_ci_host_delivery_clear(h->placement.queue,&h->delivery_fence,
+                h->scheduler.core.source.recent.after,h->scheduler.core.source.recent.through,h->scheduler.core.recurrent.recent_queue_work);
+        const int outer=report.lane!=R2_CI_PREPARED_SCHED_RECURRENT &&
+            (status==R2_CI_PREPARED_TICK_IDLE || status==R2_CI_PREPARED_TICK_PROGRESS);
+        if(debt || source_pending || (ordinary && report.recurrent.step.lane==R2_CI_RECURRENT_CONCEPT))
+            h->scheduler.host_discovery_wait=0;
+        else if(clear && h->scheduler.host_discovery_wait==1)
+            h->scheduler.host_discovery_wait=2;
+        r2_ci_host_split_source_credit(&h->source_left,&h->scheduler.host_burst_due,
+            source_pending,progress,clear,outer,debt);
         h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
