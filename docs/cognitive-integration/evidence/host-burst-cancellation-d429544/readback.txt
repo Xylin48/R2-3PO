@@ -1,0 +1,26 @@
+Prepared-host bounded burst cancellation — independently executed focused reproduction and fixture
+Date 2026-12-22 (Eastern)
+Original experimental source 038c302f1c0b4ac2ce96c93ce1d6590654eade30
+Corrected experimental source d429544866d7a790544c06861040c7df4d50bae9
+Environment: Linux 6.18.64 x86_64; cc (Debian 14.2.0-19) 14.2.0; SQLite pkg-config 3.46.1. Disposable local directory, no R2 host or native data.
+Exact candidate header Git blob 2955b94b8f0213c513ce3b8ac9c7bc820f37f9fc
+Exact candidate fixture Git blob c5943556fbfa4b5b805b00031723fe41117d323e
+Exact original header Git blob d503093d5aa68d8577b8bf5ac2509ccbe6459af1 (save original as original_fence.h for reproduction)
+Reproduce source Git blob 3b940b471d27dc6a38abfc6f18f57c39ccac1f9b, SHA256 bb81b34654b1c0c84a1ed080775b12a55daa6afe7befb8c889c99462812a04ea
+Commands:
+cc -Wall -Wextra -Werror cognitive_host_delivery_fence.c -lsqlite3 -o fence
+./fence
+ordinary exit 0 (no output)
+cc -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer cognitive_host_delivery_fence.c -lsqlite3 -o fence-san
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./fence-san
+sanitizer exit 0 (no output)
+cc -Wall -Wextra -Werror reproduce.c -lsqlite3 -o reproduce
+./reproduce
+earned: left=7 due=1
+after observed debt: left=0 due=1
+reproduction exit 0 (observed defect)
+Binary hashes at execution (not retained in repository):
+1d36824d61b54a00fe12bf498a573dd51b6ed1b9966c816fcd1f2cf013df4026 fence 20808 bytes
+73725e32884bd64febaccb499c9117b206d32b5eb8978383cc00535ca8c0a65e fence-san 53880 bytes
+dbf71cec661473678c6b9cae4477804b08159107533f843d2c12b8d4967f83fe reproduce 16400 bytes
+Scope: actual helper execution, not full scheduler, prepared host, original matched matrix, or performance/acceptance result. The reproduction intentionally asserts the old defect and mirrors the exact old caller conditional. Its zero exit is evidence of that defect, not of old correctness.
