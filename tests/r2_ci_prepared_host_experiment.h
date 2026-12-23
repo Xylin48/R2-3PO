@@ -326,7 +326,9 @@ static void r2_prepared_host_cancel_source_burst_locked(R2PreparedHostExperiment
 static unsigned r2_layout_host_tick(uint64_t now)
 {
     R2PreparedHostExperiment *h=&prepared_host;
-    if(!atomic_load(&cognitive_context_ready)) return R2_CI_IDLE_PAUSE_MS;
+    if(!atomic_load(&cognitive_context_ready)) {
+        h->source_burst_interrupted=1;return R2_CI_IDLE_PAUSE_MS;
+    }
     if(r2_cognitive_scheduler_yield(NULL)) {
         h->source_burst_interrupted=1;h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;
     }
@@ -379,6 +381,14 @@ static unsigned r2_layout_host_tick(uint64_t now)
             r2_prepared_host_cancel_source_burst_locked(h);
             pthread_mutex_unlock(&prepared_host_lock);interrupted=1;break;
         }
+        /* Clear both the issued burst and its remainder before the owner
+         * checks outer lanes. A successful recent visit can change the debt
+         * flags again before the post-dispatch accounting runs. */
+        if(!h->scheduler.core.source.recent.id ||
+            h->scheduler.core.source.recent.after!=h->scheduler.core.source.recent.through ||
+            h->scheduler.core.recurrent.recent_queue_work ||
+            !r2_ci_concept_source_pending(&h->scheduler.core.recurrent.selection))
+            r2_prepared_host_cancel_source_burst_locked(h);
         backlog=r2_prepared_host_backlog_locked(h);
         h->scheduler.core.recurrent.pair_maintenance=backlog;
         R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step_mode(&h->placement,&h->scheduler,
