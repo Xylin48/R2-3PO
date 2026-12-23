@@ -1,10 +1,14 @@
 # R2-3PO Phase G — full continuation handoff
 
-**December 23, 2026 · America/New_York**  
+**December 23, 2026 · America/New_York**
 Xylin48/R2-3PO · `phase-g/migration-resource-evaluation-2026-12-13`
 
-**First reconcile deferred run 51358143383/158671011640 and full-run evidence retention 51361023871/158681026440.** Full original 51349289176 is locally independently reconciled; no additional original credit. Resolve live ref; record parent `091f77a2d120313dc7e471d89dec8b4fe1ed6b47`. Individual40/42, matched36/42, G08/G11 open. Candidate b6acd remains isolated.
+**First reconcile deferred 51358143383/job158671011640.** Original full 51349289176 and retention 51361023871 now reconciled; development record parent `e4d8226de96b827cc7a38daddf1bc874dbad3b3b`; resolve live branch tip. Individual40/42, matched36/42; G08/G11 open.
 
+## December 23, 2026 — Full original retention completed
+Retention run 51361023871/job158681026440 completed; evidence branch tip 3e6e58cf121b39104478102c39c3060a99e15e66. Readback exit0, actual local-comparison receipt identical-to-local. Exact retained matrix ZIP blob c9fe1cede0cc4455d6d0ed24fc57cf02d1aa607e, compile ZIP blob 25053ae50cb3ce437ba378be1c6e1d70d97db146, local/readback JSON blob 8287be5cd3525f57721e5f0832ed642dcad25f00, reader log 7bcbe1b2a80e170d9a355f4acc9cf76b93e99341 all verified and copied to active development tree under docs/cognitive-integration/evidence/continuation-51349289176/. Full run now independently reconciled AND durably retained, superseding pending-retention language below. Original failure unchanged. Deferred original 51358143383/job158671011640 last observed in_progress, step 4, artifact IDs none. Reconcile that existing job first and continue substantive original G08/G11 work; no duplicate run. Historical coverage 40/42 individual, 36/42 matched, no new original credit.
+
+---
 ## December 23, 2026 — Full matrix independently reconciled; in-read workspace fork regression; G11 recorded budget audit
 
 Entry development HEAD 091f77a2d120313dc7e471d89dec8b4fe1ed6b47; active promoted source unchanged 34fc387a2a8d2f048326b73cb8ce5cee4de3800c. No source changes or promotions this turn. Original G08/G11 criteria, frozen comparator and historical coverage unchanged. Resolve live branch again before editing.
