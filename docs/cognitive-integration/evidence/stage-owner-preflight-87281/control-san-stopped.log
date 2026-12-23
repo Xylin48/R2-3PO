@@ -1,0 +1,6 @@
+recovered projection groups=2
+stale read-begin=1 write-begin=0 changes=0
+stage-frame read-begin=1 write-begin=1 changes=5
+stage-frame read-begin=1 write-begin=1 changes=5
+stage-frame read-begin=1 write-begin=1 changes=5
+verify-frame read-begin=1 write-begin=1 changes=1
