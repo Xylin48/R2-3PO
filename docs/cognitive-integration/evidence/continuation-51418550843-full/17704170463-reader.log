@@ -1,0 +1,4 @@
+{'ci_concept_reasoning': 82, 'ci_extended_assessment': 53, 'ci_extended_synthesis': 27, 'ci_extended_deferred_v1': 0, 'ci_extended_decision_v1': 1, 'ci_extended_result_v1': 1, 'ci_extended_delivery_source_v1': 53} 2 4232 263
+{'ci_concept_reasoning': 77, 'ci_extended_assessment': 53, 'ci_extended_synthesis': 24, 'ci_extended_deferred_v1': 0, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 248
+assert len(synthesis) == PAGES
+{'ci_concept_reasoning': 82, 'ci_extended_assessment': 53, 'ci_extended_synthesis': 27, 'ci_extended_deferred_v1': 0, 'ci_extended_decision_v1': 1, 'ci_extended_result_v1': 1, 'ci_extended_delivery_source_v1': 53} 2 4232 263
