@@ -1,0 +1,64 @@
+name: Retain original full review 51398951073 and pinned independent reader
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-51398951073-full.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate and retain both original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          source=afc0674973b48162e957ed3d2c5e90203be9fdbc
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-51398951073-full"
+          mkdir -p "$dest/raw"
+          cd "$dest"
+          while read -r id name size sha member inner; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$id-original-metadata.json"
+            jq -e --arg sha "sha256:$sha" --argjson size "$size" --arg name "$name" '.digest==$sha and .size_in_bytes==$size and .name==$name and .workflow_run.id==51398951073 and .workflow_run.head_sha=="71aff6935b4717dd425dcc18622c8a2d8f87e4ec"' "$id-original-metadata.json"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "raw/$id.zip"
+            test "$(stat -c %s "raw/$id.zip")" = "$size"
+            printf '%s  %s\n' "$sha" "raw/$id.zip" | sha256sum -c -
+            unzip -tq "raw/$id.zip"
+            test "$(unzip -p "raw/$id.zip" "$member" | sha256sum | cut -d' ' -f1)" = "$inner"
+          done <<'ARTIFACTS'
+          17694842010 matched-full-review-san 9262985 2f7abde2f5706421e32a7a67850c328bd4aefc05eccc3ed898e6d9698fdb2565 matched.tar.xz af3439869eff568572b0d91c318f12e10df0ab1e75693dd71e374654e3ae0486
+          17695475022 strict-reconciled-compile-full-review-san 713 4683edbb67b0dc790d0217b108e751c87234c7567a879a0df7ee2bb9d1da364c compile-checks.tar.xz cf821c6f6671ee91d748032ca79e83ae4dd706bac6cbd7c8771292d425bc4977
+          ARTIFACTS
+          test "$(git hash-object raw/17694842010.zip)" = 91c0d4778562858f458137e3b4034feb4a447fdc
+          test "$(git hash-object raw/17695475022.zip)" = eab8c728968dc7e20d2f4b2376039974e89b5823
+          git fetch origin "$source" 091f77a2d120313dc7e471d89dec8b4fe1ed6b47
+          git worktree add --detach "$RUNNER_TEMP/source" "$source"
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          git show 091f77a2d120313dc7e471d89dec8b4fe1ed6b47:docs/cognitive-integration/evidence/continuation-51211308674/verify-matrix.py > verify-matrix.py
+          test "$(git hash-object verify-matrix.py)" = 6510940cd7f79598139cc06935851252a42c3c07
+          jq -n --arg source "$source" '{id:17694842010,job:158812917334,scenario:"full-review",size:9262985,sha:"2f7abde2f5706421e32a7a67850c328bd4aefc05eccc3ed898e6d9698fdb2565",source:$source,san:true,exit:1}' > 17694842010.json
+          unset PYTHONOPTIMIZE
+          export PYTHONPATH="$RUNNER_TEMP/source/tests:$RUNNER_TEMP/source/tools"
+          set +e
+          python3 -B verify-matrix.py 17694842010.json > 17694842010-reader.log 2>&1
+          status=$?
+          set -e
+          printf '%s\n' "$status" > 17694842010-reader-exit.txt
+          # A difference or verifier rejection is evidence, not reason to discard the raw archives.
+          if [[ -f 17694842010-readback.json ]]; then
+            sha256sum 17694842010-readback.json > 17694842010-readback.sha256
+          fi
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original 51398951073 compile and full matrix evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
