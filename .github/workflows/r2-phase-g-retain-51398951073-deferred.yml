@@ -1,0 +1,64 @@
+name: Retain original deferred review 51398951073 and pinned independent reader
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-51398951073-deferred.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate and retain both original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          source=afc0674973b48162e957ed3d2c5e90203be9fdbc
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-51398951073-deferred"
+          mkdir -p "$dest/raw"
+          cd "$dest"
+          while read -r id name size sha member inner; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$id-original-metadata.json"
+            jq -e --arg sha "sha256:$sha" --argjson size "$size" --arg name "$name" '.digest==$sha and .size_in_bytes==$size and .name==$name and .workflow_run.id==51398951073 and .workflow_run.head_sha=="71aff6935b4717dd425dcc18622c8a2d8f87e4ec"' "$id-original-metadata.json"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "raw/$id.zip"
+            test "$(stat -c %s "raw/$id.zip")" = "$size"
+            printf '%s  %s\n' "$sha" "raw/$id.zip" | sha256sum -c -
+            unzip -tq "raw/$id.zip"
+            test "$(unzip -p "raw/$id.zip" "$member" | sha256sum | cut -d' ' -f1)" = "$inner"
+          done <<'ARTIFACTS'
+          17695059335 matched-deferred-review-san 8869556 2b9ec26c347fd17c738d17ee2313ba0060a3c331cac328412689c28870af37bc matched.tar.xz 45ccdfda0b50a2e23abc14900cff9b9ff1fca3dbdd25dcebd79d2777abfad2b7
+          17695172383 strict-reconciled-compile-deferred-review-san 713 9407b9e8f335483f1531d2fcd2f3955ea5d2dd6c927c81db6fb1d75f8aef4292 compile-checks.tar.xz ccafdd9b19e52549ead2ae32df7336da07e028f21b091143445b113258653d65
+          ARTIFACTS
+          test "$(git hash-object raw/17695059335.zip)" = 20f27f63f56845b64b3619d08456a84850de09d6
+          test "$(git hash-object raw/17695172383.zip)" = 95c176e912dce4eb50191322eaa02420edd5bebb
+          git fetch origin "$source" 091f77a2d120313dc7e471d89dec8b4fe1ed6b47
+          git worktree add --detach "$RUNNER_TEMP/source" "$source"
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          git show 091f77a2d120313dc7e471d89dec8b4fe1ed6b47:docs/cognitive-integration/evidence/continuation-51211308674/verify-matrix.py > verify-matrix.py
+          test "$(git hash-object verify-matrix.py)" = 6510940cd7f79598139cc06935851252a42c3c07
+          jq -n --arg source "$source" '{id:17695059335,job:158812918099,scenario:"deferred-review",size:8869556,sha:"2b9ec26c347fd17c738d17ee2313ba0060a3c331cac328412689c28870af37bc",source:$source,san:true,exit:1}' > 17695059335.json
+          unset PYTHONOPTIMIZE
+          export PYTHONPATH="$RUNNER_TEMP/source/tests:$RUNNER_TEMP/source/tools"
+          set +e
+          python3 -B verify-matrix.py 17695059335.json > 17695059335-reader.log 2>&1
+          status=$?
+          set -e
+          printf '%s\n' "$status" > 17695059335-reader-exit.txt
+          # A difference or verifier rejection is evidence, not reason to discard the raw archives.
+          if [[ -f 17695059335-readback.json ]]; then
+            sha256sum 17695059335-readback.json > 17695059335-readback.sha256
+          fi
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original 51398951073 compile and deferred matrix evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
