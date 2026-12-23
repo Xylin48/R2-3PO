@@ -432,6 +432,29 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
     if(recovery!=R2_CI_PREPARED_TICK_IDLE) return recovery;
     s->observation.probes.reasoning_projection_idle++;
     R2CIConceptContinuation continuation={0};
+    const int stage_candidate=v->extended.progress.session.start && !v->extended.next.ref &&
+        !v->extended.progress.gaps && !v->extended.progress.deferred;
+    const int host_build=host_policy && stage_candidate &&
+        v->extended.progress.done==v->extended.progress.session.total;
+    R2CIPreparedExtendedBuildStatus host_result=R2_CI_PREPARED_EXT_BUILD_WAIT;
+    if(host_build) {
+        /* A committed bounded audit/stage visit does not consume the
+         * model continuation. The build owner already authenticates
+         * the current cut, workspace binding, thread/version, pending
+         * decisions and current review in its own transaction.
+         * Do not open a second read-only preflight for that same unit.
+         * WAIT/OFFER and non-recovery errors still pass the original
+         * preflight before any model input or ordinary outcome. */
+        R2CIExtendedOffer offer={0};
+        host_result=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,
+            yield,yield_ctx,&offer);
+        if(host_result==R2_CI_PREPARED_EXT_BUILD_AUDIT || host_result==R2_CI_PREPARED_EXT_BUILD_STAGE) {
+            if(r2_ci_concept_preparation_rotate(v)) r2_ci_recurrent_release_concept(&s->core.recurrent);
+            return R2_CI_PREPARED_TICK_PROGRESS;
+        }
+        if(host_result==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
+        if(host_result==R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+    }
     if(host_policy) {
         R2CIPreparedReasonInputStatus checked=r2_ci_prepared_reasoning_preflight(p,s->core.quota,
             v->thread,v->version,&continuation);
@@ -445,9 +468,8 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
     /* The build owner independently verifies complete synthesis. The
        host must not collect a full reasoning plan just to check cadence.
        Keep detached callers' existing plan/offer gate. */
-    if(v->extended.progress.session.start && !v->extended.next.ref &&
-        !v->extended.progress.gaps && !v->extended.progress.deferred) {
-        int build=host_policy && v->extended.progress.done==v->extended.progress.session.total;
+    if(stage_candidate) {
+        int build=host_build;
         if(!host_policy) {
             R2CIReasoningInput metadata={0};
             R2CIPreparedReasoningPlan plan={.p=p,.quota=s->core.quota,.s=v,.input=&metadata};
@@ -461,12 +483,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
         }
         if(build) {
             R2CIExtendedOffer offer={0};
-            R2CIPreparedExtendedBuildStatus b=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
-            if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE) {
-                if(host_policy && r2_ci_concept_preparation_rotate(v))
-                    r2_ci_recurrent_release_concept(&s->core.recurrent);
+            R2CIPreparedExtendedBuildStatus b=host_policy?host_result:
+                r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,yield,yield_ctx,&offer);
+            if(b==R2_CI_PREPARED_EXT_BUILD_AUDIT || b==R2_CI_PREPARED_EXT_BUILD_STAGE)
                 return R2_CI_PREPARED_TICK_PROGRESS;
-            }
             if(b==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;
             if(b==R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             if(b==R2_CI_PREPARED_EXT_BUILD_STALE || b==R2_CI_PREPARED_EXT_BUILD_ERROR) {
