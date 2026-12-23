@@ -17,14 +17,7 @@ typedef struct {
     size_t quota[5];
     int ready;
     uint64_t projection_idle_probes;
-    static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step_mode(R2CIPreparedConnections *p,
-    R2CIPreparedRecurrent *s,R2CISourceReader read,R2CISourceReader discovery,void *native,
-    int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,int extra_source,R2CIPreparedRecurrentReport *out)
-{
-    return r2_ci_prepared_recurrent_dispatch(p,s,read,discovery,native,now,limit,yield,yield_ctx,
-        extra_source==0 || extra_source==1?extra_source:-1,out);
-}
-/* Detached callers default to enabled; only the original-host
+    /* Detached callers default to enabled; only the original-host
        adapter applies its explicit runtime reasoning opt-in. */
     int host_reasoning_disabled;
 } R2CIPreparedRecurrent;
@@ -321,6 +314,13 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_dispatch(R2CIPrepa
         if(!extra_source && r->next==lane) r->next=r2_ci_prepared_recurrent_next(s);
     }
     return rc;
+}
+static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_step_mode(R2CIPreparedConnections *p,
+    R2CIPreparedRecurrent *s,R2CISourceReader read,R2CISourceReader discovery,void *native,
+    int64_t now,size_t limit,R2CIYield yield,void *yield_ctx,int extra_source,R2CIPreparedRecurrentReport *out)
+{
+    return r2_ci_prepared_recurrent_dispatch(p,s,read,discovery,native,now,limit,yield,yield_ctx,
+        extra_source==0 || extra_source==1?extra_source:-1,out);
 }
 /* Detached callers retain exactly the ordinary rotation. An extra
  * source unit is selected only by the opted-in host scheduler. */
