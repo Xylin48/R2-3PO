@@ -1,0 +1,6 @@
+{'ci_concept_reasoning': 101, 'ci_extended_assessment': 99, 'ci_extended_synthesis': 0, 'ci_extended_deferred_v1': 1, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 275
+assert db.execute("SELECT count(*) FROM ci_extended_assessment WHERE thread=?", (thread,)).fetchone() == (2*ROOTS-1,)
+{'ci_concept_reasoning': 75, 'ci_extended_assessment': 73, 'ci_extended_synthesis': 0, 'ci_extended_deferred_v1': 1, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 246
+assert db.execute("SELECT count(*) FROM ci_extended_assessment WHERE thread=?", (thread,)).fetchone() == (2*ROOTS-1,)
+{'ci_concept_reasoning': 109, 'ci_extended_assessment': 105, 'ci_extended_synthesis': 2, 'ci_extended_deferred_v1': 1, 'ci_extended_decision_v1': 0, 'ci_extended_result_v1': 0, 'ci_extended_delivery_source_v1': 0} 0 4230 280
+assert db.execute("SELECT count(*) FROM ci_extended_synthesis WHERE thread=?", (thread,)).fetchone() == (PAGES,)
