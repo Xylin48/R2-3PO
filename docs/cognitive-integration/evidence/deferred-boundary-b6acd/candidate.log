@@ -1,0 +1,5 @@
+selected status=1 native_reads=2 knowledge_read_begin=7 knowledge_write_begin=2
+source=19 digest=0ab96ac2bc5ba8bcd76abd0475f6ea786510e3efad66b00bafb25e10d5e62584
+direct status=1 native_reads=2 knowledge_read_begin=7 knowledge_write_begin=2
+stale-version status=2 native_reads=0 knowledge_read_begin=2 knowledge_write_begin=0
+native-correction status=2 native_reads=2 knowledge_read_begin=5 knowledge_write_begin=2
