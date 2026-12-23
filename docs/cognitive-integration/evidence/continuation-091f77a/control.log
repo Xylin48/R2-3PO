@@ -1,0 +1,2 @@
+normal status=1 native_reads=2 knowledge_read_begin=11 knowledge_write_begin=2
+same-version-fork-during-native-read status=2 native_reads=2 knowledge_read_begin=11 knowledge_write_begin=2
