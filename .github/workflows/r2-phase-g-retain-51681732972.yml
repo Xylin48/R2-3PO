@@ -1,0 +1,70 @@
+name: Retain original full review 51681732972 and pinned independent reader
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-51681732972.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate and retain all four original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          source=1864a51a7fb083fdf633a3969544a9a637fd32ce
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-51681732972"
+          mkdir -p "$dest/raw"
+          cd "$dest"
+          while read -r id name size sha member inner; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$id-original-metadata.json"
+            jq -e --arg sha "sha256:$sha" --argjson size "$size" --arg name "$name" '.digest==$sha and .size_in_bytes==$size and .name==$name and .workflow_run.id==51681732972 and .workflow_run.head_sha=="e2ed454e5530d1e659070487dfcfa11e30e27bcb"' "$id-original-metadata.json"
+            gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "raw/$id.zip"
+            test "$(stat -c %s "raw/$id.zip")" = "$size"
+            printf '%s  %s\n' "$sha" "raw/$id.zip" | sha256sum -c -
+            unzip -tq "raw/$id.zip"
+            test "$(unzip -p "raw/$id.zip" "$member" | sha256sum | cut -d' ' -f1)" = "$inner"
+          done <<'ARTIFACTS'
+          17810475288 matched-full-review-san 8901460 7052c65c900a9676fa6c480de1179513232a5c393b85b86f8d6895b33007529e matched.tar.xz 2f8b9fc4ac029b42ce93808d5d77492e023631c100ddab3cf6415c71d433c739
+          17810401257 matched-deferred-review-san 9332836 8a8ba8512f28e4395ccec8edc2bccd63a83d3e396b4aab8b1330f228cd248824 matched.tar.xz 58b112d5ae32f6d3f1ba789ff139e3d7429dfac91f0d88c5997469197c606a98
+          17808604638 strict-audit-snapshot-compile-full-review-san 697 fa35e8ce9b65891a619f9aac116dc0994a92dfe92e895cba39daf8d3b6aee5d9 compile-checks.tar.xz 67f2efa33da029ad5a8ad28a7fd97e44266a9507d42025955e4fdcf0c0e691e8
+          17810382265 strict-audit-snapshot-compile-deferred-review-san 701 5855401ade4a5b1208fa62049a78ba6e7a9bbcdffbda123d4ab49b2ac8f72347 compile-checks.tar.xz 1ff6f2856808bf89b398ef2fcbd448e9fd6a310268795d6d775be0b9cd28e12a
+          ARTIFACTS
+          test "$(git hash-object raw/17810475288.zip)" = 6e4fba113c77028da5e17af6516b3835c4f95600
+          test "$(git hash-object raw/17810401257.zip)" = 510be7e4d542e6da9d0eab00c2ead1dc2d887606
+          test "$(git hash-object raw/17808604638.zip)" = 3b986b31439b585d8be8ad77584584a47164e6c1
+          test "$(git hash-object raw/17810382265.zip)" = 8614343db51a517ba14c05f33bedd6933c5fc622
+          git fetch origin "$source" 091f77a2d120313dc7e471d89dec8b4fe1ed6b47
+          git worktree add --detach "$RUNNER_TEMP/source" "$source"
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git -C "$RUNNER_TEMP/source" hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          git show 091f77a2d120313dc7e471d89dec8b4fe1ed6b47:docs/cognitive-integration/evidence/continuation-51211308674/verify-matrix.py > verify-matrix.py
+          test "$(git hash-object verify-matrix.py)" = 6510940cd7f79598139cc06935851252a42c3c07
+          jq -n --arg source "$source" '{id:17810475288,job:159758563599,scenario:"full-review",size:8901460,sha:"7052c65c900a9676fa6c480de1179513232a5c393b85b86f8d6895b33007529e",source:$source,san:true,exit:1}' > 17810475288.json
+          jq -n --arg source "$source" '{id:17810401257,job:159758563207,scenario:"deferred-review",size:9332836,sha:"8a8ba8512f28e4395ccec8edc2bccd63a83d3e396b4aab8b1330f228cd248824",source:$source,san:true,exit:1}' > 17810401257.json
+          unset PYTHONOPTIMIZE
+          export PYTHONPATH="$RUNNER_TEMP/source/tests:$RUNNER_TEMP/source/tools"
+          for id in 17810475288 17810401257; do
+            set +e
+            python3 -B verify-matrix.py "$id.json" > "$id-reader.log" 2>&1
+            status=$?
+            set -e
+            printf '%s\n' "$status" > "$id-reader-exit.txt"
+            if [[ -f "$id-readback.json" ]]; then
+              sha256sum "$id-readback.json" > "$id-readback.sha256"
+            fi
+          done
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original 51681732972 compile and both matrix evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
