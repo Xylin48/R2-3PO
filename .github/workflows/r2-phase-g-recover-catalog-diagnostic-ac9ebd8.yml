@@ -1,0 +1,35 @@
+name: Recover exact retained catalog diagnostic patches
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-recover-catalog-diagnostic-ac9ebd8.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          set -euo pipefail
+          head=ac9ebd8a9e6dc16459d8828f78ebc97e652da8cb
+          git fetch origin "$head"
+          mkdir -p "$RUNNER_TEMP/catalog"
+          git show "$head:docs/cognitive-integration/evidence/continuation-972087ab/catalog-auth-prototype.diff.xz" > "$RUNNER_TEMP/catalog/catalog-auth-prototype.diff.xz"
+          git show "$head:docs/cognitive-integration/evidence/continuation-5100daa6/scope-extension.diff.xz" > "$RUNNER_TEMP/catalog/scope-extension.diff.xz"
+          cd "$RUNNER_TEMP/catalog"
+          test "$(git hash-object catalog-auth-prototype.diff.xz)" = 428af10fc2cc61f26e0df5fdb1f92928cbf80ffe
+          test "$(git hash-object scope-extension.diff.xz)" = 19329418b7c5d28da37c756597ab968c2c4aa8ae
+          echo 'a24b5ebd61f130ef857eb8c0e8ee26bb9899b9624ee5599066ab66b7a44996a6  catalog-auth-prototype.diff.xz' | sha256sum -c -
+          echo '822a8c273c1f1f83ca5ee57ff5383f4381003704a2070c7b9a81e672413539f0  scope-extension.diff.xz' | sha256sum -c -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retained-catalog-diagnostic-ac9ebd8
+          path: ${{ runner.temp }}/catalog/*.xz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
