@@ -1,0 +1,149 @@
+name: G08 original full and deferred review on recent maintenance candidate
+on:
+  push:
+    branches: [phase-g/acceptance-recent-maintenance-2026-12-23]
+    paths: [.github/workflows/r2-phase-g-recent-maintenance.yml]
+permissions:
+  contents: read
+jobs:
+  matched-review:
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [full-review, deferred-review]
+        mode: [san]
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+      MODE: ${{ matrix.mode }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 3e51e26e4c391d5371c14876e1d1fb45c5235734
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Run pinned original matrix and its retained evidence verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/matched"
+          mkdir "$base"
+          git rev-parse HEAD > "$RUNNER_TEMP/revision"
+          test "$(git rev-parse HEAD)" = 3e51e26e4c391d5371c14876e1d1fb45c5235734
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          test "$(git hash-object tests/r2_ci_host_delivery_fence.h)" = 2c405116d58b025a888fdf903cb99d8acf3a0ad0
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 4c0799ff6127e6dcc13dee595ae0e75f13bb8b7c
+          test "$(git hash-object tests/cognitive_host_delivery_fence.c)" = c372d6136cf28c246fcb4e98ea962ea599e67838
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 46251b060d1750a79399703c2eb2fa928197551b
+          test "$(git hash-object r2_ci_prepared_recurrent.h)" = d31247fa14ddd4721415b8598ad9fac4abcd6160
+          test "$(git hash-object tests/r2_ci_single_host_experiment.h)" = 3311e9b20119fd1e80aa10fef3dd3c1a32abe81f
+          test "$(git hash-object tests/r2_ci_single_file_scheduler_experiment.h)" = e55baee763d769615171c1dd8243c56e9888db9a
+          test "$(git hash-object r2_ci_prepared_concept_refresh.h)" = aa77cae8b2b75402051237ec3705d2ee7b5f471f
+          test "$(git hash-object r2_ci_prepared_concept_selection.h)" = 66edd7226780dc36cf255c3dd3320acea3ab953b
+          test "$(git hash-object r2_ci_history_epoch.h)" = 5d638ff152804646a754ec4fb6be5da1e5843cbd
+          test "$(git hash-object r2_ci_inventory_state.h)" = ce6262a3611f150d2ac40633b6555fd81022ea96
+          test "$(git hash-object tests/cognitive_concept_continuation_runtime.c)" = 723134b7bf367e525d6b14cecb3a75c7caef77cd
+          test "$(git hash-object tests/cognitive_extended_semantic_runtime.c)" = 56d90c86df34587b382f47498a96ca11872877ad
+          test "$(git hash-object r2_ci_concept_refresh.h)" = 7ea0da19185933b843581ed3d73e4eb3acbef8cf
+          test "$(git hash-object r2_ci_prepared_concept_refresh.h)" = aa77cae8b2b75402051237ec3705d2ee7b5f471f
+          test "$(git hash-object r2_ci_prepared_concept_selection.h)" = 66edd7226780dc36cf255c3dd3320acea3ab953b
+          test "$(git hash-object r2_ci_prepared_cut.h)" = bc9138e439aa93f10222406314ee0d07c4783f41
+          test "$(git hash-object r2_ci_prepared_delivery.h)" = b7d85e960bcaad299614cfbc5f679701029aaba4
+          test "$(git hash-object r2_ci_prepared_extended_build.h)" = 96f2bfc7e745216bb917195cbf7165808830e6ef
+          test "$(git hash-object r2_ci_prepared_open.h)" = b9e5cdf2dc08b28147beac2d07968f318cdaf29f
+          test "$(git hash-object r2_ci_prepared_reasoning_input.h)" = 217a7dcc722aad746b2f5cdf2d379fe3afaa1ca4
+          test "$(git hash-object r2_ci_prepared_reasoning_save.h)" = 06a84faf19ebdd8bc42b78a6dcf06fe9c62fe22d
+          test "$(git hash-object r2_ci_prepared_reasoning_work.h)" = 36321da8b3a4a08293cfc7e340ddee598e7d2d61
+          test "$(git hash-object r2_ci_prepared_recurrent.h)" = d31247fa14ddd4721415b8598ad9fac4abcd6160
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 46251b060d1750a79399703c2eb2fa928197551b
+          test "$(git hash-object tests/cognitive_host_delivery_fence.c)" = c372d6136cf28c246fcb4e98ea962ea599e67838
+          test "$(git hash-object tests/cognitive_prepared_host_build_path.c)" = 93e69ec5db2c63c0e5e292f7f8b51576954e3532
+          test "$(git hash-object tests/r2_ci_host_delivery_fence.h)" = 2c405116d58b025a888fdf903cb99d8acf3a0ad0
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 4c0799ff6127e6dcc13dee595ae0e75f13bb8b7c
+          test "$(git hash-object tests/r2_ci_single_file_feed_experiment.h)" = c4728f42e0822401bb51669e5064e0d482b63d1c
+          test "$(git hash-object tests/r2_ci_single_file_foreground_experiment.h)" = 9977a60cc4e69208c36baec6d7cf3bf6c7862474
+          test "$(git hash-object tests/r2_ci_single_file_manifest_experiment.h)" = 406d1e56974dcb08d84c08a7ccb81af31c4c1abe
+          test "$(git hash-object tests/r2_ci_single_file_operations_experiment.h)" = 3e1a2f6be4f93d544e79bc985a72f9b1f98f2603
+          test "$(git hash-object tests/r2_ci_single_file_reasoning_experiment.h)" = fd8e407ba4c94ff197f5013a2fed41d7880c1d4f
+          test "$(git hash-object tests/r2_ci_single_file_recurrent_experiment.h)" = 056b72252dcd7f9cfe190f97534331fdd5efc5c4
+          test "$(git hash-object tests/r2_ci_single_file_scheduler_experiment.h)" = e55baee763d769615171c1dd8243c56e9888db9a
+          test "$(git hash-object tests/r2_ci_single_file_selection_experiment.h)" = 1cf1b452a56f90cfe6aca525b5d0e56cb637d304
+          test "$(git hash-object tests/r2_ci_single_host_experiment.h)" = 3311e9b20119fd1e80aa10fef3dd3c1a32abe81f
+          test "$(git hash-object r2_ci_extended_audit_cursor.h)" = ca8b5666c8e2a763b8cbabd9ba1e89c831ab1442
+          test "$(git hash-object r2_ci_extended_manifest.h)" = 3e3cf4e7c3d71932d710ff53e52cbd82abf9897c
+          flags=(-Wall -Wextra -Werror)
+          extra=()
+          if [[ "$MODE" = san ]]; then
+            flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+            extra+=(--sanitize)
+          fi
+          cc "${flags[@]}" tests/cognitive_host_delivery_fence.c -lsqlite3 -o "$RUNNER_TEMP/fence"
+          "$RUNNER_TEMP/fence"
+          test -f holidays/XmasShell.c
+          test -f holidays/SpookyShell.c
+          for layout in prepared single; do
+            for check_mode in ordinary san; do
+              unset R2_TEST_SANITIZERS
+              if [[ "$check_mode" = san ]]; then export R2_TEST_SANITIZERS=1; fi
+              mkdir -p "$RUNNER_TEMP/compile-check-$layout-$check_mode"
+              set +e
+              PYTHONPATH="$PWD/tests" R2_TEST_COGNITIVE=1 python3 -B - "$layout" "$check_mode" <<'PY' > "$RUNNER_TEMP/compile-$layout-$check_mode.log" 2>&1
+          import hashlib, os, sys
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          layout, mode = sys.argv[1:]
+          path = compile_core(Path(os.environ["RUNNER_TEMP"])/("compile-check-"+layout+"-"+mode), accelerate_reflection=False, prepared_layout=layout=="prepared", single_layout=layout=="single", accelerate_cognitive_model=True)
+          with path.open("rb") as f: print(path.name, hashlib.file_digest(f,"sha256").hexdigest())
+          PY
+              compile_status=$?
+              set -e
+              printf '%s\n' "$compile_status" > "$RUNNER_TEMP/compile-$layout-$check_mode.exit"
+              if [[ "$compile_status" != 0 ]]; then
+                cat "$RUNNER_TEMP/compile-$layout-$check_mode.log"
+                exit "$compile_status"
+              fi
+            done
+          done
+          unset R2_TEST_SANITIZERS
+          set +e
+          python3 -B tests/r2_cognitive_mixed_adoption_matrix.py --candidate 3e51e26e4c391d5371c14876e1d1fb45c5235734 --output-dir "$base" --scenario "$SCENARIO" "${extra[@]}" --history 4096 --turns 32 --interval .5 --wait-seconds 900 2>&1 | tee "$RUNNER_TEMP/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$RUNNER_TEMP/exit-status"
+          exit "$status"
+      - name: Retain the original matrix including failures and witnesses
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          # Preserve real compile failures separately; do not manufacture
+          # an original matrix exit or journal when execution never began.
+          if [[ -f console.log && -f exit-status && -d matched/run ]]; then
+            tar -cJf matched.tar.xz revision console.log exit-status matched/run
+            sha256sum matched.tar.xz
+          fi
+          files=(revision)
+          for f in compile-prepared-ordinary.log compile-prepared-ordinary.exit compile-prepared-san.log compile-prepared-san.exit compile-single-ordinary.log compile-single-ordinary.exit compile-single-san.log compile-single-san.exit; do
+            if [[ -f "$f" ]]; then files+=("$f"); fi
+          done
+          tar -cJf compile-checks.tar.xz "${files[@]}"
+          sha256sum compile-checks.tar.xz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matched-${{ matrix.scenario }}-${{ matrix.mode }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/matched.tar.xz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strict-audit-snapshot-compile-${{ matrix.scenario }}-${{ matrix.mode }}
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/compile-checks.tar.xz
