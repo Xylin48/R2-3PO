@@ -1,0 +1,138 @@
+name: Retain original V40 51629749804 and independent native readback
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-retain-51629749804.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Authenticate exact original evidence and retain it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-8720
+          source=fc96ccb1736302296be85afd9fcac85218de81e8
+          dest="$GITHUB_WORKSPACE/docs/cognitive-integration/evidence/continuation-51629749804"
+          mkdir -p "$dest/raw" "$RUNNER_TEMP/v40"
+          cd "$dest"
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17795012630" > original-metadata.json
+          jq -e '.digest=="sha256:8bac260c86538fa5203afe11ec6a973cba0d916f28077929dedfe9ddebf73cd0" and .size_in_bytes==44993250 and .name=="phase-g-cross" and .workflow_run.id==51629749804 and .workflow_run.head_sha=="1e67ca7cd7da8bfa30db2ecb35b3cc5527ee27bc"' original-metadata.json
+          gh api "/repos/$GITHUB_REPOSITORY/actions/artifacts/17795012630/zip" > raw/17795012630.zip
+          test "$(stat -c %s raw/17795012630.zip)" = 44993250
+          echo '8bac260c86538fa5203afe11ec6a973cba0d916f28077929dedfe9ddebf73cd0  raw/17795012630.zip' | sha256sum -c -
+          test "$(git hash-object raw/17795012630.zip)" = 0fc3f10e5176a9b2ffb651b900d1d0c0e5d7b04e
+          unzip -tq raw/17795012630.zip
+          unzip -p raw/17795012630.zip phase-g-cross.tar.xz > "$RUNNER_TEMP/v40/original.tar.xz"
+          echo "7f653bc38c394ce43608bbf5d09da4edc573f7f72339c4f921fc565685732b79  $RUNNER_TEMP/v40/original.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/v40/original.tar.xz" -C "$RUNNER_TEMP/v40"
+          test "$(cat "$RUNNER_TEMP/v40/candidate")" = "$source"
+          test "$(cat "$RUNNER_TEMP/v40/exit-status")" = 2
+          echo "ce71322648a7f7a37020f00d1956fd359e14af5f144c640b628020386eef8ef8  $RUNNER_TEMP/v40/run/run/workload-progress.json" | sha256sum -c -
+          cp "$RUNNER_TEMP/v40/exit-status" original-exit.txt
+          git fetch origin "$source"
+          git worktree add --detach "$RUNNER_TEMP/v40-source" "$source"
+          cd "$RUNNER_TEMP/v40-source"
+          test "$(git hash-object tests/r2_cognitive_cross_revision_workload.py)" = e1703933bd5f17577946857efe7d5955b3cda51e
+          test "$(git hash-object tests/r2_cognitive_cross_revision_plan.py)" = 8eb0961e5606e631aa4f6df3b5bf86b8f1f62dea
+          test "$(git hash-object tests/r2_cognitive_model_replay.py)" = 01a6e7d040ae911fad12c7d91058e0e88171712d
+          test "$(git hash-object tests/r2_cognitive_model_observation.py)" = 2475c785746424c0db5a243e1ea90f08a1ec0120
+          test "$(git hash-object tests/r2_cognitive_native_conversation_receipt.py)" = d20869c1e9ba8da603283667ea4a2868ccfa62a0
+          test "$(git hash-object tests/r2_cognitive_workload_receipts.py)" = 84aeaa713373f46de4febb5d62fcccd67e62628a
+          test "$(git hash-object tests/r2_cognitive_resource_observation.py)" = dab2ddcfdf132e3b9957dbf052638f429fa45f0a
+          test "$(git hash-object tests/r2_cognitive_cache_protocol.py)" = bbb2ae48a7a328d5d6ae40fad6b19e57609ab158
+          cd "$dest"
+          cat > readback.py <<'PY'
+          import sys, json, sqlite3, hashlib
+          from pathlib import Path
+          from contextlib import closing
+          from collections import Counter
+          from r2_cognitive_cross_revision_plan import cross_revision_plan, cross_trial_directory, retained_cross_binary, evaluate_cross_revision
+          from r2_cognitive_model_replay import load_matrix, retained_native_context, select_requests
+          from r2_cognitive_model_observation import verify_model_transcript
+          from r2_cognitive_native_conversation_receipt import native_conversation_receipt, require_complete_archive
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_workload_receipts import verify_retained_original_action, comparison_evidence, projection_completion
+          from r2_cognitive_cache_protocol import verify_retained_cache, cache_matches_storage
+          from r2_cognitive_layout_fixture import projection_receipt
+          from r2_cognitive_resource_observation import resource_delta
+          from r2_cognitive_workload_args import parse_workload_args
+          from r2_cognitive_workload_scenarios import scenario_plan
+          from r2_offline_conversation_integration import CONVERSATION_OPENING
+          root = Path(sys.argv[1]).resolve(strict=True)
+          report = json.loads((root/'workload-progress.json').read_bytes())
+          config = vars(parse_workload_args('--layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180 --repeat 2 --drain-observer paired'.split()))
+          config['cache_protocol']='paired'
+          revisions={'baseline':'d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc','candidate':'fc96ccb1736302296be85afd9fcac85218de81e8'}
+          errors=evaluate_cross_revision(report,config,revisions)
+          assert errors==report['acceptance_errors'] and len(errors)==46
+          comp=comparison_evidence(report['results']); assert comp==report['comparison']
+          projection=projection_completion(report['results']); assert projection==report['closed_projection']
+          try: load_matrix(root)
+          except ValueError as e:
+              refusal=str(e); assert refusal=='unmatched corpus or model controls'
+          else: raise AssertionError('original strict matrix unexpectedly accepted')
+          common=report['common_template']; commonroot=root/'common-source'; ws=commonroot/'workspace'
+          receipt=native_conversation_receipt(ws); original_rows,gen=native_snapshot(ws)
+          require_complete_archive(receipt,original_rows,'independent/common')
+          assert receipt==common['native_conversations'] and gen.hex()==common['native_generation'] and len(original_rows)==common['initial_native_rows']
+          with (commonroot/'source-on').open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==common['source_binary_sha256']
+          verify_retained_original_action(commonroot,common['original_action_sha256'])
+          plan=cross_revision_plan(2,'paired','paired')
+          assert len(plan)==len(report['planned'])==len(report['results'])==40
+          results=[]; checks=Counter(); ref=None; control_ordinals=Counter()
+          for i,(want,entry,t) in enumerate(zip(plan,report['planned'],report['results'])):
+              assert all(entry[k]==v and type(entry[k]) is type(v) for k,v in want.items()) and entry['status']=='completed' and entry['result_index']==i
+              assert t['source_revision']==revisions[entry['source']]
+              trialroot=cross_trial_directory(root,entry); w=trialroot/'workspace'
+              binary=retained_cross_binary(root,entry); assert binary==t['binary_sha256']; checks['binary']+=1
+              verify_model_transcript(trialroot,t['model_observation'],CONVERSATION_OPENING,strict=entry['source']!='baseline',enabled=entry['enabled'],foreground_requests=t['foreground_requests']); checks['transport']+=1
+              verify_retained_original_action(trialroot,t['original_action_sha256']); checks['original_action']+=1
+              verify_retained_cache(trialroot,t); checks['cache_files']+=1
+              assert cache_matches_storage(t['cache_start'],t['cache_state'],t['initial_storage']); checks['initial_cache_storage']+=1
+              assert cache_matches_storage(t['restart']['cache_start'],t['cache_state'],t['restart']['previous_closed_storage']); checks['restart_cache_storage']+=1
+              rows,fg,hist=retained_native_context(trialroot,t,common,original_rows,config['history']); checks['native_context']+=1
+              req=select_requests(trialroot/'model-transcript.json',t,native_rows=rows,foreground_events=fg,historical_events=hist); checks['exact_requests']+=1
+              assert [(s['kind'],r['marker']) for r,s,p in req]==scenario_plan(config['turns'],True,restart=True)
+              controls=[r['control_sha256'] for r,s,p in req]
+              if ref is None: ref=controls
+              for ordinal,(a,b) in enumerate(zip(ref,controls)):
+                  if a!=b: control_ordinals[ordinal]+=1
+              result={'index':i,'entry':want,'binary_sha256':binary,'native_rows':len(rows),'foreground':len(fg),'bad_contexts':[{'kind':s['kind'],'checks':s['checks'],'event_ids':[x['event'] for x in s['native_sources']],'marker':r['marker']} for r,s,p in req if not s['passed']]}
+              if entry['physical_layout']=='four-file':
+                  cut=projection_receipt(w,verify_current_rows=True); cut['current']=cut['acknowledged']==cut['applied']==cut['head']; assert cut==t['closed_projection']; result['projection']=cut; checks['actual_projection']+=1
+              delta=resource_delta(t['ready_resources'],t['foreground_resources']); assert delta==t['foreground_resource_delta']; checks['resource_delta']+=1
+              result['db_checks']=[]
+              for dbp in sorted(w.rglob('*.db')):
+                  with closing(sqlite3.connect(dbp.as_uri()+'?mode=ro',uri=True,timeout=5)) as db:
+                      db.execute('PRAGMA query_only=ON'); assert db.execute('PRAGMA integrity_check').fetchall()==[('ok',)]; assert not db.execute('PRAGMA foreign_key_check').fetchall()
+                  result['db_checks'].append(str(dbp.relative_to(w))); checks['db_integrity_and_fk']+=1
+              results.append(result)
+              print(i, want, result['native_rows'], result['foreground'],len(result['bad_contexts']),flush=True)
+          out={'original_acceptance_exit':2,'errors':errors,'comparison':comp,'projection':projection,'strict_loader_refusal':refusal,'checks':dict(checks),'common_native_rows':len(original_rows),'total_native_rows':sum(t['native_rows'] for t in results),'total_foreground':sum(t['foreground'] for t in results),'bad_contexts':sum(len(t['bad_contexts']) for t in results),'control_ordinals':dict(control_ordinals),'trials':results}
+          assert out['total_native_rows']==170520 and out['total_foreground']==1400 and out['bad_contexts']==16
+          Path('independent-readback.json').write_text(json.dumps(out,indent=2,sort_keys=True,allow_nan=False)+'\n')
+          PY
+          unset PYTHONOPTIMIZE
+          export PYTHONPATH="$RUNNER_TEMP/v40-source/tests:$RUNNER_TEMP/v40-source/tools"
+          set +e
+          python3 -B readback.py "$RUNNER_TEMP/v40/run/run" > independent-readback.log 2>&1
+          status=$?
+          set -e
+          printf '%s\n' "$status" > independent-readback-exit.txt
+          if [[ -f independent-readback.json ]]; then sha256sum independent-readback.json > independent-readback.sha256; fi
+          cd "$GITHUB_WORKSPACE"
+          git add "$dest"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original V40 51629749804 and independent native readback'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' pull --rebase origin phase-g/evidence-8720
+          git push origin HEAD:refs/heads/phase-g/evidence-8720
+          exit "$status"
