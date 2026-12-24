@@ -389,9 +389,13 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
         if(active<0) return out->status=R2_CI_PREPARED_TICK_ERROR;
         s->extended_due=active;
     }
-    if(s->ticks_until_feed) s->ticks_until_feed--;
-    if(s->ticks_until_gap) s->ticks_until_gap--;
-    if(s->ticks_until_intent) s->ticks_until_intent--;
+    /* Earned extra source/discovery visits do not advance the ordinary
+     * rotation. Keep the feed, gap and intent countdowns on that rotation. */
+    if(!extra_source && !discover) {
+        if(s->ticks_until_feed) s->ticks_until_feed--;
+        if(s->ticks_until_gap) s->ticks_until_gap--;
+        if(s->ticks_until_intent) s->ticks_until_intent--;
+    }
     return out->status=rc;
 }
 
