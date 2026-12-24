@@ -1,0 +1,81 @@
+name: R2 Phase G original paired V40 on confirmed ACK candidate
+on:
+  push:
+    branches: [phase-g/acceptance-confirmed-ack-v40-2026-12-24]
+    paths: [.github/workflows/r2-phase-g-confirmed-ack-v40-paired.yml]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        case: [cross]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      WORKLOAD: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: fc96ccb1736302296be85afd9fcac85218de81e8
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Select the disposable evidence directory
+        run: printf 'R2_EVIDENCE_DIR=%s\n' "$RUNNER_TEMP/r2-phase-g-evidence" >> "$GITHUB_ENV"
+      - name: Run the original workbook workload
+        shell: bash
+        run: |
+          mkdir -p "$R2_EVIDENCE_DIR/run"
+          candidate=$(git rev-parse HEAD)
+          test "$candidate" = fc96ccb1736302296be85afd9fcac85218de81e8
+          git cat-file -e d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc^{commit}
+          test "$(git hash-object tests/r2_cognitive_cross_revision_workload.py)" = e1703933bd5f17577946857efe7d5955b3cda51e
+          test "$(git hash-object tests/r2_cognitive_cross_revision_plan.py)" = 8eb0961e5606e631aa4f6df3b5bf86b8f1f62dea
+          test "$(git hash-object tests/r2_cognitive_workload_receipts.py)" = 84aeaa713373f46de4febb5d62fcccd67e62628a
+          test "$(git hash-object tests/r2_cognitive_workload_scenarios.py)" = 1c056e223e0477abf54f9ec8d3a51e7a13cd2003
+          test "$(git hash-object tests/r2_cognitive_resource_observation.py)" = dab2ddcfdf132e3b9957dbf052638f429fa45f0a
+          test "$(git hash-object tests/r2_cognitive_workload_execution.py)" = ce85c181823304683426fb3a2e287b9c77742b62
+          test "$(git hash-object tests/r2_cognitive_workload_args.py)" = f41bb137e5d2cd90cef624461fba33c5671bb115
+          test "$(git hash-object tests/r2_cognitive_compatibility_common.py)" = 80a31bfc6ef7f4a8c1886804cb8c4e70fe705422
+          test "$(git hash-object tests/r2_cognitive_mixed_workload.py)" = 8e7bd250c5d7509a7869de38fa6d0d335a0e2b14
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = e83a151b6289020860cb7dedacc24f3bead30114
+          test "$(git hash-object r2_ci_prepared_source_lane.h)" = 1e1d5bb5f01dc741261d5922d688ba3f0562dd4b
+          test "$(git hash-object r2_ci_prepared_turn_admission.h)" = 47d09e581b5a78c127ec903da4fa5f50f4306d4a
+          printf '%s\n' "$candidate" > "$R2_EVIDENCE_DIR/candidate"
+          python3 --version
+          cc --version
+          pkg-config --modversion sqlite3 libpulse libpulse-simple libcurl json-c openssl
+          unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
+          result="$R2_EVIDENCE_DIR/run"
+          sanitize=()
+          if [[ "$WORKLOAD" == *-san ]]; then sanitize=(--sanitize); fi
+          v40=(--layout-matrix --scenario-mix --restart-before-drain --restart-foreground --concurrent-writes --resource-baseline-window --history 4096 --turns 32 --batch 4 --context 8192 --drain-seconds 180)
+          case "$WORKLOAD" in
+            cross) workload=(tests/r2_cognitive_cross_revision_workload.py --candidate "$candidate" --cache-protocol paired --output-dir "$result" -- "${v40[@]}" --repeat 2 --drain-observer paired) ;;
+          esac
+          set +e
+          python3 -B "${workload[@]}" 2>&1 | tee "$R2_EVIDENCE_DIR/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$R2_EVIDENCE_DIR/exit-status"
+          exit "$status"
+      - name: Package evidence from the private fixture
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d "$R2_EVIDENCE_DIR" ]]; then
+            XZ_OPT=-1 tar --exclude=run/old --exclude=run/new --exclude=run/candidate --exclude=run/baseline -cJf "$RUNNER_TEMP/phase-g-$WORKLOAD.tar.xz" -C "$R2_EVIDENCE_DIR" .
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase-g-${{ matrix.case }}
+          path: ${{ runner.temp }}/phase-g-${{ matrix.case }}.tar.xz
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 30
