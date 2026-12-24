@@ -120,9 +120,9 @@ static inline R2CIRecurrentLane r2_ci_prepared_recurrent_next(const R2CIPrepared
  * projection prerequisite: a new canonical group ends this bounded
  * visit, leaving recovery to the next scheduler opportunity. Do not
  * charge a projection write as a job ACK or a workspace cursor advance. */
-static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPreparedConnections *p,
+static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance_budgeted(R2CIPreparedConnections *p,
     R2CIPreparedRecurrent *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
-    R2CIPreparedRecurrentReport *out)
+    R2CIPreparedRecurrentReport *out,size_t budget)
 {
     R2CIRecurrent *r=&s->recurrent;R2CICoordinator *c=&r->maintenance;
     R2CITick *t=&out->step.page.maintenance;
@@ -130,7 +130,7 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
     if((c->next_lane!=R2_CI_LANE_DELIVERY && c->next_lane!=R2_CI_LANE_CONSOLIDATION) ||
         (r->pair_maintenance!=0 && r->pair_maintenance!=1) ||
         (r->recent_queue_work!=0 && r->recent_queue_work!=1)) return R2_CI_PREPARED_TICK_ERROR;
-    size_t budget=r2_ci_recurrent_maintenance_budget(r);
+    if(!budget || budget>r2_ci_recurrent_maintenance_budget(r)) return R2_CI_PREPARED_TICK_ERROR;
     for(;t->attempted<budget;) {
         unsigned stopped=t->idle|t->blocked;
         if(stopped==(R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION)) break;
@@ -196,6 +196,12 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPr
         out->maintenance_claims || out->maintenance_projection_wait?
         R2_CI_PREPARED_TICK_PROGRESS:R2_CI_PREPARED_TICK_IDLE;
 }
+
+static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance(R2CIPreparedConnections *p,
+    R2CIPreparedRecurrent *s,R2CISourceReader read,void *native,R2CIYield yield,void *yield_ctx,
+    R2CIPreparedRecurrentReport *out)
+{return r2_ci_prepared_recurrent_maintenance_budgeted(p,s,read,native,yield,yield_ctx,out,
+    r2_ci_recurrent_maintenance_budget(&s->recurrent));}
 
 /* Exactly one recurrent opportunity after projection preflight. A pure
  * yield retains the same visit. An accepted claim is durable even when

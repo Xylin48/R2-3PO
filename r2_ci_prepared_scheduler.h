@@ -27,6 +27,7 @@ typedef struct {
     int host_delivery_due;
     int host_source_due; /* one ordinary maintenance credit, host policy only */
     int host_burst_due; /* separately cancelable bounded post-fence credit */
+    unsigned host_recent_maintenance_left; /* unspent part of one recent paired visit */
     R2CISchedulerAuxMetrics observation;
 } R2CIPreparedScheduler;
 typedef enum {
@@ -41,6 +42,7 @@ typedef struct {
     int64_t receipt;
     int semantic;
     int extended_progress; /* 0 no receipt visited, 1 pending progress, -1 stalled or finished */
+    int maintenance_extra; /* resumed allowance, not a new ordinary opportunity */
     R2CIPreparedRecurrentReport recurrent;
     R2CIPreparedSourceReport source;
     R2CIPreparedClassificationReport classification;
@@ -191,10 +193,13 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
         (host_interleave!=0 && host_interleave!=1) ||
         (s->host_source_due!=0 && s->host_source_due!=1) ||
         (s->host_burst_due!=0 && s->host_burst_due!=1) ||
+        s->host_recent_maintenance_left>2 ||
         r2_ci_prepared_extended_pool_active(&s->extended)<0 ||
         !r2_ci_prepared_source_state_valid(&s->core.source) ||
         !r2_ci_prepared_recurrent_bound(p,&s->core)) return out->status;
     if(yield && yield(yield_ctx)) return out->status=R2_CI_PREPARED_TICK_YIELDED;
+    if(!host_interleave || s->core.recurrent.recent_queue_work || !s->core.recurrent.pair_maintenance)
+        s->host_recent_maintenance_left=0;
     const int feed_due=!s->core.source.attached && !s->ticks_until_feed;
     const int recent_due=s->recent_due && (s->core.source.attached || s->core.source.recent.id);
     const int extended_due=!s->core.host_reasoning_disabled && s->extended_due;
@@ -237,8 +242,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
         rc=r2_ci_prepared_scheduler_source_status(r2_ci_prepared_source_recent(p,owner,&s->core.source,
             bounds,read,discovery,native,yield,yield_ctx,&out->source));
         if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
-        if(rc==R2_CI_PREPARED_TICK_PROGRESS && out->source.recent_offered)
-            s->core.recurrent.recent_queue_work=1;
+        if(rc==R2_CI_PREPARED_TICK_PROGRESS && out->source.recent_offered) {
+            s->core.recurrent.recent_queue_work=1;s->host_recent_maintenance_left=0;
+        }
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->recent_due=0;
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;
         s->observation.probes.recent_idle++;
@@ -311,6 +317,40 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
         !s->core.host_reasoning_disabled && !r->selection.thread && r->concept_enabled &&
         !r->recent_queue_work && r->next!=R2_CI_RECURRENT_CONCEPT &&
         r->next!=R2_CI_RECURRENT_CONCEPT_SOURCE;
+    /* The split's projection boundary can truncate the original four-unit
+     * recent maintenance allowance after its first pair. Complete only
+     * that unspent allowance on a later dispatch, after outer priorities
+     * and independently authenticated projection recovery. Never advance
+     * an ordinary cursor, issue another source/delivery credit or replenish
+     * this remainder from itself. A new recent admission supersedes it. */
+    if(host_interleave && s->host_recent_maintenance_left && !s->host_source_due &&
+        !s->host_burst_due && !discover && r->next!=R2_CI_RECURRENT_MAINTENANCE) {
+        rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&out->recurrent);
+        if(rc!=R2_CI_PREPARED_TICK_IDLE) {
+            out->recurrent.projection_only=1;out->lane=R2_CI_PREPARED_SCHED_PROJECTION;
+            if(rc!=R2_CI_PREPARED_TICK_PROGRESS && rc!=R2_CI_PREPARED_TICK_YIELDED)
+                s->host_recent_maintenance_left=0;
+            return out->status=rc;
+        }
+        if(yield && yield(yield_ctx)) return out->status=R2_CI_PREPARED_TICK_YIELDED;
+        out->maintenance_extra=1;out->recurrent.step.lane=R2_CI_RECURRENT_MAINTENANCE;
+        unsigned budget=s->host_recent_maintenance_left;
+        rc=r2_ci_prepared_recurrent_maintenance_budgeted(p,&s->core,read,native,yield,yield_ctx,&out->recurrent,budget);
+        size_t used=out->recurrent.step.page.maintenance.attempted;
+        if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
+        if(rc==R2_CI_PREPARED_TICK_YIELDED && !used) return out->status=rc;
+        s->host_recent_maintenance_left=rc==R2_CI_PREPARED_TICK_PROGRESS &&
+            !out->recurrent.step.page.maintenance.yielded && out->recurrent.maintenance_projection_wait && used<budget?
+            budget-(unsigned)used:0;
+        out->recurrent.step.status=rc==R2_CI_PREPARED_TICK_PROGRESS?R2_CI_RECURRENT_PROGRESS:
+            rc==R2_CI_PREPARED_TICK_IDLE?R2_CI_RECURRENT_IDLE:
+            rc==R2_CI_PREPARED_TICK_YIELDED?R2_CI_RECURRENT_YIELDED:R2_CI_RECURRENT_BLOCKED;
+        return out->status=rc;
+    }
+    const int recent_budget=host_interleave && !extra_source && !discover && r->next==R2_CI_RECURRENT_MAINTENANCE &&
+        r->recent_queue_work && r->pair_maintenance;
+    if(host_interleave && r->next==R2_CI_RECURRENT_MAINTENANCE && !extra_source && !discover)
+        s->host_recent_maintenance_left=0;
     rc=r2_ci_prepared_recurrent_dispatch(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,
         discover?2:extra_source,&out->recurrent);
     if(discover && !out->recurrent.projection_only && rc!=R2_CI_PREPARED_TICK_YIELDED &&
@@ -321,6 +361,10 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
     if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || rc==R2_CI_PREPARED_TICK_ERROR)
         return out->status=rc;
     R2CIRecurrentLane lane=out->recurrent.step.lane;
+    if(recent_budget && lane==R2_CI_RECURRENT_MAINTENANCE && rc==R2_CI_PREPARED_TICK_PROGRESS &&
+        out->recurrent.maintenance_projection_wait && !out->recurrent.step.page.maintenance.yielded &&
+        out->recurrent.step.page.maintenance.attempted>=2 && out->recurrent.step.page.maintenance.attempted<4)
+        s->host_recent_maintenance_left=4-(unsigned)out->recurrent.step.page.maintenance.attempted;
     /* A real ordinary maintenance visit earns at most one extra source
      * unit. A projection-only result or a yield never spends that credit.
      * The original detached schedule and ordinary cursor stay unchanged. */

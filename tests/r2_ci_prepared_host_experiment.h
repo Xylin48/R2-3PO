@@ -333,9 +333,11 @@ static unsigned r2_layout_host_tick(uint64_t now)
         h->source_burst_interrupted=1;h->foreground_skips++;return R2_CI_IDLE_PAUSE_MS;
     }
     pthread_mutex_lock(&prepared_host_lock);
-    if(h->source_burst_interrupted) r2_prepared_host_cancel_source_burst_locked(h);
+    if(h->source_burst_interrupted) {
+        h->scheduler.host_recent_maintenance_left=0;r2_prepared_host_cancel_source_burst_locked(h);
+    }
     int ready=r2_prepared_host_ready_locked();
-    if(!ready) r2_prepared_host_cancel_source_burst_locked(h);
+    if(!ready) {h->scheduler.host_recent_maintenance_left=0;r2_prepared_host_cancel_source_burst_locked(h);}
     pthread_mutex_unlock(&prepared_host_lock);
     if(!ready) return R2_CI_IDLE_PAUSE_MS;
     h->recovery_pause=0;
@@ -378,7 +380,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         R2CIPreparedSchedulerReport report={0};
         pthread_mutex_lock(&prepared_host_lock);
         if(!r2_prepared_host_ready_locked() || r2_cognitive_scheduler_yield(NULL)) {
-            r2_prepared_host_cancel_source_burst_locked(h);
+            h->scheduler.host_recent_maintenance_left=0;r2_prepared_host_cancel_source_burst_locked(h);
             pthread_mutex_unlock(&prepared_host_lock);interrupted=1;break;
         }
         /* Clear both the issued burst and its remainder before the owner
@@ -403,7 +405,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         /* Only ordinary progress can open a new bounded run. An
          * outer visit is separate from the ordinary rotation. */
         if(report.source.recent_offered) h->delivery_fence=(R2CIHostDeliveryFence){0};
-        const int ordinary=report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
+        const int ordinary=!report.maintenance_extra && report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
             report.recurrent.step.lane && report.recurrent.step.lane!=R2_CI_RECURRENT_CONCEPT_SOURCE &&
             (status==R2_CI_PREPARED_TICK_IDLE || status==R2_CI_PREPARED_TICK_PROGRESS);
         const int progress=report.lane==R2_CI_PREPARED_SCHED_RECURRENT &&
@@ -423,6 +425,10 @@ static unsigned r2_layout_host_tick(uint64_t now)
         r2_ci_host_split_source_credit(&h->source_left,&h->scheduler.host_burst_due,
             source_pending,progress,clear,outer,debt);
         h->recent_visits+=report.source.recent_visited;h->recent_offers+=report.source.recent_offered;
+        if(status==R2_CI_PREPARED_TICK_YIELDED || status==R2_CI_PREPARED_TICK_ERROR ||
+            status==R2_CI_PREPARED_TICK_BLOCKED || status==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED ||
+            (report.recurrent.step.lane==R2_CI_RECURRENT_MAINTENANCE && report.recurrent.step.page.maintenance.yielded))
+            h->scheduler.host_recent_maintenance_left=0;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
         h->steps++;
