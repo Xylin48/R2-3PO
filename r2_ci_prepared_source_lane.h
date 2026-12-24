@@ -24,6 +24,7 @@ typedef struct {
     R2CITurnGapCursor gap;
     R2CITurnBridge admission;
     int bounds_status,recent_visited,recent_offered,gap_repaired;
+    int recent_acknowledged; /* exact existing queue ACK and episode receipt; scheduling only */
 } R2CIPreparedSourceReport;
 
 typedef struct {
@@ -204,7 +205,7 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_recent(R2CIPrep
         s->recent=current;s->recent_manual=manual;return R2_CI_PREPARED_SOURCE_LANE_IDLE;
     }
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_SOURCE_LANE_YIELDED;
-    R2CIPreparedScanVisit visit={.p=p,.read=read,.context=native,.result=R2_CI_TURN_ERROR};
+    R2CIPreparedScanVisit visit={.p=p,.read=read,.context=native,.result=R2_CI_TURN_ERROR,.observe_ack=1};
     R2CITurnObservation observed={0};
     if(r2_ci_turn_scan_observe(p->episodic,&current,discovery?discovery:read,native,
         r2_ci_prepared_scan_visit,&visit,&observed)) {
@@ -219,6 +220,7 @@ static inline R2CIPreparedSourceLaneStatus r2_ci_prepared_source_recent(R2CIPrep
         return n==-2 || visit.admitted.job?R2_CI_PREPARED_SOURCE_LANE_RECOVERY_REQUIRED:R2_CI_PREPARED_SOURCE_LANE_BLOCKED;
     current.after=observed.next;s->recent=current;s->recent_manual=manual;
     out->recent_visited=1;out->recent_offered=observed.visited_turn;out->scan=current;
+    out->recent_acknowledged=observed.visited_turn && visit.acknowledged;
     return R2_CI_PREPARED_SOURCE_LANE_PROGRESS;
 }
 

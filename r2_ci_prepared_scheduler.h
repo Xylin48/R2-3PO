@@ -243,7 +243,12 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step_mode(R2CIPrep
             bounds,read,discovery,native,yield,yield_ctx,&out->source));
         if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(rc==R2_CI_PREPARED_TICK_PROGRESS && out->source.recent_offered) {
-            s->core.recurrent.recent_queue_work=1;s->host_recent_maintenance_left=0;
+            /* Re-observing an exact terminal ACK creates no new queue
+             * debt. Never clear an earlier genuine credit, and preserve
+             * the unscanned recent suffix and all ordinary priorities. */
+            if(!host_interleave || !out->source.recent_acknowledged)
+                s->core.recurrent.recent_queue_work=1;
+            s->host_recent_maintenance_left=0;
         }
         if(rc!=R2_CI_PREPARED_TICK_YIELDED && rc!=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) s->recent_due=0;
         if(rc!=R2_CI_PREPARED_TICK_IDLE) return out->status=rc;

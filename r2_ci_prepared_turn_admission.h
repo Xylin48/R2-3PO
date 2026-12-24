@@ -27,8 +27,9 @@ static inline int r2_ci_prepared_turn_queue_check(R2CIPreparedConnections *p)
 }
 static inline int r2_ci_prepared_turn_queue_ready(R2CIPreparedConnections *p)
 {return r2_ci_prepared_turn_queue_check(p)==1;}
-static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConnections *p,const R2CIRevision *input,int64_t *out)
+static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue_observed(R2CIPreparedConnections *p,const R2CIRevision *input,int64_t *out,int *out_acked)
 {
+    if(out_acked) *out_acked=0;
     if(!out) return R2_CI_PREPARED_ACK_FAILED;
     *out=0;
     if(!r2_ci_job_input_valid(input) || !r2_ci_prepared_aux_connections(p) ||
@@ -39,7 +40,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
     R2CIPreparedJobAckGuard guard={0};int installed=0,committed=0,cleanup=0;int64_t job=0;R2CIJob verified={0};
     R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
-    int queue_attempted=0,unchanged_cut=0;
+    int queue_attempted=0,unchanged_cut=0,confirmed_ack=0;
     if(sqlite3_exec(k,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK || r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&cut) ||
         r2_ci_prepared_aux_source_tx(s,&p->manifest)) goto done;
     int current=r2_ci_prepared_turn_observation_tx(s,input);
@@ -69,8 +70,15 @@ static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConn
         sqlite3_total_changes64(k)!=knowledge_changes || r2_ci_prepared_queue_write_end_tx(p,&next) ||
         r2_ci_job_read_using_tx(q,job,r2_ci_queue_legacy_identity,NULL,&verified)!=1 || verified.input.observation>input->observation ||
         !r2_ci_revision_matches(input,&verified.input) ||
-        r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&again) || !r2_ci_prepared_cursor_equal(&cut,&again) ||
-        sqlite3_exec(q,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(q)) goto done;
+        r2_ci_prepared_current_proof_tx(s,k,&p->manifest,&p->cut_proof,&again) || !r2_ci_prepared_cursor_equal(&cut,&again)) goto done;
+    /* A scheduling hint only, based on the exact current queue row and
+     * independently retained episode receipt inside the same owned cut.
+     * Unknown or inconsistent evidence keeps the original extra credit. */
+    if(out_acked && verified.state==R2_CI_JOB_ACKED) {
+        int64_t episode=0;
+        confirmed_ack=r2_ci_receipt_tx(s,&verified.input,&episode)==1 && episode==verified.episode;
+    }
+    if(sqlite3_exec(q,"COMMIT;",NULL,NULL,NULL)!=SQLITE_OK || !sqlite3_get_autocommit(q)) goto done;
     committed=1;status=R2_CI_PREPARED_ACK_COMMITTED;
 done:
     if(installed && sqlite3_set_authorizer(q,NULL,NULL)!=SQLITE_OK) cleanup=1;
@@ -81,12 +89,15 @@ done:
     if(queue_attempted || cleanup) r2_ci_prepared_queue_write_finish(p,&next,committed,cleanup);
     if(cleanup || (!committed && (!unchanged_cut || r2_ci_prepared_cut_release_versions(&p->cut_proof))))
         r2_ci_prepared_cut_proof_clear(&p->cut_proof);
-    if(status==R2_CI_PREPARED_ACK_COMMITTED) *out=job;
+    if(status==R2_CI_PREPARED_ACK_COMMITTED) {*out=job;if(out_acked) *out_acked=confirmed_ack;}
     return status;
 }
-static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *p,const R2EvidenceKey *key,
-    R2CISourceReader read,void *context,R2CITurnBridge *out)
+static inline R2CIPreparedAckResult r2_ci_prepared_turn_enqueue(R2CIPreparedConnections *p,const R2CIRevision *input,int64_t *out)
+{return r2_ci_prepared_turn_enqueue_observed(p,input,out,NULL);}
+static inline R2CITurnResult r2_ci_prepared_turn_admit_observed(R2CIPreparedConnections *p,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CITurnBridge *out,int *out_acked)
 {
+    if(out_acked) *out_acked=0;
     if(!out) return R2_CI_TURN_ERROR;
     *out=(R2CITurnBridge){0};
     if(!read || !r2_evidence_key_valid(key) || key->owner!=R2_EVIDENCE_LIFE_LOG) return R2_CI_TURN_ERROR;
@@ -101,11 +112,14 @@ static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *
     if(v.resolution!=R2_CI_RESOLVED) return R2_CI_TURN_UNAVAILABLE;
     if(!complete) return R2_CI_TURN_INCOMPLETE;
     R2CITurnBridge result={.receipt=v.revision};
-    R2CIPreparedAckResult ack=r2_ci_prepared_turn_enqueue(p,&v.revision,&result.job);
+    R2CIPreparedAckResult ack=r2_ci_prepared_turn_enqueue_observed(p,&v.revision,&result.job,out_acked);
     if(ack!=R2_CI_PREPARED_ACK_COMMITTED) return ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED?
         R2_CI_TURN_RETRY:R2_CI_TURN_ERROR;
     *out=result;return R2_CI_TURN_OK;
 }
+static inline R2CITurnResult r2_ci_prepared_turn_admit(R2CIPreparedConnections *p,const R2EvidenceKey *key,
+    R2CISourceReader read,void *context,R2CITurnBridge *out)
+{return r2_ci_prepared_turn_admit_observed(p,key,read,context,out,NULL);}
 /* Same tri-state as the source observation check, after the exact
  * admitted queue identity and input have been read under both owners. */
 static inline int r2_ci_prepared_turn_job_check_tx(sqlite3 *source,sqlite3 *queue,const R2CITurnBridge *admission)
@@ -177,13 +191,15 @@ typedef struct {
     void *context;
     R2CITurnBridge admitted;
     R2CITurnResult result;
+    int observe_ack,acknowledged;
 } R2CIPreparedScanVisit;
 static inline int r2_ci_prepared_scan_visit(sqlite3 *db,const R2EvidenceScopedPage *page,void *context)
 {
     R2CIPreparedScanVisit *v=context;
     if(db!=v->p->episodic || !page || page->page.count!=1 || !page->page.records || !r2_ci_turn_valid(page->page.records)) return -1;
     R2EvidenceKey key={page->generation,R2_EVIDENCE_LIFE_LOG,page->page.records->id};
-    v->result=r2_ci_prepared_turn_admit(v->p,&key,v->read,v->context,&v->admitted);
+    v->result=r2_ci_prepared_turn_admit_observed(v->p,&key,v->read,v->context,&v->admitted,
+        v->observe_ack?&v->acknowledged:NULL);
     return v->result==R2_CI_TURN_OK && v->admitted.job>0?0:-1;
 }
 typedef struct {R2CITurnObservation observation;R2CITurnBridge admission;int checkpoint_committed;} R2CIPreparedScanReport;
