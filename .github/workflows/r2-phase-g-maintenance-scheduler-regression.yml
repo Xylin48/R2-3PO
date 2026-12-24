@@ -1,0 +1,68 @@
+name: Original leak-enabled maintenance and scheduler regression
+on:
+  push:
+    branches: [phase-g/regression-maintenance-scheduler-2026-12-23]
+    paths: [.github/workflows/r2-phase-g-maintenance-scheduler-regression.yml]
+permissions:
+  contents: read
+jobs:
+  original-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [maintenance, scheduler]
+    env:
+      SUITE: ${{ matrix.suite }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 3e51e26e4c391d5371c14876e1d1fb45c5235734
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original fixture dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq build-essential libsqlite3-dev libjson-c-dev libssl-dev
+      - name: Build and run unchanged original suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/regression"
+          mkdir "$out"
+          git rev-parse HEAD > "$out/revision"
+          test "$(git rev-parse HEAD)" = 3e51e26e4c391d5371c14876e1d1fb45c5235734
+          test "$(git hash-object tests/r2_cognitive_prepared_scheduler_runtime.py)" = ddc798dc41f9533f1d0c09b82b9474c57a878620
+          test "$(git hash-object tests/r2_cognitive_prepared_maintenance_runtime.py)" = 2a2f9dbd688d8da0390fb1a3763c5e62d4465039
+          test "$(git hash-object tests/cognitive_prepared_scheduler_runtime.c)" = 35ff545816ead600cce72d79f2ada54d092a3d9f
+          test "$(git hash-object tests/cognitive_prepared_maintenance_runtime.c)" = 76c4af52dfcc8d6bcffba0f74a1af1bec52ad7c6
+          test "$(git hash-object tests/cognitive_extended_semantic_runtime.c)" = 56d90c86df34587b382f47498a96ca11872877ad
+          test "$(git hash-object r2_ci_prepared_recurrent.h)" = d31247fa14ddd4721415b8598ad9fac4abcd6160
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 46251b060d1750a79399703c2eb2fa928197551b
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 4c0799ff6127e6dcc13dee595ae0e75f13bb8b7c
+          unset PYTHONOPTIMIZE
+          flags=(-std=c11 -Wall -Wextra -Werror -g -O0 -UNDEBUG -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie -I.)
+          for name in "prepared_$SUITE" extended_semantic; do
+            set +e
+            gcc "${flags[@]}" "tests/cognitive_${name}_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$RUNNER_TEMP/$name" > "$out/$name.build.log" 2>&1
+            rc=$?
+            set -e
+            echo "$rc" > "$out/$name.build.exit"
+            cat "$out/$name.build.log"
+            test "$rc" = 0
+            sha256sum "$RUNNER_TEMP/$name" >> "$out/binary-sha256"
+          done
+          set +e
+          python3 -B "tests/r2_cognitive_prepared_${SUITE}_runtime.py" "$RUNNER_TEMP/prepared_$SUITE" --seed-builder "$RUNNER_TEMP/extended_semantic" > "$out/suite.log" 2>&1
+          rc=$?
+          set -e
+          echo "$rc" > "$out/suite.exit"
+          cat "$out/suite.log"
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-${{ matrix.suite }}-san
+          path: ${{ runner.temp }}/regression
+          if-no-files-found: error
