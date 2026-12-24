@@ -1,0 +1,37 @@
+name: Package pinned private host-tick continuation inputs
+on:
+  push:
+    branches: [phase-g/evidence-8720]
+    paths: [.github/workflows/r2-phase-g-package-host-probe-29b45.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Archive exact candidate and recorded harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate=fc96ccb1736302296be85afd9fcac85218de81e8
+          head=29b45e5416b4906d1d739682a57d096596886bf9
+          git fetch origin "$candidate" "$head"
+          mkdir -p "$RUNNER_TEMP/host-input/source"
+          git archive "$candidate" -- '*.c' '*.h' '*.py' 'Makefile' 'tests' 'tools' | tar -xf - -C "$RUNNER_TEMP/host-input/source"
+          git ls-tree -r "$candidate" > "$RUNNER_TEMP/host-input/source.git-tree"
+          printf '%s\n' "$candidate" > "$RUNNER_TEMP/host-input/source.revision"
+          git show "$head:docs/cognitive-integration/evidence/continuation-27554943/reproduce.tar.xz" > "$RUNNER_TEMP/host-input/reproduce.tar.xz"
+          test "$(git hash-object "$RUNNER_TEMP/host-input/reproduce.tar.xz")" = 52ff6559d59bd88b32fce7b3b9755ad2a9beeef3
+          git show "$head:docs/cognitive-integration/evidence/continuation-509a2a58/long-reproduce.json.xz" > "$RUNNER_TEMP/host-input/long-reproduce.json.xz"
+          test "$(git hash-object "$RUNNER_TEMP/host-input/long-reproduce.json.xz")" = dba2c83769b34ac9cdbc6a29da1c3d38fc752379
+          tar -cJf "$RUNNER_TEMP/host-input.tar.xz" -C "$RUNNER_TEMP/host-input" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pinned-host-input-29b45
+          path: ${{ runner.temp }}/host-input.tar.xz
+          compression-level: 0
+          retention-days: 30
