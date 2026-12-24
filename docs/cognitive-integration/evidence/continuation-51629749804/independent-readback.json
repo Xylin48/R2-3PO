@@ -1,0 +1,1662 @@
+{
+  "bad_contexts": 16,
+  "checks": {
+    "actual_projection": 8,
+    "binary": 40,
+    "cache_files": 40,
+    "db_integrity_and_fk": 288,
+    "exact_requests": 40,
+    "initial_cache_storage": 40,
+    "native_context": 40,
+    "original_action": 40,
+    "resource_delta": 40,
+    "restart_cache_storage": 40,
+    "transport": 40
+  },
+  "common_native_rows": 4,
+  "comparison": {
+    "matched_corpus_and_foreground_controls": false,
+    "mismatches": [
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 2,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 3,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 4,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 5,
+        "trial": 1
+      },
+      {
+        "enabled": false,
+        "observer": "none",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 6,
+        "trial": 1
+      },
+      {
+        "enabled": false,
+        "observer": "none",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 7,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 8,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 9,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 10,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 11,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 12,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 13,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 14,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 15,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 16,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 17,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 18,
+        "trial": 1
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 19,
+        "trial": 1
+      },
+      {
+        "enabled": false,
+        "observer": "none",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 20,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 21,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 22,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 23,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 24,
+        "trial": 2
+      },
+      {
+        "enabled": false,
+        "observer": "none",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 25,
+        "trial": 2
+      },
+      {
+        "enabled": false,
+        "observer": "none",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 26,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 27,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 28,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 29,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 30,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 31,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 32,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 33,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 34,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 35,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "poll",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 36,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 37,
+        "trial": 2
+      },
+      {
+        "enabled": true,
+        "observer": "endpoints",
+        "reasons": [
+          "foreground request order or model controls differ"
+        ],
+        "result_index": 38,
+        "trial": 2
+      }
+    ],
+    "reference_result_index": 0,
+    "scope": "complete archived conversation cohort coverage, content multiset and request controls only; context and local identities recorded separately"
+  },
+  "control_ordinals": {
+    "4": 36,
+    "16": 36,
+    "22": 36,
+    "28": 36,
+    "33": 37
+  },
+  "errors": [
+    "actual context coverage incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'disabled', 'observer': 'poll', 'enabled': False, 'cache_state': 'cold'}",
+    "actual context coverage incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'disabled', 'observer': 'poll', 'enabled': False, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "actual context coverage incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "actual context coverage incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "actual context coverage incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "actual context coverage incomplete: {'trial': 1, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 1, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "actual context coverage incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'disabled', 'observer': 'poll', 'enabled': False, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "actual context coverage incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "actual context coverage incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "actual context coverage incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "actual context coverage incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'three-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'four-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'poll', 'enabled': True, 'cache_state': 'warm'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'cold'}",
+    "enabled live drain incomplete: {'trial': 2, 'source': 'candidate', 'physical_layout': 'one-file', 'observer': 'endpoints', 'enabled': True, 'cache_state': 'warm'}",
+    "actual context coverage incomplete: {'trial': 2, 'source': 'baseline', 'physical_layout': 'disabled', 'observer': 'poll', 'enabled': False, 'cache_state': 'cold'}",
+    "cross-revision corpus or model controls differ",
+    "candidate four-file projection incomplete"
+  ],
+  "original_acceptance_exit": 2,
+  "projection": {
+    "all_four_file_cuts_current": false,
+    "current_result_indices": [
+      12,
+      13,
+      14,
+      15,
+      32,
+      33
+    ],
+    "missing_result_indices": [],
+    "pending_result_indices": [
+      31,
+      34
+    ]
+  },
+  "strict_loader_refusal": "unmatched corpus or model controls",
+  "total_foreground": 1400,
+  "total_native_rows": 170520,
+  "trials": [
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        },
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "restart_archive_recall",
+          "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "be533dd16f9a4a96affee5866265ef6e888d248833c4000945549f3c70e09064",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "baseline",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 0,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        },
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "restart_archive_recall",
+          "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "89b8153b16daceefa7b971a71724ccbfbb1ec8e037fad7843cf96aeca3124bac",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "baseline",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 1,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "d735c297e9dc68ca8cce4ab7e0952028806f44764e94adea418800836411cbba",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 2,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "8530f9c8d3e8500a2c76bc85aca64229ea015181fe1b5429ed89c7e62903c584",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 3,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "2ef658a074d569fe07b5ca0974a642ecebf894b83b44f5604bcf7af814d292b1",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 4,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "f892c034380fd7f9148fe9777526754c4e1cd9073c27486939c31f3597477f2b",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 5,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "854795b6c11db50c4caaf890bfc69afd5fed8cff6b632c69fe4e5b0d777b97b9",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 6,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "1049ccbd511c30ab2e45d491a2536cf60e85b92782855ed89ec581edc1d43e82",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 7,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "e5cf76fdc46a7068a5692fb028c770cdcec54c31b501e6d1869115ef246a19db",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 8,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "1ed4238e2f587ef87ac6d890bfbfb49141f5ca34b281904bacaaaa0352590154",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 9,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "ba58e14f37ade27cfacb04ec51a1320c0130d9d324b622d4b1118c95693e5ab6",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 10,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "5cbd8e6de4b59b831d2ee929a708217b904dac018eb51996e73101fd45aecd25",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 11,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "b6360177193cd5d61bf64282edefeb603887108012c178506c92d5f9b970d463",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 12,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "6c0beb301ce0e1ed0b29b6d1aa54950aca0266682bcb2a6bcd39739dfe0c25fe",
+        "acknowledged": 2657,
+        "applied": 2657,
+        "applied_digest": "6c0beb301ce0e1ed0b29b6d1aa54950aca0266682bcb2a6bcd39739dfe0c25fe",
+        "current": true,
+        "current_rows_verified": true,
+        "head": 2657
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "ff5e3c4e93b37d63e0b426fc6f45a9706fff33e5cf6fc0fb6b248b69e499c0f5",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 13,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "aece8d4a6b38b747cbb734bf044027936b81ced6c27fa857d775f2f6a15d3e17",
+        "acknowledged": 2777,
+        "applied": 2777,
+        "applied_digest": "aece8d4a6b38b747cbb734bf044027936b81ced6c27fa857d775f2f6a15d3e17",
+        "current": true,
+        "current_rows_verified": true,
+        "head": 2777
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "5a2165dfe2c1774b90892059ee6e8a70c703538080c8ade563ea1f553afa06f5",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 14,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "ebefc40628f8aded0399d4eaa7fe24531f08a03cd449c0794c901eb260f8a573",
+        "acknowledged": 2840,
+        "applied": 2840,
+        "applied_digest": "ebefc40628f8aded0399d4eaa7fe24531f08a03cd449c0794c901eb260f8a573",
+        "current": true,
+        "current_rows_verified": true,
+        "head": 2840
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "cdfd660d7477f9ec748cbe416deb89e69e16c2cc39948ae931fc6caa380e279b",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 15,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "b74b02ea425f835b11b4b92d34e39710f9f266e28ae8459bfdb96cb656e918d5",
+        "acknowledged": 2837,
+        "applied": 2837,
+        "applied_digest": "b74b02ea425f835b11b4b92d34e39710f9f266e28ae8459bfdb96cb656e918d5",
+        "current": true,
+        "current_rows_verified": true,
+        "head": 2837
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "a026d8d7418c160b3421d6e4985038c0ca67f03752decf845a049c14ce69b377",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 16,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "762a52b73afeebde4a2aa3a1941ab25b0174ff60b1c9fd4a0254eca7b282d4ff",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 17,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "64d88654dd9a83f3602a8b56c8a919890b1c7bdd0b0777fb57f23c37a2a45b95",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 18,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "1391bfb194b00c4e0f7b04ed8d6c9ed909089092cc1a2d12182cf48ec3281bab",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 1
+      },
+      "foreground": 35,
+      "index": 19,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        },
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "restart_archive_recall",
+          "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "b936d6916441f0ba4d838e8f7c69d67df32700615ec56856afe6ac736a5bddf4",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "baseline",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 20,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "5fce3981cc171eb4adef8f3d9d826c3b67dc286d4ca5d3f17385b157438a16f6",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 21,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "36bd384119b0a2113b7e63cc9715415e42cc421264587b8afe45ebf6b97fab30",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 22,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "0b2bb13f40cfe0ff4af609cca00b5433881cf7e80156f1f6c518d3400057d3cb",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 23,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "48a73938c0a029830baa6a77ffca69fd0aba2e39802ac2a2859ccc3a7a8cf4f6",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "baseline",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 24,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "ad6b17211acb977332bcbc7c37109d6802abb68ed07baabc4cfd0a2a6a3286a9",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 25,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "1ffd26e4fd2250c3f62cf8472639ddb3e3f218184b8bd230f543d73c3c75d3ca",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 26,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "efa185e1ebf87b77e4f04cf13a07d3ea49272f222087b5a60a963d3c645cd5af",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 27,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "e50036d5acf4cd31677dfb179bf863fb7a62d5fbdc90f9971635257dad55cf9a",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 28,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "281bb0eb4b4fa898fbd7e88567360550e95ac9a5ae2aa0c474d9a1f7a98ab33f",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 29,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "75bfb7cfcfc2f8be847331acfa2b003b10f82737de45f66c97c941c6c2e7810d",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-index.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "three-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 30,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "e9d7543549c38f9a0e8e1b7fe7564a48005f58fbeed498c961691fe2d9f253ec",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 31,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "9f92955370ea779fb6c8694c62823f188112de1fa2c33a3005ccd884a3753ce5",
+        "acknowledged": 2809,
+        "applied": 2809,
+        "applied_digest": "9f92955370ea779fb6c8694c62823f188112de1fa2c33a3005ccd884a3753ce5",
+        "current": false,
+        "current_rows_verified": false,
+        "head": 2810
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "e806cae9149190819e77efa7ce3be3c91bf13e20a6f6e0a1d2f8699efb495ba0",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 32,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "8fea9c50aec1406f760cc2db296ab534bbd8f0e90adbf8fa9b6e369539f0eee3",
+        "acknowledged": 2817,
+        "applied": 2817,
+        "applied_digest": "8fea9c50aec1406f760cc2db296ab534bbd8f0e90adbf8fa9b6e369539f0eee3",
+        "current": true,
+        "current_rows_verified": true,
+        "head": 2817
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "6c4784c601a4b41217d9a7c4a2b6f5718f9771148daf188cb22799e89c510710",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 33,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "43f19e9440618d58e055f1b24663955db4936604276295f62e2c2dc730b5eba0",
+        "acknowledged": 2837,
+        "applied": 2837,
+        "applied_digest": "43f19e9440618d58e055f1b24663955db4936604276295f62e2c2dc730b5eba0",
+        "current": true,
+        "current_rows_verified": true,
+        "head": 2837
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "9d55879842417fcb67b80390f756740d1bf80b6d0f4bdd5a9934f60ce0dbf524",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-prepared/episodic.db",
+        "cognitive-prepared/knowledge.db",
+        "cognitive-queue.db",
+        "cognitive-workspace.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "four-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 34,
+      "native_rows": 4263,
+      "projection": {
+        "ack_digest": "6b4ced8eea9e531371c498bef02b573cf941228325bb04576cfb74c2aa439c4c",
+        "acknowledged": 2839,
+        "applied": 2839,
+        "applied_digest": "6b4ced8eea9e531371c498bef02b573cf941228325bb04576cfb74c2aa439c4c",
+        "current": false,
+        "current_rows_verified": false,
+        "head": 2840
+      }
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "890cb79934a7210e8fe999988c2302665cc3b377ddcaf56259737488896f19a3",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 35,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "23beeec0d3c2717617f85b319d8584d7032f02b292b96e0d02fbe2b6c29da6f1",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "poll",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 36,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "585b9662a16bbffdb35f47e19c2573d115c9d07b2e234050ea39e90c77cc4651",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 37,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [],
+      "binary_sha256": "8abe8291d7731da8d26f1497790ff0592870677a8404fa0418dbce4f1a318f3e",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db",
+        "cognitive-single/roles.db"
+      ],
+      "entry": {
+        "cache_state": "warm",
+        "enabled": true,
+        "observer": "endpoints",
+        "physical_layout": "one-file",
+        "source": "candidate",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 38,
+      "native_rows": 4263
+    },
+    {
+      "bad_contexts": [
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "archive_recall",
+          "marker": "Mixed foreground turn 00000027. Where was the Ternwick compass stored?"
+        },
+        {
+          "checks": {
+            "current_user": true,
+            "source_0_text_pair": false
+          },
+          "event_ids": [
+            29
+          ],
+          "kind": "restart_archive_recall",
+          "marker": "Mixed restart turn 00000000. Where was the Ternwick compass stored?"
+        }
+      ],
+      "binary_sha256": "6419585350eb953729daf9d994710ccfb5088e4aba73f9d16886f031fe94f106",
+      "db_checks": [
+        "R2/r2_addictions.db",
+        "R2/r2_fridge.db",
+        "R2/r2_memory.db",
+        "R2/r2_reality.db",
+        "R2/r2_rewards.db"
+      ],
+      "entry": {
+        "cache_state": "cold",
+        "enabled": false,
+        "observer": "poll",
+        "physical_layout": "disabled",
+        "source": "baseline",
+        "trial": 2
+      },
+      "foreground": 35,
+      "index": 39,
+      "native_rows": 4263
+    }
+  ]
+}
