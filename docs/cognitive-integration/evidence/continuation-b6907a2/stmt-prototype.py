@@ -1,0 +1,19 @@
+from pathlib import Path
+import hashlib,shutil,re
+r=Path(__file__).resolve().parent; src=r/'exact'; dest=r/'stmt-src'; assert not dest.exists();shutil.copytree(src,dest)
+# Private experiment only. Copy exact original row validators, change lifetime of
+# SQL statements. Original public APIs untouched. No cached row values.
+for file, name, signature in [('r2_ci_revision.h','r2_ci_revision_read_tx','sqlite3 *db,const R2EvidenceKey *key,R2CIRevision *out,sqlite3_stmt **slot'),('r2_ci_registry.h','r2_ci_registry_read_tx','sqlite3 *db,R2EvidenceOwner owner,R2CIRegistryOwner *out,sqlite3_stmt **slot')]:
+ p=dest/file;s=p.read_text();start=s.index('static inline int '+name+'(');end=s.index('\n}\n',start)+3;orig=s[start:end]; new=orig[orig.index('{'):];new=new.replace('sqlite3_stmt *st=NULL;', 'sqlite3_stmt *st=*slot;',1)
+ new,n=re.subn(r'int rc=sqlite3_prepare_v2\(db,(.*?),-1,&st,NULL\);',r'int rc=SQLITE_OK;\n    if(!st) {rc=sqlite3_prepare_v2(db,\1,-1,&st,NULL);*slot=st;}\n    else if(sqlite3_db_handle(st)!=db || sqlite3_stmt_busy(st)) rc=SQLITE_ERROR;',new,count=1);assert n==1
+ old='if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;';assert old in new
+ new=new.replace(old,'int reset=st?sqlite3_reset(st):SQLITE_ERROR;\n    int clear=st?sqlite3_clear_bindings(st):SQLITE_ERROR;\n    if(reset!=SQLITE_OK || clear!=SQLITE_OK || rc!=SQLITE_DONE) return -1;')
+ p.write_text(s[:end]+'\n\n/* Private transaction-local statement reuse. Exact original parser. */\nstatic inline int '+name.replace('_read_tx','_repeat_read_tx')+'('+signature+')\n'+new+s[end:])
+# Keep public hash helper unchanged for other scopes. Only active review loop.
+p=dest/'r2_ci_concept_review.h';s=p.read_text();start=s.index('static inline int r2_ci_concept_hash_source(');end=s.index('\n}\n',start)+3;orig=s[start:end];new=orig.replace('r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2EvidenceKey *key)','r2_ci_concept_hash_source_repeat(sqlite3 *db,EVP_MD_CTX *ctx,const R2EvidenceKey *key,sqlite3_stmt **rev,sqlite3_stmt **owner_stmt)').replace('r2_ci_revision_read_tx(db,key,&r),o=r2_ci_registry_read_tx(db,key->owner,&owner)','r2_ci_revision_repeat_read_tx(db,key,&r,rev),o=r2_ci_registry_repeat_read_tx(db,key->owner,&owner,owner_stmt)');s=s[:end]+'\n'+new+s[end:]
+start=s.index('static inline int r2_ci_concept_review_owned_tx(');end=s.index('    /* Preserve exact legacy review fingerprints',start);chunk=s[start:end];chunk=chunk.replace('sqlite3_stmt *st=NULL;','sqlite3_stmt *st=NULL,*rev=NULL,*owner_stmt=NULL;',1);chunk,n=re.subn(r'r2_ci_concept_hash_source\(db,ctx,&([ab])\)',r'r2_ci_concept_hash_source_repeat(db,ctx,&\1,&rev,&owner_stmt)',chunk);assert n==4
+chunk+='    int rev_close=sqlite3_finalize(rev),owner_close=sqlite3_finalize(owner_stmt);\n    ok=ok && rev_close==SQLITE_OK && owner_close==SQLITE_OK;\n';s=s[:start]+chunk+s[end:];p.write_text(s)
+# Finish validation reuses only these identical statements within its owned tx.
+p=dest/'r2_ci_concept_refresh.h';s=p.read_text();start=s.index('    for(size_t i=0;result==R2_CI_CONCEPT_REFRESH_COMPLETE && i<r->next;i++)');end=s.index('    if(result!=R2_CI_CONCEPT_REFRESH_ERROR',start);chunk=s[start:end];chunk='    sqlite3_stmt *rev=NULL,*owner_stmt=NULL;\n'+chunk.replace('r2_ci_registry_read_tx(index,key->owner,&owner)','r2_ci_registry_repeat_read_tx(index,key->owner,&owner,&owner_stmt)').replace('r2_ci_revision_read_tx(index,key,&now)','r2_ci_revision_repeat_read_tx(index,key,&now,&rev)');chunk+='    int rev_close=sqlite3_finalize(rev),owner_close=sqlite3_finalize(owner_stmt);\n    if(rev_close!=SQLITE_OK || owner_close!=SQLITE_OK) result=R2_CI_CONCEPT_REFRESH_ERROR;\n';p.write_text(s[:start]+chunk+s[end:]);
+for f in ['r2_ci_revision.h','r2_ci_registry.h','r2_ci_concept_review.h','r2_ci_concept_refresh.h']:
+ p=dest/f;print(f,hashlib.sha256(p.read_bytes()).hexdigest())
