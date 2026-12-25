@@ -3700,6 +3700,12 @@ static void check_bounded_memory_reuses_complete_selected_rows(void)
                    "WITH RECURSIVE rows(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM rows WHERE n<11) "
                    "INSERT INTO memories SELECT n,'tourmaline ranked note '||n,'fact','2000','2000' "
                    "FROM rows;") == 0);
+    /* The fixture exercises a real save, so initialize the same indexes
+       as the production memory schema before testing cache invalidation. */
+    assert(db_exec("BEGIN IMMEDIATE;") == 0);
+    assert(migrate_memory_schema() == 0);
+    assert(db_exec("COMMIT;") == 0);
+    assert(memory_fixture_count("SELECT count(*) FROM memories;") == 11);
     assert(message_add("user", query) == 0);
     assert(setenv("R2_OLLAMA_NUM_CTX", "8192", 1) == 0);
     r2_associative_query_cache_store(query, "tourmaline");
