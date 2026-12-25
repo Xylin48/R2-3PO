@@ -1,0 +1,69 @@
+name: Isolated foreground transport build
+on:
+  push:
+    branches: [phase-g/qualification-foreground-transport-build-2026-12-25]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ordinary, san]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a72492f133f99255b5b9df787f64893957a266eb
+          persist-credentials: false
+      - name: Original native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libpulse-dev libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libssl-dev
+      - name: Record exact source and compile original private host
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/r2full/fullhost/${{ matrix.mode }} "${{ runner.temp }}/receipt"
+          git rev-parse HEAD > "${{ runner.temp }}/receipt/revision"
+          test "$(cat "${{ runner.temp }}/receipt/revision")" = a72492f133f99255b5b9df787f64893957a266eb
+          git ls-tree -r HEAD > "${{ runner.temp }}/receipt/source.git-tree"
+          dpkg-query -W gcc libpulse-dev libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libssl-dev > "${{ runner.temp }}/receipt/packages.txt"
+          cc --version > "${{ runner.temp }}/receipt/compiler.txt"
+          export R2_TEST_COGNITIVE=1 R2_TEST_SANITIZERS=0
+          if [ "${{ matrix.mode }}" = san ]; then export R2_TEST_SANITIZERS=1; fi
+          export PYTHONPATH="$PWD/tests"
+          export BUILD_MODE="${{ matrix.mode }}"
+          export RECEIPT="${{ runner.temp }}/receipt"
+          set +e
+          python3 - <<'PY' > "${{ runner.temp }}/receipt/build.log" 2>&1
+          import os, pathlib, json, subprocess
+          import r2_offline_conversation_integration as f
+          original = subprocess.run
+          def run(*args, **kwargs):
+              with (pathlib.Path(os.environ["RECEIPT"])/"compiler-command.json").open("w") as output:
+                  json.dump({"argv":args[0],"cwd":str(kwargs.get("cwd"))}, output, indent=2)
+              return original(*args, **kwargs)
+          subprocess.run = run
+          f.compile_core(pathlib.Path("/tmp/r2full/fullhost")/os.environ["BUILD_MODE"],
+              source_root=pathlib.Path.cwd(), accelerate_reflection=False,
+              prepared_layout=True, accelerate_cognitive_model=True)
+          PY
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > "${{ runner.temp }}/receipt/build.exit"
+          if [ "$rc" = 0 ]; then
+            cp /tmp/r2full/fullhost/${{ matrix.mode }}/r2-offline-conversation "${{ runner.temp }}/receipt/"
+            cd "${{ runner.temp }}/receipt"
+            sha256sum r2-offline-conversation > binary.sha256
+            ldd r2-offline-conversation > dynamic-libraries.txt
+          fi
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: foreground-transport-${{ matrix.mode }}
+          path: ${{ runner.temp }}/receipt/
+          if-no-files-found: error
+          retention-days: 30
