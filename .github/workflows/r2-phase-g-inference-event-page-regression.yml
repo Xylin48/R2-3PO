@@ -1,0 +1,98 @@
+name: Phase G original inference fixture bounded event-page protocol verification
+on:
+  push:
+    branches: [phase-g/qualification-inference-event-page-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-inference-event-page-regression.yml]
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [fixture-only, allocator]
+        mode: [ordinary, san]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      VARIANT: ${{ matrix.variant }}
+      MODE: ${{ matrix.mode }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.variant == 'fixture-only' && '2a413de85c913845d7ab9b9d3ca019d022d2b3e8' || '9aa750f0e4303fa6539470744015d88625e9ee29' }}
+          persist-credentials: false
+      - name: Original native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Execute exact original fixture sources with retained individual receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/phase-g-inference"
+          mkdir -p "$out"
+          git rev-parse HEAD > "$out/revision"
+          if [[ "$VARIANT" == fixture-only ]]; then expected=2a413de85c913845d7ab9b9d3ca019d022d2b3e8; core=ab19d9a84257fc16ee561535a0ecb0016be6abe3; else expected=9aa750f0e4303fa6539470744015d88625e9ee29; core=d150b6b408a8592da972d81e514d698e2d5d5729; fi
+          test "$(git rev-parse HEAD)" = "$expected"
+          test "$(git hash-object r2.c)" = "$core"
+          test "$(git hash-object .github/workflows/build.yml)" = 631c5a4212c08af84d8f33944392b770854fdbae
+          test "$(git hash-object tests/inference_request_runtime.c)" = fea859f12b7cb29067065d05b723ceb6317c7829
+          git ls-tree -r HEAD > "$out/source-tree.txt"
+          cc --version > "$out/compiler.txt"
+          pkg-config --modversion libpulse libpulse-simple sqlite3 libcurl json-c > "$out/dependencies.txt"
+          export OUT="$out"
+          python3 -B - <<'PY'
+          import os, subprocess, hashlib, json, time
+          from pathlib import Path
+          out=Path(os.environ["OUT"])
+          mode=os.environ["MODE"]
+          common="shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c".split()
+          flags=["-std=c11","-Wall","-Wextra","-Werror","-O2" if mode=="ordinary" else "-O0","-I."]
+          if mode=="san": flags += ["-g","-UNDEBUG","-fsanitize=address,undefined","-fno-omit-frame-pointer","-fno-sanitize-recover=all","-no-pie"]
+          libs="-lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm".split()
+          tests={
+            "inference_request_runtime":"curl_easy_setopt curl_easy_perform curl_easy_getinfo curl_easy_cleanup json_object_object_add strdup",
+          }
+          receipts=[]
+          def invoke(argv, p, phase, seconds):
+              start=time.monotonic()
+              with (p/(phase+".stdout")).open("wb") as stdout, (p/(phase+".stderr")).open("wb") as stderr:
+                  try: status=subprocess.run(argv,stdout=stdout,stderr=stderr,timeout=seconds).returncode
+                  except subprocess.TimeoutExpired: status=124
+              (p/(phase+".exit")).write_text(str(status)+"\n")
+              (p/(phase+".command.json")).write_text(json.dumps(argv,indent=2)+"\n")
+              return {"exit":status,"seconds":time.monotonic()-start}
+          for name, wrap in tests.items():
+              p=out/name; p.mkdir(); root=p/"workspace"; root.mkdir(); (root/"R2").mkdir()
+              definitions=[f'-DR2_ROOT="{root}"']
+              if name=="recent_context_budget_runtime": definitions += [f'-DR2_HOME="{root}/R2"',f'-DR2_WORKSPACE="{root}"',f'-DR2_DIARY_DATABASE="{root}/R2/r2_memory.db"',f'-DR2_DIARY_DIR="{root}/R2_Diary"']
+              rec={"name":name,"mode":mode,"variant":os.environ["VARIANT"]}; exe=p/"fixture"
+              extra=[]
+              if name=="visual_request_runtime":
+                  obj=p/"core.o"; rec["core_compile"]=invoke(["cc",*flags,*definitions,"-Dmain=r2_program_main","-c","r2.c","-o",str(obj)],p,"core-compile",420)
+                  if rec["core_compile"]["exit"]==0: extra=[str(obj)]
+              if name!="visual_request_runtime" or extra:
+                  sources=[f"tests/{name}.c",*extra,*common]+([] if name=="visual_request_runtime" else ["Visual.c"])
+                  rec["compile"]=invoke(["cc",*flags,*definitions,*sources,"-o",str(exe),*libs,*["-Wl,--wrap="+x for x in wrap.split()]],p,"compile",420)
+                  if rec["compile"]["exit"]==0:
+                      rec["binary_sha256"]=hashlib.file_digest(exe.open("rb"),"sha256").hexdigest()
+                      rec["run"]=invoke([str(exe)],p,"run",180)
+              receipts.append(rec); (out/"receipts.json").write_text(json.dumps(receipts,indent=2)+"\n")
+          print(json.dumps(receipts,indent=2))
+          raise SystemExit(0 if all(x.get("run",{}).get("exit")==0 for x in receipts) else 1)
+          PY
+      - name: Preserve actual fixture receipts, binaries and native workspaces
+        if: always()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          if [[ -d phase-g-inference ]]; then tar -cJf phase-g-inference.tar.xz phase-g-inference; sha256sum phase-g-inference.tar.xz; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inference-${{ matrix.variant }}-${{ matrix.mode }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/phase-g-inference.tar.xz
