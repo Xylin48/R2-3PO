@@ -68,9 +68,14 @@ static inline void r2_ci_scheduler_aux_emit(const R2CISchedulerAuxMetrics *m,con
  * Waiters are discovered by the existing finite receipt round. */
 typedef struct {
     R2CIExtendedFreshness slot[R2_CI_EXTENDED_FLIGHTS];
+    int64_t staging[R2_CI_EXTENDED_FLIGHTS]; /* disposable progress tickets, not freshness proofs */
     unsigned next;
     int discover_first;
 } R2CIExtendedFlights;
+static inline int64_t r2_ci_scheduler_extended_slot_receipt(const R2CIExtendedFlights *f,unsigned slot)
+{
+    return f->slot[slot].receipt?f->slot[slot].receipt:f->staging[slot];
+}
 typedef struct {
     sqlite3 *work,*queue,*index;
     R2CIStoreLocks derived_locks; /* production only; native directory borrowed */
@@ -689,7 +694,7 @@ static inline int r2_ci_scheduler_receipt_visit_query(sqlite3 *work,R2CIPendingV
         return r2_ci_reasoning_visit_query(work,kind==R2_CI_VISIT_CLASSIFICATION?R2_CI_REASON_VISIT_CLASSIFICATION:R2_CI_REASON_VISIT_KNOWLEDGE,after,through,receipt);
     if(kind!=R2_CI_VISIT_EXTENDED) return -1;
     int64_t excluded[R2_CI_EXTENDED_FLIGHTS]={0};
-    if(flights) for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) excluded[i]=flights->slot[i].receipt;
+    if(flights) for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) excluded[i]=r2_ci_scheduler_extended_slot_receipt(flights,i);
     return r2_ci_reasoning_visit_query_excluding(work,R2_CI_REASON_VISIT_EXTENDED,workspace,excluded,
         after,through,receipt);
 }
@@ -802,7 +807,9 @@ static inline int r2_ci_scheduler_extended_flight_valid(const R2CIExtendedFlight
     for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
         const R2CIExtendedFreshness *a=&f->slot[i];
         if(a->receipt<0 || (a->receipt? a->position<=0:a->position!=0)) return 0;
-        if(a->receipt) for(unsigned j=0;j<i;j++) if(f->slot[j].receipt==a->receipt) return 0;
+        if(f->staging[i]<0 || (a->receipt && f->staging[i])) return 0;
+        int64_t receipt=r2_ci_scheduler_extended_slot_receipt(f,i);
+        if(receipt) for(unsigned j=0;j<i;j++) if(r2_ci_scheduler_extended_slot_receipt(f,j)==receipt) return 0;
     }
     return 1;
 }
@@ -811,18 +818,26 @@ static inline int r2_ci_scheduler_extended_flight_step(R2CISchedulerRuntime *s,i
 {
     if(selected<=0 || slot>=R2_CI_EXTENDED_FLIGHTS) return -1;
     R2CIExtendedFreshness *saved=&s->extended_flights.slot[slot];
-    if(saved->receipt && saved->receipt!=selected) return -1;
+    int64_t *staging=&s->extended_flights.staging[slot];
+    int64_t occupied=r2_ci_scheduler_extended_slot_receipt(&s->extended_flights,slot);
+    if(occupied && occupied!=selected) return -1;
     R2CIExtendedFreshness fresh=*saved;
     int64_t local_after=selected-1,receipt=0;
+    int stage_progress=0;
     out->intent_id=selected;
-    int n=r2_ci_extended_transfer_step_range(&s->recurrent.maintenance,s->work,s->queue,s->index,
-        &local_after,selected,&receipt,&fresh,read,source,&out->knowledge_state);
+    int n=r2_ci_extended_transfer_step_range_observed(&s->recurrent.maintenance,s->work,s->queue,s->index,
+        &local_after,selected,&receipt,&fresh,read,source,&out->knowledge_state,&stage_progress);
     if(n==1 && receipt!=selected) n=-1;
     out->extended_progress=n==1 && out->knowledge_state==R2_CI_KINTENT_PENDING?1:-1;
     if(n==1 && local_after==selected-1 && out->knowledge_state==R2_CI_KINTENT_PENDING &&
         fresh.receipt==selected && fresh.position>saved->position)
         *saved=fresh;
     else *saved=(R2CIExtendedFreshness){0};
+    /* Reuse the already bounded maintenance interleave for admitted
+     * staging. A ticket carries only a receipt, never a freshness claim.
+     * Each visit independently checks the original durable owners. */
+    *staging=s->resume_extended_enabled && n==1 &&
+        out->knowledge_state==R2_CI_KINTENT_PENDING && stage_progress && !saved->receipt?selected:0;
     return n;
 }
 
@@ -834,7 +849,7 @@ static inline int r2_ci_scheduler_extended_next_mode(R2CISchedulerRuntime *s,R2C
     if(!r2_ci_scheduler_extended_flight_valid(f)) return -1;
     unsigned active,free_slot;
     int64_t ids[R2_CI_EXTENDED_FLIGHTS];
-    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) ids[i]=f->slot[i].receipt;
+    for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) ids[i]=r2_ci_scheduler_extended_slot_receipt(f,i);
     if(r2_ci_reasoning_flight_order(ids,f->next,&active,&free_slot)) return -1;
     int64_t before_after=s->extended_after,before_through=s->extended_through;
     if(free_slot<R2_CI_EXTENDED_FLIGHTS && (active==R2_CI_EXTENDED_FLIGHTS || f->discover_first)) {
@@ -856,7 +871,7 @@ static inline int r2_ci_scheduler_extended_next_mode(R2CISchedulerRuntime *s,R2C
         s->extended_after=before_after;s->extended_through=before_through;
         return R2_CI_INTENT_YIELDED;
     }
-    int n=r2_ci_scheduler_extended_flight_step(s,f->slot[active].receipt,active,read,source,out);
+    int n=r2_ci_scheduler_extended_flight_step(s,r2_ci_scheduler_extended_slot_receipt(f,active),active,read,source,out);
     f->next=(active+1)%R2_CI_EXTENDED_FLIGHTS;f->discover_first=1;
     return n;
 }
@@ -1046,7 +1061,7 @@ static inline unsigned r2_ci_scheduler_active_extended_slot(const R2CISchedulerR
         const R2CIExtendedFlights *flights=&s->extended_flights;
         for(unsigned i=0;i<R2_CI_EXTENDED_FLIGHTS;i++) {
             unsigned slot=(flights->next+i)%R2_CI_EXTENDED_FLIGHTS;
-            if(flights->slot[slot].receipt) return slot;
+            if(r2_ci_scheduler_extended_slot_receipt(flights,slot)) return slot;
         }
     }
     return R2_CI_EXTENDED_FLIGHTS;
@@ -1237,7 +1252,7 @@ static inline R2CISchedulerStatus r2_ci_scheduler_step(R2CISchedulerRuntime *s,
             out->metrics_lane=R2_CI_METRIC_EXTENDED;
             R2CIExtendedFlights *flights=&s->extended_flights;
             if(!r2_ci_scheduler_extended_flight_valid(flights)) return out->status;
-            int rc=r2_ci_scheduler_extended_flight_step(s,flights->slot[slot].receipt,slot,read,source,out);
+            int rc=r2_ci_scheduler_extended_flight_step(s,r2_ci_scheduler_extended_slot_receipt(flights,slot),slot,read,source,out);
             flights->next=(slot+1)%R2_CI_EXTENDED_FLIGHTS;
             out->intent_lane=4;out->metrics_progress=rc>0;
             if(rc>=0) out->status=R2_CI_SCHED_UNIT;

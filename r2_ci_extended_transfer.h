@@ -406,10 +406,11 @@ static inline int r2_ci_extended_publish_tx(sqlite3 *index,const R2CIExtendedPen
 /* Copy at most one frame, or verify one destination row. Separate store
  * transactions and the expected final source seal permit restart at every
  * boundary. A staged receipt remains pending until native publication. */
-static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
+static inline int r2_ci_extended_transfer_step_range_observed(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
     sqlite3 *index,int64_t *after,int64_t through,int64_t *receipt,R2CIExtendedFreshness *fresh,
-    R2CISourceReader read,void *native,R2CIKnowledgeIntentState *state)
+    R2CISourceReader read,void *native,R2CIKnowledgeIntentState *state,int *stage_progress)
 {
+    if(stage_progress) *stage_progress=0;
     if(!binding || !after || !receipt || !fresh || !read || !state) return -1;
     *receipt=0;*state=R2_CI_KINTENT_PENDING;
     R2CICoordinator actual={0};
@@ -433,6 +434,7 @@ static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *bind
     }
     int n=r2_ci_stage_load(index,p.offer.manifest,&dest);
     if(n<0) return -1;
+    int staging=1;
     if(!n) n=r2_ci_stage_begin(index,&source.header)?-1:1;
     else if(dest.position<source.position) {
         R2CIExtendedFrame frame={0};
@@ -442,6 +444,7 @@ static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *bind
     } else if(dest.position==source.position && dest.sealed && !memcmp(source.seal,dest.seal,32)) {
         n=r2_ci_stage_verify_durable(index,p.offer.manifest);
         if(!n) {
+            staging=0;
             R2CIKnowledgeIntentState next=R2_CI_KINTENT_PENDING;
             n=r2_ci_extended_fresh_step_named_checked(work,R2_CI_STAGE_NAMES_LEGACY,index,R2_CI_STAGE_NAMES_LEGACY,
                 &p,&dest,fresh,read,native,&next,queue,binding);
@@ -467,8 +470,21 @@ static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *bind
             }
         }
     } else return -1;
-    if(n==1) *receipt=p.receipt;
+    if(n==1) {
+        *receipt=p.receipt;
+        /* Only an actual durable stage create, append or verification
+         * step earns staging continuation. Freshness and replay do not. */
+        if(stage_progress && staging) *stage_progress=1;
+    }
     return n;
+}
+
+static inline int r2_ci_extended_transfer_step_range(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
+    sqlite3 *index,int64_t *after,int64_t through,int64_t *receipt,R2CIExtendedFreshness *fresh,
+    R2CISourceReader read,void *native,R2CIKnowledgeIntentState *state)
+{
+    return r2_ci_extended_transfer_step_range_observed(binding,work,queue,index,after,through,receipt,
+        fresh,read,native,state,NULL);
 }
 
 static inline int r2_ci_extended_transfer_step(const R2CICoordinator *binding,sqlite3 *work,sqlite3 *queue,
