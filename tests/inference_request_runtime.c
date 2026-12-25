@@ -4396,8 +4396,11 @@ static void check_bounded_associative_cue_fairness(void)
     const char *keywords[MAX_MEMORY_KEYWORDS];
     size_t count=extract_memory_keywords(plan,keywords);
     assert(count>=R2_TURN_HISTORY_SEARCHES);
-    /* A duplicate planner cue consumes no extra opportunity. */
-    const char *expected[]={"pinehinge","hidden","cinnabarlatch","ternwick","fastening","aldercoil"};
+    /* bcb49576 gives the first interpreted subject the first bounded
+       opportunity. A duplicate consumes no slot; preserve both literal
+       opportunities and the earlier user/assistant groups. */
+    const char *expected[]={"pinehinge","hidden","fastener","ternwick","cinnabarlatch",
+        "aldercoil","meteorite","fastening","aluminum","steel","compass","device"};
     for(size_t i=0;i<sizeof(expected)/sizeof(expected[0]);i++)
         assert(!strcmp(keywords[i],expected[i]));
     int reply_subject=0;
