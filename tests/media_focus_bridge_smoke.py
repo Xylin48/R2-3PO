@@ -69,7 +69,14 @@ assert "if (atomic_load(&media_attention_selected))" in turn
 assert "owned_media_image = r2_vision_media_current_frame_base64(&media)" in turn
 assert '"CAMERA", owned_image, camera_description, &camera' in turn
 assert '"MEDIA DISPLAY", owned_media_image, media_description, &media' in turn
-assert "limits[i], NULL, NULL)" in turn
+# The budgeted content length may change only when a verified archive
+# duplicate is removed; both image arguments must still be absent.
+assert "size_t content_length = limits[i];" in turn
+assert "if (overlap && content == overlap->original_section &&" in turn
+assert "content_length == strlen(content) &&" in turn
+assert "!(bound_complete && i == bound_pair.cue)" in turn
+assert "content = overlap->section_without_duplicate;" in turn
+assert "arr, role, content, content_length, NULL, NULL);" in turn
 assert 'r2_visual_describe_encoded_frame(' in core
 assert "r2_vision_request_source_changed()" in core
 assert "vision_request_source = origin;" in core
