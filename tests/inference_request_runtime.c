@@ -361,7 +361,7 @@ static void check_final_budget_prefers_recent_dialogue(void)
     size_t limits[5] = {0};
     size_t required = 0;
     size_t budget = strlen(turns[2].content) + strlen(turns[3].content) + strlen(turns[4].content);
-    assert(r2_preserve_inference_units(turns, 5, include, limits, 4, 0, budget, &required) == 0);
+    assert(r2_preserve_inference_units(turns, 5, include, limits, 4, 0, budget, 0, &required) == 0);
     assert(required == strlen(turns[4].content));
     assert(!include[0] && !include[1] && include[2] && include[3] && include[4]);
     for (size_t i = 2; i < 5; ++i)
@@ -399,7 +399,7 @@ static void check_optional_snapshots_yield_to_dialogue(void)
         if (i >= 2) dialogue_budget += length;
     }
     memset(include, 1, sizeof(include));
-    assert(r2_preserve_inference_units(turns, 6, include, limits, 5, 0, dialogue_budget, NULL) == 0);
+    assert(r2_preserve_inference_units(turns, 6, include, limits, 5, 0, dialogue_budget, 0, NULL) == 0);
     assert(!include[0] && !include[1] && !limits[0] && !limits[1]);
     for (size_t i = 2; i < 6; ++i)
         assert(include[i] && limits[i] == strlen(turns[i].content));
@@ -408,11 +408,11 @@ static void check_optional_snapshots_yield_to_dialogue(void)
     memset(include, 1, sizeof(include));
     /* The preliminary system pass may run out before these optional rows. */
     include[0] = include[1] = 0;
-    assert(r2_preserve_inference_units(turns, 6, include, limits, 5, 0, all_budget, NULL) == 0);
+    assert(r2_preserve_inference_units(turns, 6, include, limits, 5, 0, all_budget, 0, NULL) == 0);
     for (size_t i = 0; i < 6; ++i)
         assert(include[i] && limits[i] == strlen(turns[i].content));
     memset(include, 1, sizeof(include));
-    assert(r2_preserve_inference_units(turns, 6, include, limits, 5, 0, all_budget - 1U, NULL) == 0);
+    assert(r2_preserve_inference_units(turns, 6, include, limits, 5, 0, all_budget - 1U, 0, NULL) == 0);
     assert(include[0] && !include[1]);
     for (size_t i = 2; i < 6; ++i)
         assert(include[i] && limits[i] == strlen(turns[i].content));
@@ -436,7 +436,7 @@ static void check_final_budget_keeps_exchanges_whole(void)
     for (size_t i = 3; i < 8; ++i)
         recent += strlen(turns[i].content);
     memset(include, 1, sizeof(include));
-    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, recent, NULL) == 0);
+    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, recent, 0, NULL) == 0);
     assert(!include[0] && !include[1] && !include[2]);
     for (size_t i = 3; i < 8; ++i)
         assert(include[i] && limits[i] == strlen(turns[i].content));
@@ -445,7 +445,7 @@ static void check_final_budget_keeps_exchanges_whole(void)
         strlen(turns[1].content) + strlen(turns[2].content);
     memset(include, 1, sizeof(include));
     include[0] = 0; /* Archive was not reached by the preliminary system pass. */
-    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, all, NULL) == 0);
+    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, all, 0, NULL) == 0);
     for (size_t i = 0; i < 8; ++i)
         assert(include[i] && limits[i] == strlen(turns[i].content));
 
@@ -453,7 +453,7 @@ static void check_final_budget_keeps_exchanges_whole(void)
         memset(include, 1, sizeof(include));
         if (missing_start) include[3] = 0;
         size_t budget = missing_start ? recent : recent - 1;
-        assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, budget, NULL) == 0);
+        assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, budget, 0, NULL) == 0);
         assert(include[1] && include[2] && include[7]);
         for (size_t i = 3; i < 7; ++i)
             assert(!include[i] && limits[i] == 0);
@@ -464,7 +464,7 @@ static void check_final_budget_keeps_exchanges_whole(void)
     size_t visible = strlen(turns[3].content) + strlen(turns[6].content) +
                      strlen(turns[7].content);
     memset(include, 1, sizeof(include));
-    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, visible, NULL) == 0);
+    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, visible, 0, NULL) == 0);
     assert(include[3] && include[6] && include[7]);
     assert(!include[4] && !include[5]);
     assert(limits[3] == strlen(turns[3].content) && limits[6] == strlen(turns[6].content));
@@ -475,7 +475,7 @@ static void check_final_budget_keeps_exchanges_whole(void)
     turns[5].internal_tool_result = 0;
     turns[5].role = "assistant";
     memset(include, 1, sizeof(include));
-    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, visible, NULL) == 0);
+    assert(r2_preserve_inference_units(turns, 8, include, limits, 7, 0, visible, 0, NULL) == 0);
     assert(!include[4]);
 }
 
@@ -546,11 +546,11 @@ static void check_learned_relation_feedback_budget(void)
     unsigned char include[8];size_t limits[8];
     memset(include,1,sizeof(include));include[0]=0; /* not reached by provisional pass */
     memset(limits,0,sizeof(limits));
-    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact,NULL));
+    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact, 0,NULL));
     assert(include[0] && limits[0]==strlen(relation) && include[1] &&
         !include[2] && !include[3] && !include[4] && include[5] && include[6] && include[7]);
     memset(include,1,sizeof(include));memset(limits,0,sizeof(limits));
-    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact-1,NULL));
+    assert(!r2_preserve_inference_units(turns,n,include,limits,7,strlen(contract),exact-1, 0,NULL));
     assert(!include[0] && !limits[0] && include[1] && include[5] && include[6] && include[7]);
 
     /* Exercise the actual serializer with a mocked successful Ollama
@@ -855,8 +855,8 @@ static void check_foreground_policy_with_large_prior_action(void)
     assert(required < regular && regular + 256 < maximum);
     char *actions = text(regular - required + 1, 'a', "Historical shelf scan receipt. ");
     turns[1].content = actions;
-    assert(r2_prior_exchange_bytes(turns, 4, 3, maximum - required, 0) > regular - required);
-    assert(r2_prior_exchange_bytes(turns, 4, 3, regular - required, 0) ==
+    assert(r2_prior_exchange_bytes(turns, 4, 3, maximum - required, 0, 0) > regular - required);
+    assert(r2_prior_exchange_bytes(turns, 4, 3, regular - required, 0, 0) ==
            strlen(turns[0].content) + strlen(turns[2].content));
 
     set_response("The top shelf.", "stop", 1);

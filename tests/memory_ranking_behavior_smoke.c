@@ -322,10 +322,10 @@ int main(void)
     size_t limits[2] = {0};
     size_t wire_bytes = strlen(wrapped) + strlen("hello") + 2U + strlen("policy");
     assert(r2_preserve_inference_units(selected, 2, include, limits, 1,
-                    strlen("policy"), wire_bytes, NULL) == 0);
+                    strlen("policy"), wire_bytes, 0, NULL) == 0);
     assert(include[0] && limits[0] == strlen(wrapped));
     assert(r2_preserve_inference_units(selected, 2, include, limits, 1,
-                    strlen("policy"), wire_bytes - 1U, NULL) == 0);
+                    strlen("policy"), wire_bytes - 1U, 0, NULL) == 0);
     assert(!include[0] && include[1] && limits[1] == strlen("hello"));
     free(wrapped);
     free(result);

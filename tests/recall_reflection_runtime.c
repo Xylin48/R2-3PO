@@ -51,7 +51,7 @@ static void check_allocator(const char *record)
     size_t lengths[] = {10, 100, 500, 2, 5, 7, 1};
     size_t required = 0;
     assert(r2_preserve_inference_units(messages, 7, include, lengths, 3,
-                                       200, 40000, &required) == 0);
+                                       200, 40000, 0, &required) == 0);
     assert(required > 20000 && !include[2] && lengths[2] == 0);
     struct json_object *array = json_object_new_array();
     assert(array);
@@ -70,7 +70,7 @@ static void check_allocator(const char *record)
     unsigned char old_include[7]; size_t old_lengths[7];
     memcpy(old_include, include, sizeof(include)); memcpy(old_lengths, lengths, sizeof(lengths));
     assert(r2_preserve_inference_units(messages, 7, include, lengths, 3,
-                                       200, 1000, &required) == -1 && errno == E2BIG);
+                                       200, 1000, 0, &required) == -1 && errno == E2BIG);
     assert(!memcmp(include, old_include, sizeof(include)));
     assert(!memcmp(lengths, old_lengths, sizeof(lengths)));
     assert(strstr(retrieval, "PAYLOAD-END"));
@@ -79,7 +79,7 @@ static void check_allocator(const char *record)
     Message helper[] = {{"system", optional, 0, 0}, {"user", "helper task", 0, 0}};
     unsigned char helper_include[] = {1, 1}; size_t helper_lengths[] = {10, 11};
     assert(r2_preserve_inference_units(helper, 2, helper_include, helper_lengths,
-                                       1, 0, 1000, &required) == -1 && errno == E2BIG);
+                                       1, 0, 1000, 0, &required) == -1 && errno == E2BIG);
     assert(required > 60000 && helper_include[0] && helper_lengths[0] == 10);
     free(optional); free(retrieval);
 }
