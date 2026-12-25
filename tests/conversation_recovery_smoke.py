@@ -51,7 +51,10 @@ require(
 require(
     "AFFECT AND NONVERBAL EXPRESSION" in core
     and "do not rely on a hard-coded emotion-to-response table" in core
-    and "choose any state tag as your own contextual judgment, not by a fixed mapping" in core
+    and "Use your own state tag, as in [R2_SOUND:whistle:curious]." in core
+    and "Distinguish observed cues from uncertain interpretations" in core
+    and "Prefer no sound when it adds nothing" in core
+    and core.count("R2_CONVERSATION_SOUND_SYNTAX") >= 3
     and "Use sleepy or hungry only when the current modeled need actually supports it" not in core,
     "affect and nonverbal expression are learned from context rather than fixed state-to-reaction rules",
 )

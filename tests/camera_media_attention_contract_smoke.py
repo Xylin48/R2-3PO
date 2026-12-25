@@ -6,6 +6,7 @@ core = (p / "r2.c").read_text()
 eyes = (p / "Eyes.c").read_text()
 shell = (p / "shell.c").read_text()
 header = (p / "r2.h").read_text()
+log = (p / "Log.c").read_text()
 for api in ("r2_vision_media_open_window", "r2_vision_media_stop",
             "r2_vision_media_see", "r2_vision_media_status",
             "r2_eyes_release_source", "r2_sense_auto_allowed",
@@ -90,7 +91,32 @@ shutdown = core[core.index("void r2_shutdown(void)"): ]
 assert "r2_vision_media_stop();" in shutdown
 assert "r2_eyes_shutdown(media_eyes);" in shutdown
 assert "r2_eyes_shutdown(eyes);" in shutdown
-assert "conversation_with_media_display_available" in core
-assert "media_display_was_available" in core
+# E041 moves the durable source association into the Life Log owner.
+# Check the original source capture, handoff and event/edge semantics.
+sampled = core[core.index("static R2TurnSources r2_capture_turn_sources(void)"):
+               core.index("static void r2_release_turn_sources(")]
+assert "pthread_mutex_lock(&media_frame_lock);" in sampled
+assert "atomic_load(&media_capture_running) && media_latest_frame.data &&" in sampled
+assert "media_latest_frame.size && media_latest_source" in sampled
+assert "sources.display_source = strdup(media_latest_source);" in sampled
+assert sampled.index("pthread_mutex_lock(&media_frame_lock);") < sampled.index(
+    "sources.display_source = strdup(media_latest_source);") < sampled.index(
+    "pthread_mutex_unlock(&media_frame_lock);")
+submit = core[core.index("static int64_t r2_log_sampled_turn("):
+              core.index("static char *r2_talk_impl(", core.index("static int64_t r2_log_sampled_turn("))]
+assert "sources->display_source && *sources->display_source" in submit
+assert "(R2LogTurnSource){R2_LOG_TURN_DISPLAY, sources->display_source}" in submit
+assert "r2_log_conversation_turn_sampled(user, reply" in submit
+assert "snapshots, count, disposition" in submit
+assert core.index("R2TurnSources turn_sources = r2_capture_turn_sources();") < core.index(
+    "int64_t turn_event_id = r2_log_sampled_turn(message, reply_text,") < core.index(
+    "r2_release_turn_sources(&turn_sources);")
+display = log[log.index("if (d->kind == R2_LOG_TURN_DISPLAY) {"):
+              log.index("const char *origin, *route, *availability;")]
+assert '*type = "conversation_with_media_display_available";' in display
+assert '*relationship = "media_display_was_available";' in display
+assert '"sampled_at=turn_finalization\\n"' in display
+assert "display_available=1; attended=not_established; interpreted=not_established" in display
+assert "turn, d->source" in display
 assert "closed senses remain closed" in core.lower()
 print("Primary Eyes, auxiliary video, raw change awareness and voluntary sensor decisions passed.")
