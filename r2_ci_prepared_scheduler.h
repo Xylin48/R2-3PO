@@ -259,9 +259,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_step(R2CIPreparedC
     }
     out->lane=R2_CI_PREPARED_SCHED_RECURRENT;
     rc=r2_ci_prepared_recurrent_step(p,&s->core,read,discovery,native,now,limit,yield,yield_ctx,&out->recurrent);
+    if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
     if(out->recurrent.projection_only) {out->lane=R2_CI_PREPARED_SCHED_PROJECTION;return out->status=rc;}
     if(!outer_visit && out->recurrent.step.lane) s->observation.probes.projection_idle++;
-    if((rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED) && idle_gap_probe) s->ticks_until_gap=0;
     if(rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED || rc==R2_CI_PREPARED_TICK_ERROR)
         return out->status=rc;
     R2CIRecurrentLane lane=out->recurrent.step.lane;
