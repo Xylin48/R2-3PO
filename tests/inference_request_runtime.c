@@ -2374,15 +2374,17 @@ static void check_reflection_publication_claim(void)
 
 static void check_reflection_stop_and_long_visual_query(void)
 {
+    int microphone = 2, desktop = 3;
+    assert(r2_sense_auto_allowed(microphone) && r2_sense_auto_allowed(desktop));
     ollama_reflection_worker = 1;
     atomic_store(&diary_running, 1);
     assert(!ollama_progress(NULL, 0, 0, 0, 0));
     assert(!r2_ollama_vision_request_should_abort());
-    assert(!r2_ears_action_cancelled(NULL));
+    assert(!r2_ears_action_cancelled(&microphone) && !r2_ears_action_cancelled(&desktop));
     atomic_store(&diary_running, 0);
     assert(ollama_progress(NULL, 0, 0, 0, 0));
     assert(r2_ollama_vision_request_should_abort());
-    assert(r2_ears_action_cancelled(NULL));
+    assert(r2_ears_action_cancelled(&microphone) && r2_ears_action_cancelled(&desktop));
     ollama_reflection_worker = 0;
     assert(!ollama_progress(NULL, 0, 0, 0, 0));
 
