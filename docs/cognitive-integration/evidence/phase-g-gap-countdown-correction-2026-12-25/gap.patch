@@ -1,0 +1,27 @@
+--- a/r2_ci_prepared_scheduler.h
++++ b/r2_ci_prepared_scheduler.h
+@@ -333,16 +333,23 @@
+         rc=r2_ci_prepared_recurrent_projection(p,yield,yield_ctx,&out->recurrent);
+         if(rc!=R2_CI_PREPARED_TICK_IDLE) {
+             out->recurrent.projection_only=1;out->lane=R2_CI_PREPARED_SCHED_PROJECTION;
++            if(idle_gap_probe && (rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED))
++                s->ticks_until_gap=0;
+             if(rc!=R2_CI_PREPARED_TICK_PROGRESS && rc!=R2_CI_PREPARED_TICK_YIELDED)
+                 s->host_recent_maintenance_left=0;
+             return out->status=rc;
+         }
+-        if(yield && yield(yield_ctx)) return out->status=R2_CI_PREPARED_TICK_YIELDED;
++        if(yield && yield(yield_ctx)) {
++            if(idle_gap_probe) s->ticks_until_gap=0;
++            return out->status=R2_CI_PREPARED_TICK_YIELDED;
++        }
+         out->maintenance_extra=1;out->recurrent.step.lane=R2_CI_RECURRENT_MAINTENANCE;
+         unsigned budget=s->host_recent_maintenance_left;
+         rc=r2_ci_prepared_recurrent_maintenance_budgeted(p,&s->core,read,native,yield,yield_ctx,&out->recurrent,budget);
+         size_t used=out->recurrent.step.page.maintenance.attempted;
+         if(!r2_ci_prepared_aux_connections(p)) rc=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
++        if(idle_gap_probe && (rc==R2_CI_PREPARED_TICK_YIELDED || rc==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED))
++            s->ticks_until_gap=0;
+         if(rc==R2_CI_PREPARED_TICK_YIELDED && !used) return out->status=rc;
+         s->host_recent_maintenance_left=rc==R2_CI_PREPARED_TICK_PROGRESS &&
+             !out->recurrent.step.page.maintenance.yielded && out->recurrent.maintenance_projection_wait && used<budget?
