@@ -4851,6 +4851,25 @@ static int r2_fit_complete_input(size_t required_bytes, int num_ctx, int *num_pr
     return 0;
 }
 
+/* Once the complete selected dialogue has actually replaced its verified
+ * archive duplicate, return only that released allocation to the requested
+ * text generation reserve. Preserve the final wire bytes and all other
+ * allocation decisions; never increase the configured context or request. */
+static int r2_restore_overlap_generation(size_t wire_bytes, size_t released_bytes,
+    int num_ctx, int requested_predict, int *num_predict)
+{
+    if (!released_bytes || *num_predict >= requested_predict) return 0;
+    size_t prior_budget = r2_text_input_bytes(num_ctx, *num_predict);
+    if (wire_bytes > prior_budget) { errno = EOVERFLOW; return -1; }
+    size_t retained_allocation = prior_budget > released_bytes
+        ? prior_budget - released_bytes : 0;
+    size_t required = wire_bytes > retained_allocation ? wire_bytes : retained_allocation;
+    int fitted = requested_predict;
+    if (r2_fit_complete_input(required, num_ctx, &fitted) != 0) return -1;
+    if (fitted > *num_predict) *num_predict = fitted;
+    return 0;
+}
+
 /* Count the joined text and the existing per-message visual allowance. */
 static int ollama_chat_input_bytes(struct json_object *messages, size_t template_bytes,
                                    size_t *total)
@@ -6011,6 +6030,7 @@ static char *ollama_chat_with_limit(
     int current_visual_frames = 0, current_visual_observations = 0;
     size_t serialized_current_user = SIZE_MAX;
     size_t visual_start = 0, optional_visual_count = 0;
+    size_t released_overlap_bytes = 0;
     for (size_t pos = 0; pos < ordered_count; ++pos) {
         size_t i = message_order[pos];
         if (r2_is_current_input_source(&msgs[i]))
@@ -6023,7 +6043,10 @@ static char *ollama_chat_with_limit(
             content_length == strlen(content) &&
             !(bound_complete && i == bound_pair.cue)) {
             content = overlap->section_without_duplicate;
-            content_length = strlen(content);
+            size_t replacement_length = strlen(content);
+            if (replacement_length < content_length)
+                released_overlap_bytes += content_length - replacement_length;
+            content_length = replacement_length;
         }
         int append_rc = 0;
         if (i == current_user_index && explicit_visual) {
@@ -6136,6 +6159,19 @@ static char *ollama_chat_with_limit(
         serialized_current_user -= optional_visual_count;
         current_visual_frames = 0;
         current_visual_observations = 0;
+    }
+    /* The final text-only wire was already validated against the reserved
+       input budget. Translated visual requests retain their existing policy. */
+    if (!translated_visual_inputs && !optional_visual_omitted &&
+        released_overlap_bytes && num_predict < requested_predict) {
+        size_t wire_bytes = 0;
+        if (ollama_chat_input_bytes(chat_messages, 0, &wire_bytes) != 0 ||
+            r2_restore_overlap_generation(wire_bytes, released_overlap_bytes,
+                num_ctx, requested_predict, &num_predict) != 0) {
+            json_object_put(arr);
+            json_object_put(root);
+            return NULL;
+        }
     }
     if (num_predict != original_predict) {
         struct json_object *request_options = NULL;
