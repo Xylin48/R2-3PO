@@ -1,0 +1,150 @@
+{
+  "ordinary_runs": 52015086754,
+  "strict_smoke": [
+    {
+      "elapsed_seconds": 0.2551891879999886,
+      "counts": [
+        96,
+        0,
+        1
+      ],
+      "status": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "elapsed_seconds": 10.277828817,
+      "counts": [
+        97,
+        0,
+        1
+      ],
+      "status": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "native_rows": 4230,
+      "native_unchanged": true,
+      "cut": {
+        "acknowledged": 9849,
+        "applied": 9849,
+        "head": 9849,
+        "ack_digest": "bcab5e8d9d56a86fea6c8d73aefa8c875351cdfdec433de1b53af57de04a88a0",
+        "applied_digest": "bcab5e8d9d56a86fea6c8d73aefa8c875351cdfdec433de1b53af57de04a88a0",
+        "current_rows_verified": true
+      },
+      "counts": [
+        97,
+        0,
+        1
+      ],
+      "status": [
+        0,
+        0,
+        0
+      ],
+      "matched_responses": {
+        "assessment": 1,
+        "synthesis": 0,
+        "adoption": 0
+      },
+      "integrity_and_fk": {
+        "R2/r2_addictions.db": true,
+        "R2/r2_fridge.db": true,
+        "R2/r2_memory.db": true,
+        "R2/r2_reality.db": true,
+        "R2/r2_rewards.db": true,
+        "cognitive-prepared/episodic.db": true,
+        "cognitive-prepared/knowledge.db": true,
+        "cognitive-queue.db": true,
+        "cognitive-workspace.db": true
+      },
+      "reached_live_terminal": true
+    },
+    {
+      "worker_rows": 75,
+      "optional_rows": 75,
+      "dispatch_rows": 262,
+      "sleep_requested_ms": 9800,
+      "sleep_actual_ns": 9807319279,
+      "initial_assessment": 96,
+      "stopped_assessment": 97,
+      "final_native_rows": 4230,
+      "final_projection": {
+        "acknowledged": 9849,
+        "applied": 9849,
+        "head": 9849,
+        "ack_digest": "bcab5e8d9d56a86fea6c8d73aefa8c875351cdfdec433de1b53af57de04a88a0",
+        "applied_digest": "bcab5e8d9d56a86fea6c8d73aefa8c875351cdfdec433de1b53af57de04a88a0",
+        "current_rows_verified": true
+      }
+    }
+  ],
+  "smoke_archive": {
+    "id": 17937228695,
+    "digest": "sha256:b16492ab2677a3c70acefeef89d3f2b68426797d22acc5072860362f77e69803"
+  },
+  "independent_run": 52015360465,
+  "independent_archive": {
+    "id": 17938715917,
+    "digest": "sha256:6ff152ad83489b3933168b3a1b957755c2b7541b1e39c25a94b82d79250f02eb"
+  },
+  "independent_timing": {
+    "start_ns": 95192182639,
+    "end_ns": 107208907919,
+    "interval_ns": 12016725280,
+    "categories_ns": {
+      "active_sleep": 8807194591,
+      "idle_sleep": 1000124688,
+      "native_worker_outside_host": 55854,
+      "optional_outside_stage_owner": 243038277,
+      "stage_owner": 0,
+      "recurrent_dispatch": 1962139612,
+      "host_unattributed": 3894679,
+      "between_worker_iterations": 277579
+    },
+    "dispatch_by_lane_ns": {
+      "1": 330719937,
+      "2": 27703103,
+      "3": 25356400,
+      "4": 295208436,
+      "5": 25510872,
+      "6": 17872269,
+      "7": 26442437,
+      "8": 695631648,
+      "10": 249746350,
+      "13": 9080586,
+      "14": 46739192,
+      "15": 103084487,
+      "16": 14392857,
+      "17": 14863758,
+      "18": 24667022,
+      "19": 55120258
+    },
+    "dispatch_by_lane_visits": {
+      "1": 20,
+      "2": 20,
+      "3": 20,
+      "4": 20,
+      "5": 20,
+      "6": 20,
+      "7": 20,
+      "8": 39,
+      "10": 21,
+      "13": 7,
+      "14": 7,
+      "15": 7,
+      "16": 7,
+      "17": 6,
+      "18": 6,
+      "19": 22
+    }
+  },
+  "dormant_full_commit": "a732aceb05c14c4793422a1c8e2bcd083813fa7b",
+  "full_launched": false
+}
