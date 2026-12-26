@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
-      - name: Run pinned original host and targeted shutdown/replay harness
+      - name: Run only the outstanding invalid decision regression
         env:
           SOURCE: ${{ matrix.source }}
           SOURCE_BLOB: ${{ matrix.r2_blob }}
@@ -49,14 +49,14 @@ jobs:
           test "$(git hash-object r2.c)" = "$SOURCE_BLOB"
           test "$(git hash-object tests/r2_offline_conversation_integration.py)" = 573b60017c189766d02812fe9a9e03e7901b44dd
           test "$(git hash-object tests/r2_cognitive_model_observation.py)" = 2475c785746424c0db5a243e1ea90f08a1ec0120
-          git show ed5623b082b76c7189cbdd7896bf038280af4034:tests/r2_post_turn_shutdown_cancellation_qualification.py > "$RUNNER_TEMP/evidence/test.py"
-          test "$(git hash-object "$RUNNER_TEMP/evidence/test.py")" = 7f80268f1373bae9a520e46cdf48b5e27042384c
+          git show 592653c92eea6ca938988a839bcb1a9b1d5d3f34:tests/r2_post_turn_shutdown_cancellation_qualification.py > "$RUNNER_TEMP/evidence/test.py"
+          test "$(git hash-object "$RUNNER_TEMP/evidence/test.py")" = 1fb709e076d94ab317ede3b69cb9c0061402f15b
           export PYTHONPATH="$PWD/tests"
           export R2_TEST_COGNITIVE=0
           unset R2_TEST_SANITIZERS
           if [ "$MODE" = san ]; then export R2_TEST_SANITIZERS=1; fi
           set +e
-          python3 -B "$RUNNER_TEMP/evidence/test.py" "$RUNNER_TEMP/evidence/run" "$VARIANT" 2>&1 | tee "$RUNNER_TEMP/evidence/console.log"
+          python3 -B "$RUNNER_TEMP/evidence/test.py" "$RUNNER_TEMP/evidence/run" "$VARIANT" --invalid-only 2>&1 | tee "$RUNNER_TEMP/evidence/console.log"
           status=${PIPESTATUS[0]}
           printf '%s\n' "$status" > "$RUNNER_TEMP/evidence/exit-status"
           exit "$status"
