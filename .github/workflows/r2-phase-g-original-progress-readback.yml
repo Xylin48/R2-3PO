@@ -1,0 +1,90 @@
+name: R2 G11 Original Progress Readback
+on:
+  push:
+    branches: [phase-g/evidence-g11-original-progress-2026-12-26]
+permissions:
+  actions: read
+jobs:
+  progress:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read exact original report chronology
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17883551882/zip" > original.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, os, tarfile, zipfile
+          from pathlib import Path
+          
+          raw = Path("original.zip").read_bytes()
+          assert len(raw) == 6463480
+          assert hashlib.sha256(raw).hexdigest() == "921ceddab07aa9d58a3ea360c1a67feb4c6246c71497094270a82ae539eeb325"
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None
+              assert archive.namelist() == ["phase-g-sqlite-profile.tar.xz"]
+              packed = archive.read("phase-g-sqlite-profile.tar.xz")
+          assert hashlib.sha256(packed).hexdigest() == "585e34bbfac45793f0d27bde74ea19479b2760d91c9f5b070f12efe1a7497af6"
+          with tarfile.open(fileobj=io.BytesIO(packed), mode="r:xz") as archive:
+              members = {name.removeprefix("./"): name for name in archive.getnames()}
+              def read(name):
+                  return archive.extractfile(members[name]).read()
+              assert read("candidate").strip() == b"a72492f133f99255b5b9df787f64893957a266eb"
+              assert read("exit-status").strip() == b"2"
+              files = [name for name in members if name.endswith("/workload-progress.json")]
+              assert len(files) == 1, files
+              report_bytes = read(files[0])
+          report = json.loads(report_bytes)
+          assert not report.get("comparison") or report["status"] != "passed"
+          
+          def progress(label, source, **timings):
+              if not source:
+                  return None
+              cohorts = source.get("cohorts")
+              if not cohorts:
+                  return {"phase": label, "retained_keys": sorted(source), **timings}
+              selected = {}
+              for name, cohort in cohorts.items():
+                  values = [cohort[key] for key in ("total", "admitted", "published", "acknowledged")]
+                  assert all(type(value) is int and value >= 0 for value in values)
+                  assert values[3] <= values[0] and cohort["remaining"] == values[0] - values[3]
+                  selected[name] = values
+              return {"phase": label, "feed": source.get("feed"), "counts": selected, **timings}
+          
+          results = []
+          for trial in report["results"]:
+              if not trial["enabled"]:
+                  continue
+              samples = [progress("foreground", item["progress"], turn=item["turn"],
+                                  started_ms=item["sample_started_ms"], completed_ms=item["sample_completed_ms"])
+                         for item in trial["checkpoints"]]
+              restart = trial["restart"] or {}
+              drain = trial["live_drain"] or {}
+              samples += [progress("before_drain", trial["before_drain"]),
+                          progress("restart", restart.get("progress")),
+                          progress("restart_foreground", (restart.get("foreground") or {}).get("progress")),
+                          progress("last_live_drain", drain),
+                          progress("stopped_final", trial["final_progress"])]
+              results.append({"layout": trial["physical_layout"], "observer": trial["drain_observer"],
+                              "samples": [item for item in samples if item],
+                              "live_drain": {key: drain[key] for key in drain if key.endswith("_seconds") or key.endswith("_deadline")},
+                              "drained": trial["drained"], "drained_live": trial["drained_at_last_live_sample"]})
+          assert {result["layout"] for result in results} == {"four-file", "one-file", "three-file"}, results
+          assert all(row["samples"][-1]["counts"]["historical"][0] == 4096 for row in results)
+          out = {"original_artifact": 17883551882, "original_exit": 2, "original_report": files[0],
+                 "original_report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+                 "columns": ["total", "admitted", "published", "acknowledged"], "results": results}
+          Path(os.environ["RUNNER_TEMP"], "historical-progress.json").write_text(json.dumps(out, indent=2) + "\n")
+          for row in results:
+              points = [{**{key: point[key] for key in ("phase", "feed") if key in point},
+                         "historical": point.get("counts", {}).get("historical"), "turn": point.get("turn")}
+                        for point in row["samples"]]
+              print(json.dumps({"layout": row["layout"], "observer": row["observer"], "points": points}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-v40-historical-progress
+          path: ${{ runner.temp }}/historical-progress.json
+          if-no-files-found: error
