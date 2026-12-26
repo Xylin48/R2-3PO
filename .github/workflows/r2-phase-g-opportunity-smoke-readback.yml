@@ -1,0 +1,41 @@
+name: Verify the bounded opportunity trace
+on:
+  push:
+    branches: [phase-g/experiment-deferred-opportunity-analysis-2026-12-26]
+    paths: [.github/workflows/r2-phase-g-opportunity-smoke-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    timeout-minutes: 4
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the stored smoke archive with the staged full-run reader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          analyzer="$PWD/tests/r2_cognitive_opportunity_timing.py"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17937228695/zip" > smoke.zip
+          printf '%s  smoke.zip\n' b16492ab2677a3c70acefeef89d3f2b68426797d22acc5072860362f77e69803 | sha256sum -c --strict
+          python3 -B - <<'PY'
+          import io, json, tarfile, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("smoke.zip") as src:
+              assert src.namelist() == ["replay.tgz"] and src.testzip() is None
+              with tarfile.open(fileobj=io.BytesIO(src.read("replay.tgz")),mode="r:gz") as packed:
+                  read = lambda name: packed.extractfile("continuation/"+name).read()
+                  p=json.loads(read("probe-verified.json"))
+                  assert (p["initial_assessment"],p["stopped_assessment"],p["final_native_rows"])==(96,97,4230)
+                  assert p["final_projection"]["acknowledged"]==p["final_projection"]["head"]==9849
+                  Path("continued.log").write_bytes(read("continued.log"))
+          PY
+          python3 -B "$analyzer" continued.log | tee smoke-independent-timing.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bounded-opportunity-independent-timing
+          path: ${{ runner.temp }}/smoke-independent-timing.json
+          if-no-files-found: error
