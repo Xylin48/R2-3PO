@@ -1,0 +1,82 @@
+name: R2 G11 Original Role Profile Readback
+on:
+  push:
+    branches: [phase-g/evidence-g11-original-progress-2026-12-26]
+    paths: [.github/workflows/r2-phase-g-original-role-profile-readback.yml]
+permissions:
+  actions: read
+jobs:
+  progress:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read exact original report chronology
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17883551882/zip" > original.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, os, tarfile, zipfile
+          from pathlib import Path
+          
+          raw = Path("original.zip").read_bytes()
+          assert len(raw) == 6463480
+          assert hashlib.sha256(raw).hexdigest() == "921ceddab07aa9d58a3ea360c1a67feb4c6246c71497094270a82ae539eeb325"
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None
+              assert archive.namelist() == ["phase-g-sqlite-profile.tar.xz"]
+              packed = archive.read("phase-g-sqlite-profile.tar.xz")
+          assert hashlib.sha256(packed).hexdigest() == "585e34bbfac45793f0d27bde74ea19479b2760d91c9f5b070f12efe1a7497af6"
+          with tarfile.open(fileobj=io.BytesIO(packed), mode="r:xz") as archive:
+              members = {name.removeprefix("./"): name for name in archive.getnames()}
+              def read(name):
+                  return archive.extractfile(members[name]).read()
+              assert read("candidate").strip() == b"a72492f133f99255b5b9df787f64893957a266eb"
+              assert read("exit-status").strip() == b"2"
+              files = [name for name in members if name.endswith("/workload-progress.json")]
+              assert len(files) == 1, files
+              report_bytes = read(files[0])
+          report = json.loads(report_bytes)
+          assert not report.get("comparison") or report["status"] != "passed"
+          
+          target = Path(os.environ["RUNNER_TEMP"], "original-v40-role-profiles.json")
+          results = []
+          for trial in report["results"]:
+              if not trial["enabled"]:
+                  continue
+              observed = []
+              restart = trial["restart"] or {}
+              phases = [("before_restart", restart.get("previous_sqlite_profiles"),
+                         restart.get("previous_scheduler_lanes")),
+                        ("after_restart", trial["sqlite_profiles"], trial["scheduler_lanes"])]
+              for phase, profiles, observations in phases:
+                  assert profiles and observations
+                  lanes = observations["lanes"]
+                  assert sum(row["attempts"] for row in lanes.values()) == observations["attempts"]
+                  database_roles = {}
+                  for role, row in profiles.items():
+                      if row["profile_totals"] is None:
+                          continue
+                      database_roles[role] = {**row["profile_totals"],
+                                              "transaction": row["explicit_transactions"]}
+                  observed.append({"phase": phase, "lanes": lanes, "whole_process_role_profiles": database_roles})
+                  top = sorted(database_roles.items(), key=lambda kv: kv[1]["elapsed_ns"], reverse=True)
+                  scope = ("feed", "recent", "projection", "historical", "maintenance", "history")
+                  print(json.dumps({"layout": trial["physical_layout"], "phase": phase,
+                                    "units": observations["attempts"],
+                                    "selected_lanes": {key: lanes[key] for key in scope if key in lanes},
+                                    "role_costs": [[key, value["statements"], value["elapsed_ns"]]
+                                                   for key, value in top]}))
+              results.append({"layout": trial["physical_layout"], "phases": observed})
+          assert {result["layout"] for result in results} == {"four-file", "one-file", "three-file"}, results
+          target.write_text(json.dumps({"original_artifact": 17883551882, "original_exit": 2,
+                                       "original_report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+                                       "scope": "whole process by connection role; elapsed totals may overlap and cannot be assigned to lanes",
+                                       "results": results}, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-v40-role-profiles
+          path: ${{ runner.temp }}/original-v40-role-profiles.json
+          if-no-files-found: error
