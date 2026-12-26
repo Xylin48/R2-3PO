@@ -53,7 +53,7 @@ jobs:
               archive.extractall(root, filter="data")
           assert (root / "revision").read_text().strip() == "e0052a6e0cccf41eface22b6ee649829075214e8"
           assert int((root / "exit-status").read_text()) == 1
-          run = root / "run"
+          run = root / "matched" / "run"
           base = json.loads((run / "common-6/common.json").read_text())["bootstrap"]["native_base"]
           results = {}
           for layout in ("four-file", "one-file", "three-file"):
@@ -64,7 +64,7 @@ jobs:
               wire, _ = read_model_transcript(trial, transcript_receipt(transcript, saved, payload))
               receipts = collections.defaultdict(list)
               for record, request, stage, answer in verified_choices(wire, 1, base, defer=True):
-                  item = {"ordinal": record["ordinal"], "observed_elapsed_ns": record["request_elapsed_ns"]}
+                  item = {"ordinal": record["ordinal"], "observed_elapsed_ns": record["request_elapsed_ns"], "process_phase": record["phase"]}
                   if "extended_review" in answer:
                       review = answer["extended_review"]
                       source = next(row for row in request["utterances"] if row["slot"] == review["slot"])
@@ -96,21 +96,3 @@ jobs:
           name: exact-deferred-leak-offer-stages
           path: ${{ runner.temp }}/deferred-raw/deferred-leak-exact-offer-stages.json
           if-no-files-found: ignore
-      - uses: actions/checkout@v4
-        if: always()
-        with:
-          path: preserve
-      - name: Preserve authenticated original bytes independently of parsed stages
-        if: always()
-        working-directory: preserve
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-g08-deferred-leak-cut-2026-12-26"
-          test "$(wc -l < "$RUNNER_TEMP/deferred-raw/SHA256SUMS")" -eq 3
-          evidence_dir=docs/cognitive-integration/evidence/continuation-g08-deferred-leak-cut-2026-12-26/raw
-          test ! -e "$evidence_dir"
-          mkdir -p "$evidence_dir"
-          cp "$RUNNER_TEMP"/deferred-raw/* "$evidence_dir/"
-          git add -f -- "$evidence_dir"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original deferred leak attempt and stopped receipts'
-          git push origin "HEAD:$GITHUB_REF"
