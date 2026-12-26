@@ -1,0 +1,34 @@
+name: R2 G11 Retain Historical Group Evidence
+on:
+  push:
+    branches: [phase-g/evidence-g11-historical-groups-verified-2026-12-26]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact evidence bytes and retain on the isolated evidence branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-g11-historical-groups-verified-2026-12-26"
+          target=docs/cognitive-integration/evidence/continuation-g11-projection-multiplicity-2026-12-26/raw
+          test ! -e "$target"
+          mkdir -p "$target"
+          while read -r id name digest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$target/$name"
+            (cd "$target" && printf '%s  %s\n' "$digest" "$name" | sha256sum -c --strict)
+            python3 -m zipfile -t "$target/$name"
+            printf '%s  %s\n' "$id" "$name" >> "$target/ARTIFACT_IDS"
+            printf '%s  %s\n' "$digest" "$name" >> "$target/SHA256SUMS"
+          done <<'EVIDENCE'
+          17934845547 verified-projection-groups.zip 9420e88656997ecf08c1e2a2c08acd43b517bd661601b629ddb12db599d50157
+          17935105057 historical-native-group-attribution.zip 02ce2cca04cb8ffd296625b2c4782a46b386ee1ebab4e243a32938a45010667a
+          EVIDENCE
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain both exact G11 projection attribution archives'
+          git push origin "HEAD:$GITHUB_REF"
