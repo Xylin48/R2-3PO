@@ -1,0 +1,71 @@
+name: Phase G verified deferred live foreground witness
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-matched-deferred-live-witness.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  witnessed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare logged fenced refusals with the actual feedback and disputed lookups
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17921132140/zip" > deferred.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, re, tarfile, zipfile
+          from pathlib import Path
+          raw=Path("deferred.zip").read_bytes()
+          assert len(raw)==5427106 and hashlib.sha256(raw).hexdigest()=="355200795bb94065a7c92a40fb1c9d4c83be14caf71b047f642274ecebf46c3b"
+          with zipfile.ZipFile(io.BytesIO(raw)) as zip:
+              assert zip.testzip() is None and zip.namelist()==["matched.tar.xz"]
+              inner=zip.read("matched.tar.xz")
+          assert hashlib.sha256(inner).hexdigest()=="e25b388f2c91f02f7dec82de1a71b95e11263f0037ce990303718613d94295dc"
+          with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+              assert archive.extractfile("revision").read().strip()==b"e0052a6e0cccf41eface22b6ee649829075214e8"
+              assert archive.extractfile("exit-status").read().strip()==b"0"
+              folder="matched/run/deferred-review/four-file"
+              result=json.load(archive.extractfile(folder+"/result.json"))
+              events=[]
+              for phase in (0,1):
+                  lines=archive.extractfile(f"{folder}/phase-{phase}.log").read().decode(errors="replace").splitlines()
+                  pending=None
+                  for i,line in enumerate(lines,1):
+                      if "[R2 Foreground Cut]" in line:
+                          assert pending is None
+                          fields=dict(re.findall(r"([a-z]+)=([^ ]+)",line))
+                          pending={"line":i,**fields}
+                      if "Foreground relation lookup" in line:
+                          values={key:int(val) for key,val in re.findall(r"(cues|rc|candidate|adoption|state|cue|position)=(-?\d+)",line)}
+                          if pending is not None:
+                              assert values["rc"] < 0 and pending["line"] < i
+                          events.append({"phase":phase,"line":i,**values,"witness":pending})
+                          pending=None
+                  assert pending is None
+          selected=[e for e in events if e["rc"]==1 and e["candidate"]==1]
+          feedback=result["foreground_recall_receipt"]
+          disputed=result["disputed_followup"]
+          assert [e["state"] for e in selected][-2:]==[1,3]
+          assert selected[-2]["cue"]==feedback["cue"] and selected[-1]["adoption"]==disputed["result"]
+          refusals=[e for e in events if e["witness"]]
+          exact_gaps=[e for e in refusals if e["witness"].get("roles")=="1" and
+                      (e["witness"]["ack"]!=e["witness"]["head"] or e["witness"]["ack"]!=e["witness"]["applied"])]
+          summary={"artifact":17921132140,"feedback_event":feedback["event"],"disputed_event":disputed["event"],
+                   "successful_adoption_lookups":selected,"total_lookup":len(events),"refusals_with_witness":len(refusals),
+                   "exact_noncurrent_refusals":exact_gaps}
+          Path("witness-summary.json").write_text(json.dumps({"summary":summary,"all_lookups":events},indent=2,sort_keys=True)+"\n")
+          print(json.dumps(summary,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deferred-ordinary-exact-live-witness
+          path: ${{ runner.temp }}/witness-summary.json
+          if-no-files-found: warn
