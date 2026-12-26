@@ -65,14 +65,15 @@ jobs:
               samples += [progress("before_drain", trial["before_drain"]),
                           progress("restart", restart.get("progress")),
                           progress("restart_foreground", (restart.get("foreground") or {}).get("progress")),
-                          progress("last_live_drain", drain),
-                          progress("stopped_final", trial["final_progress"])]
+                                                    progress("stopped_final", trial["final_progress"])]
               results.append({"layout": trial["physical_layout"], "observer": trial["drain_observer"],
                               "samples": [item for item in samples if item],
-                              "live_drain": {key: drain[key] for key in drain if key.endswith("_seconds") or key.endswith("_deadline")},
+                              "live_drain": {key: drain[key] for key in drain if key.endswith("_ms") or key.endswith("_deadline")},
+                        "live_historical": drain.get("cohorts", {}).get("historical"),
                               "drained": trial["drained"], "drained_live": trial["drained_at_last_live_sample"]})
           assert {result["layout"] for result in results} == {"four-file", "one-file", "three-file"}, results
           assert all(row["samples"][-1]["counts"]["historical"][0] == 4096 for row in results)
+          assert all(row["live_historical"]["total"] == 4096 for row in results)
           out = {"original_artifact": 17883551882, "original_exit": 2, "original_report": files[0],
                  "original_report_sha256": hashlib.sha256(report_bytes).hexdigest(),
                  "columns": ["total", "admitted", "published", "acknowledged"], "results": results}
@@ -81,7 +82,7 @@ jobs:
               points = [{**{key: point[key] for key in ("phase", "feed") if key in point},
                          "historical": point.get("counts", {}).get("historical"), "turn": point.get("turn")}
                         for point in row["samples"]]
-              print(json.dumps({"layout": row["layout"], "observer": row["observer"], "points": points}))
+              print(json.dumps({"layout": row["layout"], "observer": row["observer"], "live_historical": row["live_historical"], "points": points}))
           PY
       - uses: actions/upload-artifact@v4
         with:
