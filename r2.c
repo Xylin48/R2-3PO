@@ -3892,9 +3892,14 @@ static int ollama_progress(void *userdata,
             (atomic_load(&foreground_ollama_waiting) > 0 ||
              (atomic_load(&foreground_conversation_waiting) > 0 &&
               !ollama_foreground_turn_mode));
-    if (foreground_has_priority && post_turn_deferred)
+    /* Classify shutdown cancellation at the same boundary that aborts
+       transport. The native post-turn item remains pending for replay;
+       intentional cancellation is not a failed memory or self-state decision. */
+    const int shutdown_requested = atomic_load_explicit(&shutting_down, memory_order_relaxed);
+    if (post_turn_deferred && (foreground_has_priority ||
+                              (ollama_background_mode && shutdown_requested)))
         *post_turn_deferred = 1;
-    return shutting_down || (ollama_reflection_worker && !atomic_load(&diary_running)) ||
+    return shutdown_requested || (ollama_reflection_worker && !atomic_load(&diary_running)) ||
            foreground_has_priority;
 }
 
