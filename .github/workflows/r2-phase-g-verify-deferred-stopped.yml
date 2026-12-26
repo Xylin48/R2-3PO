@@ -39,6 +39,9 @@ jobs:
             if [[ "$mode" == ordinary ]]; then
               test "$id" = 17934329457
               test "$digest" = sha256:9444976a623189e4a3523a681cca9ab67f1d69f2722f736edb33dcc16851301f
+            else
+              test "$id" = 17934519029
+              test "$digest" = sha256:0539ba687a918a01562d8a6dcce748e8ce1874ecec78c612fe9fd4ff72ccc9dc
             fi
             filename="deferred-replay-$mode.zip"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "retain/$filename"
@@ -104,10 +107,13 @@ jobs:
                   with closing(readonly(semantic_path(ws, "knowledge", scope))) as know:
                       result, = know.execute("SELECT workspace,receipt,manifest,seal,operation FROM ci_extended_result_v1").fetchall()
                       assert result == (workspace_id, receipt, manifest, seal, operation)
+                      fk = {row[2] for row in know.execute("PRAGMA foreign_key_list(ci_extended_delivery_source_v1)")}
+                      frame_table, = fk
+                      assert frame_table in ("ci_extended_frame_v1", "r2i_ci_extended_frame_v1")
                       delivery = know.execute(
                           "SELECT f.native_id,f.generation,f.owner,s.position,s.revision,s.digest "
                           "FROM ci_extended_delivery_source_v1 s "
-                          "JOIN r2i_ci_extended_frame_v1 f USING(manifest,position) "
+                          f"JOIN {frame_table} f USING(manifest,position) "
                           "WHERE s.manifest=? AND f.kind=1 ORDER BY s.position", (manifest,)).fetchall()
                       assert len(delivery) == 53 and {x[0] for x in delivery} == set(range(base+1,base+54))
                       for native_id,generation,owner,position,revision,digest in delivery:
@@ -138,21 +144,3 @@ jobs:
           name: stopped-deferred-independent-native-sources
           path: ${{ runner.temp }}/retain/native-owners-independent.json
           if-no-files-found: ignore
-      - uses: actions/checkout@v4
-        if: always()
-        with:
-          path: raw-branch
-      - name: Retain the verified archive bytes
-        if: always()
-        working-directory: raw-branch
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-deferred-stopped-service-2026-12-26"
-          test "$(wc -l < "$RUNNER_TEMP/retain/SHA256SUMS")" -eq 2
-          target=docs/cognitive-integration/evidence/continuation-deferred-stopped-service-2026-12-26/raw
-          test ! -e "$target"
-          mkdir -p "$target"
-          cp "$RUNNER_TEMP"/retain/* "$target/"
-          git add -f -- "$target"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact Phase G stopped-cut native continuation archives'
-          git push origin "HEAD:$GITHUB_REF"
