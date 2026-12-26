@@ -1,0 +1,80 @@
+{
+  "archive_run": 52014009343,
+  "artifact": 17937518978,
+  "sha256": "sha256:96d71263213059f1d283f043ebecf44663dbdd87fb0b3a26e9ca927f09f971be",
+  "source_trace": 17936334315,
+  "prepared_probe": "b012496d8662713a8eadfd39ca44c1f01c0c20e6",
+  "scope": "archived intervisit distributions; lifetime scheduler totals span the entire process",
+  "same_stage_nonrotation": {
+    "audit": {
+      "count": 77,
+      "median_ms": 432.228812,
+      "p95_ms": 541.591281,
+      "total_s": 29.864768531,
+      "min_ms": 197.392755,
+      "max_ms": 560.558494
+    },
+    "manifest-append": {
+      "count": 76,
+      "median_ms": 434.161248,
+      "p95_ms": 512.181879,
+      "total_s": 29.110432539,
+      "min_ms": 183.392354,
+      "max_ms": 573.690739
+    },
+    "manifest-verify": {
+      "count": 77,
+      "median_ms": 443.480473,
+      "p95_ms": 520.422296,
+      "total_s": 30.462670437,
+      "min_ms": 170.231527,
+      "max_ms": 722.370104
+    }
+  },
+  "rotation": {
+    "count": 7,
+    "median_ms": 7321.17381,
+    "p95_ms": 7629.353208,
+    "total_s": 51.229870875,
+    "min_ms": 7187.645404,
+    "max_ms": 7629.353208
+  },
+  "stage_boundary_nonrotation": [
+    [
+      "audit",
+      "manifest-begin",
+      497.584644
+    ],
+    [
+      "manifest-begin",
+      "manifest-append",
+      489.398071
+    ],
+    [
+      "manifest-append",
+      "manifest-verify",
+      478.513789
+    ],
+    [
+      "manifest-verify",
+      "offer",
+      431.554515
+    ]
+  ],
+  "shutdown_scheduler": {
+    "units": 5129,
+    "progress": 3043,
+    "blocked": 0,
+    "yielded": 0,
+    "optional": 567,
+    "model_attempts": 37,
+    "work_ms": 105349,
+    "foreground_reads": 0,
+    "foreground_offers": 0,
+    "recent": 69,
+    "recent_offers": 68,
+    "slices": 2559,
+    "fast_slices": 2534,
+    "foreground_skips": 0
+  }
+}
