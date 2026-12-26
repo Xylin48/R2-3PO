@@ -1,0 +1,127 @@
+name: Phase G full sanitizer retained pending decision continuation
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-full-san-pending-continuation.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  original-owner:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ordinary, leak]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b
+          persist-credentials: false
+      - name: Compile the exact original prepared extended lane driver
+        shell: bash
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libjson-c-dev libsqlite3-dev libssl-dev
+          test "$(git hash-object tests/cognitive_prepared_extended_lane_runtime.c)" = c05107a9c1bbbd084d45b577492cb71049da4080
+          flags=()
+          if [[ "$MODE" = leak ]]; then
+            flags=(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          fi
+          cc -std=c11 -O2 -Wall -Wextra -Werror "${flags[@]}" -I . -I tests             tests/cognitive_prepared_extended_lane_runtime.c -lsqlite3 -lcrypto -ljson-c             -o "$RUNNER_TEMP/extended-owner"
+          sha256sum "$RUNNER_TEMP/extended-owner" > "$RUNNER_TEMP/extended-owner.sha256"
+      - name: Advance the exact pending copied cut through independent containment and original adoption
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17920617206/zip" > original.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, shutil, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_layout_fixture import load_manifest, projection_receipt
+          from r2_cognitive_projection_group_delivery_experiment import project_next, acknowledge_next
+
+          raw = Path("original.zip").read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == "4bbdc93172e502a233b9676190a5e4a08effb32f5385b214aa59d3fcddcd3b98"
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None and archive.namelist() == ["matched.tar.xz"]
+              member=archive.read("matched.tar.xz")
+          assert hashlib.sha256(member).hexdigest() == "431f9269f5164eb7540acc3783388004049c9ce7b795778b1b917cd7a0ba2759"
+          with tarfile.open(fileobj=io.BytesIO(member)) as archive:
+              archive.extractall("original", filter="data")
+          root = Path("original")
+          assert (root/"exit-status").read_text().strip()=="1"
+          ws = Path("working").resolve()
+          shutil.copytree(root/"matched/run/full-review/four-file/workspace",ws)
+          for journal in ws.rglob("*.db-journal"):
+              with closing(sqlite3.connect(journal.with_name(journal.name[:-8]))) as owned:
+                  assert owned.execute("PRAGMA integrity_check").fetchall()==[("ok",)]
+          before=projection_receipt(ws)
+          assert (before["acknowledged"],before["applied"],before["head"]) == (9507,9507,9508)
+          rows,generation=native_snapshot(ws)
+          native_hash=hashlib.sha256(json.dumps([generation.hex(),sorted(rows.items())]).encode()).hexdigest()
+          Path("native-before.json").write_text(json.dumps({"sha":native_hash,"rows":len(rows)})+"\n")
+          split=ws/"cognitive-prepared"
+          binding=load_manifest(split)
+          with closing(sqlite3.connect(split/"episodic.db",isolation_level=None)) as source, closing(sqlite3.connect(split/"knowledge.db",isolation_level=None)) as target:
+              for conn in (source,target):
+                  for setting in ("foreign_keys","recursive_triggers"):
+                      conn.execute(f"PRAGMA {setting}=ON")
+              group=project_next(source,target,binding)
+              assert (group.first,group.last)==(9508,9508)
+              middle=projection_receipt(ws)
+              assert (middle["acknowledged"],middle["applied"],middle["head"]) == (9507,9508,9508)
+              assert acknowledge_next(source,target,binding)
+          after=projection_receipt(ws,require_current=True,verify_current_rows=True)
+          assert (after["acknowledged"],after["applied"],after["head"]) == (9508,9508,9508)
+          Path("recovered-cut.json").write_text(json.dumps(dict(before=before,middle=middle,after=after))+"\n")
+          PY
+          root="$RUNNER_TEMP/working"
+          "$RUNNER_TEMP/extended-owner" "$root/cognitive-prepared/split-projection.json" "$root/R2"             "$root/cognitive-workspace.db" "$root/cognitive-queue.db" "$root/cognitive-prepared/episodic.db"             "$root/cognitive-prepared/knowledge.db" "$root/R2/r2_memory.db" measure-resume 81             16 16 8 8 8 | tee "$RUNNER_TEMP/extended-owner.log"
+          python3 -B - <<'PY'
+          import hashlib, json, sqlite3
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_layout_fixture import projection_receipt
+          root=Path("working").resolve()
+          rows,generation=native_snapshot(root)
+          before=json.loads(Path("native-before.json").read_text())
+          assert before == dict(sha=hashlib.sha256(json.dumps([generation.hex(),sorted(rows.items())]).encode()).hexdigest(),rows=len(rows))
+          for leaf in sorted(root.rglob("*.db")):
+              with closing(sqlite3.connect(leaf.as_uri()+"?mode=ro",uri=True)) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                  assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+          with closing(sqlite3.connect(root/"cognitive-workspace.db")) as db:
+              decision,=db.execute("SELECT receipt,lower(hex(seal)),state FROM ci_extended_decision_v1").fetchall()
+              assert decision==(81,"7018a353e4a1bc66bb2913b09b27ce511eeaf1605ce857d77a52066b9ab1617a",2)
+          with closing(sqlite3.connect(root/"cognitive-prepared/knowledge.db")) as db:
+              result,=db.execute("SELECT id,candidate FROM ci_extended_result_v1").fetchall()
+              assert db.execute("SELECT count(*) FROM ci_extended_delivery_source_v1").fetchone() == (53,)
+          cut=projection_receipt(root,require_current=True,verify_current_rows=True)
+          report=dict(decision=decision,result=result,delivery_sources=53,native=before,cut=cut)
+          print(json.dumps(report,sort_keys=True))
+          Path("decision-readback.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-san-pending-original-owner-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/extended-owner.log
+            ${{ runner.temp }}/extended-owner.sha256
+            ${{ runner.temp }}/recovered-cut.json
+            ${{ runner.temp }}/decision-readback.json
+          if-no-files-found: warn
