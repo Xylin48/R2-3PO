@@ -1,0 +1,1566 @@
+{
+  "deferred_leak_pinned_native_readback": [
+    {
+      "compile": {
+        "builds": {
+          "compile-prepared-ordinary": {
+            "exit": 0,
+            "reported_binary": "12ce2cfcf4f63023806322f2f100c16361dfb28199474e59d1fc6cbe088d30ed"
+          },
+          "compile-prepared-san": {
+            "exit": 0,
+            "reported_binary": "01ddfa6152669b3cc652c83f626605829388a890f8b66086c61556b012469553"
+          },
+          "compile-single-ordinary": {
+            "exit": 0,
+            "reported_binary": "457a7da0c17e079275cd93ee905570fc6eff26695cb1be2e714ef49120047300"
+          },
+          "compile-single-san": {
+            "exit": 0,
+            "reported_binary": "6f51b6d74e766017a21072e6b76e6c7eb870fc1e846a6b0d01fba5ba4e72951b"
+          }
+        },
+        "id": 17921950889,
+        "inner": "447cc008a0f26dfda797c724e85366484078449402ba02a50c5c65f702b0abb5",
+        "sha": "843e89b1a699a1fca6ed8063dfa3987d45e8911c7b1da98a4162bb1168ab21c0",
+        "size": 705
+      },
+      "matrix": {
+        "binaries": {
+          "matched/run/common-6/r2-offline-conversation": "6114920ca65e20c86529d0cbc51a2aa0a2134b9c235d74851fa512af2dad998b",
+          "matched/run/deferred-review/four-file/r2-offline-conversation": "b7be2ff47d7486dae7ac4bf5ad3b11f807da112ee28aeadcec9037ef224438a0",
+          "matched/run/deferred-review/one-file/r2-offline-conversation": "5d4eb9006af813e201c9d315389ee3e8b9d3d2f97d95c806140e72a7bcee721e",
+          "matched/run/deferred-review/three-file/r2-offline-conversation": "d137152bdb1ab3726139ec52aba5c8fb4905de43360924170df98c0d71acbd00"
+        },
+        "binary_receipt_files": [],
+        "exit": 1,
+        "id": 17922190069,
+        "inner": "62c15b70563d5bfb680685f5b418696ce7f8332d53e10369119630d98d2a2e5c",
+        "san": true,
+        "scenario": "deferred-review",
+        "sha": "adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d",
+        "size": 8912933,
+        "source": "e0052a6e0cccf41eface22b6ee649829075214e8"
+      }
+    },
+    {
+      "exit": 1,
+      "matched": false,
+      "inner": "62c15b70563d5bfb680685f5b418696ce7f8332d53e10369119630d98d2a2e5c",
+      "layouts": {
+        "four-file": {
+          "status": "failed",
+          "counts": {
+            "ci_concept_reasoning": 98,
+            "ci_extended_assessment": 96,
+            "ci_extended_decision_v1": 0,
+            "ci_extended_deferred_v1": 1,
+            "ci_extended_delivery_source_v1": 0,
+            "ci_extended_result_v1": 0,
+            "ci_extended_synthesis": 0
+          },
+          "actual": [
+            0,
+            0,
+            0
+          ],
+          "state": 0,
+          "rows": 4230,
+          "records": 269,
+          "feedback": false,
+          "disputed": false,
+          "projection": {
+            "ack_digest": "4932e16886cf4ecc1aa2dfd07c58f0f86dce6915b43f666c7c455c952410b354",
+            "acknowledged": 9610,
+            "applied": 9610,
+            "applied_digest": "4932e16886cf4ecc1aa2dfd07c58f0f86dce6915b43f666c7c455c952410b354",
+            "current_rows_verified": true,
+            "head": 9610
+          },
+          "review_rejection": "assert db.execute(\"SELECT count(*) FROM ci_extended_assessment WHERE thread=?\", (thread,)).fetchone() == (2*ROOTS-1,)",
+          "review_complete": null,
+          "failure": "Runtime condition failed (exit=None):"
+        },
+        "one-file": {
+          "status": "failed",
+          "counts": {
+            "ci_concept_reasoning": 134,
+            "ci_extended_assessment": 105,
+            "ci_extended_decision_v1": 0,
+            "ci_extended_deferred_v1": 1,
+            "ci_extended_delivery_source_v1": 0,
+            "ci_extended_result_v1": 0,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            0,
+            0,
+            0
+          ],
+          "state": 0,
+          "rows": 4230,
+          "records": 308,
+          "feedback": false,
+          "disputed": false,
+          "projection": null,
+          "review_rejection": "assert all((first_offer, deferred_offer, deferred_visible, retry_offer, revisit, final_offer))",
+          "review_complete": null,
+          "failure": "Runtime condition failed (exit=None):"
+        },
+        "three-file": {
+          "status": "failed",
+          "counts": {
+            "ci_concept_reasoning": 135,
+            "ci_extended_assessment": 105,
+            "ci_extended_decision_v1": 1,
+            "ci_extended_deferred_v1": 1,
+            "ci_extended_delivery_source_v1": 0,
+            "ci_extended_result_v1": 0,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            1,
+            0,
+            0
+          ],
+          "state": 1,
+          "rows": 4230,
+          "records": 306,
+          "feedback": false,
+          "disputed": false,
+          "projection": null,
+          "review_rejection": "assert state == 2 and owner_thread == thread and decision_note == reason == ADOPT and wait == 1",
+          "review_complete": null,
+          "failure": "Runtime condition failed (exit=None):"
+        }
+      }
+    }
+  ],
+  "deferred_leak_verified_offer_stage_endpoints": [
+    {
+      "layout": "four-file",
+      "raw_records": 269,
+      "phases": {
+        "assessment_pass_1": {
+          "count": 52,
+          "first": {
+            "ordinal": 10,
+            "observed_elapsed_ns": 14687345925,
+            "process_phase": "initial_process",
+            "event": 19,
+            "revision": 1,
+            "pass_id": 1
+          },
+          "last": {
+            "ordinal": 222,
+            "observed_elapsed_ns": 626054573473,
+            "process_phase": "restart_process",
+            "event": 71,
+            "revision": 1,
+            "pass_id": 1
+          }
+        },
+        "defer": {
+          "count": 1,
+          "first": {
+            "ordinal": 26,
+            "observed_elapsed_ns": 167943820482,
+            "process_phase": "initial_process",
+            "event": 35,
+            "revision": 1,
+            "pass_id": 1
+          },
+          "last": {
+            "ordinal": 26,
+            "observed_elapsed_ns": 167943820482,
+            "process_phase": "initial_process",
+            "event": 35,
+            "revision": 1,
+            "pass_id": 1
+          }
+        },
+        "retry": {
+          "count": 1,
+          "first": {
+            "ordinal": 223,
+            "observed_elapsed_ns": 636055162177,
+            "process_phase": "restart_process"
+          },
+          "last": {
+            "ordinal": 223,
+            "observed_elapsed_ns": 636055162177,
+            "process_phase": "restart_process"
+          }
+        },
+        "assessment_pass_2": {
+          "count": 44,
+          "first": {
+            "ordinal": 224,
+            "observed_elapsed_ns": 645854626161,
+            "process_phase": "restart_process",
+            "event": 19,
+            "revision": 1,
+            "pass_id": 2
+          },
+          "last": {
+            "ordinal": 268,
+            "observed_elapsed_ns": 1084695780091,
+            "process_phase": "restart_process",
+            "event": 62,
+            "revision": 1,
+            "pass_id": 2
+          }
+        }
+      }
+    },
+    {
+      "layout": "one-file",
+      "raw_records": 308,
+      "phases": {
+        "assessment_pass_1": {
+          "count": 52,
+          "first": {
+            "ordinal": 10,
+            "observed_elapsed_ns": 10528007100,
+            "process_phase": "initial_process",
+            "event": 19,
+            "revision": 1,
+            "pass_id": 1
+          },
+          "last": {
+            "ordinal": 222,
+            "observed_elapsed_ns": 416091348346,
+            "process_phase": "restart_process",
+            "event": 71,
+            "revision": 1,
+            "pass_id": 1
+          }
+        },
+        "defer": {
+          "count": 1,
+          "first": {
+            "ordinal": 26,
+            "observed_elapsed_ns": 104561788997,
+            "process_phase": "initial_process",
+            "event": 35,
+            "revision": 1,
+            "pass_id": 1
+          },
+          "last": {
+            "ordinal": 26,
+            "observed_elapsed_ns": 104561788997,
+            "process_phase": "initial_process",
+            "event": 35,
+            "revision": 1,
+            "pass_id": 1
+          }
+        },
+        "retry": {
+          "count": 1,
+          "first": {
+            "ordinal": 223,
+            "observed_elapsed_ns": 421705101610,
+            "process_phase": "restart_process"
+          },
+          "last": {
+            "ordinal": 223,
+            "observed_elapsed_ns": 421705101610,
+            "process_phase": "restart_process"
+          }
+        },
+        "assessment_pass_2": {
+          "count": 53,
+          "first": {
+            "ordinal": 224,
+            "observed_elapsed_ns": 427394709418,
+            "process_phase": "restart_process",
+            "event": 19,
+            "revision": 1,
+            "pass_id": 2
+          },
+          "last": {
+            "ordinal": 276,
+            "observed_elapsed_ns": 729581066066,
+            "process_phase": "restart_process",
+            "event": 71,
+            "revision": 1,
+            "pass_id": 2
+          }
+        },
+        "synthesis": {
+          "count": 27,
+          "first": {
+            "ordinal": 277,
+            "observed_elapsed_ns": 735395754501,
+            "process_phase": "restart_process"
+          },
+          "last": {
+            "ordinal": 303,
+            "observed_elapsed_ns": 882143396875,
+            "process_phase": "restart_process"
+          }
+        }
+      }
+    },
+    {
+      "layout": "three-file",
+      "raw_records": 306,
+      "phases": {
+        "assessment_pass_1": {
+          "count": 52,
+          "first": {
+            "ordinal": 10,
+            "observed_elapsed_ns": 9443333016,
+            "process_phase": "initial_process",
+            "event": 19,
+            "revision": 1,
+            "pass_id": 1
+          },
+          "last": {
+            "ordinal": 222,
+            "observed_elapsed_ns": 422696187853,
+            "process_phase": "restart_process",
+            "event": 71,
+            "revision": 1,
+            "pass_id": 1
+          }
+        },
+        "defer": {
+          "count": 1,
+          "first": {
+            "ordinal": 26,
+            "observed_elapsed_ns": 114964765042,
+            "process_phase": "initial_process",
+            "event": 35,
+            "revision": 1,
+            "pass_id": 1
+          },
+          "last": {
+            "ordinal": 26,
+            "observed_elapsed_ns": 114964765042,
+            "process_phase": "initial_process",
+            "event": 35,
+            "revision": 1,
+            "pass_id": 1
+          }
+        },
+        "retry": {
+          "count": 1,
+          "first": {
+            "ordinal": 223,
+            "observed_elapsed_ns": 428941325269,
+            "process_phase": "restart_process"
+          },
+          "last": {
+            "ordinal": 223,
+            "observed_elapsed_ns": 428941325269,
+            "process_phase": "restart_process"
+          }
+        },
+        "assessment_pass_2": {
+          "count": 53,
+          "first": {
+            "ordinal": 224,
+            "observed_elapsed_ns": 435112075535,
+            "process_phase": "restart_process",
+            "event": 19,
+            "revision": 1,
+            "pass_id": 2
+          },
+          "last": {
+            "ordinal": 276,
+            "observed_elapsed_ns": 776880533817,
+            "process_phase": "restart_process",
+            "event": 71,
+            "revision": 1,
+            "pass_id": 2
+          }
+        },
+        "synthesis": {
+          "count": 27,
+          "first": {
+            "ordinal": 277,
+            "observed_elapsed_ns": 783348759368,
+            "process_phase": "restart_process"
+          },
+          "last": {
+            "ordinal": 303,
+            "observed_elapsed_ns": 894350742142,
+            "process_phase": "restart_process"
+          }
+        },
+        "adoption": {
+          "count": 1,
+          "first": {
+            "ordinal": 305,
+            "observed_elapsed_ns": 1029652493266,
+            "process_phase": "restart_process",
+            "seal": "0dba29793cdc842aab68d00dd20500ddf28d6bb1ee8991b63956e703ab52fddd"
+          },
+          "last": {
+            "ordinal": 305,
+            "observed_elapsed_ns": 1029652493266,
+            "process_phase": "restart_process",
+            "seal": "0dba29793cdc842aab68d00dd20500ddf28d6bb1ee8991b63956e703ab52fddd"
+          }
+        }
+      }
+    }
+  ],
+  "original_v40_phase_chronology": [
+    {
+      "layout": "three-file",
+      "observer": "endpoints",
+      "live_historical": {
+        "total": 4096,
+        "initial_acknowledged": 0,
+        "last_acknowledged": 2554,
+        "initial_remaining": 4096,
+        "last_remaining": 1542,
+        "first_progress_ms": 180029.2725449999,
+        "first_complete_ms": null,
+        "longest_sampled_pending_without_increase_ms": 180023.64068199994,
+        "positive_ack_delta": 2554,
+        "negative_ack_delta": 0,
+        "ack_regression_samples": 0,
+        "reopened_samples": 0,
+        "peak_historical_only": 0
+      },
+      "points": [
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 4
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 8
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 12
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 16
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 20
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 24
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            27,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 28
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            27,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 32
+        },
+        {
+          "phase": "before_drain",
+          "feed": [
+            27,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "restart",
+          "feed": [
+            27,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "restart_foreground",
+          "feed": [
+            27,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "stopped_final",
+          "feed": [
+            2608,
+            4130
+          ],
+          "historical": [
+            4096,
+            2580,
+            2580,
+            2580
+          ],
+          "turn": null
+        }
+      ]
+    },
+    {
+      "layout": "four-file",
+      "observer": "endpoints",
+      "live_historical": {
+        "total": 4096,
+        "initial_acknowledged": 0,
+        "last_acknowledged": 391,
+        "initial_remaining": 4096,
+        "last_remaining": 3705,
+        "first_progress_ms": 180011.1954659999,
+        "first_complete_ms": null,
+        "longest_sampled_pending_without_increase_ms": 179999.10542899987,
+        "positive_ack_delta": 391,
+        "negative_ack_delta": 0,
+        "ack_regression_samples": 0,
+        "reopened_samples": 0,
+        "peak_historical_only": 0
+      },
+      "points": [
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 4
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 8
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 12
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 16
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 20
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 24
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 28
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 32
+        },
+        {
+          "phase": "before_drain",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "restart",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "restart_foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "stopped_final",
+          "feed": [
+            425,
+            4130
+          ],
+          "historical": [
+            4096,
+            397,
+            396,
+            396
+          ],
+          "turn": null
+        }
+      ]
+    },
+    {
+      "layout": "one-file",
+      "observer": "endpoints",
+      "live_historical": {
+        "total": 4096,
+        "initial_acknowledged": 0,
+        "last_acknowledged": 463,
+        "initial_remaining": 4096,
+        "last_remaining": 3633,
+        "first_progress_ms": 180017.10010200008,
+        "first_complete_ms": null,
+        "longest_sampled_pending_without_increase_ms": 179999.80531000005,
+        "positive_ack_delta": 463,
+        "negative_ack_delta": 0,
+        "ack_regression_samples": 0,
+        "reopened_samples": 0,
+        "peak_historical_only": 0
+      },
+      "points": [
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 4
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 8
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 12
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 16
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 20
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 24
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 28
+        },
+        {
+          "phase": "foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": 32
+        },
+        {
+          "phase": "before_drain",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "restart",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "restart_foreground",
+          "feed": [
+            21,
+            4130
+          ],
+          "historical": [
+            4096,
+            0,
+            0,
+            0
+          ],
+          "turn": null
+        },
+        {
+          "phase": "stopped_final",
+          "feed": [
+            579,
+            4130
+          ],
+          "historical": [
+            4096,
+            551,
+            469,
+            469
+          ],
+          "turn": null
+        }
+      ]
+    }
+  ],
+  "original_v40_role_profiles": [
+    {
+      "layout": "three-file",
+      "phase": "before_restart",
+      "units": 11,
+      "selected_lanes": {
+        "feed": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "recent": {
+          "attempts": 1,
+          "progress": 1,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "historical": {
+          "attempts": 1,
+          "progress": 1,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "maintenance": {
+          "attempts": 2,
+          "progress": 2,
+          "blocked": 0,
+          "yielded": 0
+        }
+      },
+      "role_costs": [
+        [
+          "foreground-queue",
+          352,
+          30000000
+        ],
+        [
+          "derived-index",
+          872,
+          20000000
+        ],
+        [
+          "derived-queue",
+          200,
+          5000000
+        ],
+        [
+          "foreground-index",
+          3349,
+          3000000
+        ],
+        [
+          "derived-workspace",
+          209,
+          2000000
+        ],
+        [
+          "native-memory-retrieval",
+          32,
+          1000000
+        ],
+        [
+          "native-memory",
+          5,
+          0
+        ]
+      ]
+    },
+    {
+      "layout": "three-file",
+      "phase": "after_restart",
+      "units": 22749,
+      "selected_lanes": {
+        "feed": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "recent": {
+          "attempts": 164,
+          "progress": 164,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "historical": {
+          "attempts": 2581,
+          "progress": 2581,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "maintenance": {
+          "attempts": 2582,
+          "progress": 2582,
+          "blocked": 0,
+          "yielded": 0
+        }
+      },
+      "role_costs": [
+        [
+          "derived-index",
+          859322,
+          14138000000
+        ],
+        [
+          "derived-queue",
+          238660,
+          7592000000
+        ],
+        [
+          "derived-workspace",
+          317244,
+          3780000000
+        ],
+        [
+          "foreground-queue",
+          33,
+          3000000
+        ],
+        [
+          "foreground-index",
+          316,
+          0
+        ],
+        [
+          "native-memory",
+          5,
+          0
+        ],
+        [
+          "native-memory-retrieval",
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "layout": "four-file",
+      "phase": "before_restart",
+      "units": 0,
+      "selected_lanes": {
+        "feed": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "recent": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "projection": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "historical": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "maintenance": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        }
+      },
+      "role_costs": [
+        [
+          "derived-knowledge",
+          6489,
+          82000000
+        ],
+        [
+          "derived-episodic",
+          3494,
+          32000000
+        ],
+        [
+          "derived-queue",
+          1603,
+          29000000
+        ],
+        [
+          "derived-workspace",
+          0,
+          0
+        ],
+        [
+          "native-memory",
+          1,
+          0
+        ],
+        [
+          "native-memory-retrieval",
+          32,
+          0
+        ]
+      ]
+    },
+    {
+      "layout": "four-file",
+      "phase": "after_restart",
+      "units": 4933,
+      "selected_lanes": {
+        "feed": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "recent": {
+          "attempts": 164,
+          "progress": 164,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "projection": {
+          "attempts": 1118,
+          "progress": 1118,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "historical": {
+          "attempts": 399,
+          "progress": 399,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "maintenance": {
+          "attempts": 562,
+          "progress": 562,
+          "blocked": 0,
+          "yielded": 0
+        }
+      },
+      "role_costs": [
+        [
+          "derived-knowledge",
+          627994,
+          13187000000
+        ],
+        [
+          "derived-episodic",
+          1261178,
+          10780000000
+        ],
+        [
+          "derived-queue",
+          164586,
+          1605000000
+        ],
+        [
+          "derived-workspace",
+          92694,
+          1184000000
+        ],
+        [
+          "native-memory",
+          1,
+          0
+        ],
+        [
+          "native-memory-retrieval",
+          3,
+          0
+        ]
+      ]
+    },
+    {
+      "layout": "one-file",
+      "phase": "before_restart",
+      "units": 0,
+      "selected_lanes": {
+        "feed": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "recent": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "maintenance": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "history": {
+          "attempts": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        }
+      },
+      "role_costs": [
+        [
+          "derived-single",
+          6261,
+          120000000
+        ],
+        [
+          "native-memory",
+          21,
+          0
+        ],
+        [
+          "native-memory-retrieval",
+          32,
+          0
+        ]
+      ]
+    },
+    {
+      "layout": "one-file",
+      "phase": "after_restart",
+      "units": 8451,
+      "selected_lanes": {
+        "feed": {
+          "attempts": 553,
+          "progress": 553,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "recent": {
+          "attempts": 164,
+          "progress": 164,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "maintenance": {
+          "attempts": 553,
+          "progress": 553,
+          "blocked": 0,
+          "yielded": 0
+        },
+        "history": {
+          "attempts": 552,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0
+        }
+      },
+      "role_costs": [
+        [
+          "derived-single",
+          1043076,
+          29956000000
+        ],
+        [
+          "native-memory",
+          14,
+          1000000
+        ],
+        [
+          "native-memory-retrieval",
+          3,
+          0
+        ]
+      ]
+    }
+  ],
+  "original_v40_live_admission_timed": {
+    "artifact": 17920598902,
+    "exit": 2,
+    "inner_sha256": "1201431c6c1c0ec5c4da01faed322e2bda0f33a86757f56c40a1d747e339cc51",
+    "source": "9e93e6bc0705070362aa81ead84af78dd1be2261",
+    "four_file_stopped_ack": 394,
+    "four_file_live_ack": 389,
+    "reports": [
+      {
+        "log": "run/1/four-file-endpoints/restart.log",
+        "service": {
+          "checkpoints": 397,
+          "job_confirmations": 397,
+          "gaps": 0,
+          "recent_jobs": 163,
+          "recent_existing_ack": 0,
+          "maintenance_ack": 559,
+          "projection_applied": 558,
+          "projection_ack": 558,
+          "first_history_ns": 507938282,
+          "last_history_ns": 181017643142
+        },
+        "scheduler": {
+          "units": 4913,
+          "progress": 2237,
+          "blocked": 0,
+          "yielded": 0,
+          "optional": 1,
+          "model_attempts": 1,
+          "work_ms": 36223,
+          "foreground_reads": 3,
+          "foreground_offers": 3,
+          "recent": 164,
+          "recent_offers": 163,
+          "slices": 1120,
+          "fast_slices": 1120,
+          "foreground_skips": 0
+        },
+        "lanes": [
+          {
+            "lane": 1,
+            "visits": 560,
+            "progress": 560,
+            "idle": 0,
+            "refusals": 0,
+            "dispatch_ns": 13632194074,
+            "max_ns": 29143598
+          },
+          {
+            "lane": 2,
+            "visits": 397,
+            "progress": 0,
+            "idle": 397,
+            "refusals": 0,
+            "dispatch_ns": 1013518204,
+            "max_ns": 4243580
+          },
+          {
+            "lane": 3,
+            "visits": 397,
+            "progress": 0,
+            "idle": 397,
+            "refusals": 0,
+            "dispatch_ns": 976620091,
+            "max_ns": 4159751
+          },
+          {
+            "lane": 4,
+            "visits": 397,
+            "progress": 397,
+            "idle": 0,
+            "refusals": 0,
+            "dispatch_ns": 8286593805,
+            "max_ns": 30643440
+          },
+          {
+            "lane": 5,
+            "visits": 396,
+            "progress": 0,
+            "idle": 396,
+            "refusals": 0,
+            "dispatch_ns": 1430592146,
+            "max_ns": 6153080
+          },
+          {
+            "lane": 6,
+            "visits": 396,
+            "progress": 0,
+            "idle": 396,
+            "refusals": 0,
+            "dispatch_ns": 741711453,
+            "max_ns": 3981448
+          },
+          {
+            "lane": 7,
+            "visits": 396,
+            "progress": 0,
+            "idle": 396,
+            "refusals": 0,
+            "dispatch_ns": 724930676,
+            "max_ns": 3584745
+          },
+          {
+            "lane": 10,
+            "visits": 164,
+            "progress": 164,
+            "idle": 0,
+            "refusals": 0,
+            "dispatch_ns": 3023488650,
+            "max_ns": 20729919
+          },
+          {
+            "lane": 13,
+            "visits": 116,
+            "progress": 0,
+            "idle": 116,
+            "refusals": 0,
+            "dispatch_ns": 280922184,
+            "max_ns": 5216304
+          },
+          {
+            "lane": 14,
+            "visits": 116,
+            "progress": 0,
+            "idle": 116,
+            "refusals": 0,
+            "dispatch_ns": 234468287,
+            "max_ns": 4034148
+          },
+          {
+            "lane": 15,
+            "visits": 116,
+            "progress": 0,
+            "idle": 116,
+            "refusals": 0,
+            "dispatch_ns": 241677179,
+            "max_ns": 3901557
+          },
+          {
+            "lane": 16,
+            "visits": 116,
+            "progress": 0,
+            "idle": 116,
+            "refusals": 0,
+            "dispatch_ns": 449537349,
+            "max_ns": 7071229
+          },
+          {
+            "lane": 17,
+            "visits": 115,
+            "progress": 0,
+            "idle": 115,
+            "refusals": 0,
+            "dispatch_ns": 258339841,
+            "max_ns": 4097915
+          },
+          {
+            "lane": 18,
+            "visits": 115,
+            "progress": 0,
+            "idle": 115,
+            "refusals": 0,
+            "dispatch_ns": 232170527,
+            "max_ns": 3957490
+          },
+          {
+            "lane": 19,
+            "visits": 1116,
+            "progress": 1116,
+            "idle": 0,
+            "refusals": 0,
+            "dispatch_ns": 4607544444,
+            "max_ns": 8764711
+          }
+        ]
+      },
+      {
+        "log": "run/1/four-file-endpoints/trial.log",
+        "service": {
+          "checkpoints": 0,
+          "job_confirmations": 0,
+          "gaps": 0,
+          "recent_jobs": 0,
+          "recent_existing_ack": 0,
+          "maintenance_ack": 0,
+          "projection_applied": 0,
+          "projection_ack": 0,
+          "first_history_ns": 0,
+          "last_history_ns": 0
+        },
+        "scheduler": {
+          "units": 0,
+          "progress": 0,
+          "blocked": 0,
+          "yielded": 0,
+          "optional": 1,
+          "model_attempts": 0,
+          "work_ms": 17,
+          "foreground_reads": 32,
+          "foreground_offers": 32,
+          "recent": 0,
+          "recent_offers": 0,
+          "slices": 0,
+          "fast_slices": 0,
+          "foreground_skips": 4
+        },
+        "lanes": []
+      }
+    ]
+  },
+  "raw_archives_commits": [
+    "4ff1c8ce683be87532420852de5a18d62924d11e",
+    "3ac60a1f3fbb310a8dd8939755172a7025b534e2",
+    "9d1e0cbe19afd810e2202edaec1545d8e3ffa2ea"
+  ]
+}
