@@ -1,0 +1,169 @@
+{
+  "source_commit": "052d5acf5dcf21bb4708b43cf83da263dcca0122",
+  "source_base": "e0052a6e0cccf41eface22b6ee649829075214e8",
+  "original_input_artifact": 17922190069,
+  "producer_run": 52012174075,
+  "source_artifact": {
+    "id": 17936334315,
+    "digest": "sha256:26ce574e9c117d04b438c23512685a509dce678f675c6244881c2d76916ac40d"
+  },
+  "producer_terminal": {
+    "native_rows": 4230,
+    "native_unchanged": true,
+    "cut": {
+      "acknowledged": 14767,
+      "applied": 14767,
+      "head": 14767,
+      "ack_digest": "d1ddad293cbe74a1afbc9e8fa0dc6e9d99b46146d918a86ca3d252295e61efff",
+      "applied_digest": "d1ddad293cbe74a1afbc9e8fa0dc6e9d99b46146d918a86ca3d252295e61efff",
+      "current_rows_verified": true
+    },
+    "counts": [
+      105,
+      27,
+      1
+    ],
+    "status": [
+      2,
+      1,
+      53
+    ],
+    "matched_responses": {
+      "assessment": 9,
+      "synthesis": 27,
+      "adoption": 1
+    },
+    "integrity_and_fk": {
+      "R2/r2_addictions.db": true,
+      "R2/r2_fridge.db": true,
+      "R2/r2_memory.db": true,
+      "R2/r2_reality.db": true,
+      "R2/r2_rewards.db": true,
+      "cognitive-prepared/episodic.db": true,
+      "cognitive-prepared/knowledge.db": true,
+      "cognitive-queue.db": true,
+      "cognitive-workspace.db": true
+    },
+    "reached_live_terminal": true
+  },
+  "independent_run": 52012583268,
+  "independent_artifact": {
+    "id": 17936754499,
+    "digest": "sha256:9c9e2f80d36b660d148dd9344e95dca9cbe0fb415354c28a85cf0d39f47b58af"
+  },
+  "independent_readback": {
+    "inner_sha256": "b97c923b0d7f89392abb7120c3ff113792dc8b2941437130e5c2bf8a5a5e9b22",
+    "interval_ns": 155619944977,
+    "native_rows": 4230,
+    "projection": {
+      "acknowledged": 14767,
+      "applied": 14767,
+      "head": 14767,
+      "ack_digest": "d1ddad293cbe74a1afbc9e8fa0dc6e9d99b46146d918a86ca3d252295e61efff",
+      "applied_digest": "d1ddad293cbe74a1afbc9e8fa0dc6e9d99b46146d918a86ca3d252295e61efff"
+    },
+    "last_synthesis_ordinal": 35,
+    "adoption_ordinal": 36,
+    "visited_owner_calls": 242,
+    "durable_owner_advances": 241,
+    "rotations": 7,
+    "time_components": {
+      "before_first_owner_ns": 7962677153,
+      "owner_calls_ns": 4869789683,
+      "after_rotation_gaps_ns": 51229870875,
+      "other_between_owner_gaps_ns": 91334922526,
+      "after_last_offer_to_http_ns": 222684740
+    },
+    "by_part": {
+      "audit": {
+        "visits": 80,
+        "owner_ns": 1926331068,
+        "statuses": {
+          "1": 80
+        }
+      },
+      "manifest-begin": {
+        "visits": 1,
+        "owner_ns": 16221745,
+        "statuses": {
+          "2": 1
+        }
+      },
+      "manifest-append": {
+        "visits": 80,
+        "owner_ns": 1456049227,
+        "statuses": {
+          "2": 80
+        }
+      },
+      "manifest-verify": {
+        "visits": 80,
+        "owner_ns": 1437423386,
+        "statuses": {
+          "2": 80
+        }
+      },
+      "offer": {
+        "visits": 1,
+        "owner_ns": 33764257,
+        "statuses": {
+          "3": 1
+        }
+      }
+    },
+    "rotation_gaps": [
+      {
+        "previous_part": "audit",
+        "following_part": "audit",
+        "duration_ns": 7334713152,
+        "version_before": 135,
+        "version_after": 135
+      },
+      {
+        "previous_part": "audit",
+        "following_part": "audit",
+        "duration_ns": 7629353208,
+        "version_before": 135,
+        "version_after": 135
+      },
+      {
+        "previous_part": "manifest-append",
+        "following_part": "manifest-append",
+        "duration_ns": 7212163523,
+        "version_before": 135,
+        "version_after": 135
+      },
+      {
+        "previous_part": "manifest-append",
+        "following_part": "manifest-append",
+        "duration_ns": 7344843539,
+        "version_before": 135,
+        "version_after": 135
+      },
+      {
+        "previous_part": "manifest-append",
+        "following_part": "manifest-append",
+        "duration_ns": 7199978239,
+        "version_before": 135,
+        "version_after": 135
+      },
+      {
+        "previous_part": "manifest-verify",
+        "following_part": "manifest-verify",
+        "duration_ns": 7187645404,
+        "version_before": 135,
+        "version_after": 135
+      },
+      {
+        "previous_part": "manifest-verify",
+        "following_part": "manifest-verify",
+        "duration_ns": 7321173810,
+        "version_before": 135,
+        "version_after": 135
+      }
+    ],
+    "nonrotation_gap_max_ns": 722370104,
+    "producer_timing_file_present": true
+  },
+  "retained_native_archive_commit": "ccb2b5fe3daa4283539e903d58c037a7e32a7cfa"
+}
