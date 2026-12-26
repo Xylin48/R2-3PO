@@ -1,0 +1,125 @@
+name: Phase G deferred stopped-group provenance
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-deferred-group-provenance.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  retained-cut:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a72492f133f99255b5b9df787f64893957a266eb
+          persist-credentials: false
+      - name: Identify the pending canonical reference and its native and semantic dependencies
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17890880609/zip" > original-deferred.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, shutil, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_layout_fixture import load_manifest, projection_receipt
+          from r2_cognitive_projection_group_delivery_experiment import (
+              project_next, acknowledge_next, read_current, read_group_tx, source_cursor, target_cursor,
+          )
+
+          original = Path("original-deferred.zip")
+          with original.open("rb") as stream:
+              assert hashlib.file_digest(stream, "sha256").hexdigest() == "4bbcf8d954f7965737dbb2e2b908c26620d2cf7aceeaef74e33a2118127708d0"
+          with zipfile.ZipFile(original) as archive:
+              assert archive.testzip() is None and archive.namelist() == ["matched.tar.xz"]
+              inner = archive.read("matched.tar.xz")
+          assert hashlib.sha256(inner).hexdigest() == "ad81d1b262b841563e7090d331ea9a3e6e5a50c0dea78379a99d0260e8c686c4"
+          with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+              archive.extractall("original", filter="data")
+          root = Path("original")
+          assert (root / "revision").read_text().strip() == "a72492f133f99255b5b9df787f64893957a266eb"
+          assert (root / "exit-status").read_text().strip() == "1"
+          trial = root / "matched/run/deferred-review/four-file"
+          workspace = Path("disposable").resolve()
+          shutil.copytree(trial / "workspace", workspace)
+          for journal in workspace.rglob("*.db-journal"):
+              with closing(sqlite3.connect(journal.with_name(journal.name[:-8]))) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+          before = projection_receipt(workspace, verify_current_rows=True)
+          assert (before["acknowledged"], before["applied"], before["head"]) == (16150,16150,16151)
+          split = workspace / "cognitive-prepared"
+          binding = load_manifest(split)
+          def open_role(role):
+              db = sqlite3.connect(split / role, isolation_level=None)
+              for setting in ("foreign_keys", "recursive_triggers"):
+                  db.execute(f"PRAGMA {setting}=ON")
+                  assert db.execute(f"PRAGMA {setting}").fetchone() == (1,)
+              return closing(db)
+          with open_role("episodic.db") as source, open_role("knowledge.db") as target:
+              source.execute("BEGIN")
+              target.execute("BEGIN")
+              ack = source_cursor(source, binding)
+              applied = target_cursor(target, binding, source)
+              group = read_group_tx(source, binding.binding, ack[0])
+              event, = group.events
+              assert (group.first, group.last, applied[0], event.entity, event.operation, event.before) == (
+                  16151, 16151, 16150, "ci_ref", "insert", None)
+              ref, generation, owner, native = event.after
+              assert source.execute("SELECT id,generation,owner,native_id FROM ci_ref WHERE id=?", (ref,)).fetchone() == event.after
+              assert not target.execute("SELECT id FROM ci_ref WHERE generation=? AND owner=? AND native_id=?",
+                                        (generation, owner, native)).fetchall()
+
+              def identifier(name):
+                  return '"' + name.replace('"', '""') + '"'
+
+              def dependent_rows(db):
+                  counts = {}
+                  tables = db.execute("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").fetchall()
+                  for (table,) in tables:
+                      name = identifier(table)
+                      for key in db.execute(f"PRAGMA foreign_key_list({name})"):
+                          if key[2] != "ci_ref" or key[4] != "id":
+                              continue
+                          column = identifier(key[3])
+                          count, = db.execute(f"SELECT count(*) FROM {name} WHERE {column}=?", (ref,)).fetchone()
+                          if count:
+                              counts[f"{table}.{key[3]}"] = count
+                  return counts
+
+              source_deps = dependent_rows(source)
+              target_deps = dependent_rows(target)
+              result = target.execute("SELECT id,candidate FROM ci_extended_result_v1").fetchall()
+              assert len(result) == 1 and result[0][0] == 1
+              target.rollback()
+              source.rollback()
+          native_summary = {}
+          if owner == 2:
+              with closing(sqlite3.connect((workspace / "R2/r2_memory.db").as_uri() + "?mode=ro", uri=True)) as db:
+                  row = db.execute("SELECT event_type FROM r2_log_events WHERE id=?", (native,)).fetchone()
+                  conversation = db.execute("SELECT user_text,assistant_text FROM r2_log_conversations WHERE event_id=?",
+                                            (native,)).fetchone()
+                  native_summary = {"event_type": row[0] if row else None,
+                                    "conversation_sha256": hashlib.sha256(json.dumps(conversation).encode()).hexdigest()
+                                    if conversation else None}
+          log = (trial / "phase-1.log").read_text().splitlines()
+          count = sum("Foreground relation lookup" in line for line in log)
+          receipt = dict(artifact=17890880609, original_exit=1, cut=before, sequence=event.sequence,
+                         envelope_sha256=event.digest.hex(), reference=ref, generation=generation.hex(),
+                         owner=owner, native_event=native, native=native_summary, candidate=result[0][1],
+                         source_fk_dependents=source_deps, target_fk_dependents=target_deps,
+                         original_phase_1_foreground_lookups=count)
+          print(json.dumps(receipt, sort_keys=True))
+          Path("deferred-group-provenance.json").write_text(json.dumps(receipt, indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-deferred-group-provenance
+          path: ${{ runner.temp }}/deferred-group-provenance.json
+          if-no-files-found: warn
