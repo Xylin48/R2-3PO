@@ -1,0 +1,147 @@
+name: Phase G live matrix terminal archive readback
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-live-terminal-readback.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-g08:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 88
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: deferred-review
+            mode: ordinary
+            run: 51965860097
+            job: 160669343561
+            source: e0052a6e0cccf41eface22b6ee649829075214e8
+          - scenario: full-review
+            mode: san
+            run: 51965857872
+            job: 160669336848
+            source: dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b
+          - scenario: deferred-review
+            mode: san
+            run: 51965939358
+            job: 160669591495
+            source: e0052a6e0cccf41eface22b6ee649829075214e8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the exact terminal matrix and retained live witness
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCENARIO: ${{ matrix.scenario }}
+          ORIGINAL_RUN: ${{ matrix.run }}
+          SOURCE: ${{ matrix.source }}
+          MODE: ${{ matrix.mode }}
+          ORIGINAL_JOB: ${{ matrix.job }}
+        run: |
+          set -euo pipefail
+          source="$SOURCE"
+          test "$(git rev-parse HEAD)" = "$source"
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = 2c9716a00e1a4225752f2f3882031f19d403d41f
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          if [[ "$SCENARIO" = deferred-review ]]; then
+            test "$(git hash-object r2_ci_prepared_cut.h)" = 7991b69e87598719b02bd32d911b7ff7f28b3cca
+            test "$(git hash-object r2_ci_prepared_turn_context.h)" = 6f5e334504820cce601bf91173a8942d18c7f71d
+          fi
+          export PYTHONPATH="$PWD/tests"
+          work="$RUNNER_TEMP/readback"
+          mkdir -p "$work/raw"
+          git cat-file blob 6510940cd7f79598139cc06935851252a42c3c07 > "$work/verify-matrix.py"
+          test "$(git hash-object "$work/verify-matrix.py")" = 6510940cd7f79598139cc06935851252a42c3c07
+          cd "$work"
+          job_status=
+          for attempt in $(seq 1 92); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$ORIGINAL_JOB" > original-job.json
+            job_status=$(jq -r '.status' original-job.json)
+            test "$(jq -r '.run_id' original-job.json)" = "$ORIGINAL_RUN"
+            [[ "$job_status" != completed ]] || break
+            sleep 50
+          done
+          test "$job_status" = completed
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_RUN/artifacts" > artifacts.json
+          matrix=$(jq -r --arg name "matched-$SCENARIO-$MODE" '.artifacts[] | select(.name == $name) | .id' artifacts.json)
+          compile=$(jq -r --arg name "strict-audit-snapshot-compile-$SCENARIO-$MODE" '.artifacts[] | select(.name == $name) | .id' artifacts.json)
+          if [[ -z "$matrix" || -z "$compile" ]]; then
+            gh run view "$ORIGINAL_RUN" --job "$ORIGINAL_JOB" --log > original-job.log || true
+            printf 'Original job %s terminated without both expected archives.\n' "$ORIGINAL_JOB"
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$matrix/zip" > "raw/$matrix.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$compile/zip" > "raw/$compile.zip"
+          python3 -B - "$matrix" "$compile" "$SCENARIO" "$source" "$MODE" <<'PY'
+          import hashlib, io, json, re, sys, tarfile, zipfile
+          from pathlib import Path
+
+          matrix, compile_id, scenario, source, mode = sys.argv[1:]
+          metadata = {str(row["id"]): row for row in json.loads(Path("artifacts.json").read_text())["artifacts"]}
+          def original_zip(artifact, member):
+              path = Path("raw") / (artifact + ".zip")
+              size = path.stat().st_size
+              sha = hashlib.sha256(path.read_bytes()).hexdigest()
+              assert size == metadata[artifact]["size_in_bytes"]
+              assert "sha256:" + sha == metadata[artifact]["digest"]
+              with zipfile.ZipFile(path) as archive:
+                  assert archive.testzip() is None and archive.namelist() == [member]
+                  inner = archive.read(member)
+              return {"id": int(artifact), "sha": sha, "size": size,
+                      "inner": hashlib.sha256(inner).hexdigest()}, inner
+
+          matrix_receipt, original_matrix = original_zip(matrix, "matched.tar.xz")
+          with tarfile.open(fileobj=io.BytesIO(original_matrix)) as archive:
+              assert archive.extractfile("revision").read().decode().strip() == source
+              exit_status = int(archive.extractfile("exit-status").read())
+              matrix_receipt["binaries"] = {
+                  entry.name: hashlib.sha256(archive.extractfile(entry).read()).hexdigest()
+                  for entry in archive.getmembers() if entry.isfile() and
+                  Path(entry.name).name in {"r2-offline-conversation", "r2-native-seeder"}
+              }
+              focus = []
+              for entry in archive.getmembers():
+                  if not entry.isfile() or not re.search(r"/four-file/phase-[01]\.log$", entry.name):
+                      continue
+                  log = archive.extractfile(entry).read().decode(errors="replace").splitlines()
+                  for index, line in enumerate(log):
+                      if any(token in line for token in ("[R2 Foreground Cut]", "Foreground relation lookup", "Relation feedback offer", "current_query_chars=152")):
+                          focus.append({"file": entry.name, "line": index + 1, "text": line})
+              Path("four-file-foreground.json").write_text(json.dumps(focus, indent=2) + "\n")
+              linux_artifacts = [entry.name for entry in archive.getmembers()
+                                 if entry.isfile() and "binary" in Path(entry.name).name]
+              matrix_receipt["binary_receipt_files"] = linux_artifacts
+          compile_receipt, original_compile = original_zip(compile_id, "compile-checks.tar.xz")
+          with tarfile.open(fileobj=io.BytesIO(original_compile)) as archive:
+              assert archive.extractfile("revision").read().decode().strip() == source
+              compile_receipt["builds"] = {}
+              for layout in ("prepared", "single"):
+                  for mode in ("ordinary", "san"):
+                      key = f"compile-{layout}-{mode}"
+                      status = int(archive.extractfile(key + ".exit").read())
+                      log = archive.extractfile(key + ".log").read().decode()
+                      assert status == 0 and re.fullmatch(r"r2-offline-conversation [0-9a-f]{64}\n", log)
+                      compile_receipt["builds"][key] = {"exit": status, "reported_binary": log.split()[1]}
+          info = {**matrix_receipt, "scenario": scenario, "source": source, "exit": exit_status, "san": mode == "san"}
+          Path("original-matrix.json").write_text(json.dumps(info, indent=2) + "\n")
+          Path("compile-readback.json").write_text(json.dumps(compile_receipt, indent=2) + "\n")
+          print(json.dumps({"matrix": info, "compile": compile_receipt}, sort_keys=True))
+          PY
+          python3 -B verify-matrix.py original-matrix.json
+          jq -c '{exit,matched,inner,layouts:(.layouts | map_values({status,counts,actual,state,rows,records,feedback,disputed,projection,review_rejection,review_complete,failure}))}' "$matrix-readback.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-${{ matrix.scenario }}-${{ matrix.mode }}-independent-readback
+          path: |
+            ${{ runner.temp }}/readback/*.json
+            ${{ runner.temp }}/readback/*.log
+          if-no-files-found: warn
