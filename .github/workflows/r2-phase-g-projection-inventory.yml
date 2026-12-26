@@ -57,8 +57,7 @@ jobs:
               split = anchor.parent
               workspace = split.parent
               cut = projection_receipt(workspace, require_current=True)
-              expected_targets = []
-              rows, generation = native_snapshot(workspace)
+                        rows, generation = native_snapshot(workspace)
               historical = {event for event, row in rows.items()
                             if re.fullmatch(r"Mixed workload historical observation [0-9]{8}\.", row[-2])
                             or row[-2:] in HISTORICAL.values()}
@@ -92,7 +91,7 @@ jobs:
                           historical_refs.update(ids)
                       group_details.append({"first":first,"last":last,"shape":pattern,"historical_reference_ids":sorted(ids)})
                   assert cut["head"] == previous
-              compact = {"source":source_revision,"native_generation":generation,"cut":cut,
+              compact = {"source":source_revision,"native_generation":generation.hex(),"cut":cut,
                          "groups":len(groups),"history_ref_groups":sum(bool(g["historical_reference_ids"]) for g in group_details),
                          "distinct_history_ref_ids":len(historical_refs),
                          "repeat_history_ref_ids":sum(value>1 for value in historical_refs.values()),
