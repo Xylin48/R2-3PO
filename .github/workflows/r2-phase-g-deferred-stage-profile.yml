@@ -15,6 +15,8 @@ jobs:
         mode: [leak]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
       - name: Install original native build dependencies
         run: |
           sudo apt-get update -qq
@@ -27,7 +29,9 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: |
           set -euo pipefail
-          test "$(git show -s --format=%P HEAD)" = e0052a6e0cccf41eface22b6ee649829075214e8
+          git merge-base --is-ancestor e0052a6e0cccf41eface22b6ee649829075214e8 HEAD
+          test "$(git hash-object r2_ci_prepared_extended_build.h)" = ac8afdea7ae6fc7af6ebe84b9b3c783912374cce
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = e536af98a2942f4fdf7e495c375d14c42a79de6f
           test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 4c0799ff6127e6dcc13dee595ae0e75f13bb8b7c
           export PYTHONPATH="$PWD/tests"
           cd "$RUNNER_TEMP"
