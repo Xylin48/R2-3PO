@@ -345,6 +345,8 @@ static unsigned r2_layout_host_tick(uint64_t now)
     if(h->extended_slices_left) h->extended_slices_left--;
     const R2CIOptionalCount *reasoning=&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING];
     const uint64_t before_preparation=reasoning->preparation_progress;
+    const int optional_due=!h->maintenance_due;
+    const uint64_t optional_begin_ns=r2_phase_g_stage_ns();
     if(!h->maintenance_due) {
         int first=h->formation_first;
         int used=first?r2_prepared_host_formation_tick(h,now):r2_prepared_host_reasoning_tick(h,now);
@@ -356,6 +358,9 @@ static unsigned r2_layout_host_tick(uint64_t now)
          * including a successful fallback, as in the original scheduler. */
         if(used) {h->maintenance_due=1;h->optional++;h->formation_first=!first;}
     }
+    const uint64_t optional_end_ns=r2_phase_g_stage_ns();
+    fprintf(stderr,"[R2 Opportunity Optional] start_ns=%" PRIu64 " end_ns=%" PRIu64 " due=%d recovery=%d\n",
+        optional_begin_ns,optional_end_ns,optional_due,h->recovery_pause);
     if(h->recovery_pause) {
         /* The next clean slice must give recovery/maintenance its turn
          * before another optional attempt. Do not count this as a
@@ -378,6 +383,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
     int advanced=0,interrupted=0,backlog=0,source_pending=0;
     for(unsigned unit=0;wall!=(time_t)-1 && unit<R2_CI_TICK_MAX;unit++) {
         R2CIPreparedSchedulerReport report={0};
+        const uint64_t dispatch_begin_ns=r2_phase_g_stage_ns();
         pthread_mutex_lock(&prepared_host_lock);
         if(!r2_prepared_host_ready_locked() || r2_cognitive_scheduler_yield(NULL)) {
             h->scheduler.host_recent_maintenance_left=0;r2_prepared_host_cancel_source_burst_locked(h);
@@ -431,6 +437,9 @@ static unsigned r2_layout_host_tick(uint64_t now)
             h->scheduler.host_recent_maintenance_left=0;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
+        const uint64_t dispatch_end_ns=r2_phase_g_stage_ns();
+        fprintf(stderr,"[R2 Opportunity Dispatch] lane=%u status=%d start_ns=%" PRIu64 " end_ns=%" PRIu64 "\n",
+            r2_prepared_host_metrics_lane(&report),(int)status,dispatch_begin_ns,dispatch_end_ns);
         h->steps++;
         r2_ci_lane_metrics_record(&h->dispatch,r2_prepared_host_metrics_lane(&report),
             status==R2_CI_PREPARED_TICK_PROGRESS,

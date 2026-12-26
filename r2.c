@@ -18776,6 +18776,9 @@ static void *post_turn_scheduler(void *opaque)
     while (!shutting_down) {
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         const unsigned waited_ms = cognitive_pause_ms;
+#ifdef R2_TEST_PREPARED_LAYOUT
+        const uint64_t wait_begin_ns = r2_phase_g_stage_ns();
+#endif
         cognitive_pause_ms = R2_CI_IDLE_PAUSE_MS;
         if (waited_ms == R2_CI_IDLE_PAUSE_MS)
             sleep(1);
@@ -18784,6 +18787,9 @@ static void *post_turn_scheduler(void *opaque)
                 .tv_nsec = (long)(waited_ms % 1000) * 1000000L };
             (void)nanosleep(&pause, NULL);
         }
+#ifdef R2_TEST_PREPARED_LAYOUT
+        const uint64_t wake_ns = r2_phase_g_stage_ns();
+#endif
 #else
         sleep(1);
 #endif
@@ -18837,7 +18843,17 @@ static void *post_turn_scheduler(void *opaque)
         }
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
 #ifdef R2_TEST_LAYOUT_HOST
+#ifdef R2_TEST_PREPARED_LAYOUT
+        const uint64_t layout_begin_ns = r2_phase_g_stage_ns();
+#endif
         cognitive_pause_ms = r2_layout_host_tick(now);
+#ifdef R2_TEST_PREPARED_LAYOUT
+        const uint64_t layout_end_ns = r2_phase_g_stage_ns();
+        fprintf(stderr,"[R2 Opportunity Host] wait_ms=%u next_ms=%u idle_wait=%d wait_ns=%" PRIu64
+            " wake_ns=%" PRIu64 " host_begin_ns=%" PRIu64 " host_end_ns=%" PRIu64 "\n",
+            waited_ms,cognitive_pause_ms,waited_ms==R2_CI_IDLE_PAUSE_MS,
+            wait_begin_ns,wake_ns,layout_begin_ns,layout_end_ns);
+#endif
 #else
         if (cognitive.ready) {
             if (r2_cognitive_scheduler_yield(NULL)) {
