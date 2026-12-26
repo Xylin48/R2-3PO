@@ -1,0 +1,162 @@
+name: Phase G retained foreground and feedback receipt readback
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-retained-feedback-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  retained-receipts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a72492f133f99255b5b9df787f64893957a266eb
+          persist-credentials: false
+      - name: Read original feedback attempts and E054 foreground handoffs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          mkdir -p "$RUNNER_TEMP/readback"
+          cd "$RUNNER_TEMP/readback"
+          for id in 17889714193 17890696197 17890980004 17889844236 17890570804; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          python3 -B - <<'PY'
+          import hashlib, io, json, re, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_model_observation import read_model_transcript, transcript_receipt
+          from r2_cognitive_mixed_extended import CROWDED_FEEDBACK_QUERY, physical_paths, semantic_path
+          import r2_offline_conversation_integration as fixture
+
+          def sha(raw):
+              return hashlib.sha256(raw).hexdigest()
+
+          def unpack(artifact, pin, member):
+              file = Path(f"{artifact}.zip")
+              with file.open("rb") as stream:
+                  assert hashlib.file_digest(stream, "sha256").hexdigest() == pin
+              with zipfile.ZipFile(file) as archive:
+                  assert archive.testzip() is None and archive.namelist() == [member]
+                  raw = archive.read(member)
+              target = Path(str(artifact))
+              target.mkdir()
+              with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+                  archive.extractall(target, filter="data")
+              return target, sha(raw)
+
+          def open_db(path):
+              db = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)
+              assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+              assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+              return closing(db)
+
+          original = 17889714193
+          root, inner = unpack(original, "8d50280f8df8f6444ccfb66fe51825d74155401b2ff9f71a9c076ac79028275a", "matched.tar.xz")
+          assert int((root / "exit-status").read_text()) == 1
+          trial = root / "matched/run/full-review/four-file"
+          work = trial / "workspace"
+          with open_db(work / "R2/r2_memory.db") as db:
+              (event, generation), = db.execute(
+                  "SELECT c.event_id,g.generation FROM r2_log_conversations c "
+                  "JOIN r2_ci_store_identity g ON g.id=1 WHERE c.user_text=?",
+                  (CROWDED_FEEDBACK_QUERY,)).fetchall()
+          with open_db(semantic_path(work, "workspace", "four-file")) as db:
+              receipts = db.execute(
+                  "SELECT r.id,r.thread,r.version,r.status,r.observation,r.revision,hex(r.digest),"
+                  "r.quote_offset,r.quote_length,k.candidate,hex(k.digest),c.cue,c.reason "
+                  "FROM ci_concept_reasoning r JOIN ci_concept_checkpoint k ON k.thread=r.thread AND k.version=r.version "
+                  "JOIN ci_concept_comparison_receipt c ON c.receipt=r.id AND c.generation=r.generation AND c.native_id=r.native_id "
+                  "WHERE r.generation=? AND r.native_id=? AND r.polarity=-1 ORDER BY r.id",
+                  (generation,event)).fetchall()
+              assert [(r[0],r[3]) for r in receipts] == [(82,3),(83,2)]
+              basis = db.execute("SELECT receipt,slot,native_id,observation,revision,hex(digest) "
+                                 "FROM ci_concept_reasoning_source WHERE receipt IN (82,83) ORDER BY receipt,slot").fetchall()
+          with open_db(semantic_path(work, "knowledge", "four-file")) as db:
+              result = db.execute("SELECT id,candidate FROM ci_extended_result_v1").fetchall()
+              assert result == [(1,receipts[-1][9])]
+              evidence = db.execute(
+                  "SELECT e.candidate,e.basis,e.polarity,e.ev_rev,hex(e.ev_digest),e.evidence=e.root "
+                  "FROM ci_candidate_evidence e JOIN ci_ref r ON r.id=e.evidence "
+                  "WHERE r.owner=2 AND r.native_id=? AND r.generation=?",
+                  (event,generation)).fetchall()
+              assert evidence == [(result[0][1],1,-1,receipts[-1][5],receipts[-1][6],1)]
+          transcript = trial / "model-transcript.json"
+          raw = transcript.read_bytes()
+          observed = json.loads(raw)["records"]
+          observed, _ = read_model_transcript(trial, transcript_receipt(transcript, observed, raw))
+          requests = []
+          for record in observed:
+              if record["stage"] != "concept_reasoning" or record["response"] is None:
+                  continue
+              try:
+                  decision = json.loads(record["response"]["message"]["content"]).get("classification")
+              except (ValueError, AttributeError):
+                  continue
+              if decision and decision.get("quote") == CROWDED_FEEDBACK_QUERY:
+                  requests.append((record["ordinal"], record["phase"], decision["slot"], decision["polarity"]))
+          assert len(requests) == 2 and all(r[-1] == -1 for r in requests)
+          result = dict(artifact=original, inner=inner, native_event=event, generation=generation.hex(),
+                        receipts=receipts, input_basis=basis, knowledge_evidence=evidence, model_classifications=requests)
+          print(json.dumps({"g08_feedback": result}, sort_keys=True))
+          Path("g08-feedback.json").write_text(json.dumps(result, indent=2) + "\n")
+
+          pins = {
+              17890696197: "b3ca86f0f1ac0d7f4af33bf982aa22a56f6ed2fd2462d492b2f125524db21c4a",
+              17890980004: "4bc95a99f4d881cc96ec1e80ef2a455b8b768a21d6baf6bfaca0e32325c8fd0f",
+              17889844236: "8a54701f3874e7cc84af6ce82ac989e5b9ca5115d03e6afe374eeed254a0d092",
+              17890570804: "a54146eb1c90b92bd8d79d25951a21a869deecdfececad3e5193d61add4653ee",
+          }
+          output = []
+          for artifact, pin in pins.items():
+              root, inner = unpack(artifact, pin, "post-turn-shutdown.tar.xz")
+              evidence_root = root / "evidence"
+              assert int((evidence_root / "exit-status").read_text()) == 1
+              receipt = json.loads((evidence_root / "run/readback.json").read_text())
+              base = evidence_root / "run/original-foreground"
+              foreground = receipt["original_foreground_regression"]
+              binary = (base / "r2-offline-conversation").read_bytes()
+              assert binary[:4] == b"\x7fELF" and sha(binary) == foreground["binary"]
+              assert sha((evidence_root / "run/shutdown/r2-offline-conversation").read_bytes()) == receipt["binary"]
+              model, _ = read_model_transcript(base, foreground["transport"])
+              memory = [r for r in model if "memory-evaluation system" in r["request"]["messages"][0]["content"]
+                        and any(m["content"].startswith(f"LATEST USER MESSAGE:\n{fixture.STALLED_LEARNING_FIRST}\n")
+                                for m in r["request"]["messages"] if m["role"] == "user")]
+              assert len(memory) == 2 and memory[0]["response"] is None and (
+                  memory[1]["response"]["message"]["content"] == "knowledge | " + fixture.INTERRUPTED_LEARNING_MEMORY)
+              assert re.search(r"stage=post-turn-memory inference=background .*curl=42\b",
+                               (base / "second-turn-learning.log").read_text())
+              workspace = base / "workspace"
+              with open_db(workspace / "R2/r2_memory.db") as db:
+                  turns = db.execute("SELECT event_id,user_text,assistant_text FROM r2_log_conversations "
+                                     "WHERE user_text IN (?,?) ORDER BY event_id",
+                                     (fixture.STALLED_LEARNING_FIRST,fixture.STALLED_LEARNING_SECOND)).fetchall()
+                  assert [row[1:] for row in turns] == [
+                      (fixture.STALLED_LEARNING_FIRST,fixture.STALLED_LEARNING_FIRST_REPLY),
+                      (fixture.STALLED_LEARNING_SECOND,fixture.STALLED_LEARNING_SECOND_REPLY)]
+                  assert db.execute("SELECT count(*) FROM r2_log_pending_learning WHERE event_id IN (?,?)",
+                                    (turns[0][0],turns[1][0])).fetchone() == (0,)
+                  assert db.execute("SELECT count(*) FROM r2_log_links l JOIN r2_log_events e ON e.id=l.from_event_id "
+                                    "WHERE l.relationship='memory_learned_from' AND l.to_event_id=? AND e.details=?",
+                                    (turns[0][0],fixture.INTERRUPTED_LEARNING_MEMORY)).fetchone() == (1,)
+              reply = dict(artifact=artifact, inner=inner, variant=receipt["mode"], binary=sha(binary),
+                           foreground_events=[row[0] for row in turns], transcript=foreground["transport"]["sha256"],
+                           original_exit=1, invalid_attempt_requests=json.loads(
+                               (evidence_root / "run/invalid-decision/model-transcript.json").read_text())["records"])
+              assert not reply["invalid_attempt_requests"]
+              output.append(reply)
+              print(json.dumps({"e054_foreground": reply}, sort_keys=True))
+          Path("e054-foreground.json").write_text(json.dumps(output, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retained-feedback-and-foreground-readback
+          path: ${{ runner.temp }}/readback/*.json
+          if-no-files-found: warn
