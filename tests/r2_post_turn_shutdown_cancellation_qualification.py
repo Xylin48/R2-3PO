@@ -2,7 +2,6 @@
 """Independent actual-host shutdown cancellation diagnostic; not V40 acceptance."""
 from contextlib import closing
 from hashlib import file_digest
-from http.server import ThreadingHTTPServer
 from io import BytesIO
 import json
 import os
@@ -12,7 +11,6 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import threading
 import time
 
 import r2_offline_conversation_integration as fixture
@@ -127,16 +125,13 @@ def foreground_regression(base, url):
     return dict(binary=digest(binary), transport=receipt, native=state)
 
 
-def invalid_decision_regression(base):
+def invalid_decision_regression(base, server, url):
     base.mkdir()
     binary = fixture.compile_core(base, accelerate_reflection=False)
     workspace = base / "workspace"
     observer = new_observer(InvalidDecisionOllama)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), InvalidDecisionOllama)
-    server.daemon_threads = True
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    url = f"http://127.0.0.1:{server.server_port}"
+    original_handler = server.RequestHandlerClass
+    server.RequestHandlerClass = InvalidDecisionOllama
     try:
         with (base / "invalid-decision.log").open("w") as log:
             with subprocess.Popen([str(binary)], cwd=workspace,
@@ -161,9 +156,7 @@ def invalid_decision_regression(base):
                         process.kill()
                         process.wait()
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=3)
+        server.RequestHandlerClass = original_handler
         InvalidDecisionOllama.request_observer = None
         records, receipt = retain_observation(base, observer)
 
@@ -191,6 +184,20 @@ def main():
     assert sys.argv[2] in ("control", "repair")
     root.mkdir(parents=True, exist_ok=False)
     os.environ["R2_TEST_COGNITIVE"] = "0"
+    if sys.argv[3:] == ["--invalid-only"]:
+        server, thread = fixture.serve()
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            receipt = invalid_decision_regression(root / "invalid-decision", server, url)
+            result = dict(mode=sys.argv[2], invalid_decision_regression=receipt)
+            (root / "readback.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+            print("PASS: invalid model decision retained one failure, its native link, and pending learning.")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+        return 0
+    assert len(sys.argv) == 3
     # Normal reflection/model interval; use the original full host compiler and model fixture.
     base = root / "shutdown"
     base.mkdir()
@@ -268,7 +275,7 @@ def main():
         result["memory_transport"] = memory
         fixture.LocalOllama.request_observer = None
         result["original_foreground_regression"] = foreground_regression(root / "original-foreground", url)
-        result["invalid_decision_regression"] = invalid_decision_regression(root / "invalid-decision")
+        result["invalid_decision_regression"] = invalid_decision_regression(root / "invalid-decision", server, url)
         result["source"] = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     except BaseException as exc:
         result["errors"].append(repr(exc))
