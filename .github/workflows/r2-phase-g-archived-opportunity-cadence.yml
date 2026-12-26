@@ -1,0 +1,74 @@
+name: R2 G08 Archived Opportunity Cadence Readback
+on:
+  push:
+    branches: [phase-g/experiment-deferred-opportunity-timing-2026-12-26]
+permissions:
+  actions: read
+jobs:
+  readback:
+    timeout-minutes: 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the existing trace without launching a native workload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17936334315/zip" > trace.zip
+          python3 -B - <<'PY'
+          import collections, hashlib, io, json, re, statistics, tarfile, zipfile
+          from pathlib import Path
+          
+          raw = Path("trace.zip").read_bytes()
+          assert len(raw)==4092052 and hashlib.sha256(raw).hexdigest()=="26ce574e9c117d04b438c23512685a509dce678f675c6244881c2d76916ac40d"
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert z.namelist()==["replay.tgz"] and z.testzip() is None
+              packed=z.read("replay.tgz")
+          assert hashlib.sha256(packed).hexdigest()=="b97c923b0d7f89392abb7120c3ff113792dc8b2941437130e5c2bf8a5a5e9b22"
+          with tarfile.open(fileobj=io.BytesIO(packed)) as z:
+              def load(name):
+                  with z.extractfile("continuation/"+name) as stream:
+                      return stream.read()
+              p=json.loads(load("stage-profile.json"))
+              original=json.loads(load("result.json"))
+              log=load("continued.log").decode(errors="replace")
+          assert original["reached_live_terminal"] and original["status"]==[2,1,53] and original["native_rows"]==4230
+          rows=p["between_events"]
+          assert len(rows)==242 and sum(r["rotation"] for r in rows)==7 and len({r["version"] for r in rows})==1
+          assert p["interval_ns"]==155619944977
+          same=collections.defaultdict(list)
+          rotation=[]
+          boundaries=[]
+          for a,b in zip(rows,rows[1:]):
+              gap=b["start_ns"]-a["end_ns"]
+              assert gap>=0
+              if a["rotation"]:
+                  rotation.append(gap)
+              elif a["part"]==b["part"]:
+                  same[a["part"]].append(gap)
+              else:
+                  boundaries.append((a["part"],b["part"],gap))
+          def dist(ns):
+              a=sorted(ns)
+              return {"count":len(a),"median_ms":statistics.median(a)/1e6,
+                      "p95_ms":a[(len(a)*95+99)//100-1]/1e6,"total_s":sum(a)/1e9,
+                      "min_ms":a[0]/1e6,"max_ms":a[-1]/1e6}
+          assert len(rotation)+len(boundaries)+sum(map(len,same.values()))==241
+          assert sum(rotation)==51229870875
+          assert sum(v for _,_,v in boundaries)+sum(sum(v) for v in same.values())==91334922526
+          scheduler,=re.findall(r"^\[R2 Prepared Scheduler\] (.*)$",log,re.M)
+          lifetime={k:int(v) for k,v in re.findall(r"([a-z_]+)=(\d+)",scheduler)}
+          assert 0<lifetime["fast_slices"]<=lifetime["slices"]
+          out={"scope":"archived intervisit distributions; lifetime scheduler totals span the entire process",
+               "same_stage_nonrotation":{k:dist(v) for k,v in same.items()},"rotation":dist(rotation),
+               "stage_boundary_nonrotation":[[a,b,v/1e6] for a,b,v in boundaries],
+               "shutdown_scheduler":lifetime}
+          Path("archived-opportunity-cadence.json").write_text(json.dumps(out,indent=2)+"\n")
+          print(json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archived-opportunity-cadence
+          path: ${{ runner.temp }}/archived-opportunity-cadence.json
+          if-no-files-found: error
