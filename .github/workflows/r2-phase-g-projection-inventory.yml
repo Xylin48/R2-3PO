@@ -1,0 +1,108 @@
+name: R2 G11 Exact Projection Group Inventory
+on:
+  push:
+    branches: [phase-g/evidence-g11-projection-inventory-2026-12-26]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9e93e6bc0705070362aa81ead84af78dd1be2261
+      - name: Authenticate both projections and count canonical groups
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17883551882/zip" > original.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17920598902/zip" > timed.zip
+          python3 -B - <<'PY'
+          import collections, hashlib, io, json, re, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_compatibility_common import projection_ro
+          from r2_cognitive_layout_fixture import load_manifest, projection_receipt
+          from r2_cognitive_projection_group_experiment import load_group_tx
+          from r2_cognitive_workload_scenarios import HISTORICAL
+          
+          cases = {
+              "original": ("921ceddab07aa9d58a3ea360c1a67feb4c6246c71497094270a82ae539eeb325",
+                           "585e34bbfac45793f0d27bde74ea19479b2760d91c9f5b070f12efe1a7497af6",
+                           "a72492f133f99255b5b9df787f64893957a266eb"),
+              "timed": ("eb313c595096c3005c7335a05bda964e83216c4f0796673b5658db5f6815f7e2",
+                        "1201431c6c1c0ec5c4da01faed322e2bda0f33a86757f56c40a1d747e339cc51",
+                        "9e93e6bc0705070362aa81ead84af78dd1be2261"),
+          }
+          results = {}
+          for label, (outer_digest, inner_digest, source_revision) in cases.items():
+              raw = Path(label + ".zip").read_bytes()
+              assert hashlib.sha256(raw).hexdigest() == outer_digest
+              with zipfile.ZipFile(io.BytesIO(raw)) as zipped:
+                  assert zipped.testzip() is None and zipped.namelist() == ["phase-g-sqlite-profile.tar.xz"]
+                  packed = zipped.read("phase-g-sqlite-profile.tar.xz")
+              assert hashlib.sha256(packed).hexdigest() == inner_digest
+              root = Path(label).resolve()
+              with tarfile.open(fileobj=io.BytesIO(packed), mode="r:xz") as archive:
+                  archive.extractall(root, filter="data")
+              assert (root / "candidate").read_text().strip() == source_revision
+              assert (root / "exit-status").read_text().strip() == "2"
+              anchor, = root.glob("run/**/four-file-endpoints/workspace/cognitive-prepared/episodic.db")
+              split = anchor.parent
+              workspace = split.parent
+              cut = projection_receipt(workspace, require_current=True)
+              expected_targets = []
+              rows, generation = native_snapshot(workspace)
+              historical = {event for event, row in rows.items()
+                            if re.fullmatch(r"Mixed workload historical observation [0-9]{8}\.", row[-2])
+                            or row[-2:] in HISTORICAL.values()}
+              assert len(historical) == 4096
+              binding = load_manifest(split).binding
+              patterns = collections.Counter()
+              event_counts = collections.Counter()
+              historical_refs = collections.Counter()
+              group_details = []
+              with closing(projection_ro(anchor)) as source, closing(projection_ro(split / "knowledge.db")) as target:
+                  source.execute("BEGIN")
+                  target.execute("BEGIN")
+                  groups = source.execute("SELECT first,last,digest FROM r2_ci_projection_group_v1 ORDER BY first").fetchall()
+                  target_rows = target.execute("SELECT first,last,digest FROM r2_ci_projection_group_receipt_v1 ORDER BY first").fetchall()
+                  assert groups == target_rows
+                  previous = 0
+                  for first, last, expected in groups:
+                      assert first == previous + 1
+                      group = load_group_tx(source, binding, first, last)
+                      assert group.digest == expected
+                      previous = last
+                      kinds = collections.Counter((event.entity, event.operation) for event in group.events)
+                      pattern = tuple(sorted((entity, operation, count) for (entity, operation), count in kinds.items()))
+                      patterns[str(pattern)] += 1
+                      for (entity, operation), count in kinds.items():
+                          event_counts[f"{entity}:{operation}"] += count
+                      ids = {event.after[3] for event in group.events
+                             if event.entity=="ci_ref" and event.operation=="insert"
+                             and event.after[2]==2 and event.after[3] in historical}
+                      if ids:
+                          historical_refs.update(ids)
+                      group_details.append({"first":first,"last":last,"shape":pattern,"historical_reference_ids":sorted(ids)})
+                  assert cut["head"] == previous
+              compact = {"source":source_revision,"native_generation":generation,"cut":cut,
+                         "groups":len(groups),"history_ref_groups":sum(bool(g["historical_reference_ids"]) for g in group_details),
+                         "distinct_history_ref_ids":len(historical_refs),
+                         "repeat_history_ref_ids":sum(value>1 for value in historical_refs.values()),
+                         "exact_event_counts":dict(event_counts),"shape_counts":dict(patterns)}
+              results[label] = {"summary":compact,"groups":group_details}
+              print(json.dumps({"archive":label,**compact}))
+          Path("g11-projection-group-inventory.json").write_text(json.dumps(results,indent=2,sort_keys=True)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-g11-projection-group-inventory
+          path: ${{ runner.temp }}/g11-projection-group-inventory.json
+          if-no-files-found: error
