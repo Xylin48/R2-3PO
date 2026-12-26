@@ -57,7 +57,7 @@ jobs:
               split = anchor.parent
               workspace = split.parent
               cut = projection_receipt(workspace, require_current=True)
-                        rows, generation = native_snapshot(workspace)
+              rows, generation = native_snapshot(workspace)
               historical = {event for event, row in rows.items()
                             if re.fullmatch(r"Mixed workload historical observation [0-9]{8}\.", row[-2])
                             or row[-2:] in HISTORICAL.values()}
