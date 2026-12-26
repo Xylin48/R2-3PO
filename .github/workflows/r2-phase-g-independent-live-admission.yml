@@ -1,0 +1,86 @@
+name: R2 G11 Live Attribution Independent Readback
+on:
+  push:
+    branches: [phase-g/evidence-g11-original-progress-2026-12-26]
+    paths: [.github/workflows/r2-phase-g-independent-live-admission.yml]
+permissions:
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pair timed records with their original process shutdown summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17920598902/zip" > attribution.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, os, re, tarfile, zipfile
+          from pathlib import Path
+          
+          raw = Path("attribution.zip").read_bytes()
+          assert len(raw) == 6461520
+          assert hashlib.sha256(raw).hexdigest() == "eb313c595096c3005c7335a05bda964e83216c4f0796673b5658db5f6815f7e2"
+          with zipfile.ZipFile(io.BytesIO(raw)) as zipped:
+              assert zipped.testzip() is None and zipped.namelist() == ["phase-g-sqlite-profile.tar.xz"]
+              packed = zipped.read("phase-g-sqlite-profile.tar.xz")
+          with tarfile.open(fileobj=io.BytesIO(packed), mode="r:xz") as archive:
+              paths = {name.removeprefix("./"): name for name in archive.getnames()}
+              def read(name):
+                  return archive.extractfile(paths[name]).read()
+              def values(line):
+                  return {key: int(value) for key, value in re.findall(r"([a-z_]+)=(\d+)", line)}
+              assert read("candidate").strip() == b"9e93e6bc0705070362aa81ead84af78dd1be2261"
+              exit_code = int(read("exit-status"))
+              assert exit_code == 2, exit_code
+              reports = []
+              inventory = []
+              for path in sorted(paths):
+                  if not path.endswith(".log"):
+                      continue
+                  lines = read(path).decode(errors="replace").splitlines()
+                  scheduler = None
+                  grouped = []
+                  for line in lines:
+                      if line.startswith("[R2 Prepared Scheduler]"):
+                          scheduler = values(line)
+                      elif line.startswith("[R2 Admission Service]"):
+                          assert scheduler, (path, line)
+                          grouped.append({"service": values(line), "scheduler": scheduler, "lanes": []})
+                          scheduler = None
+                      elif line.startswith("[R2 Admission Lane]"):
+                          assert grouped
+                          grouped[-1]["lanes"].append(values(line))
+                  for group in grouped:
+                      service, scheduler, lanes = (group[key] for key in ("service", "scheduler", "lanes"))
+                      assert len({row["lane"] for row in lanes}) == len(lanes)
+                      assert sum(row["visits"] for row in lanes) == scheduler["units"], (path, group)
+                      assert all(row["progress"] + row["idle"] + row["refusals"] <= row["visits"]
+                                 and row["max_ns"] <= row["dispatch_ns"] for row in lanes)
+                      assert service["gaps"] <= service["checkpoints"]
+                      assert service["last_history_ns"] >= service["first_history_ns"]
+                      reports.append({"log": path, **group})
+                  if grouped:
+                      inventory.append(path)
+              assert len(reports) == 2, (inventory, len(reports))
+              report_files = [name for name in paths if name.endswith("/workload-progress.json")]
+              assert len(report_files) == 1
+              work = json.loads(read(report_files[0]))
+              four, = [row for row in work["results"] if row["physical_layout"] == "four-file"]
+              assert four["final_progress"]["cohorts"]["historical"]["total"] == 4096
+              final_ack = four["final_progress"]["cohorts"]["historical"]["acknowledged"]
+              live_ack = four["live_drain"]["cohorts"]["historical"]["last_acknowledged"]
+              assert not four["drained"] and not four["drained_at_last_live_sample"]
+              out = {"artifact": 17920598902, "exit": exit_code, "inner_sha256": hashlib.sha256(packed).hexdigest(),
+                     "source": read("candidate").decode().strip(), "four_file_stopped_ack": final_ack,
+                     "four_file_live_ack": live_ack, "reports": reports}
+          Path(os.environ["RUNNER_TEMP"], "live-admission-independent.json").write_text(json.dumps(out, indent=2) + "\n")
+          print(json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-admission-independent-readback
+          path: ${{ runner.temp }}/live-admission-independent.json
+          if-no-files-found: error
