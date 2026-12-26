@@ -7,6 +7,19 @@
 #include "r2_ci_prepared_turn_context.h"
 #include "r2_ci_host_delivery_fence.h"
 
+/* Scheduler timings only. They are never read by dispatch or pacing. */
+typedef struct {
+    uint64_t visits, ns, max_ns, progress, refusals, idle;
+} R2PreparedAdmissionLane;
+
+typedef struct {
+    R2PreparedAdmissionLane lane[32];
+    uint64_t historical_checkpoints, historical_jobs, historical_gaps;
+    uint64_t recent_jobs, recent_existing_ack, maintenance_ack;
+    uint64_t projection_applied, projection_ack;
+    uint64_t start_ns, first_history_ns, last_history_ns;
+} R2PreparedAdmissionTrace;
+
 /* Included only by the original host's offline fixture build, after its
  * native readers, model gate, priority callback and context budget functions.
  * No production path selection, migration, enrollment or new worker.
@@ -27,6 +40,7 @@ typedef struct {
     uint64_t work_ms,foreground_reads,foreground_offers,recent_visits,recent_offers;
     uint64_t slices,fast_slices,foreground_skips;
     R2CILaneMetrics dispatch;
+    R2PreparedAdmissionTrace admission_trace;
 } R2PreparedHostExperiment;
 static R2PreparedHostExperiment prepared_host;
 static pthread_mutex_t prepared_host_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -316,6 +330,71 @@ static unsigned r2_prepared_host_metrics_lane(const R2CIPreparedSchedulerReport 
     }
 }
 
+static uint64_t r2_prepared_admission_time_ns(void)
+{
+    struct timespec now;
+    if(clock_gettime(CLOCK_MONOTONIC,&now)) return 0;
+    return (uint64_t)now.tv_sec*UINT64_C(1000000000)+(uint64_t)now.tv_nsec;
+}
+
+static void r2_prepared_admission_observe(R2PreparedAdmissionTrace *trace,
+    const R2CIPreparedSchedulerReport *report,R2CIPreparedTickStatus status,
+    uint64_t before,uint64_t after)
+{
+    const unsigned id=r2_prepared_host_metrics_lane(report);
+    if(id>=sizeof(trace->lane)/sizeof(trace->lane[0])) return;
+    R2PreparedAdmissionLane *lane=&trace->lane[id];
+    if(!trace->start_ns) trace->start_ns=before;
+    lane->visits++;
+    lane->progress+=status==R2_CI_PREPARED_TICK_PROGRESS;
+    lane->idle+=status==R2_CI_PREPARED_TICK_IDLE;
+    lane->refusals+=status==R2_CI_PREPARED_TICK_YIELDED ||
+        status==R2_CI_PREPARED_TICK_BLOCKED || status==R2_CI_PREPARED_TICK_RECOVERY_REQUIRED ||
+        status==R2_CI_PREPARED_TICK_ERROR;
+    if(before && after>=before) {
+        uint64_t elapsed=after-before;
+        lane->ns+=elapsed;
+        if(elapsed>lane->max_ns) lane->max_ns=elapsed;
+    }
+    if(report->lane==R2_CI_PREPARED_SCHED_RECURRENT) {
+        if(report->recurrent.step.lane==R2_CI_RECURRENT_SOURCE) {
+            const R2CIPreparedScanReport *history=&report->recurrent.source.history;
+            trace->historical_checkpoints+=history->checkpoint_committed!=0;
+            trace->historical_jobs+=history->admission.job>0;
+            trace->historical_gaps+=history->checkpoint_committed && history->observation.gap;
+            if(!trace->first_history_ns) trace->first_history_ns=before;
+            trace->last_history_ns=after;
+        }
+        if(report->recurrent.step.lane==R2_CI_RECURRENT_MAINTENANCE)
+            trace->maintenance_ack+=report->recurrent.step.page.maintenance.acknowledged;
+    }
+    if(report->lane==R2_CI_PREPARED_SCHED_RECENT) {
+        trace->recent_jobs+=report->source.recent_offered;
+        trace->recent_existing_ack+=report->source.recent_acknowledged!=0;
+    }
+    trace->projection_applied+=report->recurrent.projection==R2_CI_PREPARED_DELIVERY_APPLIED;
+    trace->projection_ack+=report->recurrent.projection==R2_CI_PREPARED_DELIVERY_ACKED;
+}
+
+static void r2_prepared_admission_emit(const R2PreparedAdmissionTrace *trace)
+{
+    uint64_t first=trace->first_history_ns>=trace->start_ns?trace->first_history_ns-trace->start_ns:0;
+    uint64_t last=trace->last_history_ns>=trace->start_ns?trace->last_history_ns-trace->start_ns:0;
+    fprintf(stderr,"[R2 Admission Service] checkpoints=%" PRIu64 " job_confirmations=%" PRIu64
+        " gaps=%" PRIu64 " recent_jobs=%" PRIu64 " recent_existing_ack=%" PRIu64
+        " maintenance_ack=%" PRIu64 " projection_applied=%" PRIu64 " projection_ack=%" PRIu64
+        " first_history_ns=%" PRIu64 " last_history_ns=%" PRIu64 "\n",
+        trace->historical_checkpoints,trace->historical_jobs,trace->historical_gaps,trace->recent_jobs,
+        trace->recent_existing_ack,trace->maintenance_ack,trace->projection_applied,trace->projection_ack,first,last);
+    for(unsigned i=0;i<sizeof(trace->lane)/sizeof(trace->lane[0]);i++) {
+        const R2PreparedAdmissionLane *lane=&trace->lane[i];
+        if(lane->visits)
+            fprintf(stderr,"[R2 Admission Lane] lane=%u visits=%" PRIu64 " progress=%" PRIu64
+                " idle=%" PRIu64 " refusals=%" PRIu64 " dispatch_ns=%" PRIu64 " max_ns=%" PRIu64 "\n",
+                i,lane->visits,lane->progress,lane->idle,lane->refusals,lane->ns,lane->max_ns);
+    }
+}
+
 static void r2_prepared_host_cancel_source_burst_locked(R2PreparedHostExperiment *h)
 {
     h->source_left=0;
@@ -393,9 +472,11 @@ static unsigned r2_layout_host_tick(uint64_t now)
             r2_prepared_host_cancel_source_burst_locked(h);
         backlog=r2_prepared_host_backlog_locked(h);
         h->scheduler.core.recurrent.pair_maintenance=backlog;
+        const uint64_t dispatch_before=r2_prepared_admission_time_ns();
         R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step_mode(&h->placement,&h->scheduler,
             r2_cognitive_scheduler_bounds,r2_ci_owner_reader,r2_cognitive_turn_discovery,NULL,
             (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,h->reasoning,&report);
+        const uint64_t dispatch_after=r2_prepared_admission_time_ns();
         if(!r2_ci_prepared_aux_connections(&h->placement))
             status=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(report.extended_progress) h->extended_slices_left=report.extended_progress>0?R2_CI_TICK_MAX:0;
@@ -432,6 +513,7 @@ static unsigned r2_layout_host_tick(uint64_t now)
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
         h->steps++;
+        r2_prepared_admission_observe(&h->admission_trace,&report,status,dispatch_before,dispatch_after);
         r2_ci_lane_metrics_record(&h->dispatch,r2_prepared_host_metrics_lane(&report),
             status==R2_CI_PREPARED_TICK_PROGRESS,
             status==R2_CI_PREPARED_TICK_ERROR || status==R2_CI_PREPARED_TICK_BLOCKED ||
@@ -476,6 +558,7 @@ static void r2_layout_host_close(void)
             h->steps,h->progress,h->blocked,h->yielded,h->optional,h->model_attempts,h->work_ms,
             h->foreground_reads,h->foreground_offers,h->recent_visits,h->recent_offers,
             h->slices,h->fast_slices,h->foreground_skips);
+        r2_prepared_admission_emit(&h->admission_trace);
         r2_ci_lane_metrics_emit(&h->dispatch,"four-file",R2_CI_METRIC_PROJECTION);
         R2CISchedulerAuxMetrics observation=h->scheduler.observation;
         observation.probes.projection_idle+=h->scheduler.core.projection_idle_probes;
