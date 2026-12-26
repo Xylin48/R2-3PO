@@ -1,0 +1,148 @@
+name: Phase G native deferred cut gate reproduction
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-native-deferred-cut.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  original-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        mode: [ordinary, san]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a72492f133f99255b5b9df787f64893957a266eb
+          persist-credentials: false
+      - name: Compile the original ownership and current-cut functions
+        shell: bash
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object r2_ci_prepared_read.h)" = 36fd7f02ffedf3445723fb763d7a609c6cfb1716
+          test "$(git hash-object r2_ci_prepared_cut.h)" = bc9138e439aa93f10222406314ee0d07c4783f41
+          test "$(git hash-object r2_ci_prepared_delivery.h)" = b7d85e960bcaad299614cfbc5f679701029aaba4
+          cat > "$RUNNER_TEMP/foreground-cut.c" <<'C'
+          #define _GNU_SOURCE
+          #include "r2_evidence_identity_sqlite.h"
+          #include "r2_ci_prepared_scheduler.h"
+          #include "r2_ci_prepared_turn_context.h"
+          #include <assert.h>
+          #include <inttypes.h>
+
+          static int read_adoption(sqlite3 *knowledge, void *context)
+          {
+              int64_t *result = context;
+              return r2_ci_scalar(knowledge, "SELECT id FROM main.ci_extended_result_v1;", result);
+          }
+
+          static int current(R2CIPreparedConnections *p, int64_t *result)
+          {
+              return r2_ci_prepared_read_current_proof(p->episodic, p->knowledge, &p->manifest,
+                  &p->cut_proof, read_adoption, result);
+          }
+
+          int main(int argc, char **argv)
+          {
+              assert(argc == 7);
+              int dir = open(argv[1], O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+              assert(dir >= 0 && flock(dir, LOCK_EX | LOCK_NB) == 0);
+              const char *paths[] = {argv[2], argv[3], argv[4], argv[5]};
+              const size_t quota[] = {16, 16, 8, 8, 8};
+              R2CIPreparedConnections placement = {0};
+              R2CIPreparedAuxBinding binding = {0};
+              assert(r2_ci_prepared_connections_open_semantic_native(&placement, paths, dir,
+                  argv[6], quota, &binding) == 0);
+              int64_t result = 0;
+              assert(current(&placement, &result) == -1 && result == 0);
+              puts("Native foreground current-cut gate refused before projection.");
+              R2CIPreparedGroup applied = {0}, acked = {0};
+              assert(r2_ci_prepared_project_next_proof(placement.episodic, placement.knowledge,
+                  &placement.manifest, &placement.cut_proof, &applied) == R2_CI_PREPARED_DELIVERY_APPLIED);
+              assert(applied.first == 16151 && applied.last == 16151);
+              assert(current(&placement, &result) == -1 && result == 0);
+              puts("Native foreground current-cut gate refused after publication and before source acknowledgement.");
+              assert(r2_ci_prepared_ack_next_proof(placement.episodic, placement.knowledge,
+                  &placement.manifest, &placement.cut_proof, &acked) == R2_CI_PREPARED_DELIVERY_ACKED);
+              assert(acked.first == applied.first && acked.last == applied.last &&
+                  !memcmp(acked.digest, applied.digest, sizeof(acked.digest)));
+              assert(current(&placement, &result) == 0 && result == 1);
+              printf("Native foreground current-cut gate read adoption %" PRId64
+                     " after authenticated publication and independent acknowledgement of %" PRId64 ".\n",
+                     result, acked.last);
+              assert(r2_ci_prepared_connections_close(&placement) == 0);
+              assert(close(dir) == 0);
+          }
+          C
+          flags=()
+          if [[ "$MODE" == san ]]; then
+            flags=(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
+          fi
+          cc -std=c11 -O1 -Wall -Wextra -Werror "${flags[@]}" -I .              "$RUNNER_TEMP/foreground-cut.c" -lsqlite3 -lcrypto -o "$RUNNER_TEMP/foreground-cut"
+          sha256sum "$RUNNER_TEMP/foreground-cut" > "$RUNNER_TEMP/foreground-cut.sha256"
+      - name: Reproduce the gate on a fresh copy of the original stopped deferred layout
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17890880609/zip" > original-deferred.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, shutil, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_layout_fixture import projection_receipt
+          raw = Path("original-deferred.zip").read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == "4bbcf8d954f7965737dbb2e2b908c26620d2cf7aceeaef74e33a2118127708d0"
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None and archive.namelist() == ["matched.tar.xz"]
+              inner = archive.read("matched.tar.xz")
+          with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+              archive.extractall("original", filter="data")
+          assert Path("original/exit-status").read_text().strip() == "1"
+          shutil.copytree("original/matched/run/deferred-review/four-file/workspace", "fresh")
+          for journal in Path("fresh").rglob("*.db-journal"):
+              with closing(sqlite3.connect(journal.with_name(journal.name[:-8]))) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+          before = projection_receipt(Path("fresh").resolve())
+          assert (before["acknowledged"], before["applied"], before["head"]) == (16150,16150,16151)
+          Path("before.json").write_text(json.dumps(before) + "\n")
+          PY
+          root="$RUNNER_TEMP/fresh"
+          "$RUNNER_TEMP/foreground-cut" "$root/R2" "$root/cognitive-workspace.db" "$root/cognitive-queue.db"               "$root/cognitive-prepared/episodic.db" "$root/cognitive-prepared/knowledge.db"               "$root/cognitive-prepared/split-projection.json" | tee "$RUNNER_TEMP/foreground-cut.log"
+          python3 -B - <<'PY'
+          import json, sqlite3
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_layout_fixture import projection_receipt
+          workspace = Path("fresh").resolve()
+          after = projection_receipt(workspace, require_current=True, verify_current_rows=True)
+          assert after["head"] == 16151 and after["current_rows_verified"]
+          for path in workspace.rglob("*.db"):
+              with closing(sqlite3.connect(path)) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                  assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+          print(json.dumps(after, sort_keys=True))
+          Path("after.json").write_text(json.dumps(after) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-foreground-cut-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/foreground-cut.c
+            ${{ runner.temp }}/foreground-cut
+            ${{ runner.temp }}/foreground-cut.sha256
+            ${{ runner.temp }}/foreground-cut.log
+            ${{ runner.temp }}/before.json
+            ${{ runner.temp }}/after.json
+          if-no-files-found: warn
