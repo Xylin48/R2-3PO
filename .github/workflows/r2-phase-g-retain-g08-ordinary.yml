@@ -1,0 +1,48 @@
+name: Retain exact G08 ordinary artifacts
+on:
+  push:
+    branches: [phase-g/evidence-g08-ordinary-2026-12-26]
+    paths: [.github/workflows/r2-phase-g-retain-g08-ordinary.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Preserve the exact original and corrected ordinary artifacts in the evidence branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_DIR: docs/cognitive-integration/evidence/continuation-g08-ordinary-raw-2026-12-26
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = phase-g/evidence-g08-ordinary-2026-12-26
+          mkdir -p "$EVIDENCE_DIR/raw"
+          for artifact in 17890880609 17890442967 17889714193 17889514922 17892401875 17891873200 17918836253; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$EVIDENCE_DIR/raw/$artifact.zip"
+          done
+          python3 -B - <<'PY'
+          import hashlib, json, os, subprocess, zipfile
+          from pathlib import Path
+          pins = [[17890880609,5014719,"4bbcf8d954f7965737dbb2e2b908c26620d2cf7aceeaef74e33a2118127708d0"],[17890442967,709,"1d74073278e7023976a493962148b8cc2f3fbbe1ca186e8815d46bd2736ca9e4"],[17889714193,4657990,"8d50280f8df8f6444ccfb66fe51825d74155401b2ff9f71a9c076ac79028275a"],[17889514922,705,"8a078fc77a0b9b45e31eb2645487ae7bd94b53c4e3c3ca9a9785402e57f5b0da"],[17892401875,4902341,"850ef6311611da41b5d0e50919c0cfb293c31e6e6b9e790872471d3080dc28f6"],[17891873200,705,"85a13d95eb65ebadff2a748d1f30d2f75c0b84299d22f1edcc89dd7f58af798b"],[17918836253,4729,"2abd4dfbee535bb8429b571f46ec710b72cb948e032b58712a5dca527e6efe81"]]
+          root = Path(os.environ["EVIDENCE_DIR"])
+          manifest = {}
+          for artifact, size, sha in pins:
+              raw = root / "raw" / f"{artifact}.zip"
+              assert raw.stat().st_size == size
+              assert hashlib.sha256(raw.read_bytes()).hexdigest() == sha
+              with zipfile.ZipFile(raw) as archive:
+                  assert archive.testzip() is None
+                  members = archive.namelist()
+              manifest[artifact] = {"size": size, "sha256": sha, "members": members,
+                                    "git_blob": subprocess.check_output(["git", "hash-object", str(raw)], text=True).strip()}
+          (root / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+          print(json.dumps(manifest, sort_keys=True))
+          PY
+          git add -- "$EVIDENCE_DIR"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Preserve exact original and corrected G08 ordinary ZIP evidence'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          git rev-parse HEAD
