@@ -298,16 +298,26 @@ def feedback_delivery(workspace: Path, generation: bytes, candidate: int, event:
                               "AND s.generation=r.generation AND s.native_id=r.native_id "
                               "JOIN ci_concept_comparison_receipt c ON c.receipt=r.id AND c.slot=s.slot "
                               "AND c.generation=s.generation AND c.native_id=s.native_id AND c.candidate=k.candidate "
-                              "WHERE k.candidate=? AND r.generation=? AND r.native_id=? AND r.polarity=-1",
+                              "WHERE k.candidate=? AND r.generation=? AND r.native_id=? AND r.polarity=-1 "
+                              "ORDER BY r.id",
                               (candidate, generation, event)).fetchall()
-    if not receipts:
+    # An obsolete attempt is retained when its review changes before
+    # publication. Require the same native attribution for every attempt
+    # and exactly one current receipt after any obsolete predecessors.
+    expected = (revision, digest, 0, len(query.encode("utf-8")), revision, digest, cue, 0)
+    current = None
+    for attempt in receipts:
+        receipt_id, disposition, rev, dg, offset, length, slot, sr, sd, selected, reason = attempt
+        assert (rev, dg, offset, length, sr, sd, selected, reason) == expected, receipts
+        assert 1 <= slot <= 3, receipts
+        if disposition == OBSOLETE:
+            assert current is None, receipts
+        else:
+            assert disposition in (PENDING, APPLIED) and current is None, receipts
+            current = receipt_id, disposition, slot
+    if current is None:
         return None
-    assert len(receipts) == 1, receipts
-    receipt, status, rev, dg, offset, length, slot, sr, sd, selected, reason = receipts[0]
-    assert status in (PENDING, APPLIED), receipts
-    assert (rev, dg, offset, length, sr, sd, selected, reason) == (
-        revision, digest, 0, len(query.encode("utf-8")), revision, digest, cue, 0), receipts
-    assert 1 <= slot <= 3
+    receipt, status, slot = current
     if status != APPLIED:
         return None
     return {"offer": offer, "anchor": anchor, "event": event, "cue": cue,
