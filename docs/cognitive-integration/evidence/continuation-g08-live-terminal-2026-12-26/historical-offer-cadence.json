@@ -1,0 +1,428 @@
+[
+  {
+    "artifact": 17606848979,
+    "exit": 0,
+    "layout": "one-file",
+    "phases": {
+      "restart_process/extended_review:support": [
+        53,
+        26.285,
+        351.122,
+        8.026
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        355.196,
+        462.067,
+        4.117
+      ],
+      "restart_process/other": [
+        4,
+        540.954,
+        577.29,
+        8.275
+      ]
+    },
+    "san": false,
+    "scenario": "full-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17606848979,
+    "exit": 0,
+    "layout": "three-file",
+    "phases": {
+      "restart_process/extended_review:support": [
+        53,
+        14.222,
+        359.308,
+        8.065
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        363.834,
+        475.003,
+        4.352
+      ],
+      "restart_process/other": [
+        2,
+        594.209,
+        679.433,
+        85.225
+      ]
+    },
+    "san": false,
+    "scenario": "full-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17606848979,
+    "exit": 0,
+    "layout": "four-file",
+    "phases": {
+      "restart_process/extended_review:support": [
+        53,
+        34.278,
+        384.306,
+        4.683
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        388.915,
+        496.797,
+        4.162
+      ],
+      "restart_process/other": [
+        4,
+        585.422,
+        643.951,
+        9.496
+      ]
+    },
+    "san": false,
+    "scenario": "full-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609760162,
+    "exit": 1,
+    "layout": "one-file",
+    "phases": {
+      "restart_process/extended_review:support": [
+        53,
+        39.65,
+        377.961,
+        4.827
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        382.727,
+        498.907,
+        4.472
+      ],
+      "restart_process/other": [
+        3,
+        641.735,
+        702.856,
+        30.56
+      ]
+    },
+    "san": true,
+    "scenario": "full-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609760162,
+    "exit": 1,
+    "layout": "three-file",
+    "phases": {
+      "restart_process/extended_review:support": [
+        53,
+        24.729,
+        355.392,
+        8.063
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        359.599,
+        468.437,
+        4.11
+      ],
+      "restart_process/other": [
+        3,
+        544.225,
+        712.781,
+        84.278
+      ]
+    },
+    "san": true,
+    "scenario": "full-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609760162,
+    "exit": 1,
+    "layout": "four-file",
+    "phases": {
+      "restart_process/extended_review:support": [
+        53,
+        51.496,
+        566.336,
+        8.808
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        574.884,
+        794.053,
+        8.319
+      ]
+    },
+    "san": true,
+    "scenario": "full-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609221013,
+    "exit": 0,
+    "layout": "one-file",
+    "phases": {
+      "initial_process/extended_review:defer": [
+        1,
+        74.1,
+        74.1,
+        null
+      ],
+      "initial_process/extended_review:support": [
+        16,
+        5.235,
+        70.07,
+        4.057
+      ],
+      "restart_process/extended_retry": [
+        1,
+        356.687,
+        356.687,
+        null
+      ],
+      "restart_process/extended_review:support": [
+        89,
+        96.115,
+        572.012,
+        4.094
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        576.152,
+        682.673,
+        4.103
+      ],
+      "restart_process/other": [
+        4,
+        754.399,
+        788.482,
+        8.142
+      ]
+    },
+    "san": false,
+    "scenario": "deferred-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609221013,
+    "exit": 0,
+    "layout": "three-file",
+    "phases": {
+      "initial_process/extended_review:defer": [
+        1,
+        76.3,
+        76.3,
+        null
+      ],
+      "initial_process/extended_review:support": [
+        16,
+        9.314,
+        71.786,
+        4.079
+      ],
+      "restart_process/extended_retry": [
+        1,
+        358.623,
+        358.623,
+        null
+      ],
+      "restart_process/extended_review:support": [
+        91,
+        92.688,
+        611.533,
+        4.572
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        616.075,
+        728.862,
+        4.33
+      ],
+      "restart_process/other": [
+        3,
+        838.339,
+        935.389,
+        48.525
+      ]
+    },
+    "san": false,
+    "scenario": "deferred-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609221013,
+    "exit": 0,
+    "layout": "four-file",
+    "phases": {
+      "initial_process/extended_review:defer": [
+        1,
+        76.959,
+        76.959,
+        null
+      ],
+      "initial_process/extended_review:support": [
+        16,
+        9.258,
+        72.745,
+        4.213
+      ],
+      "restart_process/extended_retry": [
+        1,
+        362.488,
+        362.488,
+        null
+      ],
+      "restart_process/extended_review:support": [
+        89,
+        105.485,
+        593.986,
+        4.324
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        598.315,
+        705.424,
+        4.084
+      ],
+      "restart_process/other": [
+        5,
+        784.832,
+        837.591,
+        7.817
+      ]
+    },
+    "san": false,
+    "scenario": "deferred-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609152800,
+    "exit": 1,
+    "layout": "one-file",
+    "phases": {
+      "initial_process/extended_review:defer": [
+        1,
+        93.199,
+        93.199,
+        null
+      ],
+      "initial_process/extended_review:support": [
+        16,
+        9.302,
+        87.889,
+        5.256
+      ],
+      "restart_process/extended_retry": [
+        1,
+        393.313,
+        393.313,
+        null
+      ],
+      "restart_process/extended_review:support": [
+        89,
+        133.109,
+        661.499,
+        5.074
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        666.47,
+        794.062,
+        4.918
+      ],
+      "restart_process/other": [
+        3,
+        944.633,
+        1007.622,
+        31.495
+      ]
+    },
+    "san": true,
+    "scenario": "deferred-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609152800,
+    "exit": 1,
+    "layout": "three-file",
+    "phases": {
+      "initial_process/extended_review:defer": [
+        1,
+        84.584,
+        84.584,
+        null
+      ],
+      "initial_process/extended_review:support": [
+        16,
+        9.341,
+        80.069,
+        4.422
+      ],
+      "restart_process/extended_retry": [
+        1,
+        374.12,
+        374.12,
+        null
+      ],
+      "restart_process/extended_review:support": [
+        89,
+        107.446,
+        620.861,
+        4.835
+      ],
+      "restart_process/extended_synthesis": [
+        27,
+        624.958,
+        732.188,
+        4.075
+      ],
+      "restart_process/other": [
+        4,
+        740.253,
+        989.587,
+        80.945
+      ]
+    },
+    "san": true,
+    "scenario": "deferred-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  },
+  {
+    "artifact": 17609152800,
+    "exit": 1,
+    "layout": "four-file",
+    "phases": {
+      "initial_process/extended_review:defer": [
+        1,
+        162.746,
+        162.746,
+        null
+      ],
+      "initial_process/extended_review:support": [
+        16,
+        13.091,
+        153.214,
+        9.33
+      ],
+      "restart_process/extended_retry": [
+        1,
+        606.801,
+        606.801,
+        null
+      ],
+      "restart_process/extended_review:support": [
+        86,
+        218.967,
+        1083.33,
+        9.345
+      ]
+    },
+    "san": true,
+    "scenario": "deferred-review",
+    "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6"
+  }
+]
