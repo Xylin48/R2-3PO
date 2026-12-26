@@ -1,0 +1,112 @@
+name: Phase G invalid decision evidence readback
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-invalid-decision-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  original-results:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a72492f133f99255b5b9df787f64893957a266eb
+          persist-credentials: false
+      - name: Verify archive, executable, original transport, native failure, and pending cut
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          mkdir "$RUNNER_TEMP/readback"
+          cd "$RUNNER_TEMP/readback"
+          for id in 17891055067 17890830740 17890670763 17890013898; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          python3 -B - <<'PY'
+          import hashlib, io, json, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          import r2_offline_conversation_integration as fixture
+          from r2_cognitive_model_observation import read_model_transcript
+
+          pins = {"17891055067":["control-san","197574c2481ca01545d15ddab639c477e6bccd64691d50cb06de286ef2ca2ac4",925285],"17890830740":["repair-san","c33f895445ec0ca756c1840290b5c4eec26c970bc6e059353e1c7b10408f0193",925697],"17890670763":["control-ordinary","5464ecd1b7fc4f9ad034762bd8129bf685f0a8cc6ba158cc621345e9faa6e23c",399965],"17890013898":["repair-ordinary","e76fe138ca81b0f317889cad66cfd9412258b43797999b81d4379cd1c03112b3",400113]}
+          original = "a72492f133f99255b5b9df787f64893957a266eb"
+          repaired = "573ba65e1c6bae7fb84db8106a76575db88c6e4b"
+          revisions = {"control": (original, "ab19d9a84257fc16ee561535a0ecb0016be6abe3"),
+                       "repair": (repaired, "e6b5f91a22d07b421fd068983676fcdd8df46bfa")}
+          marker = "R2_INVALID_MEMORY_DECISION: I saw a white notebook."
+          response = "R2_INVALID_MEMORY_DECISION_OUTPUT"
+          results = {}
+          for artifact, (label, pin, size) in pins.items():
+              file = Path(artifact + ".zip")
+              assert file.stat().st_size == size
+              with file.open("rb") as stream:
+                  assert hashlib.file_digest(stream, "sha256").hexdigest() == pin
+              with zipfile.ZipFile(file) as zip:
+                  assert zip.testzip() is None and zip.namelist() == ["post-turn-shutdown.tar.xz"]
+                  raw = zip.read("post-turn-shutdown.tar.xz")
+              with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+                  archive.extractall(artifact, filter="data")
+              evidence = Path(artifact) / "evidence"
+              result = json.loads((evidence / "run/readback.json").read_text())
+              variant = label.split("-")[0]
+              assert result["mode"] == variant
+              revision, blob = revisions[variant]
+              assert (evidence / "revision").read_text().strip() == revision
+              assert (evidence / "source-r2-blob").read_text().strip() == blob
+              assert int((evidence / "exit-status").read_text()) == 0
+              assert "PASS: invalid model decision" in (evidence / "console.log").read_text()
+              test = (evidence / "test.py").read_bytes()
+              assert hashlib.sha1(b"blob " + str(len(test)).encode() + b"\x00" + test).hexdigest() == "1fb709e076d94ab317ede3b69cb9c0061402f15b"
+              reported = result["invalid_decision_regression"]
+              base = evidence / "run/invalid-decision"
+              binary = (base / "r2-offline-conversation").read_bytes()
+              assert binary[:4] == b"\x7fELF" and hashlib.sha256(binary).hexdigest() == reported["binary"]
+              lines = (base / "invalid-decision.log").read_text()
+              assert any("stage=post-turn-memory inference=background" in line and line.endswith("curl=0")
+                         for line in lines.splitlines())
+              assert "[R2-3PO shut down.]" in lines
+              records, _ = read_model_transcript(base, reported["transport"])
+              mem, = [r for r in records if "memory-evaluation system" in r["request"]["messages"][0]["content"]]
+              assert mem["response"]["message"]["content"] == response and mem["phase"] == "initial_process"
+              paths = sorted((base / "workspace/R2").glob("*.db"))
+              assert len(paths) == 5, paths
+              for path in paths:
+                  with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db:
+                      assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                      assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+              with closing(sqlite3.connect(base / "workspace/R2/r2_memory.db")) as db:
+                  turn, = db.execute("SELECT event_id,user_text,assistant_text FROM r2_log_conversations "
+                                     "WHERE user_text=?", (marker,)).fetchall()
+                  assert turn[1:] == (marker, fixture.REPLY) and list(turn) == reported["native"]["native"][0]
+                  pending, = db.execute("SELECT event_id,user_text,assistant_text,tool_result FROM r2_log_pending_learning "
+                                        "WHERE event_id=?", (turn[0],)).fetchall()
+                  assert pending[:3] == turn and list(pending) == reported["native"]["pending"][0]
+                  native_failure, = db.execute("SELECT id,event_type,summary,details FROM r2_log_events "
+                                               "WHERE event_type='post_turn_memory_decision_failed' AND details=?",
+                                               (f"source_event_id={turn[0]}; memory decision returned no result.",)).fetchall()
+                  assert list(native_failure) == reported["native"]["failure"][0]
+                  invalid, = db.execute("SELECT e.id,e.details,l.to_event_id FROM r2_log_events e JOIN r2_log_links l "
+                                        "ON l.from_event_id=e.id WHERE e.event_type='post_turn_memory_invalid_output' "
+                                        "AND l.relationship='memory_evaluation_failed_from' AND l.to_event_id=?", (turn[0],)).fetchall()
+                  assert list(invalid) == reported["invalid"][0] and invalid[1] == response
+                  assert db.execute("SELECT count(*) FROM memories WHERE instr(memory,?)", (response,)).fetchone() == (0,)
+              results[label] = dict(artifact=artifact, zip=pin, inner=hashlib.sha256(raw).hexdigest(),
+                                    binary=reported["binary"], revision=revision, native_turn=turn[0],
+                                    pending=pending[0], native_failure=native_failure[0], invalid=invalid[0],
+                                    transcript=reported["transport"]["sha256"], databases=len(paths), exit=0)
+              print(json.dumps({label: results[label]}, sort_keys=True))
+          assert set(results) == {"control-ordinary","repair-ordinary","control-san","repair-san"}
+          Path("invalid-decision-readback.json").write_text(json.dumps(results, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-invalid-decision-evidence-readback
+          path: ${{ runner.temp }}/readback/invalid-decision-readback.json
+          if-no-files-found: warn
