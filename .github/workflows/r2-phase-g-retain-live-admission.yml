@@ -1,0 +1,36 @@
+name: R2 G11 Live Admission Evidence Retention
+on:
+  push:
+    branches: [phase-g/evidence-g11-live-admission-2026-12-26]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retain verified G11 archives on their evidence branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-g11-live-admission-2026-12-26"
+          evidence_dir=docs/cognitive-integration/evidence/continuation-g11-live-admission-2026-12-26/raw
+          mkdir -p "$evidence_dir"
+          test ! -e "$evidence_dir/SHA256SUMS"
+          while read -r artifact filename digest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$evidence_dir/$filename"
+            (cd "$evidence_dir" && printf '%s  %s\n' "$digest" "$filename" | sha256sum --check --strict)
+            python3 -m zipfile --test "$evidence_dir/$filename"
+            printf '%s  %s\n' "$digest" "$filename" >> "$evidence_dir/SHA256SUMS"
+            printf '%s  %s\n' "$artifact" "$filename" >> "$evidence_dir/ARTIFACT_IDS"
+          done <<'ARCHIVES'
+          17920598902 g11-live-attribution-original.zip eb313c595096c3005c7335a05bda964e83216c4f0796673b5658db5f6815f7e2
+          17920969020 g11-live-attribution-independent.zip cfd3108b8cbeb26d1351f103d048cb677113ddda1341ea98dc83f0ae7b25ff63
+          17921303402 g11-original-v40-progress.zip 4e8effe27c8c931b451c362caf362bfeaf69e24668e61534f8d8a5039d205f11
+          17921627207 g11-original-v40-role-profiles.zip 70c3cd1ec66c0376811dd9eab692f15a2e680281e95172fe8ef0fed3010d3fd9
+          ARCHIVES
+          git add -f -- "$evidence_dir"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact G11 live admission and original chronology archives'
+          git push origin "HEAD:$GITHUB_REF"
