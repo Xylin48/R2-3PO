@@ -57,7 +57,9 @@ jobs:
           binding = load_manifest(split)
           def open_role(role):
               db = sqlite3.connect(split / role, isolation_level=None)
-              db.execute("PRAGMA foreign_keys=ON")
+              for setting in ("foreign_keys", "recursive_triggers"):
+                  db.execute(f"PRAGMA {setting}=ON")
+                  assert db.execute(f"PRAGMA {setting}").fetchone() == (1,)
               return closing(db)
           def adoption(target):
               return target.execute("SELECT id,candidate FROM ci_extended_result_v1").fetchall()
