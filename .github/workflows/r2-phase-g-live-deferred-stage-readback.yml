@@ -1,0 +1,144 @@
+name: R2 G08 Live Deferred Stage Independent Timing
+on:
+  push:
+    branches: [phase-g/evidence-live-deferred-stage-timing-2026-12-26]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Independently account for every interval and retain original timing archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tests/r2_cognitive_host_review.py)" = d484aa3e679276665a3836207fbae696d16b96d6
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          mkdir retained
+          id=
+          for ((attempt=0; attempt<44; attempt++)); do
+            json=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52012174075/artifacts")
+            row=$(jq -er '.artifacts[] | select(.name=="stage-profile-deferred-leak" and .expired==false) | [.id,.digest] | @tsv' <<< "$json") || true
+            if [[ -n "$row" ]]; then
+              read -r id digest <<< "$row"
+              break
+            fi
+            sleep 15
+          done
+          test -n "$id"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > retained/stage-profile-replay.zip
+          (cd retained && printf '%s  stage-profile-replay.zip\n' "${digest#sha256:}" | sha256sum -c --strict)
+          python3 -m zipfile -t retained/stage-profile-replay.zip
+          printf '%s  stage-profile-replay.zip\n' "$id" > retained/ARTIFACT_IDS
+          printf '%s  stage-profile-replay.zip\n' "${digest#sha256:}" > retained/SHA256SUMS
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17922190069/zip" > original.zip
+          printf '%s  original.zip\n' adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d | sha256sum -c --strict
+          python3 -B - <<'PY'
+          import collections, hashlib, io, json, re, tarfile, zipfile
+          from pathlib import Path
+          from r2_cognitive_host_review import verified_choices
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_layout_fixture import projection_receipt
+          from r2_cognitive_mixed_extended import extended_status
+          from r2_cognitive_model_observation import read_model_transcript, transcript_receipt
+          
+          def extract(file, expected, dest):
+              with zipfile.ZipFile(file) as raw:
+                  assert raw.namelist()==[expected] and raw.testzip() is None
+                  inner = raw.read(expected)
+              with tarfile.open(fileobj=io.BytesIO(inner)) as tar:
+                  tar.extractall(dest, filter="data")
+              return hashlib.sha256(inner).hexdigest()
+          
+          root = Path.cwd()
+          trace_zip = root / "retained/stage-profile-replay.zip"
+          inner = extract(trace_zip, "replay.tgz", root / "traced")
+          extract(root / "original.zip", "matched.tar.xz", root / "original")
+          original = root / "original/matched/run"
+          base = json.loads((original / "common-6/common.json").read_text())["bootstrap"]["native_base"]
+          trial = root / "traced/continuation"
+          workspace = trial / "workspace"
+          original_ws = original / "deferred-review/four-file/workspace"
+          native = native_snapshot(workspace)
+          assert native == native_snapshot(original_ws) and len(native[0]) == 4230
+          assert extended_status(workspace,"four-file",allow_unstarted=True) == (2,1,53)
+          projection = projection_receipt(workspace, require_current=True)
+          transcript = trial / "model-transcript.json"
+          payload = transcript.read_bytes()
+          wire = json.loads(payload)["records"]
+          records, _ = read_model_transcript(trial, transcript_receipt(transcript,wire,payload))
+          choices = list(verified_choices(records,1,base,defer=True))
+          final_synthesis, = [record for record,_,stage,answer in choices
+                              if "extended_synthesis" in answer and stage["integrated_rationales"]==52]
+          adoption, = [record for record,_,_,answer in choices if "knowledge" in answer]
+          clock = json.loads((trial / "model-clock.json").read_text())["started_monotonic_ns"]
+          t0, t1 = (clock+record["request_elapsed_ns"] for record in (final_synthesis, adoption))
+          rx = re.compile(r"\[R2 Stage Profile\] version=(\d+) part=([a-z-]+) rc=(-?\d+) rotation=(\d+) model_due=(\d+) start_ns=(\d+) end_ns=(\d+)")
+          spans=[]
+          for match in rx.finditer((trial/"continued.log").read_text(errors="replace")):
+              version, part, status, rotation, due, start, end = match.groups()
+              start, end = int(start), int(end)
+              assert 0 < start <= end
+              if t0 <= start <= end <= t1:
+                  spans.append({"version":int(version),"part":part,"rc":int(status),"rotation":int(rotation),
+                                "model_due":int(due),"begin":start,"finish":end})
+          assert spans and all(a["finish"] <= b["begin"] for a,b in zip(spans,spans[1:]))
+          last = spans[-1]
+          assert last["part"]=="offer" and last["rc"]==3 and last["model_due"]==1
+          counts = collections.defaultdict(lambda:{"visits":0,"owner_ns":0,"statuses":collections.Counter()})
+          for row in spans:
+              v=counts[row["part"]]
+              v["visits"]+=1
+              v["owner_ns"]+=row["finish"]-row["begin"]
+              v["statuses"][str(row["rc"])]+=1
+          rotations = []
+          ordinary_gaps = []
+          for a,b in zip(spans, spans[1:]):
+              row={"previous_part":a["part"],"following_part":b["part"],"duration_ns":b["begin"]-a["finish"],
+                   "version_before":a["version"],"version_after":b["version"]}
+              (rotations if a["rotation"] else ordinary_gaps).append(row)
+          components={"before_first_owner_ns":spans[0]["begin"]-t0,
+                      "owner_calls_ns":sum(v["owner_ns"] for v in counts.values()),
+                      "after_rotation_gaps_ns":sum(row["duration_ns"] for row in rotations),
+                      "other_between_owner_gaps_ns":sum(row["duration_ns"] for row in ordinary_gaps),
+                      "after_last_offer_to_http_ns":t1-last["finish"]}
+          assert sum(components.values())==t1-t0
+          reported = trial / "stage-profile.json"
+          if reported.is_file():
+              producer = json.loads(reported.read_text())
+              assert producer["interval_ns"]==t1-t0
+              assert len(producer["between_events"])==len(spans)
+              assert producer["rotations"]==len(rotations)
+          out={"inner_sha256":inner,"interval_ns":t1-t0,"native_rows":len(native[0]),"projection":projection,
+               "last_synthesis_ordinal":final_synthesis["ordinal"],"adoption_ordinal":adoption["ordinal"],
+               "visited_owner_calls":len(spans),"durable_owner_advances":sum(row["rc"] in (1,2) for row in spans),
+               "rotations":len(rotations),"time_components":components,"by_part":dict(counts),
+               "rotation_gaps":rotations,"nonrotation_gap_max_ns":max(row["duration_ns"] for row in ordinary_gaps),
+               "producer_timing_file_present":reported.is_file()}
+          (root/"retained/independent-live-stage-timing.json").write_text(json.dumps(out,indent=2)+"\n")
+          print(json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-live-stage-timing
+          path: ${{ runner.temp }}/retained/independent-live-stage-timing.json
+          if-no-files-found: ignore
+      - name: Keep authenticated stopped state and full source timing on isolated branch
+        if: always()
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-live-deferred-stage-timing-2026-12-26"
+          test -s "$RUNNER_TEMP/retained/SHA256SUMS"
+          target=docs/cognitive-integration/evidence/continuation-live-deferred-stage-2026-12-26/raw
+          test ! -e "$target"
+          mkdir -p "$target"
+          cp "$RUNNER_TEMP"/retained/* "$target/"
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact live deferred stage trace and native owners'
+          git push origin "HEAD:$GITHUB_REF"
