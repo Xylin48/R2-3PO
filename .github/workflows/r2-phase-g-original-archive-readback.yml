@@ -1,0 +1,160 @@
+name: Phase G original archive readback
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-original-archive-readback.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-g08:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: full-review
+            job: 160422984080
+          - scenario: deferred-review
+            job: 160422984324
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a72492f133f99255b5b9df787f64893957a266eb
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read original ordinary matrix using the pinned verifier
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCENARIO: ${{ matrix.scenario }}
+          ORIGINAL_JOB: ${{ matrix.job }}
+        run: |
+          set -euo pipefail
+          source=a72492f133f99255b5b9df787f64893957a266eb
+          test "$(git rev-parse HEAD)" = "$source"
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = cdfa6515df10f4bedc3fda2152268c1caca8caae
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          export PYTHONPATH="$PWD/tests"
+          work="$RUNNER_TEMP/readback"
+          mkdir -p "$work/raw"
+          git cat-file blob 6510940cd7f79598139cc06935851252a42c3c07 > "$work/verify-matrix.py"
+          test "$(git hash-object "$work/verify-matrix.py")" = 6510940cd7f79598139cc06935851252a42c3c07
+          cd "$work"
+          for attempt in $(seq 1 30); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/51888134756/artifacts" > artifacts.json
+            matrix=$(jq -r --arg name "matched-$SCENARIO-ordinary" '.artifacts[] | select(.name == $name) | .id' artifacts.json)
+            compile=$(jq -r --arg name "strict-audit-snapshot-compile-$SCENARIO-ordinary" '.artifacts[] | select(.name == $name) | .id' artifacts.json)
+            job_status=$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$ORIGINAL_JOB" --jq .status)
+            if [[ -n "$matrix" && -n "$compile" && "$job_status" == completed ]]; then break; fi
+            sleep 30
+          done
+          test -n "$matrix" && test -n "$compile" && test "$job_status" = completed
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$matrix/zip" > "raw/$matrix.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$compile/zip" > "raw/$compile.zip"
+          python3 -B - "$matrix" "$compile" "$SCENARIO" "$source" <<'PY'
+          import hashlib, io, json, re, sys, tarfile, zipfile
+          from pathlib import Path
+
+          matrix, compile_id, scenario, source = sys.argv[1:]
+          metadata = {str(row["id"]): row for row in json.loads(Path("artifacts.json").read_text())["artifacts"]}
+          def original_zip(artifact, member):
+              path = Path("raw") / (artifact + ".zip")
+              size = path.stat().st_size
+              sha = hashlib.sha256(path.read_bytes()).hexdigest()
+              assert size == metadata[artifact]["size_in_bytes"]
+              assert "sha256:" + sha == metadata[artifact]["digest"]
+              with zipfile.ZipFile(path) as archive:
+                  assert archive.testzip() is None and archive.namelist() == [member]
+                  inner = archive.read(member)
+              return {"id": int(artifact), "sha": sha, "size": size,
+                      "inner": hashlib.sha256(inner).hexdigest()}, inner
+
+          matrix_receipt, original_matrix = original_zip(matrix, "matched.tar.xz")
+          with tarfile.open(fileobj=io.BytesIO(original_matrix)) as archive:
+              assert archive.extractfile("revision").read().decode().strip() == source
+              exit_status = int(archive.extractfile("exit-status").read())
+              matrix_receipt["binaries"] = {
+                  entry.name: hashlib.sha256(archive.extractfile(entry).read()).hexdigest()
+                  for entry in archive.getmembers() if entry.isfile() and
+                  Path(entry.name).name in {"r2-offline-conversation", "r2-native-seeder"}
+              }
+              linux_artifacts = [entry.name for entry in archive.getmembers()
+                                 if entry.isfile() and "binary" in Path(entry.name).name]
+              matrix_receipt["binary_receipt_files"] = linux_artifacts
+          compile_receipt, original_compile = original_zip(compile_id, "compile-checks.tar.xz")
+          with tarfile.open(fileobj=io.BytesIO(original_compile)) as archive:
+              assert archive.extractfile("revision").read().decode().strip() == source
+              compile_receipt["builds"] = {}
+              for layout in ("prepared", "single"):
+                  for mode in ("ordinary", "san"):
+                      key = f"compile-{layout}-{mode}"
+                      status = int(archive.extractfile(key + ".exit").read())
+                      log = archive.extractfile(key + ".log").read().decode()
+                      assert status == 0 and re.fullmatch(r"r2-offline-conversation [0-9a-f]{64}\n", log)
+                      compile_receipt["builds"][key] = {"exit": status, "reported_binary": log.split()[1]}
+          info = {**matrix_receipt, "scenario": scenario, "source": source, "exit": exit_status, "san": False}
+          if scenario == "full-review":
+              assert matrix == "17889714193" and compile_id == "17889514922" and exit_status == 1
+              assert matrix_receipt["sha"] == "8d50280f8df8f6444ccfb66fe51825d74155401b2ff9f71a9c076ac79028275a"
+              assert compile_receipt["sha"] == "8a078fc77a0b9b45e31eb2645487ae7bd94b53c4e3c3ca9a9785402e57f5b0da"
+          Path("original-matrix.json").write_text(json.dumps(info, indent=2) + "\n")
+          Path("compile-readback.json").write_text(json.dumps(compile_receipt, indent=2) + "\n")
+          print(json.dumps({"matrix": info, "compile": compile_receipt}, sort_keys=True))
+          PY
+          python3 -B verify-matrix.py original-matrix.json
+          jq -c '{exit,matched,inner,layouts:(.layouts | map_values({status,counts,actual,state,rows,records,feedback,disputed,projection,review_rejection,review_complete,failure}))}' "$matrix-readback.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-${{ matrix.scenario }}-independent-readback
+          path: ${{ runner.temp }}/readback/*.json
+          if-no-files-found: warn
+  original-e054-binaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Check retained E054 binaries from all four original exits
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          for id in 17890081235 17890210672 17889129252 17888898720; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          python3 -B - <<'PY'
+          import hashlib, io, json, tarfile, zipfile
+          pins = {
+              17890081235: ("aa3dedf1b1f0d4782472d72bccb4c0e9089837adeb51f2a2d12362d7c6b163c1", "8e129fa816f13dd9fec4cf4faa88e20d8985f7dcbf3d596ee7e890d98267cb62"),
+              17890210672: ("86422ac8420db16d39b3c34f2b5a1fd15ddb5655d61c1d9d16e08a79795048e3", "46295b0783a20d1b2483d1efc0e0ea37d0dcccde861cce5243a0bc6e8543171d"),
+              17889129252: ("c4692fac4685746bec40ad957b4a8039af3ebb5bf2f1eaf39fbf58531d8d6c93", "e3cc8285414c71f1f427ac9242fedd73270d1eca48053ce71990c1a7e8d71918"),
+              17888898720: ("e2e5a206df5188b491ae61e3eb7276735eb4453b663d61e9ddafe4d1d97182eb", "ba97399fbb32c5ac6a0c7caef0a806227ccf0a84504a2a5ff4c008a8f33fc0cd"),
+          }
+          def sha(raw):
+              return hashlib.sha256(raw).hexdigest()
+          for artifact, (expected_zip, expected_binary) in pins.items():
+              filename = f"{artifact}.zip"
+              with open(filename, "rb") as raw:
+                  assert hashlib.file_digest(raw, "sha256").hexdigest() == expected_zip
+              with zipfile.ZipFile(filename) as original:
+                  assert original.testzip() is None and original.namelist() == ["post-turn-shutdown.tar.xz"]
+                  inner = original.read("post-turn-shutdown.tar.xz")
+              with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+                  assert archive.extractfile("evidence/exit-status").read().strip() == b"1"
+                  proof = json.load(archive.extractfile("evidence/run/readback.json"))
+                  binary = archive.extractfile("evidence/run/shutdown/r2-offline-conversation").read()
+                  assert sha(binary) == expected_binary == proof["binary"]
+                  assert binary[:4] == b"\x7fELF"
+                  revision = archive.extractfile("evidence/revision").read().decode().strip()
+                  source_blob = archive.extractfile("evidence/source-r2-blob").read().decode().strip()
+                  assert (revision, source_blob) == (
+                      ("a72492f133f99255b5b9df787f64893957a266eb", "ab19d9a84257fc16ee561535a0ecb0016be6abe3")
+                      if proof["mode"] == "control" else
+                      ("573ba65e1c6bae7fb84db8106a76575db88c6e4b", "e6b5f91a22d07b421fd068983676fcdd8df46bfa"))
+                  print(json.dumps(dict(artifact=artifact, zip=expected_zip, inner=sha(inner),
+                                        binary=sha(binary), revision=revision, source_blob=source_blob, exit=1)))
+          PY
