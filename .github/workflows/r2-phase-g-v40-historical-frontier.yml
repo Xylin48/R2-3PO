@@ -1,0 +1,137 @@
+name: V40 historical frontier and durable admission readback
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-v40-historical-frontier.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  stopped-frontier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a72492f133f99255b5b9df787f64893957a266eb
+          persist-credentials: false
+      - name: Trace each historical native identity through feed, queue, and episode receipt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17883551882/zip" > original.zip
+          python3 -B - <<'PY'
+          import collections, hashlib, io, json, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_workload_receipts import corpus_receipt
+          from r2_cognitive_workload_scenarios import HISTORICAL
+
+          raw = Path("original.zip").read_bytes()
+          assert len(raw) == 6463480
+          assert hashlib.sha256(raw).hexdigest() == "921ceddab07aa9d58a3ea360c1a67feb4c6246c71497094270a82ae539eeb325"
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None and archive.namelist() == ["phase-g-sqlite-profile.tar.xz"]
+              packed = archive.read("phase-g-sqlite-profile.tar.xz")
+          assert hashlib.sha256(packed).hexdigest() == "585e34bbfac45793f0d27bde74ea19479b2760d91c9f5b070f12efe1a7497af6"
+          root = Path("original").resolve()
+          with tarfile.open(fileobj=io.BytesIO(packed)) as archive:
+              archive.extractall(root, filter="data")
+          assert (root/"candidate").read_text().strip() == "a72492f133f99255b5b9df787f64893957a266eb"
+          assert (root/"exit-status").read_text().strip() == "2"
+
+          def db(path):
+              conn = sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)
+              assert conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+              assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+              return closing(conn)
+
+          def ranges(ids):
+              blocks = []
+              for ident in sorted(ids):
+                  if blocks and blocks[-1][1]+1 == ident:
+                      blocks[-1][1] = ident
+                  else:
+                      blocks.append([ident, ident])
+              return blocks
+
+          meta = {
+              "one-file": ("cognitive-single/roles.db", "cognitive-single/roles.db", (579, 551, 469)),
+              "three-file": ("cognitive-queue.db", "cognitive-index.db", (2608, 2580, 2580)),
+              "four-file": ("cognitive-queue.db", "cognitive-prepared/episodic.db", (425, 397, 396)),
+          }
+          summary = {}
+          for native in root.rglob("r2_memory.db"):
+              if native.parent.name != "R2":
+                  continue
+              ws = native.parent.parent
+              real = [layout for layout, (queue, source, _) in meta.items()
+                      if (ws/queue).is_file() and (ws/source).is_file() and "workspace" in ws.name]
+              if not real:
+                  continue
+              layout, = real
+              queue_rel, source_rel, expected = meta[layout]
+              rows, generation = native_snapshot(ws)
+              overrides = set(HISTORICAL.values())
+              history = {key for key, row in rows.items()
+                         if row[-2].startswith("Mixed workload historical observation ")
+                         or tuple(row[-2:]) in overrides}
+              if len(history) != 4096:
+                  continue
+              assert layout not in summary
+              with db(ws/queue_rel) as queue, db(ws/source_rel) as source:
+                  token, = queue.execute("SELECT token FROM ci_queue_meta WHERE id=1").fetchone()
+                  selected = source.execute("SELECT s.id,s.after_id,s.through_id,s.done,s.generation FROM ci_turn_feed f "
+                                            "JOIN ci_turn_scan s ON s.id=f.scan_id WHERE f.queue=?", (token,)).fetchall()
+                  (scan,cursor,bound,done,lineage), = selected
+                  assert lineage == generation
+                  gaps = {key: repaired for key, repaired in source.execute(
+                      "SELECT native_id,repaired_job FROM ci_turn_scan_gap WHERE scan_id=?", (scan,))}
+                  inbox = {}
+                  for key, state, ident, episode, revision, digest in queue.execute(
+                      "SELECT native_id,state,id,episode,revision,digest FROM ci_job WHERE generation=? AND owner=2 AND method=1",
+                      (generation,)):
+                      if key in history:
+                          assert key not in inbox
+                          inbox[key] = (state, ident, episode, revision, digest)
+                  durable = {key: (episode, revision, digest) for key,episode,revision,digest in source.execute(
+                      "SELECT native_id,episode,revision,digest FROM ci_turn_receipt WHERE generation=? AND owner=2 AND method=1",
+                      (generation,)) if key in history}
+                  acked = {key for key, (state, *_) in inbox.items() if state == 5}
+                  for key in acked:
+                      state, ident, episode, revision, digest = inbox[key]
+                      assert durable.get(key) == (episode, revision, digest) and episode > 0
+                  assert (cursor, len(inbox), len(acked)) == expected
+                  inside = {key for key in history if key <= cursor}
+                  beyond = history - inside
+                  entry = {
+                      "scan": scan, "cursor": cursor, "bound": bound, "done": done,
+                      "history": corpus_receipt(rows, {"historical": history}, generation)["cohorts"]["historical"],
+                      "before_or_at_cursor": len(inside), "beyond_cursor": len(beyond),
+                      "unadmitted_before_or_at_cursor": ranges(inside - inbox.keys()),
+                      "unadmitted_beyond_cursor": len(beyond - inbox.keys()),
+                      "admitted_beyond_cursor": ranges(beyond & inbox.keys()),
+                      "gaps_before_or_at_cursor": sorted(inside & gaps.keys()),
+                      "durable_receipts_without_ack": ranges(durable.keys() - acked),
+                      "admitted_without_ack": ranges(inbox.keys() - acked),
+                      "admitted_without_ack_states": dict(collections.Counter(inbox[key][0] for key in inbox.keys() - acked)),
+                      "acknowledged": len(acked),
+                  }
+                  assert len(inside - inbox.keys()) + entry["unadmitted_beyond_cursor"] == 4096-len(inbox)
+                  summary[layout] = entry
+          assert set(summary) == set(meta), sorted(summary)
+          assert len({entry["history"]["semantic_sha256"] for entry in summary.values()}) == 1
+          Path("historical-frontier.json").write_text(json.dumps(summary, indent=2, sort_keys=True)+"\n")
+          print(json.dumps(summary, sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-v40-historical-frontier
+          path: ${{ runner.temp }}/historical-frontier.json
+          if-no-files-found: warn
