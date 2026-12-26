@@ -1,0 +1,79 @@
+name: Phase G narrow E054 qualification on active development source
+on:
+  push:
+    branches: [phase-g/qualification-active-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-active-e054.yml]
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, repair]
+        mode: [ordinary, san]
+        include:
+          - variant: control
+            source: 3624e63c6e33cfb09dfda4f15ec7e55b7ec72660
+            r2_blob: ab19d9a84257fc16ee561535a0ecb0016be6abe3
+          - variant: repair
+            source: 326b7be365dc311e55f5b629222e6f531c70e0aa
+            r2_blob: e6b5f91a22d07b421fd068983676fcdd8df46bfa
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.source }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Run pinned original host and targeted shutdown/replay harness
+        env:
+          SOURCE: ${{ matrix.source }}
+          SOURCE_BLOB: ${{ matrix.r2_blob }}
+          VARIANT: ${{ matrix.variant }}
+          MODE: ${{ matrix.mode }}
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          git rev-parse HEAD | tee "$RUNNER_TEMP/evidence/revision"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          git hash-object r2.c | tee "$RUNNER_TEMP/evidence/source-r2-blob"
+          test "$(git hash-object r2.c)" = "$SOURCE_BLOB"
+          test "$(git hash-object tests/r2_offline_conversation_integration.py)" = 573b60017c189766d02812fe9a9e03e7901b44dd
+          test "$(git hash-object tests/r2_cognitive_model_observation.py)" = 2475c785746424c0db5a243e1ea90f08a1ec0120
+          git show 592653c92eea6ca938988a839bcb1a9b1d5d3f34:tests/r2_post_turn_shutdown_cancellation_qualification.py > "$RUNNER_TEMP/evidence/test.py"
+          test "$(git hash-object "$RUNNER_TEMP/evidence/test.py")" = 1fb709e076d94ab317ede3b69cb9c0061402f15b
+          export PYTHONPATH="$PWD/tests"
+          export R2_TEST_COGNITIVE=0
+          unset R2_TEST_SANITIZERS PYTHONOPTIMIZE
+          if [ "$MODE" = san ]; then export R2_TEST_SANITIZERS=1; fi
+          set +e
+          python3 -B "$RUNNER_TEMP/evidence/test.py" "$RUNNER_TEMP/evidence/run" "$VARIANT" 2>&1 | tee "$RUNNER_TEMP/evidence/console.log"
+          status=${PIPESTATUS[0]}
+          printf '%s\n' "$status" > "$RUNNER_TEMP/evidence/exit-status"
+          if [[ "$status" == 0 ]]; then
+            jq -c '{source,mode,stopped,restarted,foreground:.original_foreground_regression.native,invalid:.invalid_decision_regression.native,binaries:[.binary,.original_foreground_regression.binary,.invalid_decision_regression.binary]}' "$RUNNER_TEMP/evidence/run/readback.json"
+          fi
+          exit "$status"
+      - name: Preserve actual results including failed qualification
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/evidence" ]; then
+            tar -cJf "$RUNNER_TEMP/post-turn-shutdown.tar.xz" -C "$RUNNER_TEMP" evidence
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: post-turn-shutdown-${{ matrix.variant }}-${{ matrix.mode }}
+          path: ${{ runner.temp }}/post-turn-shutdown.tar.xz
+          if-no-files-found: error
+          retention-days: 90
