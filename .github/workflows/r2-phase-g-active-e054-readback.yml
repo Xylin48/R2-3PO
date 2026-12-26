@@ -1,0 +1,149 @@
+name: Phase G active-source E054 independent readback
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-active-e054-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  active-e054:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 3624e63c6e33cfb09dfda4f15ec7e55b7ec72660
+          persist-credentials: false
+      - name: Verify active-source control and narrow repair artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tests/r2_cognitive_model_observation.py)" = 2475c785746424c0db5a243e1ea90f08a1ec0120
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          for id in 17890596560 17890402718 17889923614 17889838571; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$id.zip"
+          done
+          python3 -B - <<'PY'
+          import hashlib, io, json, re, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          import r2_offline_conversation_integration as fixture
+          from r2_cognitive_model_observation import read_model_transcript
+
+          pins = {"17890596560":["repair-san","9196123dee21ba992f109174d10e35287b3d4f2400b044754f87fb2f1894cb14",1284099],"17890402718":["control-ordinary","72cad6eb119589985ab550743671c6b6a73d53fdde78f8b69cf8a37d4482c6f7",452204],"17889923614":["repair-ordinary","248bacb7559836c0343b19784e5d85dc8d28b76789dfcdfa8852ba24d0f9d0bc",453948],"17889838571":["control-san","2bb89cc085b37699c885958a8dd66cb0cb2a2ab7dbcd07e8f1f53e67d2483cdd",1292423]}
+          revisions = {"control":"3624e63c6e33cfb09dfda4f15ec7e55b7ec72660","repair":"326b7be365dc311e55f5b629222e6f531c70e0aa"}
+          blobs = {"control": "ab19d9a84257fc16ee561535a0ecb0016be6abe3",
+                   "repair": "e6b5f91a22d07b421fd068983676fcdd8df46bfa"}
+          invalid_marker = "R2_INVALID_MEMORY_DECISION: I saw a white notebook."
+          invalid_reply = "R2_INVALID_MEMORY_DECISION_OUTPUT"
+
+          def inspect(workspace, marker, answer, learned):
+              paths = sorted((workspace / "R2").glob("*.db"))
+              assert len(paths) == 5
+              for path in paths:
+                  with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db:
+                      assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                      assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+              with closing(sqlite3.connect(workspace / "R2/r2_memory.db")) as db:
+                  native, = db.execute("SELECT event_id,user_text,assistant_text FROM r2_log_conversations "
+                                       "WHERE user_text=?", (marker,)).fetchall()
+                  assert native[1:] == (marker, answer)
+                  event = native[0]
+                  pending = db.execute("SELECT event_id,user_text,assistant_text,tool_result FROM r2_log_pending_learning "
+                                       "WHERE event_id=?", (event,)).fetchall()
+                  assert all(row[:3] == native for row in pending)
+                  fail = db.execute("SELECT id FROM r2_log_events WHERE event_type='post_turn_memory_decision_failed' "
+                                    "AND details=?", (f"source_event_id={event}; memory decision returned no result.",)).fetchall()
+                  saved = db.execute("SELECT count(*) FROM memories WHERE memory=?", (learned,)).fetchone()[0]
+                  links = db.execute("SELECT e.id FROM r2_log_links l JOIN r2_log_events e ON e.id=l.from_event_id "
+                                     "WHERE l.relationship='memory_learned_from' AND l.to_event_id=? AND e.details=?",
+                                     (event, learned)).fetchall()
+                  incorrect = db.execute("SELECT e.id FROM r2_log_links l JOIN r2_log_events e ON e.id=l.from_event_id "
+                                         "WHERE l.relationship='memory_evaluation_failed_from' AND l.to_event_id=? "
+                                         "AND e.event_type='post_turn_memory_invalid_output' AND e.details=?",
+                                         (event, invalid_reply)).fetchall()
+              return dict(event=event, pending=len(pending), failures=[row[0] for row in fail],
+                          saved=saved, links=[row[0] for row in links],
+                          invalid=[row[0] for row in incorrect], databases=len(paths))
+
+          records = {}
+          for artifact, (label, pin, size) in pins.items():
+              original = Path(artifact + ".zip")
+              assert original.stat().st_size == size
+              with original.open("rb") as stream:
+                  assert hashlib.file_digest(stream, "sha256").hexdigest() == pin
+              with zipfile.ZipFile(original) as archive:
+                  assert archive.testzip() is None and archive.namelist() == ["post-turn-shutdown.tar.xz"]
+                  inner = archive.read("post-turn-shutdown.tar.xz")
+              with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+                  archive.extractall(artifact, filter="data")
+              root = Path(artifact) / "evidence"
+              report = json.loads((root / "run/readback.json").read_text())
+              variant = label.split("-")[0]
+              assert report["source"] == revisions[variant]
+              assert (root / "revision").read_text().strip() == revisions[variant]
+              assert (root / "source-r2-blob").read_text().strip() == blobs[variant]
+              assert int((root / "exit-status").read_text()) == 0
+              test = (root / "test.py").read_bytes()
+              assert hashlib.sha1(b"blob " + str(len(test)).encode() + b"\x00" + test).hexdigest() == "1fb709e076d94ab317ede3b69cb9c0061402f15b"
+              assert "[R2-3PO shut down.]" in (root / "run/shutdown/initial.log").read_text()
+              binaries, transcripts = {}, {}
+              for scenario, observed in (
+                  ("shutdown", report), ("original-foreground", report["original_foreground_regression"]),
+                  ("invalid-decision", report["invalid_decision_regression"]),
+              ):
+                  base = root / "run" / scenario
+                  data = (base / "r2-offline-conversation").read_bytes()
+                  assert data[:4] == b"\x7fELF" and hashlib.sha256(data).hexdigest() == observed["binary"]
+                  binaries[scenario] = observed["binary"]
+                  model, _ = read_model_transcript(base, observed["transport"])
+                  memory = [r for r in model if "memory-evaluation system" in r["request"]["messages"][0]["content"]
+                            and any(m["content"].startswith("LATEST USER MESSAGE:\n" +
+                                    (invalid_marker if scenario == "invalid-decision" else fixture.STALLED_LEARNING_FIRST) + "\n")
+                                    for m in r["request"]["messages"] if m["role"] == "user")]
+                  returned = [r["response"]["message"]["content"] if r["response"] else None for r in memory]
+                  assert returned == ([invalid_reply] if scenario == "invalid-decision" else
+                                      [None, "knowledge | " + fixture.INTERRUPTED_LEARNING_MEMORY])
+                  if scenario == "shutdown":
+                      assert [r["phase"] for r in memory] == ["initial_process", "restart_process"]
+                      assert re.search(r"stage=post-turn-memory inference=background .*curl=42\b",
+                                       (base / "initial.log").read_text())
+                  elif scenario == "original-foreground":
+                      assert all(r["phase"] == "initial_process" for r in memory)
+                      assert re.search(r"stage=post-turn-memory inference=background .*curl=42\b",
+                                       (base / "second-turn-learning.log").read_text())
+                  transcripts[scenario] = observed["transport"]["sha256"]
+              run = root / "run"
+              args = (fixture.STALLED_LEARNING_FIRST, fixture.STALLED_LEARNING_FIRST_REPLY,
+                      fixture.INTERRUPTED_LEARNING_MEMORY)
+              stopped = inspect(run / "shutdown/stopped-before-restart", *args)
+              restarted = inspect(run / "shutdown/workspace", *args)
+              foreground = inspect(run / "original-foreground/workspace", *args)
+              invalid = inspect(run / "invalid-decision/workspace", invalid_marker, fixture.REPLY, invalid_reply)
+              assert stopped["event"] == restarted["event"] and stopped["pending"] == 1 and not stopped["saved"]
+              assert not stopped["links"] and restarted["pending"] == 0 and restarted["saved"] == 1 and len(restarted["links"]) == 1
+              assert restarted["failures"] == stopped["failures"] and len(stopped["failures"]) == (variant == "control")
+              assert not foreground["pending"] and not foreground["failures"] and foreground["saved"] == 1 and len(foreground["links"]) == 1
+              with closing(sqlite3.connect(run / "original-foreground/workspace/R2/r2_memory.db")) as db:
+                  converged, = db.execute("SELECT event_id FROM r2_log_conversations WHERE user_text=? AND assistant_text=?",
+                                          (fixture.STALLED_LEARNING_SECOND, fixture.STALLED_LEARNING_SECOND_REPLY)).fetchall()
+                  assert converged[0] > foreground["event"]
+              assert invalid["pending"] == 1 and invalid["saved"] == 0 and len(invalid["invalid"]) == len(invalid["failures"]) == 1
+              details = dict(artifact=artifact, zip=pin, inner=hashlib.sha256(inner).hexdigest(),
+                             binaries=binaries, transcripts=transcripts, revision=revisions[variant], exit=0,
+                             stopped=stopped, restarted=restarted, foreground=foreground, invalid=invalid)
+              records[label] = details
+              print(json.dumps({label: details}, sort_keys=True))
+          assert set(records) == {"control-ordinary","control-san","repair-ordinary","repair-san"}
+          Path("active-e054-readback.json").write_text(json.dumps(records, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: active-e054-independent-readback
+          path: ${{ runner.temp }}/active-e054-readback.json
+          if-no-files-found: warn
