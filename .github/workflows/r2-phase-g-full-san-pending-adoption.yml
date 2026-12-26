@@ -1,0 +1,101 @@
+name: Phase G full sanitizer pending adoption readback
+on:
+  push:
+    branches: [phase-g/readback-ordinary-and-e054-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-full-san-pending-adoption.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  pending-adoption:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b
+          persist-credentials: false
+      - name: Attribute the single stopped projection group and original adoption response
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17920617206/zip" > full-san.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          from r2_cognitive_compatibility_common import projection_ro
+          from r2_cognitive_host_review import verified_choices
+          from r2_cognitive_layout_fixture import load_manifest, projection_receipt
+          from r2_cognitive_model_observation import read_model_transcript, transcript_receipt
+          from r2_cognitive_projection_group_delivery_experiment import read_group_tx, source_cursor, target_cursor
+
+          raw = Path("full-san.zip").read_bytes()
+          assert len(raw) == 9255204
+          assert hashlib.sha256(raw).hexdigest() == "4bbdc93172e502a233b9676190a5e4a08effb32f5385b214aa59d3fcddcd3b98"
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None and archive.namelist() == ["matched.tar.xz"]
+              inner = archive.read("matched.tar.xz")
+          assert hashlib.sha256(inner).hexdigest() == "431f9269f5164eb7540acc3783388004049c9ce7b795778b1b917cd7a0ba2759"
+          root = Path("original").resolve()
+          with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+              archive.extractall(root, filter="data")
+          assert (root/"revision").read_text().strip() == "dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b"
+          assert int((root/"exit-status").read_text()) == 1
+          run = root/"matched/run"
+          trial = run/"full-review/four-file"
+          ws = trial/"workspace"
+          for journal in ws.rglob("*.db-journal"):
+              with closing(sqlite3.connect(journal.with_name(journal.name[:-8]))) as owned:
+                  assert owned.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+          projection = projection_receipt(ws)
+          assert (projection["acknowledged"],projection["applied"],projection["head"]) == (9507,9507,9508)
+          split = ws/"cognitive-prepared"
+          manifest = load_manifest(split)
+          with closing(projection_ro(split/"episodic.db")) as source, closing(projection_ro(split/"knowledge.db")) as target:
+              source.execute("BEGIN")
+              target.execute("BEGIN")
+              before = source_cursor(source,manifest)
+              applied = target_cursor(target,manifest,source)
+              group = read_group_tx(source,manifest.binding,before[0])
+              assert (group.first,group.last,applied[0]) == (9508,9508,9507)
+              pending, = group.events
+              assert target.execute("SELECT count(*) FROM ci_extended_result_v1").fetchone() == (0,)
+          with closing(sqlite3.connect((ws/"cognitive-workspace.db").as_uri()+"?mode=ro",uri=True)) as workspace:
+              workspace.execute("BEGIN")
+              assert workspace.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+              assert workspace.execute("PRAGMA foreign_key_check").fetchall() == []
+              (receipt,seal,status), = workspace.execute(
+                  "SELECT receipt,hex(seal),state FROM ci_extended_decision_v1").fetchall()
+              assert status==1
+          transcript = trial/"model-transcript.json"
+          payload = transcript.read_bytes()
+          wire = json.loads(payload)["records"]
+          wire, _ = read_model_transcript(trial, transcript_receipt(transcript,wire,payload))
+          base = json.loads((run/"common-6/common.json").read_text())["bootstrap"]["native_base"]
+          verified = list(verified_choices(wire,1,base,defer=False))
+          adopt, = [(record,stage,answer) for record,_,stage,answer in verified if "knowledge" in answer]
+          record,stage,answer = adopt
+          assert stage["adoption_seal"].lower() == seal.lower()
+          synthesis = [r["request_elapsed_ns"] for r,_,s,a in verified if "extended_synthesis" in a]
+          assert len(synthesis)==27 and record["request_elapsed_ns"] > synthesis[-1]
+          evt = {"entity":pending.entity,"operation":pending.operation,"digest":pending.digest.hex()}
+          if pending.entity=="ci_ref" and pending.after is not None:
+              ident, gen, owner, native = pending.after
+              evt.update(reference=ident,generation=gen.hex(),owner=owner,native_event=native)
+          details = {"original_exit":1,"projection":projection,"event":evt,"decision_receipt":receipt,
+                     "decision_state":status,"decision_seal":seal.lower(),"adoption_offer_ordinal":record["ordinal"],
+                     "adoption_offer_ns":record["request_elapsed_ns"],"last_synthesis_offer_ns":synthesis[-1]}
+          Path("full-san-pending-adoption.json").write_text(json.dumps(details,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(details,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-san-pending-adoption
+          path: ${{ runner.temp }}/full-san-pending-adoption.json
+          if-no-files-found: warn
