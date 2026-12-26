@@ -1,0 +1,158 @@
+name: R2 G08 Stopped Deferred Native Readback
+on:
+  push:
+    branches: [phase-g/evidence-deferred-stopped-service-2026-12-26]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e0052a6e0cccf41eface22b6ee649829075214e8
+          persist-credentials: false
+      - name: Verify original and both new native workspaces independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          mkdir retain
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17922190069/zip" > original.zip
+          printf '%s  original.zip\n' adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d | sha256sum -c --strict
+          for mode in ordinary leak; do
+            id=
+            for ((probe=0; probe<45; probe++)); do
+              records=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52005201441/artifacts")
+              row=$(jq -er --arg name "stopped-deferred-$mode" '.artifacts[] | select(.name==$name and .expired==false) | [.id,.digest] | @tsv' <<< "$records") || true
+              if [[ -n "$row" ]]; then
+                read -r id digest <<< "$row"
+                break
+              fi
+              sleep 10
+            done
+            test -n "$id"
+            if [[ "$mode" == ordinary ]]; then
+              test "$id" = 17934329457
+              test "$digest" = sha256:9444976a623189e4a3523a681cca9ab67f1d69f2722f736edb33dcc16851301f
+            fi
+            filename="deferred-replay-$mode.zip"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "retain/$filename"
+            (cd retain && printf '%s  %s\n' "${digest#sha256:}" "$filename" | sha256sum -c --strict)
+            python3 -m zipfile -t "retain/$filename"
+            printf '%s  %s\n' "$id" "$filename" >> retain/ARTIFACT_IDS
+            printf '%s  %s\n' "${digest#sha256:}" "$filename" >> retain/SHA256SUMS
+          done
+          python3 -B - <<'PY'
+          import hashlib, io, json, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_layout_fixture import projection_receipt
+          from r2_cognitive_mixed_extended import extended_status, semantic_path
+          
+          root = Path.cwd()
+          raw = root / "retain"
+          def extract(file, member, output):
+              with zipfile.ZipFile(file) as zipped:
+                  assert zipped.testzip() is None and zipped.namelist() == [member]
+                  payload = zipped.read(member)
+              output.mkdir()
+              with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+                  archive.extractall(output, filter="data")
+          
+          def readonly(path):
+              return sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+          
+          extract(root / "original.zip", "matched.tar.xz", root / "archive")
+          assert (root / "archive/revision").read_text().strip() == "e0052a6e0cccf41eface22b6ee649829075214e8"
+          assert (root / "archive/exit-status").read_text().strip() == "1"
+          run = root / "archive/matched/run"
+          original = run / "deferred-review/four-file/workspace"
+          base = json.loads((run / "common-6/common.json").read_text())["bootstrap"]["native_base"]
+          before = native_snapshot(original)
+          assert len(before[0]) == 4230
+          scope = "four-file"
+          with closing(readonly(semantic_path(original, "workspace", scope))) as old:
+              old_assess = set(old.execute("SELECT * FROM ci_extended_assessment"))
+          assert len(old_assess) == 96
+          receipt_rows = {}
+          for mode in ("ordinary","leak"):
+              out = root / mode
+              extract(raw / f"deferred-replay-{mode}.zip", "replay.tgz", out)
+              trial = out / "continuation"
+              ws = trial / "workspace"
+              native = native_snapshot(ws)
+              assert native == before
+              with closing(readonly(semantic_path(ws, "workspace", scope))) as work:
+                  assertions = set(work.execute("SELECT * FROM ci_extended_assessment"))
+                  assert old_assess <= assertions
+                  synthesis = work.execute("SELECT count(*) FROM ci_extended_synthesis").fetchone()[0]
+                  decisions = work.execute("SELECT workspace,receipt,manifest,seal,operation,state FROM ci_extended_decision_v1").fetchall()
+              status = extended_status(ws, scope, allow_unstarted=True)
+              projection = projection_receipt(ws, require_current=True)
+              proof = None
+              if status == (2,1,53):
+                  assert len(assertions) == 105 and synthesis == 27 and len(decisions) == 1
+                  workspace_id, receipt, manifest, seal, operation, state = decisions[0]
+                  assert state == 2
+                  with closing(readonly(semantic_path(ws, "knowledge", scope))) as know:
+                      result, = know.execute("SELECT workspace,receipt,manifest,seal,operation FROM ci_extended_result_v1").fetchall()
+                      assert result == (workspace_id, receipt, manifest, seal, operation)
+                      delivery = know.execute(
+                          "SELECT f.native_id,f.generation,f.owner,s.position,s.revision,s.digest "
+                          "FROM ci_extended_delivery_source_v1 s "
+                          "JOIN r2i_ci_extended_frame_v1 f USING(manifest,position) "
+                          "WHERE s.manifest=? AND f.kind=1 ORDER BY s.position", (manifest,)).fetchall()
+                      assert len(delivery) == 53 and {x[0] for x in delivery} == set(range(base+1,base+54))
+                      for native_id,generation,owner,position,revision,digest in delivery:
+                          assert owner == 2 and generation == native[1]
+                          assert know.execute("SELECT revision,digest FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?",
+                                             (generation,owner,native_id)).fetchall() == [(revision,digest)]
+                      (epoch, count, chain, sealed), = know.execute(
+                          "SELECT serial,sources,chain,proof FROM ci_extended_delivery_proof_v1 WHERE manifest=?", (manifest,)).fetchall()
+                      assert count == 53 and len(chain) == len(sealed) == 32
+                  proof = {"receipt":receipt,"manifest":manifest.hex(),"seal":seal.hex(),"sources":count,"delivery_epoch":epoch,
+                           "source_first":base+1,"source_last":base+53}
+              checks = 0
+              for path in sorted(ws.rglob("*.db")):
+                  with closing(readonly(path)) as owner:
+                      assert owner.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                      assert owner.execute("PRAGMA foreign_key_check").fetchall() == []
+                      checks += 1
+              checked = {"native_rows":len(native[0]),"old_assessments_preserved":len(old_assess),
+                         "assessment_count":len(assertions),"synthesis_count":synthesis,"status":list(status),
+                         "projection":projection,"integrity_and_fk_count":checks,"terminal_proof":proof}
+              receipt_rows[mode] = checked
+              print(json.dumps({"mode":mode,**checked}))
+          (raw / "native-owners-independent.json").write_text(json.dumps(receipt_rows,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stopped-deferred-independent-native-sources
+          path: ${{ runner.temp }}/retain/native-owners-independent.json
+          if-no-files-found: ignore
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          path: raw-branch
+      - name: Retain the verified archive bytes
+        if: always()
+        working-directory: raw-branch
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-deferred-stopped-service-2026-12-26"
+          test "$(wc -l < "$RUNNER_TEMP/retain/SHA256SUMS")" -eq 2
+          target=docs/cognitive-integration/evidence/continuation-deferred-stopped-service-2026-12-26/raw
+          test ! -e "$target"
+          mkdir -p "$target"
+          cp "$RUNNER_TEMP"/retain/* "$target/"
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact Phase G stopped-cut native continuation archives'
+          git push origin "HEAD:$GITHUB_REF"
