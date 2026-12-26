@@ -1,0 +1,116 @@
+name: R2 G08 Deferred Leak Exact Cut and Retention
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-leak-cut-2026-12-26]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e0052a6e0cccf41eface22b6ee649829075214e8
+          persist-credentials: false
+      - name: Verify raw deferred sanitizer archives and sequence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "e0052a6e0cccf41eface22b6ee649829075214e8"
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          mkdir deferred-raw
+          while read -r artifact filename digest; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "deferred-raw/$filename"
+            (cd deferred-raw && printf '%s  %s\n' "$digest" "$filename" | sha256sum --check --strict)
+            python3 -m zipfile --test "deferred-raw/$filename"
+            printf '%s  %s\n' "$digest" "$filename" >> deferred-raw/SHA256SUMS
+            printf '%s  %s\n' "$artifact" "$filename" >> deferred-raw/ARTIFACT_IDS
+          done <<'ARCHIVES'
+          17922190069 deferred-leak-original.zip adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d
+          17921950889 deferred-leak-strict-compile.zip 843e89b1a699a1fca6ed8063dfa3987d45e8911c7b1da98a4162bb1168ab21c0
+          17920853619 deferred-leak-independent-native.zip 1dc75ec57ea50d017a6d87bfbb488126e829a7e25384fbe7af20e0fdaa99f8f8
+          ARCHIVES
+          python3 -B - <<'PY'
+          import collections, hashlib, io, json, tarfile, zipfile
+          from pathlib import Path
+          from r2_cognitive_host_review import verified_choices
+          from r2_cognitive_model_observation import read_model_transcript, transcript_receipt
+          
+          raw_dir = Path("deferred-raw")
+          raw_dir.mkdir(exist_ok=True)
+          raw = (raw_dir / "deferred-leak-original.zip").read_bytes()
+          assert len(raw) == 8912933
+          assert hashlib.sha256(raw).hexdigest() == "adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d"
+          with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+              assert archive.testzip() is None and archive.namelist() == ["matched.tar.xz"]
+              inner = archive.read("matched.tar.xz")
+          assert hashlib.sha256(inner).hexdigest() == "62c15b70563d5bfb680685f5b418696ce7f8332d53e10369119630d98d2a2e5c"
+          root = Path("original").resolve()
+          with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+              archive.extractall(root, filter="data")
+          assert (root / "revision").read_text().strip() == "e0052a6e0cccf41eface22b6ee649829075214e8"
+          assert int((root / "exit-status").read_text()) == 1
+          run = root / "run"
+          base = json.loads((run / "common-6/common.json").read_text())["bootstrap"]["native_base"]
+          results = {}
+          for layout in ("four-file", "one-file", "three-file"):
+              trial = run / "deferred-review" / layout
+              transcript = trial / "model-transcript.json"
+              payload = transcript.read_bytes()
+              saved = json.loads(payload)["records"]
+              wire, _ = read_model_transcript(trial, transcript_receipt(transcript, saved, payload))
+              receipts = collections.defaultdict(list)
+              for record, request, stage, answer in verified_choices(wire, 1, base, defer=True):
+                  item = {"ordinal": record["ordinal"], "observed_elapsed_ns": record["request_elapsed_ns"]}
+                  if "extended_review" in answer:
+                      review = answer["extended_review"]
+                      source = next(row for row in request["utterances"] if row["slot"] == review["slot"])
+                      item.update(event=source["native_event"], revision=source["source_revision"], pass_id=stage["review_pass"])
+                      kind = "defer" if review["kind"] == "defer" else f"assessment_pass_{stage['review_pass']}"
+                  elif answer.get("extended_retry"):
+                      kind = "retry"
+                  elif "extended_synthesis" in answer:
+                      kind = "synthesis"
+                  elif "knowledge" in answer:
+                      kind = "adoption"
+                      item["seal"] = stage["adoption_seal"].lower()
+                  else:
+                      raise AssertionError(answer.keys())
+                  receipts[kind].append(item)
+              phases = {phase: {"count": len(items), "first": items[0], "last": items[-1]}
+                        for phase, items in receipts.items()}
+              assert len(receipts["defer"]) == len(receipts["retry"]) == 1
+              assert len(receipts["synthesis"]) == (0 if layout == "four-file" else 27)
+              assert len(receipts["adoption"]) == (1 if layout == "three-file" else 0)
+              results[layout] = {"transcript_sha256": hashlib.sha256(payload).hexdigest(),
+                                 "raw_records": len(wire), "phases": phases, "offers": dict(receipts)}
+              print(json.dumps({"layout": layout, "raw_records": len(wire), "phases": phases}))
+          (raw_dir / "deferred-leak-exact-offer-stages.json").write_text(json.dumps(results, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-deferred-leak-offer-stages
+          path: ${{ runner.temp }}/deferred-raw/deferred-leak-exact-offer-stages.json
+          if-no-files-found: ignore
+      - uses: actions/checkout@v4
+        if: always()
+        with:
+          path: preserve
+      - name: Preserve authenticated original bytes independently of parsed stages
+        if: always()
+        working-directory: preserve
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-g08-deferred-leak-cut-2026-12-26"
+          test "$(wc -l < "$RUNNER_TEMP/deferred-raw/SHA256SUMS")" -eq 3
+          evidence_dir=docs/cognitive-integration/evidence/continuation-g08-deferred-leak-cut-2026-12-26/raw
+          test ! -e "$evidence_dir"
+          mkdir -p "$evidence_dir"
+          cp "$RUNNER_TEMP"/deferred-raw/* "$evidence_dir/"
+          git add -f -- "$evidence_dir"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact original deferred leak attempt and stopped receipts'
+          git push origin "HEAD:$GITHUB_REF"
