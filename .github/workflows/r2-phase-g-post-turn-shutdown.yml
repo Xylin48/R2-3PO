@@ -49,8 +49,8 @@ jobs:
           test "$(git hash-object r2.c)" = "$SOURCE_BLOB"
           test "$(git hash-object tests/r2_offline_conversation_integration.py)" = 573b60017c189766d02812fe9a9e03e7901b44dd
           test "$(git hash-object tests/r2_cognitive_model_observation.py)" = 2475c785746424c0db5a243e1ea90f08a1ec0120
-          git show 8882e72f08ff50f633b62b1c1df79faaa9d25967:tests/r2_post_turn_shutdown_cancellation_qualification.py > "$RUNNER_TEMP/evidence/test.py"
-          test "$(git hash-object "$RUNNER_TEMP/evidence/test.py")" = d942902e2e85a3876b948537f569e5b5340a455f
+          git show 48a2e8859170fce9898ac8eed2c4facbe1aaf0a3:tests/r2_post_turn_shutdown_cancellation_qualification.py > "$RUNNER_TEMP/evidence/test.py"
+          test "$(git hash-object "$RUNNER_TEMP/evidence/test.py")" = 1e830abc97eff0ce690ffd6ecaa45ec091b941f7
           export PYTHONPATH="$PWD/tests"
           export R2_TEST_COGNITIVE=0
           unset R2_TEST_SANITIZERS
