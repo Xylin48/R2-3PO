@@ -1,0 +1,141 @@
+{
+  "scope": "closed four-file projection journals; hardware timing not assigned to individual groups",
+  "group_inventory": [
+    {
+      "archive": "original",
+      "source": "a72492f133f99255b5b9df787f64893957a266eb",
+      "native_generation": "11a12a6e47d949cef7634e16fa900a4f",
+      "cut": {
+        "acknowledged": 2823,
+        "applied": 2823,
+        "head": 2823,
+        "ack_digest": "b1de40770261b8938a2f6be6c15960109ff268a7cdd1045de709821f04a2148c",
+        "applied_digest": "b1de40770261b8938a2f6be6c15960109ff268a7cdd1045de709821f04a2148c"
+      },
+      "groups": 1690,
+      "history_ref_groups": 396,
+      "distinct_history_ref_ids": 396,
+      "repeat_history_ref_ids": 0,
+      "exact_event_counts": {
+        "ci_owner_probe:update": 1131,
+        "ci_source_revision:update": 569,
+        "ci_source_revision:insert": 562,
+        "ci_ref:insert": 561
+      },
+      "shape_counts": {
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'update', 1))": 569,
+        "(('ci_owner_probe', 'update', 1), ('ci_ref', 'insert', 1), ('ci_source_revision', 'insert', 1))": 2,
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'insert', 1))": 560,
+        "(('ci_ref', 'insert', 1),)": 559
+      }
+    },
+    {
+      "archive": "timed",
+      "source": "9e93e6bc0705070362aa81ead84af78dd1be2261",
+      "native_generation": "18a29e439f0e39304860011a5b96e364",
+      "cut": {
+        "acknowledged": 2807,
+        "applied": 2807,
+        "head": 2807,
+        "ack_digest": "c130b84e836a445cbbbd9f50d89d2f0390068d3d8cdcbee69012ef686b72142d",
+        "applied_digest": "c130b84e836a445cbbbd9f50d89d2f0390068d3d8cdcbee69012ef686b72142d"
+      },
+      "groups": 1682,
+      "history_ref_groups": 394,
+      "distinct_history_ref_ids": 394,
+      "repeat_history_ref_ids": 0,
+      "exact_event_counts": {
+        "ci_owner_probe:update": 1124,
+        "ci_source_revision:update": 564,
+        "ci_source_revision:insert": 560,
+        "ci_ref:insert": 559
+      },
+      "shape_counts": {
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'update', 1))": 564,
+        "(('ci_owner_probe', 'update', 1), ('ci_ref', 'insert', 1), ('ci_source_revision', 'insert', 1))": 1,
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'insert', 1))": 559,
+        "(('ci_ref', 'insert', 1),)": 558
+      }
+    }
+  ],
+  "historical_native_attribution": [
+    {
+      "archive": "original",
+      "source": "a72492f133f99255b5b9df787f64893957a266eb",
+      "native_generation": "11a12a6e47d949cef7634e16fa900a4f",
+      "cut": {
+        "acknowledged": 2823,
+        "applied": 2823,
+        "head": 2823,
+        "ack_digest": "b1de40770261b8938a2f6be6c15960109ff268a7cdd1045de709821f04a2148c",
+        "applied_digest": "b1de40770261b8938a2f6be6c15960109ff268a7cdd1045de709821f04a2148c"
+      },
+      "groups": 1690,
+      "history_ref_groups": 396,
+      "distinct_history_ref_ids": 396,
+      "repeat_history_ref_ids": 0,
+      "all_historical_event_groups": 1189,
+      "historical_revision_update_fields": {
+        "observation": 396
+      },
+      "historical_reference_chain_patterns": {
+        "(('ci_source_revision', 'insert'), ('ci_source_revision', 'update:observation'), ('ci_ref', 'insert'))": 396
+      },
+      "exact_event_counts": {
+        "ci_owner_probe:update": 1131,
+        "ci_source_revision:update": 569,
+        "ci_source_revision:insert": 562,
+        "ci_ref:insert": 561
+      },
+      "shape_counts": {
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'update', 1))": 569,
+        "(('ci_owner_probe', 'update', 1), ('ci_ref', 'insert', 1), ('ci_source_revision', 'insert', 1))": 2,
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'insert', 1))": 560,
+        "(('ci_ref', 'insert', 1),)": 559
+      }
+    },
+    {
+      "archive": "timed",
+      "source": "9e93e6bc0705070362aa81ead84af78dd1be2261",
+      "native_generation": "18a29e439f0e39304860011a5b96e364",
+      "cut": {
+        "acknowledged": 2807,
+        "applied": 2807,
+        "head": 2807,
+        "ack_digest": "c130b84e836a445cbbbd9f50d89d2f0390068d3d8cdcbee69012ef686b72142d",
+        "applied_digest": "c130b84e836a445cbbbd9f50d89d2f0390068d3d8cdcbee69012ef686b72142d"
+      },
+      "groups": 1682,
+      "history_ref_groups": 394,
+      "distinct_history_ref_ids": 394,
+      "repeat_history_ref_ids": 0,
+      "all_historical_event_groups": 1183,
+      "historical_revision_update_fields": {
+        "observation": 394
+      },
+      "historical_reference_chain_patterns": {
+        "(('ci_source_revision', 'insert'), ('ci_source_revision', 'update:observation'), ('ci_ref', 'insert'))": 394
+      },
+      "exact_event_counts": {
+        "ci_owner_probe:update": 1124,
+        "ci_source_revision:update": 564,
+        "ci_source_revision:insert": 560,
+        "ci_ref:insert": 559
+      },
+      "shape_counts": {
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'update', 1))": 564,
+        "(('ci_owner_probe', 'update', 1), ('ci_ref', 'insert', 1), ('ci_source_revision', 'insert', 1))": 1,
+        "(('ci_owner_probe', 'update', 1), ('ci_source_revision', 'insert', 1))": 559,
+        "(('ci_ref', 'insert', 1),)": 558
+      }
+    }
+  ],
+  "reader_runs": [
+    52005638255,
+    52005826884
+  ],
+  "archives": [
+    17934845547,
+    17935105057
+  ]
+}
