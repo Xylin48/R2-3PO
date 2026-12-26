@@ -1,0 +1,101 @@
+name: Phase G captured feedback observer checks
+on:
+  push:
+    branches: [phase-g/experimental-g08-feedback-observer-2026-12-25]
+    paths: [.github/workflows/r2-phase-g-feedback-observer-check.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  captured-feedback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b
+          persist-credentials: false
+      - name: Check the corrected observer on exact retained evidence and controlled negative cases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = 2c9716a00e1a4225752f2f3882031f19d403d41f
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17889714193/zip" > original.zip
+          python3 -B - <<'PY'
+          import hashlib, io, json, shutil, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          import r2_cognitive_mixed_extended as fixture
+          from r2_cognitive_model_observation import read_model_transcript, transcript_receipt
+
+          raw = Path("original.zip").read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == "8d50280f8df8f6444ccfb66fe51825d74155401b2ff9f71a9c076ac79028275a"
+          with zipfile.ZipFile(io.BytesIO(raw)) as zip:
+              assert zip.testzip() is None and zip.namelist() == ["matched.tar.xz"]
+              inner = zip.read("matched.tar.xz")
+          assert hashlib.sha256(inner).hexdigest() == "593121c1f8c49a26dc4e35db05d350d45a930f5f8e85b4881ed87f3a05e15a91"
+          with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+              archive.extractall("work", filter="data")
+          root = Path("work")
+          assert (root / "revision").read_text().strip() == "a72492f133f99255b5b9df787f64893957a266eb"
+          assert (root / "exit-status").read_text().strip() == "1"
+          query = fixture.CROWDED_FEEDBACK_QUERY
+          results = {}
+          for layout in ("one-file", "three-file", "four-file"):
+              trial = root / "matched/run/full-review" / layout
+              workspace = trial / "workspace"
+              for journal in workspace.rglob("*.db-journal"):
+                  with closing(sqlite3.connect(journal.with_name(journal.name[:-8]))) as db:
+                      assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+              with closing(fixture.ro(workspace / "R2/r2_memory.db")) as db:
+                  (event, generation), = db.execute(
+                      "SELECT c.event_id,g.generation FROM r2_log_conversations c "
+                      "JOIN r2_ci_store_identity g ON g.id=1 WHERE c.user_text=?", (query,)).fetchall()
+                  native = fixture.native_snapshot(workspace)[0]
+              with closing(fixture.ro(fixture.semantic_path(workspace, "knowledge", layout))) as db:
+                  (candidate,), = db.execute("SELECT candidate FROM ci_extended_result_v1").fetchall()
+              delivery = fixture.feedback_delivery(workspace, generation, candidate, event, query, layout=layout)
+              assert delivery and delivery["event"] == event
+              transcript = trial / "model-transcript.json"
+              raw = transcript.read_bytes()
+              records = json.loads(raw)["records"]
+              records, _ = read_model_transcript(trial, transcript_receipt(transcript, records, raw))
+              fixture.verify_feedback_model_input([r["request"] for r in records], delivery, candidate,
+                                                  query, native[delivery["anchor"]][-2])
+              results[layout] = delivery
+              if layout != "four-file":
+                  continue
+              assert delivery["reasoning_receipt"] == 83
+              assert not any(row[-2] == fixture.DISPUTED_QUERY for row in native.values())
+              for name, sql, expect_error in (
+                  ("already-obsolete", "UPDATE ci_concept_reasoning SET status=3 WHERE id=83", False),
+                  ("still-pending", "UPDATE ci_concept_reasoning SET status=1 WHERE id=83", False),
+                  ("duplicate-applied", "UPDATE ci_concept_reasoning SET status=2 WHERE id=82", True),
+                  ("mismatched-older-quote", "UPDATE ci_concept_reasoning SET quote_length=151 WHERE id=82", True),
+              ):
+                  copy = Path(name)
+                  shutil.copytree(workspace, copy)
+                  with closing(sqlite3.connect(fixture.semantic_path(copy, "workspace", layout))) as db, db:
+                      assert db.execute(sql).rowcount == 1
+                      assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                      assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+                  try:
+                      observed = fixture.feedback_delivery(copy, generation, candidate, event, query, layout=layout)
+                  except AssertionError:
+                      assert expect_error, name
+                  else:
+                      assert not expect_error and observed is None, name
+                  print(f"NEGATIVE {name}: passed")
+          print(json.dumps(results, sort_keys=True))
+          Path("feedback-observer-readback.json").write_text(json.dumps(results, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captured-feedback-observer-readback
+          path: ${{ runner.temp }}/feedback-observer-readback.json
+          if-no-files-found: warn
