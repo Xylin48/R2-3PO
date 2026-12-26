@@ -56,7 +56,7 @@ def main():
     base.mkdir()
     binary = fixture.compile_core(base, accelerate_reflection=False)
     workspace = base / "workspace"
-    observer = ModelObservation(fixture.CONVERSATION_POLICIES)
+    observer = ModelObservation(fixture.CONVERSATION_OPENING)
     fixture.LocalOllama.requests = []
     fixture.LocalOllama.request_observer = observer
     fixture.LocalOllama.stalled_learning_started.clear()
