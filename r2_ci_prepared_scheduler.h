@@ -506,10 +506,18 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_scheduler_reasoning_input_mo
          * WAIT/OFFER and non-recovery errors still pass the original
          * preflight before any model input or ordinary outcome. */
         R2CIExtendedOffer offer={0};
+        const uint64_t started=r2_phase_g_stage_ns();
+        const int64_t stage_version=v->version;
+        r2_phase_g_stage_part="open";
         host_result=r2_ci_prepared_extended_build_step(p,s->core.quota,v->thread,v->version,
             yield,yield_ctx,&offer);
-        if(host_result==R2_CI_PREPARED_EXT_BUILD_AUDIT || host_result==R2_CI_PREPARED_EXT_BUILD_STAGE) {
-            if(r2_ci_concept_preparation_rotate(v)) r2_ci_recurrent_release_concept(&s->core.recurrent);
+        const uint64_t finished=r2_phase_g_stage_ns();
+        const int progress=host_result==R2_CI_PREPARED_EXT_BUILD_AUDIT || host_result==R2_CI_PREPARED_EXT_BUILD_STAGE;
+        const int rotation=progress && r2_ci_concept_preparation_rotate(v);
+        fprintf(stderr,"[R2 Stage Profile] version=%" PRId64 " part=%s rc=%d rotation=%d model_due=%d start_ns=%" PRIu64 " end_ns=%" PRIu64 "\n",
+            stage_version,r2_phase_g_stage_part,(int)host_result,rotation,model_due,started,finished);
+        if(progress) {
+            if(rotation) r2_ci_recurrent_release_concept(&s->core.recurrent);
             return R2_CI_PREPARED_TICK_PROGRESS;
         }
         if(host_result==R2_CI_PREPARED_EXT_BUILD_YIELDED) return R2_CI_PREPARED_TICK_YIELDED;

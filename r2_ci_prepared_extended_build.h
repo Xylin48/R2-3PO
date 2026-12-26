@@ -2,6 +2,16 @@
 #define R2_CI_PREPARED_EXTENDED_BUILD_H
 #include "r2_ci_prepared_extended_transfer.h"
 #include "r2_ci_prepared_read.h"
+#include <time.h>
+
+/* Monotonic stage attribution for the disposable host fixture. */
+static _Thread_local const char *r2_phase_g_stage_part;
+static inline uint64_t r2_phase_g_stage_ns(void)
+{
+    struct timespec now;
+    if(clock_gettime(CLOCK_MONOTONIC,&now)) return 0;
+    return (uint64_t)now.tv_sec*UINT64_C(1000000000)+(uint64_t)now.tv_nsec;
+}
 
 /* Pre-decision audit, stage and offer owner. This is not model selection:
  * no native read, inference, decision receipt or result write occurs.
@@ -52,6 +62,7 @@ static inline int r2_ci_prepared_extended_build_authorize(void *context,int acti
 static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scoped_tx(R2CIPreparedConnections *p,
     int64_t thread,int64_t version,R2CIExtendedOffer *offer,const R2CIPreparedKnowledgeReadCut *cut)
 {
+    r2_phase_g_stage_part="current-thread";
     sqlite3 *work=p->work,*knowledge=p->knowledge;
     if(cut && (cut->manifest!=&p->manifest || cut->source!=p->episodic ||
         !r2_ci_prepared_knowledge_read_bound(knowledge,cut))) return R2_CI_PREPARED_EXT_BUILD_ERROR;
@@ -71,6 +82,7 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
     n=r2_ci_concept_review_owned_tx(knowledge,continuation.saved.candidate,&continuation.current,
         layout,expected,&tokens);
     if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
+    r2_phase_g_stage_part="audit";
     int advanced=0;
     R2CIExtendedAudit completed={0};R2CIExtendedAuditEpoch epoch={0};
     R2CIExtendedAuditResult audit=r2_ci_extended_audit_durable_owned_snapshot_tx(work,knowledge,&binding,thread,version,
@@ -80,17 +92,24 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
     if(audit!=R2_CI_EXT_AUDIT_PROGRESS && audit!=R2_CI_EXT_AUDIT_COMPLETE) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(advanced) return R2_CI_PREPARED_EXT_BUILD_AUDIT;
     if(audit!=R2_CI_EXT_AUDIT_COMPLETE) return R2_CI_PREPARED_EXT_BUILD_ERROR;
+    r2_phase_g_stage_part="export";
     R2CIExtendedManifestExport e={0};
     n=r2_ci_extended_manifest_export_completed_owned_tx(work,knowledge,&binding,layout,expected,&completed,&epoch,&e);
     if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
+    r2_phase_g_stage_part="synthesis-gate";
     n=r2_ci_extended_decision_after_synthesis_tx(work,&e.header);
     if(n) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
+    r2_phase_g_stage_part="manifest-load";
     R2CIExtendedStage stage={0};
     n=r2_ci_stage_load_named(work,R2_CI_STAGE_NAMES_LEGACY,e.header.digest,&stage);
     if(n<0) return R2_CI_PREPARED_EXT_BUILD_ERROR;
-    if(!n) return r2_ci_stage_begin_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,&e.header)?
-        R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_STAGE;
+    if(!n) {
+        r2_phase_g_stage_part="manifest-begin";
+        return r2_ci_stage_begin_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,&e.header)?
+            R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_STAGE;
+    }
     if(!stage.sealed) {
+        r2_phase_g_stage_part="manifest-append";
         e.cursor=stage.cursor;
         e.scan.cursor=(R2CIInventoryCursor){.after=stage.cursor.ref,.visited=stage.cursor.visited};
         e.scan.assessed=stage.cursor.roots;e.scan.mirrors=stage.cursor.visited-stage.cursor.roots;
@@ -101,9 +120,11 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
             return R2_CI_PREPARED_EXT_BUILD_ERROR;
         return R2_CI_PREPARED_EXT_BUILD_STAGE;
     }
+    r2_phase_g_stage_part="manifest-verify";
     n=r2_ci_stage_verify_durable_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,e.header.digest);
     if(n<0) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(n==1) return R2_CI_PREPARED_EXT_BUILD_STAGE;
+    r2_phase_g_stage_part="offer";
     n=r2_ci_extended_offer_owned_tx(work,knowledge,&binding,thread,version,&continuation.current,
         layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,offer);
     return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:n==1?R2_CI_PREPARED_EXT_BUILD_OFFER:R2_CI_PREPARED_EXT_BUILD_WAIT;
