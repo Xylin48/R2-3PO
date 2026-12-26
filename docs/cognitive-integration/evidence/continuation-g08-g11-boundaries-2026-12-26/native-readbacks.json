@@ -1,0 +1,619 @@
+{
+  "full_original": [
+    {
+      "compile": {
+        "builds": {
+          "compile-prepared-ordinary": {
+            "exit": 0,
+            "reported_binary": "c0e1ead26558872568a81f1227d6db0d8dc016cef23daa3b15c39665be16a4be"
+          },
+          "compile-prepared-san": {
+            "exit": 0,
+            "reported_binary": "02266a027deef817acdd862cfffbbabee33f60046e29490fe2641e6be38bba13"
+          },
+          "compile-single-ordinary": {
+            "exit": 0,
+            "reported_binary": "457a7da0c17e079275cd93ee905570fc6eff26695cb1be2e714ef49120047300"
+          },
+          "compile-single-san": {
+            "exit": 0,
+            "reported_binary": "6f51b6d74e766017a21072e6b76e6c7eb870fc1e846a6b0d01fba5ba4e72951b"
+          }
+        },
+        "id": 17920941219,
+        "inner": "9547eb0a39bde42fe46d8961927a791759d57542673c0e118217e661ea2637a7",
+        "sha": "ff1a922c59f8685f83d38fca82f8877e6422468a9215a6369e828500861934ef",
+        "size": 709
+      },
+      "matrix": {
+        "binaries": {
+          "matched/run/common-6/r2-offline-conversation": "6114920ca65e20c86529d0cbc51a2aa0a2134b9c235d74851fa512af2dad998b",
+          "matched/run/full-review/four-file/r2-offline-conversation": "539ba939c7e3094361dc4771543287b3eef10dc562e0cd127a21ed76c42585f2",
+          "matched/run/full-review/one-file/r2-offline-conversation": "c4c5459068e8133a79ce81576e8091aca5f82027d0455b941affd00189e3b24c",
+          "matched/run/full-review/three-file/r2-offline-conversation": "c25d6ae588da05e70b0bc907e8c3a61932eac9f1fe00277381ad4660fb6e45b5"
+        },
+        "binary_receipt_files": [],
+        "exit": 1,
+        "id": 17920617206,
+        "inner": "431f9269f5164eb7540acc3783388004049c9ce7b795778b1b917cd7a0ba2759",
+        "san": true,
+        "scenario": "full-review",
+        "sha": "4bbdc93172e502a233b9676190a5e4a08effb32f5385b214aa59d3fcddcd3b98",
+        "size": 9255204,
+        "source": "dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b"
+      }
+    },
+    {
+      "exit": 1,
+      "matched": false,
+      "inner": "431f9269f5164eb7540acc3783388004049c9ce7b795778b1b917cd7a0ba2759",
+      "layouts": {
+        "four-file": {
+          "status": "failed",
+          "counts": {
+            "ci_concept_reasoning": 81,
+            "ci_extended_assessment": 53,
+            "ci_extended_decision_v1": 1,
+            "ci_extended_deferred_v1": 0,
+            "ci_extended_delivery_source_v1": 0,
+            "ci_extended_result_v1": 0,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            1,
+            0,
+            0
+          ],
+          "state": 1,
+          "rows": 4230,
+          "records": 252,
+          "feedback": false,
+          "disputed": false,
+          "projection": {
+            "failure": "stopped split projection is not fully acknowledged",
+            "observed": {
+              "ack_digest": "ad348fa901c9eb4168b7080eddb44e9b250f8360b0437c201c544beef3d8d198",
+              "acknowledged": 9507,
+              "applied": 9507,
+              "applied_digest": "ad348fa901c9eb4168b7080eddb44e9b250f8360b0437c201c544beef3d8d198",
+              "head": 9508
+            }
+          },
+          "review_rejection": "assert state == 2 and owner_thread == thread and decision_note == reason == ADOPT and wait == 1",
+          "review_complete": null,
+          "failure": "Runtime condition failed (exit=None):"
+        },
+        "one-file": {
+          "status": "passed",
+          "counts": {
+            "ci_concept_reasoning": 82,
+            "ci_extended_assessment": 53,
+            "ci_extended_decision_v1": 1,
+            "ci_extended_deferred_v1": 0,
+            "ci_extended_delivery_source_v1": 53,
+            "ci_extended_result_v1": 1,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            2,
+            1,
+            53
+          ],
+          "state": 2,
+          "rows": 4232,
+          "records": 263,
+          "feedback": true,
+          "disputed": true,
+          "projection": null,
+          "review_rejection": null,
+          "review_complete": true,
+          "failure": null
+        },
+        "three-file": {
+          "status": "passed",
+          "counts": {
+            "ci_concept_reasoning": 82,
+            "ci_extended_assessment": 53,
+            "ci_extended_decision_v1": 1,
+            "ci_extended_deferred_v1": 0,
+            "ci_extended_delivery_source_v1": 53,
+            "ci_extended_result_v1": 1,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            2,
+            1,
+            53
+          ],
+          "state": 2,
+          "rows": 4232,
+          "records": 261,
+          "feedback": true,
+          "disputed": true,
+          "projection": null,
+          "review_rejection": null,
+          "review_complete": true,
+          "failure": null
+        }
+      }
+    }
+  ],
+  "full_timed_decision": [
+    {
+      "adoption_offer_ns": 915604044494,
+      "adoption_offer_ordinal": 251,
+      "decision_receipt": 81,
+      "decision_seal": "7018a353e4a1bc66bb2913b09b27ce511eeaf1605ce857d77a52066b9ab1617a",
+      "decision_state": 1,
+      "event": {
+        "digest": "1bb98724052d42302d6508f4c8e4e72442eeb78b95f492dcd75574e91cfd6543",
+        "entity": "ci_ref",
+        "generation": "93b6235120f474f59bcd1acf19053a16",
+        "native_event": 408,
+        "operation": "insert",
+        "owner": 2,
+        "reference": 459
+      },
+      "last_synthesis_offer_ns": 751770085826,
+      "original_exit": 1,
+      "projection": {
+        "ack_digest": "ad348fa901c9eb4168b7080eddb44e9b250f8360b0437c201c544beef3d8d198",
+        "acknowledged": 9507,
+        "applied": 9507,
+        "applied_digest": "ad348fa901c9eb4168b7080eddb44e9b250f8360b0437c201c544beef3d8d198",
+        "head": 9508
+      }
+    }
+  ],
+  "prior_offer_stages": [
+    {
+      "adoption": [
+        585422203771
+      ],
+      "case": "full-review",
+      "elapsed_between_ns": 88625069034,
+      "exit": 0,
+      "id": 17606848979,
+      "last_synthesis_ns": 496797134737,
+      "san": false,
+      "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6",
+      "synthesis": 27
+    },
+    {
+      "adoption": [],
+      "case": "full-review",
+      "elapsed_between_ns": null,
+      "exit": 1,
+      "id": 17609760162,
+      "last_synthesis_ns": 794053376768,
+      "san": true,
+      "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6",
+      "synthesis": 27
+    },
+    {
+      "adoption": [
+        784832233767
+      ],
+      "case": "deferred-review",
+      "elapsed_between_ns": 79408460770,
+      "exit": 0,
+      "id": 17609221013,
+      "last_synthesis_ns": 705423772997,
+      "san": false,
+      "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6",
+      "synthesis": 27
+    },
+    {
+      "adoption": [],
+      "case": "deferred-review",
+      "elapsed_between_ns": null,
+      "exit": 1,
+      "id": 17609152800,
+      "last_synthesis_ns": null,
+      "san": true,
+      "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6",
+      "synthesis": 0
+    }
+  ],
+  "full_stopped_recovery": {
+    "ordinary": {
+      "cut": {
+        "ack_digest": "c8d6adfd6373146f8fea8c3fe7af29a3c3a211056d20af3fa10ae3fb70a175bc",
+        "acknowledged": 9614,
+        "applied": 9614,
+        "applied_digest": "c8d6adfd6373146f8fea8c3fe7af29a3c3a211056d20af3fa10ae3fb70a175bc",
+        "current_rows_verified": true,
+        "head": 9614
+      },
+      "decision": [
+        81,
+        "7018a353e4a1bc66bb2913b09b27ce511eeaf1605ce857d77a52066b9ab1617a",
+        2
+      ],
+      "delivery_sources": 53,
+      "native": {
+        "rows": 4230,
+        "sha": "7706fc3db579f1f5324d6b1dcf6371b1f0c05d4ecf750083496c47342f57ca4a"
+      },
+      "result": [
+        1,
+        1
+      ]
+    },
+    "sanitizer": {
+      "cut": {
+        "ack_digest": "c8d6adfd6373146f8fea8c3fe7af29a3c3a211056d20af3fa10ae3fb70a175bc",
+        "acknowledged": 9614,
+        "applied": 9614,
+        "applied_digest": "c8d6adfd6373146f8fea8c3fe7af29a3c3a211056d20af3fa10ae3fb70a175bc",
+        "current_rows_verified": true,
+        "head": 9614
+      },
+      "decision": [
+        81,
+        "7018a353e4a1bc66bb2913b09b27ce511eeaf1605ce857d77a52066b9ab1617a",
+        2
+      ],
+      "delivery_sources": 53,
+      "native": {
+        "rows": 4230,
+        "sha": "7706fc3db579f1f5324d6b1dcf6371b1f0c05d4ecf750083496c47342f57ca4a"
+      },
+      "result": [
+        1,
+        1
+      ]
+    }
+  },
+  "deferred_ordinary": [
+    {
+      "compile": {
+        "builds": {
+          "compile-prepared-ordinary": {
+            "exit": 0,
+            "reported_binary": "12ce2cfcf4f63023806322f2f100c16361dfb28199474e59d1fc6cbe088d30ed"
+          },
+          "compile-prepared-san": {
+            "exit": 0,
+            "reported_binary": "01ddfa6152669b3cc652c83f626605829388a890f8b66086c61556b012469553"
+          },
+          "compile-single-ordinary": {
+            "exit": 0,
+            "reported_binary": "457a7da0c17e079275cd93ee905570fc6eff26695cb1be2e714ef49120047300"
+          },
+          "compile-single-san": {
+            "exit": 0,
+            "reported_binary": "6f51b6d74e766017a21072e6b76e6c7eb870fc1e846a6b0d01fba5ba4e72951b"
+          }
+        },
+        "id": 17921520454,
+        "inner": "f95ff3cba90560cd652b18f2a0a1de6a98f2911f631eecaca2b085da004e041d",
+        "sha": "0bec65c9127e6deec4664866397ef370aa6ca584412271f30ac55f9f1c5cf605",
+        "size": 713
+      },
+      "matrix": {
+        "binaries": {
+          "matched/run/common-6/r2-offline-conversation": "dcd3efed998b9017f6287991d39b2c4d4c536ed111a79dfaa1b1dac6cf87ffe3",
+          "matched/run/deferred-review/four-file/r2-offline-conversation": "21695e1f5f81a8245f159674259f13fe95cc983eddcf667a1fb36aa3550a93d0",
+          "matched/run/deferred-review/one-file/r2-offline-conversation": "295f2f7c49fbce54bf57b477ee076421da5cacb2775f3ac8dec1d9acc29b9aa9",
+          "matched/run/deferred-review/three-file/r2-offline-conversation": "c2b610c35e391941770aa8c75ae68eec9e6ac818fded5e1b44583bc22415ea9f"
+        },
+        "binary_receipt_files": [],
+        "exit": 0,
+        "id": 17921132140,
+        "inner": "e25b388f2c91f02f7dec82de1a71b95e11263f0037ce990303718613d94295dc",
+        "san": false,
+        "scenario": "deferred-review",
+        "sha": "355200795bb94065a7c92a40fb1c9d4c83be14caf71b047f642274ecebf46c3b",
+        "size": 5427106,
+        "source": "e0052a6e0cccf41eface22b6ee649829075214e8"
+      }
+    },
+    {
+      "exit": 0,
+      "matched": true,
+      "inner": "e25b388f2c91f02f7dec82de1a71b95e11263f0037ce990303718613d94295dc",
+      "layouts": {
+        "four-file": {
+          "status": "passed",
+          "counts": {
+            "ci_concept_reasoning": 137,
+            "ci_extended_assessment": 105,
+            "ci_extended_decision_v1": 1,
+            "ci_extended_deferred_v1": 1,
+            "ci_extended_delivery_source_v1": 53,
+            "ci_extended_result_v1": 1,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            2,
+            1,
+            53
+          ],
+          "state": 2,
+          "rows": 4232,
+          "records": 317,
+          "feedback": true,
+          "disputed": true,
+          "projection": {
+            "ack_digest": "59eb90c1d751c80d93100f6e95cecec0eeda82969b5d24093698d365263b1f42",
+            "acknowledged": 16471,
+            "applied": 16471,
+            "applied_digest": "59eb90c1d751c80d93100f6e95cecec0eeda82969b5d24093698d365263b1f42",
+            "current_rows_verified": true,
+            "head": 16471
+          },
+          "review_rejection": null,
+          "review_complete": true,
+          "failure": null
+        },
+        "one-file": {
+          "status": "passed",
+          "counts": {
+            "ci_concept_reasoning": 136,
+            "ci_extended_assessment": 105,
+            "ci_extended_decision_v1": 1,
+            "ci_extended_deferred_v1": 1,
+            "ci_extended_delivery_source_v1": 53,
+            "ci_extended_result_v1": 1,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            2,
+            1,
+            53
+          ],
+          "state": 2,
+          "rows": 4232,
+          "records": 318,
+          "feedback": true,
+          "disputed": true,
+          "projection": null,
+          "review_rejection": null,
+          "review_complete": true,
+          "failure": null
+        },
+        "three-file": {
+          "status": "passed",
+          "counts": {
+            "ci_concept_reasoning": 136,
+            "ci_extended_assessment": 105,
+            "ci_extended_decision_v1": 1,
+            "ci_extended_deferred_v1": 1,
+            "ci_extended_delivery_source_v1": 53,
+            "ci_extended_result_v1": 1,
+            "ci_extended_synthesis": 27
+          },
+          "actual": [
+            2,
+            1,
+            53
+          ],
+          "state": 2,
+          "rows": 4232,
+          "records": 317,
+          "feedback": true,
+          "disputed": true,
+          "projection": null,
+          "review_rejection": null,
+          "review_complete": true,
+          "failure": null
+        }
+      }
+    }
+  ],
+  "deferred_ordinary_witness": {
+    "artifact": 17921132140,
+    "disputed_event": 4274,
+    "exact_noncurrent_refusals": [
+      {
+        "adoption": 0,
+        "candidate": 0,
+        "cue": 0,
+        "cues": 17,
+        "line": 656,
+        "phase": 1,
+        "position": 0,
+        "rc": -1,
+        "state": 0,
+        "witness": {
+          "ack": "1814",
+          "applied": "1814",
+          "head": "1815",
+          "line": 655,
+          "phase": "before-native-read",
+          "rc": "-1",
+          "roles": "1"
+        }
+      },
+      {
+        "adoption": 0,
+        "candidate": 0,
+        "cue": 0,
+        "cues": 17,
+        "line": 739,
+        "phase": 1,
+        "position": 0,
+        "rc": -1,
+        "state": 0,
+        "witness": {
+          "ack": "1838",
+          "applied": "1838",
+          "head": "1839",
+          "line": 738,
+          "phase": "before-native-read",
+          "rc": "-1",
+          "roles": "1"
+        }
+      },
+      {
+        "adoption": 0,
+        "candidate": 0,
+        "cue": 0,
+        "cues": 17,
+        "line": 766,
+        "phase": 1,
+        "position": 0,
+        "rc": -1,
+        "state": 0,
+        "witness": {
+          "ack": "1853",
+          "applied": "1853",
+          "head": "1854",
+          "line": 765,
+          "phase": "before-native-read",
+          "rc": "-1",
+          "roles": "1"
+        }
+      },
+      {
+        "adoption": 0,
+        "candidate": 0,
+        "cue": 0,
+        "cues": 17,
+        "line": 793,
+        "phase": 1,
+        "position": 0,
+        "rc": -1,
+        "state": 0,
+        "witness": {
+          "ack": "1866",
+          "applied": "1866",
+          "head": "1867",
+          "line": 792,
+          "phase": "before-native-read",
+          "rc": "-1",
+          "roles": "1"
+        }
+      },
+      {
+        "adoption": 0,
+        "candidate": 0,
+        "cue": 0,
+        "cues": 17,
+        "line": 872,
+        "phase": 1,
+        "position": 0,
+        "rc": -1,
+        "state": 0,
+        "witness": {
+          "ack": "1881",
+          "applied": "1881",
+          "head": "1882",
+          "line": 871,
+          "phase": "before-native-read",
+          "rc": "-1",
+          "roles": "1"
+        }
+      }
+    ],
+    "feedback_event": 4273,
+    "refusals_with_witness": 5,
+    "successful_adoption_lookups": [
+      {
+        "adoption": 1,
+        "candidate": 1,
+        "cue": 71,
+        "cues": 20,
+        "line": 1482,
+        "phase": 1,
+        "position": 17,
+        "rc": 1,
+        "state": 1,
+        "witness": null
+      },
+      {
+        "adoption": 1,
+        "candidate": 1,
+        "cue": 4273,
+        "cues": 16,
+        "line": 1522,
+        "phase": 1,
+        "position": 1,
+        "rc": 1,
+        "state": 3,
+        "witness": null
+      }
+    ],
+    "total_lookup": 36
+  },
+  "original_v40_historical_frontier": {
+    "four-file": {
+      "acknowledged": 396,
+      "admitted_beyond_cursor": [],
+      "admitted_without_ack": [
+        [
+          425,
+          425
+        ]
+      ],
+      "admitted_without_ack_states": {
+        "1": 1
+      },
+      "before_or_at_cursor": 397,
+      "beyond_cursor": 3699,
+      "bound": 4130,
+      "cursor": 425,
+      "done": 0,
+      "durable_receipts_without_ack": [],
+      "gaps_before_or_at_cursor": [],
+      "history": {
+        "count": 4096,
+        "identity_sha256": "8feddff7d75686ad8cb2e21a79aa08cb8e67aa7688132598d859d8c5885e045c",
+        "semantic_sha256": "ef63c00f529385f5f049fd7c63eeb42ced9f793edf6aae6ff541a36521c17409"
+      },
+      "scan": 4,
+      "unadmitted_before_or_at_cursor": [],
+      "unadmitted_beyond_cursor": 3699
+    },
+    "one-file": {
+      "acknowledged": 469,
+      "admitted_beyond_cursor": [],
+      "admitted_without_ack": [
+        [
+          498,
+          579
+        ]
+      ],
+      "admitted_without_ack_states": {
+        "1": 82
+      },
+      "before_or_at_cursor": 551,
+      "beyond_cursor": 3545,
+      "bound": 4130,
+      "cursor": 579,
+      "done": 0,
+      "durable_receipts_without_ack": [],
+      "gaps_before_or_at_cursor": [],
+      "history": {
+        "count": 4096,
+        "identity_sha256": "8feddff7d75686ad8cb2e21a79aa08cb8e67aa7688132598d859d8c5885e045c",
+        "semantic_sha256": "ef63c00f529385f5f049fd7c63eeb42ced9f793edf6aae6ff541a36521c17409"
+      },
+      "scan": 4,
+      "unadmitted_before_or_at_cursor": [],
+      "unadmitted_beyond_cursor": 3545
+    },
+    "three-file": {
+      "acknowledged": 2580,
+      "admitted_beyond_cursor": [],
+      "admitted_without_ack": [],
+      "admitted_without_ack_states": {},
+      "before_or_at_cursor": 2580,
+      "beyond_cursor": 1516,
+      "bound": 4130,
+      "cursor": 2608,
+      "done": 0,
+      "durable_receipts_without_ack": [],
+      "gaps_before_or_at_cursor": [],
+      "history": {
+        "count": 4096,
+        "identity_sha256": "8feddff7d75686ad8cb2e21a79aa08cb8e67aa7688132598d859d8c5885e045c",
+        "semantic_sha256": "ef63c00f529385f5f049fd7c63eeb42ced9f793edf6aae6ff541a36521c17409"
+      },
+      "scan": 4,
+      "unadmitted_before_or_at_cursor": [],
+      "unadmitted_beyond_cursor": 1516
+    }
+  }
+}
