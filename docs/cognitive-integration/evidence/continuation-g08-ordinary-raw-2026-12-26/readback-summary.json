@@ -1,0 +1,260 @@
+{
+  "corrected_full_review": {
+    "source": "dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b",
+    "run": 51894265244,
+    "job": 160442619067,
+    "readback_run": 51965694150,
+    "readback_job": 160668816157,
+    "readback_artifact": 17918836253,
+    "verification": [
+      {
+        "compile": {
+          "builds": {
+            "compile-prepared-ordinary": {
+              "exit": 0,
+              "reported_binary": "c0e1ead26558872568a81f1227d6db0d8dc016cef23daa3b15c39665be16a4be"
+            },
+            "compile-prepared-san": {
+              "exit": 0,
+              "reported_binary": "02266a027deef817acdd862cfffbbabee33f60046e29490fe2641e6be38bba13"
+            },
+            "compile-single-ordinary": {
+              "exit": 0,
+              "reported_binary": "457a7da0c17e079275cd93ee905570fc6eff26695cb1be2e714ef49120047300"
+            },
+            "compile-single-san": {
+              "exit": 0,
+              "reported_binary": "6f51b6d74e766017a21072e6b76e6c7eb870fc1e846a6b0d01fba5ba4e72951b"
+            }
+          },
+          "id": 17891873200,
+          "inner": "c3b1a167d77f47e1885107417dd3039f9e78035cbbd68303adfa1e5565a22e42",
+          "sha": "85a13d95eb65ebadff2a748d1f30d2f75c0b84299d22f1edcc89dd7f58af798b",
+          "size": 705
+        },
+        "matrix": {
+          "binaries": {
+            "matched/run/common-6/r2-offline-conversation": "dcd3efed998b9017f6287991d39b2c4d4c536ed111a79dfaa1b1dac6cf87ffe3",
+            "matched/run/full-review/four-file/r2-offline-conversation": "56c5afc5e743a17f4af2765cb51b15a68be6c979149ea413f5e77d5c729cd28e",
+            "matched/run/full-review/one-file/r2-offline-conversation": "93c01f7759b8683365e7f31eef649c14b2f3fd746db3b9c5afa28a92af77df5e",
+            "matched/run/full-review/three-file/r2-offline-conversation": "5a0a73c78d5c25c6955ac93039307ed823c4901ccd33d8d27dd818c6f4dd2d6c"
+          },
+          "binary_receipt_files": [],
+          "exit": 0,
+          "id": 17892401875,
+          "inner": "569c53302f8a08740fc0de5e574736d7b3e342c7c4f43ebc15a21c0d18e96133",
+          "san": false,
+          "scenario": "full-review",
+          "sha": "850ef6311611da41b5d0e50919c0cfb293c31e6e6b9e790872471d3080dc28f6",
+          "size": 4902341,
+          "source": "dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b"
+        }
+      },
+      {
+        "exit": 0,
+        "matched": true,
+        "inner": "569c53302f8a08740fc0de5e574736d7b3e342c7c4f43ebc15a21c0d18e96133",
+        "layouts": {
+          "four-file": {
+            "status": "passed",
+            "counts": {
+              "ci_concept_reasoning": 82,
+              "ci_extended_assessment": 53,
+              "ci_extended_decision_v1": 1,
+              "ci_extended_deferred_v1": 0,
+              "ci_extended_delivery_source_v1": 53,
+              "ci_extended_result_v1": 1,
+              "ci_extended_synthesis": 27
+            },
+            "actual": [
+              2,
+              1,
+              53
+            ],
+            "state": 2,
+            "rows": 4232,
+            "records": 263,
+            "feedback": true,
+            "disputed": true,
+            "projection": {
+              "ack_digest": "dbcd0bbe13178f8831b271ffa16841668c13e3eb5ee920b7176144526256a70b",
+              "acknowledged": 10245,
+              "applied": 10245,
+              "applied_digest": "dbcd0bbe13178f8831b271ffa16841668c13e3eb5ee920b7176144526256a70b",
+              "current_rows_verified": true,
+              "head": 10245
+            },
+            "review_rejection": null,
+            "review_complete": true,
+            "failure": null
+          },
+          "one-file": {
+            "status": "passed",
+            "counts": {
+              "ci_concept_reasoning": 82,
+              "ci_extended_assessment": 53,
+              "ci_extended_decision_v1": 1,
+              "ci_extended_deferred_v1": 0,
+              "ci_extended_delivery_source_v1": 53,
+              "ci_extended_result_v1": 1,
+              "ci_extended_synthesis": 27
+            },
+            "actual": [
+              2,
+              1,
+              53
+            ],
+            "state": 2,
+            "rows": 4232,
+            "records": 264,
+            "feedback": true,
+            "disputed": true,
+            "projection": null,
+            "review_rejection": null,
+            "review_complete": true,
+            "failure": null
+          },
+          "three-file": {
+            "status": "passed",
+            "counts": {
+              "ci_concept_reasoning": 82,
+              "ci_extended_assessment": 53,
+              "ci_extended_decision_v1": 1,
+              "ci_extended_deferred_v1": 0,
+              "ci_extended_delivery_source_v1": 53,
+              "ci_extended_result_v1": 1,
+              "ci_extended_synthesis": 27
+            },
+            "actual": [
+              2,
+              1,
+              53
+            ],
+            "state": 2,
+            "rows": 4232,
+            "records": 263,
+            "feedback": true,
+            "disputed": true,
+            "projection": null,
+            "review_rejection": null,
+            "review_complete": true,
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  "deferred_stopped_group": {
+    "run": 51966017321,
+    "job": 160669838307,
+    "verification": {
+      "artifact": 17890880609,
+      "candidate": 1,
+      "cut": {
+        "ack_digest": "5122cf4ac5eddcd444a05a707746f307f5c1c4d663d7f9c78ed51ce3ff43a845",
+        "acknowledged": 16150,
+        "applied": 16150,
+        "applied_digest": "5122cf4ac5eddcd444a05a707746f307f5c1c4d663d7f9c78ed51ce3ff43a845",
+        "current_rows_verified": false,
+        "head": 16151
+      },
+      "envelope_sha256": "20192a124a368d754e9dcbfa2820edbe1b96cdfdab750a355dadaf8b207ec514",
+      "generation": "e5ed8e10a454359850466daf088f8c2f",
+      "native": {
+        "conversation_sha256": "f69ee2fe77384a72e21de468f5257990228a0f56b8ae6fe350b740f7fe30c84e",
+        "event_type": "conversation_turn"
+      },
+      "native_event": 839,
+      "original_exit": 1,
+      "original_phase_1_foreground_lookups": 33,
+      "owner": 2,
+      "reference": 890,
+      "sequence": 16151,
+      "source_fk_dependents": {
+        "ci_episode.anchor_ref": 1,
+        "ci_member.ref_id": 1
+      },
+      "target_fk_dependents": {}
+    },
+    "artifacts": [
+      {
+        "id": 17919171945,
+        "name": "original-deferred-group-provenance",
+        "digest": "sha256:bec48c15b4993ef19b7835ba4f614c2fd1622404a9e926dae84513cc0dcc18b0",
+        "size_in_bytes": 629
+      }
+    ]
+  },
+  "historical_lookup_readback": [
+    {
+      "adoption_lookup": [
+        [
+          1477,
+          "[R2 Cognitive] Foreground relation lookup cues=20 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=4/4 cue=71 position=17."
+        ],
+        [
+          1513,
+          "[R2 Cognitive] Foreground relation lookup cues=16 rc=1 candidate=1 adoption=1 state=3 extended=1 fresh=4/4 cue=4273 position=1."
+        ]
+      ],
+      "artifact": 17609221013,
+      "exit": 0,
+      "feedback_log": [
+        1488
+      ],
+      "inner": "a0945c6175c9eaa0f4c8569ceca2259cb68c3e4718c1f1d7455daf1a10c1ad37",
+      "raw": "fd2a36f00e7980e7d6f85560a49917dbd2f6d4bd99df198d35d33fa39e4b938f",
+      "scenario": "deferred-review",
+      "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6",
+      "status_counts": {
+        "0": 28,
+        "1": 2,
+        "-1": 4
+      },
+      "transport_records": 319
+    },
+    {
+      "adoption_lookup": [],
+      "artifact": 17609152800,
+      "exit": 1,
+      "feedback_log": [],
+      "inner": "af65cfd3e9728a2007375411049ae5c7ee170f238a0efa02fa984a7d4c9a217b",
+      "raw": "44f52fcc4e4ebbd18042d3c11c69d26a24e67d6734c65f718161c79394ee5e26",
+      "scenario": "deferred-review",
+      "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6",
+      "status_counts": {
+        "0": 32
+      },
+      "transport_records": 275
+    },
+    {
+      "adoption_lookup": [],
+      "artifact": 17609760162,
+      "exit": 1,
+      "feedback_log": [],
+      "inner": "25a0d40db569131010c58726dd39d00e3e2b1954b44353a11da6e53d4a9f0597",
+      "raw": "3145ee793e16485cefa63cc773749ec33fbdc3e6ae0b94316c37e48947647a39",
+      "scenario": "full-review",
+      "source": "3d7554817ba6e0b8b1e95cd745fb303c038711b6",
+      "status_counts": {
+        "0": 30,
+        "-1": 2
+      },
+      "transport_records": 251
+    }
+  ],
+  "pending_at_record": {
+    "deferred_ordinary": [
+      51965860097,
+      160669343561
+    ],
+    "full_leak_enabled": [
+      51965857872,
+      160669336848
+    ],
+    "deferred_leak_enabled": [
+      51965939358,
+      160669591495
+    ]
+  }
+}
