@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
+      fail-fast: false
       matrix:
         mode: [ordinary, san]
     steps:
@@ -18,6 +19,10 @@ jobs:
         with:
           ref: a72492f133f99255b5b9df787f64893957a266eb
           persist-credentials: false
+      - name: Install original native projection dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libjson-c-dev libsqlite3-dev libssl-dev
       - name: Compile the original ownership and current-cut functions
         shell: bash
         env:
@@ -83,7 +88,7 @@ jobs:
           if [[ "$MODE" == san ]]; then
             flags=(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
           fi
-          cc -std=c11 -O1 -Wall -Wextra -Werror "${flags[@]}" -I .              "$RUNNER_TEMP/foreground-cut.c" -lsqlite3 -lcrypto -o "$RUNNER_TEMP/foreground-cut"
+          cc -std=c11 -O1 -Wall -Wextra -Werror "${flags[@]}" -I .              "$RUNNER_TEMP/foreground-cut.c" -lsqlite3 -ljson-c -lcrypto -o "$RUNNER_TEMP/foreground-cut"
           sha256sum "$RUNNER_TEMP/foreground-cut" > "$RUNNER_TEMP/foreground-cut.sha256"
       - name: Reproduce the gate on a fresh copy of the original stopped deferred layout
         shell: bash
