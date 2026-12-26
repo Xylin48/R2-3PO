@@ -417,12 +417,27 @@ static inline int r2_ci_prepared_cut_roles_snapshot_tx(sqlite3 *source,sqlite3 *
 }
 static inline int r2_ci_prepared_cut_same_cursor(const R2CIPreparedCursor *a,const R2CIPreparedCursor *b)
 {return a->after==b->after && !memcmp(a->digest,b->digest,32);}
+#ifdef R2_TEST_PREPARED_LAYOUT
+/* Test-only witness filled from the owner's already pinned snapshots. */
+typedef struct {
+    int roles_verified;
+    int64_t source_ack, target_applied, source_head;
+} R2CIPreparedForegroundCutWitness;
+static _Thread_local R2CIPreparedForegroundCutWitness *r2_ci_foreground_cut_witness;
+#endif
+
 static inline int r2_ci_prepared_cut_proof_snapshot_tx(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *out)
 {
     R2CIPreparedCutProof p={0};
-    if(r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&p) || p.cursor.after!=p.head ||
-        !r2_ci_prepared_cut_same_cursor(&p.cursor,&p.target_cursor)) return -1;
+    if(r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&p)) return -1;
+#ifdef R2_TEST_PREPARED_LAYOUT
+    if(r2_ci_foreground_cut_witness)
+        *r2_ci_foreground_cut_witness=(R2CIPreparedForegroundCutWitness){
+            .roles_verified=1,.source_ack=p.cursor.after,
+            .target_applied=p.target_cursor.after,.source_head=p.head};
+#endif
+    if(p.cursor.after!=p.head || !r2_ci_prepared_cut_same_cursor(&p.cursor,&p.target_cursor)) return -1;
     *out=p;return 0;
 }
 /* A pending or applied group may belong to an earlier prefix of the
