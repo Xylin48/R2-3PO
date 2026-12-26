@@ -24,6 +24,12 @@ jobs:
           want = bytes.fromhex("653fc585a7c689356ea31e4348e93f7d01e8480866c201a19b14dc116cf053c5")
           seal = bytes.fromhex("bc832020ba74280531396bfbf663edd0435f0eaf791acccca7ee18684a35341a")
           
+          def cursor_checksum(identity, position, cursor):
+              chunks = (b"R2CI-stage-v1", identity)
+              framed = b"".join(len(chunk).to_bytes(8,"big") + chunk for chunk in chunks)
+              framed += position.to_bytes(8,"big") + len(cursor).to_bytes(8,"big") + cursor
+              return hashlib.sha256(framed).digest()
+          
           def read_owner(file, prefix):
               with closing(sqlite3.connect(file.as_uri()+"?mode=ro", uri=True)) as db:
                   db.execute("BEGIN")
@@ -39,7 +45,9 @@ jobs:
                   assert [row[4] for row in frames if row[1]==1] == list(range(19,72))
                   assert [row[5] for row in frames if row[1]==2] == [*range(2,53,2),53]
                   verified, = db.execute(f"SELECT position,cursor,checksum,verified FROM {prefix}ci_extended_verify_v1 WHERE manifest=?", (want,)).fetchall()
-                  assert verified == (*manifest[1:4], 1)
+                  assert verified[:2] == manifest[1:3] and verified[3] == 1
+                  assert manifest[3] == cursor_checksum(want, manifest[1], manifest[2])
+                  assert verified[2] == cursor_checksum(seal, verified[0], verified[1])
                   (epoch,), = db.execute(f"SELECT serial FROM {prefix}ci_extended_stage_epoch_v1 WHERE manifest=?", (want,)).fetchall()
                   assert epoch > 0
                   audit = None
