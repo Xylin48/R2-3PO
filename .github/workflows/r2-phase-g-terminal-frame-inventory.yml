@@ -1,0 +1,85 @@
+name: R2 G08 Exact Terminal Stage Extent
+on:
+  push:
+    branches: [phase-g/evidence-deferred-stage-extent-2026-12-26]
+permissions:
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare independent workspace and knowledge frame extents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17934329457/zip" > ordinary.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17934519029/zip" > leak.zip
+          python3 -B - <<'PY'
+          import collections, hashlib, io, json, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+          
+          want = bytes.fromhex("653fc585a7c689356ea31e4348e93f7d01e8480866c201a19b14dc116cf053c5")
+          seal = bytes.fromhex("bc832020ba74280531396bfbf663edd0435f0eaf791acccca7ee18684a35341a")
+          
+          def read_owner(file, prefix):
+              with closing(sqlite3.connect(file.as_uri()+"?mode=ro", uri=True)) as db:
+                  db.execute("BEGIN")
+                  assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                  assert not db.execute("PRAGMA foreign_key_check").fetchall()
+                  manifest, = db.execute(f"SELECT header,position,cursor,checksum,seal FROM {prefix}ci_extended_manifest_v1 WHERE id=?", (want,)).fetchall()
+                  assert manifest[1] == 80 and manifest[-1] == seal
+                  frames = db.execute(f"SELECT position,kind,generation,owner,native_id,page_end,payload "
+                                      f"FROM {prefix}ci_extended_frame_v1 WHERE manifest=? ORDER BY position", (want,)).fetchall()
+                  assert [row[0] for row in frames] == list(range(1,81))
+                  counts = collections.Counter(row[1] for row in frames)
+                  assert counts == {1:53, 2:27}
+                  assert [row[4] for row in frames if row[1]==1] == list(range(19,72))
+                  assert [row[5] for row in frames if row[1]==2] == [*range(2,53,2),53]
+                  verified, = db.execute(f"SELECT position,cursor,checksum,verified FROM {prefix}ci_extended_verify_v1 WHERE manifest=?", (want,)).fetchall()
+                  assert verified == (*manifest[1:4], 1)
+                  (epoch,), = db.execute(f"SELECT serial FROM {prefix}ci_extended_stage_epoch_v1 WHERE manifest=?", (want,)).fetchall()
+                  assert epoch > 0
+                  audit = None
+                  if file.name == "cognitive-workspace.db":
+                      audit, = db.execute("SELECT catalog_after,visited,assessed,through_count,length(progress) "
+                                          "FROM ci_extended_audit_cursor").fetchall()
+                      assert audit[2:] == (53,53,32)
+                  return manifest, frames, verified, epoch, audit
+          
+          results = {}
+          shared = None
+          for mode, digest in (
+              ("ordinary", "9444976a623189e4a3523a681cca9ab67f1d69f2722f736edb33dcc16851301f"),
+              ("leak", "0539ba687a918a01562d8a6dcce748e8ce1874ecec78c612fe9fd4ff72ccc9dc")):
+              raw = Path(mode+".zip").read_bytes()
+              assert hashlib.sha256(raw).hexdigest() == digest
+              with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                  assert archive.testzip() is None and archive.namelist() == ["replay.tgz"]
+                  packed = archive.read("replay.tgz")
+              root = Path(mode).resolve()
+              with tarfile.open(fileobj=io.BytesIO(packed)) as archive:
+                  archive.extractall(root, filter="data")
+              ws = root / "continuation/workspace"
+              work = read_owner(ws / "cognitive-workspace.db", "")
+              knowledge = read_owner(ws / "cognitive-prepared/knowledge.db", "")
+              assert work[:3] == knowledge[:3]
+              if shared is None:
+                  shared = work[:3]
+              else:
+                  assert work[:3] == shared
+              result = {"outer_sha256": digest,"inner_sha256":hashlib.sha256(packed).hexdigest(),
+                        "manifest":want.hex(),"seal":seal.hex(),"frames":len(work[1]),"verified_prefix":work[2][0],
+                        "work_stage_epoch":work[3],"knowledge_stage_epoch":knowledge[3],"work_audit":work[4],
+                        "frame_content_matched_across_work_knowledge_and_builds":True}
+              results[mode] = result
+              print(json.dumps({"mode":mode,**result}))
+          Path("terminal-frame-inventory.json").write_text(json.dumps(results,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-terminal-frame-inventory
+          path: ${{ runner.temp }}/terminal-frame-inventory.json
+          if-no-files-found: error
