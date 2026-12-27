@@ -1,3 +1,11 @@
+# R2-3PO Phase G — combined owner guard regression and active originals
+
+2026-12-27 New York. Verified development parent `5b86670e2bc1c2bf5a541ff2a574284ece6ece6f`. Follow the exact current runnable scope at the top of the complete preceding handoff below.
+
+The four-header combination passed prepared open 50/50, stopped/restarted open history 30/30, original transfer/replay 666/666, ordinary native extended delivery 22/22 and local ASan/UBSan native extended delivery 22/22. The additional prepared build WAIT regression independently runs the original actual pending, replay and nonzero pending states in DELETE and WAL, preserves logical rows and manifest/seal output, and returns a fully clean owner. All 56 open cases including the six new WAIT checks and all 30 history checks passed. Exact two suites, owner trace sources and previous deferred stopped artifact ZIPs are retained at `2d74299f3099ad977eb076a0083251be49f8f715`. The separate projection ACK port `5e438f36c70ee302065ee6bb2bdf84050f9849fd` passed exact original delivery 68/68 in ordinary and local ASan/UBSan. Exact surviving ACK workshop cases include target FK refusal and recovery. New unmodified domain counts remain scripted 40/42, matched 36/42 and formal 9/11. At 16:40 New York, original full and deferred jobs 161337654730 and 161337666320, their independent readers 161337998167 and 161337998358, V40 projection jobs 161337325035 and 161337325315 and their independent reader 161338269941 were running.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — measured extended owners and corrected original runs
 
 2026-12-27 New York. Verified parent `5a7829b4465aeeb7f46530408ad9bef1170e1218`. Continue the live development branch.
