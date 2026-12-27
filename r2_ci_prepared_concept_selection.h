@@ -255,11 +255,10 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_check(R2CIPrepa
     if(out) *out=(R2CIConceptReview){0};
     if(!quota || !s || !r2_ci_prepared_concept_bound(p,&s->refresh) ||
         (finish && (!out || s->refresh.next!=s->refresh.sources.count))) return R2_CI_PREPARED_CONCEPT_ERROR;
-    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
-    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut;
     R2CIPreparedSelectionCheck c={.p=p,.quota=quota,.selection=s,.status=R2_CI_PREPARED_CONCEPT_ERROR,.finish=finish};
-    int n=r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_selection_check_read,&c);
+    int n=r2_ci_prepared_read_open_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_selection_check_read,&c);
     if(n==-2 || c.cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
+    if(n==R2_CI_PREPARED_READ_PENDING) return R2_CI_PREPARED_CONCEPT_PENDING;
     if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(!n && finish) *out=c.review;
     return c.status;

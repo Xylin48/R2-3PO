@@ -1,6 +1,82 @@
 #define _GNU_SOURCE
 #include <stdlib.h>
-#include "r2_ci_prepared_open.h"
+#include "r2_ci_prepared_read.h"
+#include "r2_ci_test_rollback.h"
+
+typedef struct {
+    int calls,reservations,retry,deny;
+} ScopedProbe;
+
+static int count_reservation(unsigned type,void *context,void *stmt,void *unused)
+{
+    (void)unused;
+    ScopedProbe *probe=context;
+    if(type==SQLITE_TRACE_STMT && !strcmp(sqlite3_sql(stmt),"BEGIN IMMEDIATE;")) probe->reservations++;
+    return 0;
+}
+
+static int probe_read(sqlite3 *db,void *context,const R2CIPreparedKnowledgeReadCut *cut)
+{
+    ScopedProbe *probe=context;
+    probe->calls++;
+    if(!r2_ci_prepared_knowledge_read_bound(db,cut)) return -1;
+    if(probe->deny && sqlite3_exec(db,"ROLLBACK;",NULL,NULL,NULL)!=SQLITE_AUTH) return -1;
+    return probe->retry;
+}
+
+static int check_scoped(R2CIPreparedConnections *p)
+{
+    sqlite3 *source=p->episodic,*target=p->knowledge;
+    ScopedProbe probe={0};
+    if(sqlite3_trace_v2(source,SQLITE_TRACE_STMT,count_reservation,&probe)!=SQLITE_OK) return -1;
+    int current=p->state==R2_CI_PREPARED_OPEN_CURRENT;
+    int expected=current?0:R2_CI_PREPARED_READ_PENDING;
+    for(int warm=0;warm<=1;warm++) {
+        if(!warm) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+        probe=(ScopedProbe){0};
+        if(r2_ci_prepared_connections_state(p)!=p->state) return -1;
+        if(current && r2_ci_prepared_read_current_scoped(source,target,&p->manifest,&p->cut_proof,probe_read,&probe)) return -1;
+        if(probe.reservations!=(current?2:1) || probe.calls!=current) return -1;
+        if(!warm) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+        probe=(ScopedProbe){0};
+        if(r2_ci_prepared_read_open_scoped(source,target,&p->manifest,&p->cut_proof,probe_read,&probe)!=expected ||
+            probe.reservations!=1 || probe.calls!=current ||
+            !sqlite3_get_autocommit(source) || !sqlite3_get_autocommit(target)) return -1;
+    }
+    if(current) {
+        probe=(ScopedProbe){.retry=1};
+        if(r2_ci_prepared_read_open_scoped(source,target,&p->manifest,&p->cut_proof,probe_read,&probe)!=1 ||
+            probe.calls!=1) return -1;
+        probe=(ScopedProbe){.deny=1};
+        if(r2_ci_prepared_read_open_scoped(source,target,&p->manifest,&p->cut_proof,probe_read,&probe)!=-1 ||
+            probe.calls!=1 || p->cut_proof.valid || !sqlite3_get_autocommit(target)) return -1;
+    } else {
+        R2CITestRollbackFault fault={0};
+        probe=(ScopedProbe){0};
+        if(r2_ci_test_rollback_install(target,&fault,1)) return -1;
+        int rc=r2_ci_prepared_read_open_scoped(source,target,&p->manifest,&p->cut_proof,probe_read,&probe);
+        if(r2_ci_test_rollback_release(target,&fault) || rc!=-2 || probe.calls ||
+            p->cut_proof.valid || !sqlite3_get_autocommit(source)) return -1;
+    }
+    R2CIPreparedManifest wrong=p->manifest;
+    wrong.token[R2_CI_PREPARED_JOURNAL_TOKEN][0]^=1;
+    probe=(ScopedProbe){0};
+    if(r2_ci_prepared_read_open_scoped(source,target,&wrong,&p->cut_proof,probe_read,&probe)!=-1 ||
+        probe.calls || p->cut_proof.valid) return -1;
+    if(r2_ci_prepared_connections_state(p)!=p->state) return -1;
+    int cached=p->cut_proof.valid;
+    sqlite3 *other=NULL;
+    if(sqlite3_open(sqlite3_db_filename(source,"main"),&other)!=SQLITE_OK ||
+        sqlite3_exec(other,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK ||
+        sqlite3_busy_timeout(source,0)!=SQLITE_OK) return -1;
+    probe=(ScopedProbe){0};
+    int busy=r2_ci_prepared_read_open_scoped(source,target,&p->manifest,&p->cut_proof,probe_read,&probe);
+    if(sqlite3_close(other)!=SQLITE_OK || sqlite3_busy_timeout(source,2000)!=SQLITE_OK ||
+        busy!=-1 || probe.calls || p->cut_proof.valid!=cached ||
+        !sqlite3_get_autocommit(source) || !sqlite3_get_autocommit(target)) return -1;
+    return sqlite3_trace_v2(source,0,NULL,NULL)==SQLITE_OK?0:-1;
+}
+
 static int guard_fixture(void)
 {
     sqlite3 *db=NULL;
@@ -39,6 +115,7 @@ int main(int argc,char **argv)
             !sqlite3_get_autocommit(p.episodic) || !sqlite3_get_autocommit(p.knowledge) ||
             r2_ci_prepared_connections_open(&p,paths,native,&m,witness,quota)!=-1) return 2;
         result=p.state;
+        if(check_scoped(&p)) return 2;
     } else if(p.opened || p.work || p.queue || p.episodic || p.knowledge || p.locks.count) return 2;
     if(!rc) {
         sqlite3_stmt *st=NULL;
