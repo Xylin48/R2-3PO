@@ -16,13 +16,13 @@ jobs:
         include:
           - scenario: full-review
             mode: san
-            run: 52174330845
-            job: 161336623799
+            run: 52174652805
+            job: 161337654730
             source: f1c484e599cc0ecd312db2026e3d40c6627a2fa9
           - scenario: deferred-review
             mode: san
-            run: 52174329540
-            job: 161336619063
+            run: 52174656502
+            job: 161337666320
             source: fac5bc9a55024bba014a1bd46404b617831bee88
     steps:
       - uses: actions/checkout@v5
@@ -79,7 +79,7 @@ jobs:
           matrix=$(jq -r --arg name "matched-$SCENARIO-$MODE" '.artifacts[] | select(.name == $name) | .id' artifacts.json)
           compile=$(jq -r --arg name "strict-audit-snapshot-compile-$SCENARIO-$MODE" '.artifacts[] | select(.name == $name) | .id' artifacts.json)
           if [[ -z "$matrix" || -z "$compile" ]]; then
-            gh run view "$ORIGINAL_RUN" --job "$ORIGINAL_JOB" --log > original-job.log || true
+            gh run view "$ORIGINAL_RUN" --repo "$GITHUB_REPOSITORY" --job "$ORIGINAL_JOB" --log > original-job.log || true
             printf 'Original job %s terminated without both expected archives.\n' "$ORIGINAL_JOB"
             exit 1
           fi
@@ -167,7 +167,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/phase-g/evidence-g08-extended-reuse-matrices"
           source="$RUNNER_TEMP/readback-archives"
-          target=docs/cognitive-integration/evidence/continuation-g08-extended-reuse-matrices/raw
+          target=docs/cognitive-integration/evidence/continuation-g08-extended-reuse-matrices/raw-corrected
           test ! -e "$target"
           test -d "$source"
           mkdir -p "$target"
