@@ -14,6 +14,7 @@ typedef struct {
 
 typedef struct {
     R2PreparedAdmissionLane lane[32];
+    R2CITestMaintenanceTiming maintenance[R2_CI_TEST_MAINT_COUNT];
     uint64_t historical_checkpoints, historical_jobs, historical_gaps;
     uint64_t recent_jobs, recent_existing_ack, maintenance_ack;
     uint64_t projection_applied, projection_ack;
@@ -365,8 +366,16 @@ static void r2_prepared_admission_observe(R2PreparedAdmissionTrace *trace,
             if(!trace->first_history_ns) trace->first_history_ns=before;
             trace->last_history_ns=after;
         }
-        if(report->recurrent.step.lane==R2_CI_RECURRENT_MAINTENANCE)
+        if(report->recurrent.step.lane==R2_CI_RECURRENT_MAINTENANCE) {
             trace->maintenance_ack+=report->recurrent.step.page.maintenance.acknowledged;
+            for(unsigned i=0;i<R2_CI_TEST_MAINT_COUNT;i++) {
+                const R2CITestMaintenanceTiming *sample=&report->recurrent.maintenance_timing[i];
+                R2CITestMaintenanceTiming *total=&trace->maintenance[i];
+                total->visits+=sample->visits;
+                total->ns+=sample->ns;
+                if(total->max_ns<sample->max_ns) total->max_ns=sample->max_ns;
+            }
+        }
     }
     if(report->lane==R2_CI_PREPARED_SCHED_RECENT) {
         trace->recent_jobs+=report->source.recent_offered;
@@ -386,6 +395,11 @@ static void r2_prepared_admission_emit(const R2PreparedAdmissionTrace *trace)
         " first_history_ns=%" PRIu64 " last_history_ns=%" PRIu64 "\n",
         trace->historical_checkpoints,trace->historical_jobs,trace->historical_gaps,trace->recent_jobs,
         trace->recent_existing_ack,trace->maintenance_ack,trace->projection_applied,trace->projection_ack,first,last);
+    for(unsigned i=0;i<R2_CI_TEST_MAINT_COUNT;i++) {
+        const R2CITestMaintenanceTiming *part=&trace->maintenance[i];
+        fprintf(stderr,"[R2 Admission Maintenance] part=%u visits=%" PRIu64
+            " dispatch_ns=%" PRIu64 " max_ns=%" PRIu64 "\n",i,part->visits,part->ns,part->max_ns);
+    }
     for(unsigned i=0;i<sizeof(trace->lane)/sizeof(trace->lane[0]);i++) {
         const R2PreparedAdmissionLane *lane=&trace->lane[i];
         if(lane->visits)

@@ -6,6 +6,27 @@
 #include "r2_ci_prepared_concept_selection.h"
 #include "r2_ci_prepared_consolidation_lane.h"
 #include "r2_ci_prepared_workspace_delivery.h"
+#ifdef R2_TEST_PREPARED_LAYOUT
+#include <time.h>
+typedef enum {
+    R2_CI_TEST_MAINT_PROBE,R2_CI_TEST_MAINT_DELIVERY,R2_CI_TEST_MAINT_CONSOLIDATION,R2_CI_TEST_MAINT_COUNT
+} R2CITestMaintenancePart;
+typedef struct {uint64_t visits,ns,max_ns;} R2CITestMaintenanceTiming;
+static inline uint64_t r2_ci_test_maintenance_clock(void)
+{
+    struct timespec time;
+    if(clock_gettime(CLOCK_MONOTONIC,&time)) return 0;
+    return (uint64_t)time.tv_sec*UINT64_C(1000000000)+(uint64_t)time.tv_nsec;
+}
+static inline void r2_ci_test_maintenance_sample(R2CITestMaintenanceTiming *part,uint64_t before)
+{
+    uint64_t after=r2_ci_test_maintenance_clock();
+    if(!before || after<before) return;
+    uint64_t elapsed=after-before;
+    part->visits++;part->ns+=elapsed;
+    if(elapsed>part->max_ns) part->max_ns=elapsed;
+}
+#endif
 
 /* Detached cooperative owner. No thread, native provisioning, physical
  * layout selection, automatic model invocation, or host activation.
@@ -39,6 +60,9 @@ typedef struct {
     int64_t selected_thread;
     int recovered_projection,maintenance_projection_wait,projection_only;
     size_t maintenance_claims;
+#ifdef R2_TEST_PREPARED_LAYOUT
+    R2CITestMaintenanceTiming maintenance_timing[R2_CI_TEST_MAINT_COUNT];
+#endif
 } R2CIPreparedRecurrentReport;
 
 static inline int r2_ci_prepared_recurrent_bound(R2CIPreparedConnections *p,const R2CIPreparedRecurrent *s)
@@ -137,7 +161,13 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance_budget
         if(yield && yield(yield_ctx)) {t->yielded=1;break;}
         if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         /* A preceding unit can have published canonical changes. */
+#ifdef R2_TEST_PREPARED_LAYOUT
+        uint64_t profile_start=r2_ci_test_maintenance_clock();
+#endif
         R2CIPreparedOpenState cut=r2_ci_prepared_connections_state(p);
+#ifdef R2_TEST_PREPARED_LAYOUT
+        r2_ci_test_maintenance_sample(&out->maintenance_timing[R2_CI_TEST_MAINT_PROBE],profile_start);
+#endif
         if(cut==R2_CI_PREPARED_OPEN_INVALID) {
             if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
             t->blocked|=R2_CI_LANE_DELIVERY|R2_CI_LANE_CONSOLIDATION;break;
@@ -146,8 +176,14 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance_budget
         unsigned lane=c->next_lane;
         if(stopped&lane) lane=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
         unsigned next=lane==R2_CI_LANE_DELIVERY?R2_CI_LANE_CONSOLIDATION:R2_CI_LANE_DELIVERY;
+#ifdef R2_TEST_PREPARED_LAYOUT
+        profile_start=r2_ci_test_maintenance_clock();
+#endif
         if(lane==R2_CI_LANE_DELIVERY) {
             R2CIPreparedWorkStatus n=r2_ci_prepared_workspace_delivery_step(p,s->quota,&out->delivery);
+#ifdef R2_TEST_PREPARED_LAYOUT
+            r2_ci_test_maintenance_sample(&out->maintenance_timing[R2_CI_TEST_MAINT_DELIVERY],profile_start);
+#endif
             t->attempted++;
             if(n==R2_CI_PREPARED_WORK_RECOVERY_REQUIRED || !r2_ci_prepared_aux_connections(p)) {
                 c->next_lane=lane;return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
@@ -158,6 +194,9 @@ static inline R2CIPreparedTickStatus r2_ci_prepared_recurrent_maintenance_budget
             else {t->blocked|=lane;t->delivery_fault=out->delivery.fault;}
         } else {
             R2CIPreparedJobStatus n=r2_ci_prepared_consolidation_step(p,c,s->quota,read,native,yield,yield_ctx,&out->consolidation);
+#ifdef R2_TEST_PREPARED_LAYOUT
+            r2_ci_test_maintenance_sample(&out->maintenance_timing[R2_CI_TEST_MAINT_CONSOLIDATION],profile_start);
+#endif
             R2CIPreparedConsolidationReport *v=&out->consolidation;
             if(!r2_ci_prepared_aux_connections(p)) {
                 c->next_lane=lane;return R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
