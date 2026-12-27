@@ -1,3 +1,11 @@
+# R2-3PO Phase G — full opportunity replay is running
+
+2026-12-26 New York. Active development parent `afd3cd294383baa32c2715dc31c927a237b7a40a`. The staged full detached leak-enabled replay was launched once on `phase-g/experiment-deferred-opportunity-full` from `a732aceb05c14c4793422a1c8e2bcd083813fa7b`. Exact replay run 52040270480/job 160907119212. Branch creation dispatched it, so no launch commit or duplicate job. Allowance endpoint was unavailable and the user's go-ahead was treated as authorization for this staged run. It is the existing original-cut opportunity diagnostic at context8192 and four-second model interval, not the original G08 timed matrix or new gate credit.
+
+Independent timing and native verifier `1661af406bfe0619520e3e8ce4f999800967a93e` on `phase-g/evidence-full-deferred-opportunity`, run 52040409396/job 160907560106. It waits for archive `full-deferred-opportunity-leak`, verifies exact input/ZIP/native preservation and delivered receipts, and partitions measured scheduler activity between rotation and other gaps. It retains the raw verified ZIP on its isolated branch. Both jobs executing at this checkpoint. Retrieve terminal artifacts and exact source/receipts before any interpretation or new candidate work. No repeated smoke run or full replay. All prior evidence remains below verbatim.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — verified bounded probe and prepared full replay
 
 2026-12-26 local. Continue R2-3PO Phase G on `phase-g/migration-resource-evaluation-2026-12-13`. Verified entry `e031ef316e92f1ed92dec26f1cb08b71e1a3a047`. This is the bounded workload requested with 28% allowance. No full replay was launched. The complete previous handoff follows verbatim.
