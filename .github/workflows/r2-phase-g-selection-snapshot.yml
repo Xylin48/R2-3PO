@@ -1,0 +1,79 @@
+name: Phase G selection snapshot regression
+on:
+  push:
+    branches: [phase-g/experiment-selection-current-snapshot]
+    paths: [.github/workflows/r2-phase-g-selection-snapshot.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  detached:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ordinary, leak]
+    env:
+      MODE: ${{ matrix.mode }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 466a06df6b32663f76ad593950d405a579d68b9e
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Build and run detached owners
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/selection-snapshot"
+          mkdir "$out"
+          exec > >(tee "$out/run.log") 2>&1
+          trap 'rc=$?; echo "$rc" > "$out/exit-status"' EXIT
+          git rev-parse HEAD > "$out/revision"
+          test "$(cat "$out/revision")" = 466a06df6b32663f76ad593950d405a579d68b9e
+          git hash-object r2_ci_prepared_open.h r2_ci_prepared_read.h r2_ci_prepared_concept_selection.h tests/cognitive_prepared_open_runtime.c > "$out/blobs"
+          diff -u <(printf '%s\n' 92176227b1f2a6c59ce11ec6cf5e5174406ba9bb f38760b670dbf6f5751584fa66aaf09d2cad34ad 0791ebe004540c2daa7b399fc98a9a4d2d39eeb9 cd008db15294392d49d8ea2ba11f4750ea9a2e74) "$out/blobs"
+          flags=(-std=c11 -Wall -Wextra -Werror -g -O0 -UNDEBUG -I.)
+          if [[ "$MODE" == leak ]]; then
+            flags+=(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie)
+            export R2_TEST_SANITIZERS=1
+          fi
+          for test in prepared_open prepared_cut prepared_reasoning_visit prepared_aux_binding prepared_formation prepared_scheduler extended_semantic; do
+            gcc "${flags[@]}" "tests/cognitive_${test}_runtime.c" -lsqlite3 -lcrypto -ljson-c -pthread -lm -o "$out/$test"
+            sha256sum "$out/$test" >> "$out/binary-sha256"
+          done
+          PYTHONPATH="$PWD/tests" R2_TEST_COGNITIVE=1 python3 -B - "$RUNNER_TEMP" <<'PY'
+          from pathlib import Path
+          import hashlib, sys
+          from r2_offline_conversation_integration import compile_core
+          base = Path(sys.argv[1]) / "prepared-build"
+          base.mkdir()
+          binary = compile_core(base, accelerate_reflection=False, prepared_layout=True,
+                                accelerate_cognitive_model=True)
+          with binary.open("rb") as handle:
+              digest = hashlib.file_digest(handle, "sha256").hexdigest()
+          (Path(sys.argv[1]) / "selection-snapshot" / "prepared-host-sha256").write_text(digest + "\n")
+          PY
+          python3 -B tests/r2_cognitive_prepared_open_runtime.py "$out/prepared_open"
+          python3 -B tests/r2_cognitive_prepared_cut_runtime.py "$out/prepared_cut"
+          python3 -B tests/r2_cognitive_prepared_reasoning_visit_runtime.py "$out/prepared_reasoning_visit" "$out/prepared_aux_binding" "$out/prepared_formation"
+          python3 -B tests/r2_cognitive_prepared_scheduler_runtime.py "$out/prepared_scheduler" --seed-builder "$out/extended_semantic"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selection-snapshot-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/selection-snapshot/run.log
+            ${{ runner.temp }}/selection-snapshot/exit-status
+            ${{ runner.temp }}/selection-snapshot/revision
+            ${{ runner.temp }}/selection-snapshot/blobs
+            ${{ runner.temp }}/selection-snapshot/binary-sha256
+            ${{ runner.temp }}/selection-snapshot/prepared-host-sha256
+          if-no-files-found: warn
