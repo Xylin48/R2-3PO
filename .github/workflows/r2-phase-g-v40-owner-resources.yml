@@ -1,0 +1,26 @@
+name: Phase G retained V40 resource counter comparison
+on:
+  push:
+    branches: [phase-g/evidence-v40-prepared-owner-resource-comparison]
+permissions:
+  contents: read
+jobs:
+  archive-readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Reopen original hash-matched reports
+        run: |
+          mkdir -p "$RUNNER_TEMP/v40-resource"
+          python3 -B tests/r2_v40_archived_owner_resources.py \
+            docs/cognitive-integration/evidence/continuation-v40-prepared-owner-profiles/raw \
+            --original > "$RUNNER_TEMP/v40-resource/readback.json"
+          sha256sum "$RUNNER_TEMP/v40-resource/readback.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v40-retained-owner-resource-comparison
+          path: ${{ runner.temp }}/v40-resource/
+          if-no-files-found: error
