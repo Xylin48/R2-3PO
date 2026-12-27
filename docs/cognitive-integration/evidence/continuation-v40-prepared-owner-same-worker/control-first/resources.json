@@ -1,0 +1,1258 @@
+{
+  "candidate": {
+    "actual_exit": 2,
+    "archive_sha256": "8d8042cdef957b5525af9b02272666e9ee2db5b11219cff1504ddb81ec500217",
+    "checkpoints": 721,
+    "historical_live_ack": 710,
+    "lanes": {
+      "1": {
+        "dispatch_ns": 13914038800,
+        "idle": 0,
+        "max_ns": 68859689,
+        "mean_ms": 15.739862895927603,
+        "progress": 884,
+        "refusals": 0,
+        "visits": 884
+      },
+      "10": {
+        "dispatch_ns": 1929988405,
+        "idle": 0,
+        "max_ns": 53402095,
+        "mean_ms": 11.768221981707319,
+        "progress": 164,
+        "refusals": 0,
+        "visits": 164
+      },
+      "13": {
+        "dispatch_ns": 269161412,
+        "idle": 211,
+        "max_ns": 3422157,
+        "mean_ms": 1.2756465023696684,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 211
+      },
+      "14": {
+        "dispatch_ns": 228470015,
+        "idle": 210,
+        "max_ns": 2293252,
+        "mean_ms": 1.0879524523809525,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "15": {
+        "dispatch_ns": 235848825,
+        "idle": 210,
+        "max_ns": 2198529,
+        "mean_ms": 1.1230896428571429,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "16": {
+        "dispatch_ns": 425243991,
+        "idle": 210,
+        "max_ns": 3603822,
+        "mean_ms": 2.0249713857142857,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "17": {
+        "dispatch_ns": 252655640,
+        "idle": 210,
+        "max_ns": 2421285,
+        "mean_ms": 1.2031220952380952,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "18": {
+        "dispatch_ns": 228487927,
+        "idle": 210,
+        "max_ns": 2295566,
+        "mean_ms": 1.0880377476190475,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "19": {
+        "dispatch_ns": 4564185082,
+        "idle": 0,
+        "max_ns": 34405995,
+        "mean_ms": 2.587406509070295,
+        "progress": 1764,
+        "refusals": 0,
+        "visits": 1764
+      },
+      "2": {
+        "dispatch_ns": 1005876131,
+        "idle": 721,
+        "max_ns": 2970925,
+        "mean_ms": 1.3951125256588073,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 721
+      },
+      "3": {
+        "dispatch_ns": 931364296,
+        "idle": 721,
+        "max_ns": 2416648,
+        "mean_ms": 1.2917674008321776,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 721
+      },
+      "4": {
+        "dispatch_ns": 9320326583,
+        "idle": 0,
+        "max_ns": 59095777,
+        "mean_ms": 12.926943943134535,
+        "progress": 721,
+        "refusals": 0,
+        "visits": 721
+      },
+      "5": {
+        "dispatch_ns": 1452334886,
+        "idle": 720,
+        "max_ns": 3525372,
+        "mean_ms": 2.017131786111111,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 720
+      },
+      "6": {
+        "dispatch_ns": 678704037,
+        "idle": 720,
+        "max_ns": 1953269,
+        "mean_ms": 0.9426444958333333,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 720
+      },
+      "7": {
+        "dispatch_ns": 689613802,
+        "idle": 720,
+        "max_ns": 3154278,
+        "mean_ms": 0.9577969472222222,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 720
+      }
+    },
+    "original_foreground_latency": {
+      "max_ms": 100.63886199986882,
+      "p50_ms": 50.36649749990829,
+      "p95_ms": 100.53745699997307,
+      "samples": 32
+    },
+    "original_foreground_resource_slice": {
+      "counter_delta": {
+        "cpu_seconds": 1.22,
+        "cpu_system_seconds": 0.06999999999999999,
+        "cpu_user_seconds": 1.15,
+        "io_rchar": 57442843,
+        "io_read_bytes": 0,
+        "io_syscr": 14930,
+        "io_syscw": 3607,
+        "io_wchar": 4225284,
+        "io_write_bytes": 6057984,
+        "major_faults": 0,
+        "minor_faults": 199
+      },
+      "storage_delta_bytes": {
+        "cognitive_episodic_allocated_bytes": 0,
+        "cognitive_episodic_bytes": 0,
+        "cognitive_knowledge_allocated_bytes": 0,
+        "cognitive_knowledge_bytes": 0,
+        "cognitive_queue_allocated_bytes": 0,
+        "cognitive_queue_bytes": 0,
+        "cognitive_sqlite_allocated_bytes": 0,
+        "cognitive_sqlite_bytes": 0,
+        "cognitive_workspace_allocated_bytes": 0,
+        "cognitive_workspace_bytes": 0,
+        "device_gameboy_allocated_bytes": 0,
+        "device_gameboy_bytes": 0,
+        "device_gameboy_state_allocated_bytes": 0,
+        "device_gameboy_state_bytes": 0,
+        "device_sqlite_allocated_bytes": 0,
+        "device_sqlite_bytes": 0,
+        "native_addictions_allocated_bytes": 0,
+        "native_addictions_bytes": 0,
+        "native_fridge_allocated_bytes": 0,
+        "native_fridge_bytes": 0,
+        "native_memory_allocated_bytes": 3534848,
+        "native_memory_bytes": 3534960,
+        "native_reality_allocated_bytes": 20480,
+        "native_reality_bytes": 20600,
+        "native_rewards_allocated_bytes": 0,
+        "native_rewards_bytes": 0,
+        "native_sqlite_allocated_bytes": 3555328,
+        "native_sqlite_bytes": 3555560,
+        "sqlite_allocated_bytes": 3555328,
+        "sqlite_bytes": 3555560,
+        "sqlite_journal_bytes": 0,
+        "sqlite_main_bytes": 0,
+        "sqlite_shm_bytes": 0,
+        "sqlite_wal_bytes": 3555560
+      }
+    },
+    "original_resource_snapshot": {
+      "RssAnon_KiB": 14656,
+      "RssFile_KiB": 15648,
+      "RssShmem_KiB": 0,
+      "VmHWM_KiB": 30304,
+      "VmRSS_KiB": 30304,
+      "VmSwap_KiB": 0,
+      "cognitive_episodic_allocated_bytes": 1900544,
+      "cognitive_episodic_bytes": 1900544,
+      "cognitive_knowledge_allocated_bytes": 864256,
+      "cognitive_knowledge_bytes": 864256,
+      "cognitive_queue_allocated_bytes": 212992,
+      "cognitive_queue_bytes": 208896,
+      "cognitive_sqlite_allocated_bytes": 3526656,
+      "cognitive_sqlite_bytes": 3522560,
+      "cognitive_workspace_allocated_bytes": 548864,
+      "cognitive_workspace_bytes": 548864,
+      "cpu_seconds": 27.82,
+      "cpu_system_seconds": 3.24,
+      "cpu_user_seconds": 24.58,
+      "device_gameboy_allocated_bytes": 0,
+      "device_gameboy_bytes": 0,
+      "device_gameboy_state_allocated_bytes": 0,
+      "device_gameboy_state_bytes": 0,
+      "device_sqlite_allocated_bytes": 0,
+      "device_sqlite_bytes": 0,
+      "io_counters_available": 1,
+      "io_rchar": 51506684,
+      "io_read_bytes": 0,
+      "io_syscr": 168845,
+      "io_syscw": 336178,
+      "io_wchar": 623881439,
+      "io_write_bytes": 841203712,
+      "major_faults": 0,
+      "minor_faults": 4804,
+      "native_addictions_allocated_bytes": 69632,
+      "native_addictions_bytes": 65592,
+      "native_fridge_allocated_bytes": 53248,
+      "native_fridge_bytes": 53248,
+      "native_memory_allocated_bytes": 2777088,
+      "native_memory_bytes": 2776072,
+      "native_reality_allocated_bytes": 303104,
+      "native_reality_bytes": 299424,
+      "native_rewards_allocated_bytes": 57344,
+      "native_rewards_bytes": 57344,
+      "native_sqlite_allocated_bytes": 3260416,
+      "native_sqlite_bytes": 3251680,
+      "process_pid": 6370,
+      "process_start_ticks": 395718,
+      "sqlite_allocated_bytes": 6787072,
+      "sqlite_bytes": 6774240,
+      "sqlite_files": 19,
+      "sqlite_journal_bytes": 0,
+      "sqlite_main_bytes": 6017024,
+      "sqlite_shm_bytes": 163840,
+      "sqlite_wal_bytes": 593376,
+      "storage_scope_sha256": "15c511690205cfccfd1573bb4ba03592d1c1dc9f20663e8a89ff51424ca48a72",
+      "threads": 5
+    },
+    "scheduler_aux": {
+      "layout": "four-file",
+      "optional": {
+        "formation": {
+          "accepted": 1,
+          "consumed": 1,
+          "model_attempts": 1,
+          "preparation_progress": 0,
+          "visits": 1610
+        },
+        "reasoning": {
+          "accepted": 0,
+          "consumed": 0,
+          "model_attempts": 0,
+          "preparation_progress": 0,
+          "visits": 1609
+        }
+      },
+      "probes": {
+        "discovery_fallback": 0,
+        "extended_fallback": 105,
+        "gap_idle": 169,
+        "knowledge_fallback": 105,
+        "projection_idle": 11515,
+        "reasoning_projection_idle": 0,
+        "recent_idle": 557,
+        "resume_empty": 0
+      },
+      "scope": "optional host callback outcomes and actual idle fall-through probes; not durable rows or inference tokens"
+    },
+    "source": "e7d26cb45b8009a4bdf4c9e616ef27884fa46fd4",
+    "sqlite_contention": {
+      "explicit_vfs_opens": 0,
+      "retry_sleep": {
+        "derived-episodic": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-knowledge": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-queue": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-workspace": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-addictions": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-fridge": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-memory": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-reality": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-rewards": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        }
+      },
+      "retry_sleep_available": true,
+      "roles": {
+        "derived-episodic": {
+          "busy": 0,
+          "calls": 11541610,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-knowledge": {
+          "busy": 0,
+          "calls": 17562407,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-queue": {
+          "busy": 0,
+          "calls": 658558,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-workspace": {
+          "busy": 0,
+          "calls": 406248,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-addictions": {
+          "busy": 0,
+          "calls": 158,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-fridge": {
+          "busy": 0,
+          "calls": 86,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-memory": {
+          "busy": 0,
+          "calls": 93579,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-reality": {
+          "busy": 0,
+          "calls": 1172,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-rewards": {
+          "busy": 0,
+          "calls": 118,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        }
+      },
+      "scope": "outer selected SQLite prepare/step/exec/WAL checkpoint returns; actual default VFS xSleep during calls; not all kernel or mutex lock waits",
+      "vfs_available": true
+    },
+    "sqlite_profiles": {
+      "derived-episodic": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 3067710,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 38169
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 368000000,
+          "transaction_max_ns": 47953746,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 49525,
+          "transaction_total_ns": 34138729557
+        },
+        "max_connection_end_cache_bytes": 2046864,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 12369000000,
+          "fullscan_steps": 10974209,
+          "readonly": 1977116,
+          "sorts": 175083,
+          "statements": 2042228,
+          "vm_steps": 133920149
+        },
+        "readonly_result_rows": 7901931,
+        "transaction_available": 1
+      },
+      "derived-knowledge": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 3109654,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 19994
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 45000000,
+          "transaction_max_ns": 47952514,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 40848,
+          "transaction_total_ns": 30927171620
+        },
+        "max_connection_end_cache_bytes": 937104,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 13189000000,
+          "fullscan_steps": 25063646,
+          "readonly": 1012911,
+          "sorts": 132425,
+          "statements": 1033516,
+          "vm_steps": 273239470
+        },
+        "readonly_result_rows": 15840222,
+        "transaction_available": 1
+      },
+      "derived-queue": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 119751,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 11562
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 29000000,
+          "transaction_max_ns": 47439149,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 10128,
+          "transaction_total_ns": 4241766753
+        },
+        "max_connection_end_cache_bytes": 236400,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 2264000000,
+          "fullscan_steps": 102296,
+          "readonly": 256887,
+          "sorts": 0,
+          "statements": 263963,
+          "vm_steps": 3943114
+        },
+        "readonly_result_rows": 201836,
+        "transaction_available": 1
+      },
+      "derived-workspace": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 247047,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 1768
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 12000000,
+          "transaction_max_ns": 31939791,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 6001,
+          "transaction_total_ns": 2633286956
+        },
+        "max_connection_end_cache_bytes": 597624,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 1470000000,
+          "fullscan_steps": 1685873,
+          "readonly": 156982,
+          "sorts": 725,
+          "statements": 158750,
+          "vm_steps": 20261464
+        },
+        "readonly_result_rows": 127418,
+        "transaction_available": 1
+      },
+      "native-memory": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 0,
+          "cache_misses": 3,
+          "cache_spills": 0,
+          "cache_writes": 0
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 0,
+          "transaction_max_ns": 0,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 0,
+          "transaction_total_ns": 0
+        },
+        "max_connection_end_cache_bytes": 36192,
+        "page_cache_hit_fraction": 0.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 0,
+          "fullscan_steps": 0,
+          "readonly": 1,
+          "sorts": 0,
+          "statements": 1,
+          "vm_steps": 34
+        },
+        "readonly_result_rows": 1,
+        "transaction_available": 1
+      },
+      "native-memory-retrieval": {
+        "cache_available": 3,
+        "cache_totals": {
+          "cache_hits": 6,
+          "cache_misses": 24,
+          "cache_spills": 0,
+          "cache_writes": 0
+        },
+        "connections": 3,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 0,
+          "transaction_max_ns": 0,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 0,
+          "transaction_total_ns": 0
+        },
+        "max_connection_end_cache_bytes": 40016,
+        "page_cache_hit_fraction": 0.2,
+        "profile_available": 3,
+        "profile_totals": {
+          "elapsed_ns": 0,
+          "fullscan_steps": 9,
+          "readonly": 3,
+          "sorts": 0,
+          "statements": 3,
+          "vm_steps": 102
+        },
+        "readonly_result_rows": 306,
+        "transaction_available": 3
+      }
+    },
+    "work_ms": 36200
+  },
+  "control": {
+    "actual_exit": 2,
+    "archive_sha256": "7d107f6e2f8230464ccbfc8a0f311e58bc2c6444521f0dc1f1eb6003171389ec",
+    "checkpoints": 720,
+    "historical_live_ack": 709,
+    "lanes": {
+      "1": {
+        "dispatch_ns": 13694591615,
+        "idle": 0,
+        "max_ns": 39530432,
+        "mean_ms": 15.509163776896942,
+        "progress": 883,
+        "refusals": 0,
+        "visits": 883
+      },
+      "10": {
+        "dispatch_ns": 1859142122,
+        "idle": 0,
+        "max_ns": 16608046,
+        "mean_ms": 11.336232451219512,
+        "progress": 164,
+        "refusals": 0,
+        "visits": 164
+      },
+      "13": {
+        "dispatch_ns": 275260950,
+        "idle": 210,
+        "max_ns": 2908821,
+        "mean_ms": 1.3107664285714287,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "14": {
+        "dispatch_ns": 234678946,
+        "idle": 210,
+        "max_ns": 2607887,
+        "mean_ms": 1.1175187904761903,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "15": {
+        "dispatch_ns": 240804786,
+        "idle": 210,
+        "max_ns": 2467936,
+        "mean_ms": 1.1466894571428572,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "16": {
+        "dispatch_ns": 435087789,
+        "idle": 210,
+        "max_ns": 3830323,
+        "mean_ms": 2.071846614285714,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "17": {
+        "dispatch_ns": 261368352,
+        "idle": 210,
+        "max_ns": 2464040,
+        "mean_ms": 1.2446112,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "18": {
+        "dispatch_ns": 235336217,
+        "idle": 210,
+        "max_ns": 2292691,
+        "mean_ms": 1.1206486523809525,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 210
+      },
+      "19": {
+        "dispatch_ns": 4700756171,
+        "idle": 0,
+        "max_ns": 32805486,
+        "mean_ms": 2.667852537457435,
+        "progress": 1762,
+        "refusals": 0,
+        "visits": 1762
+      },
+      "2": {
+        "dispatch_ns": 1027416069,
+        "idle": 720,
+        "max_ns": 2463860,
+        "mean_ms": 1.4269667625,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 720
+      },
+      "3": {
+        "dispatch_ns": 945857721,
+        "idle": 720,
+        "max_ns": 2345621,
+        "mean_ms": 1.3136912791666666,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 720
+      },
+      "4": {
+        "dispatch_ns": 9287827048,
+        "idle": 0,
+        "max_ns": 42441850,
+        "mean_ms": 12.899759788888888,
+        "progress": 720,
+        "refusals": 0,
+        "visits": 720
+      },
+      "5": {
+        "dispatch_ns": 1540468860,
+        "idle": 719,
+        "max_ns": 4296446,
+        "mean_ms": 2.1425157997218363,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 719
+      },
+      "6": {
+        "dispatch_ns": 682902763,
+        "idle": 719,
+        "max_ns": 1928762,
+        "mean_ms": 0.9497952197496523,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 719
+      },
+      "7": {
+        "dispatch_ns": 699025481,
+        "idle": 719,
+        "max_ns": 2256327,
+        "mean_ms": 0.9722190278164117,
+        "progress": 0,
+        "refusals": 0,
+        "visits": 719
+      }
+    },
+    "original_foreground_latency": {
+      "max_ms": 100.64936100025079,
+      "p50_ms": 50.3721064999354,
+      "p95_ms": 100.56317099997614,
+      "samples": 32
+    },
+    "original_foreground_resource_slice": {
+      "counter_delta": {
+        "cpu_seconds": 1.19,
+        "cpu_system_seconds": 0.060000000000000005,
+        "cpu_user_seconds": 1.13,
+        "io_rchar": 57088835,
+        "io_read_bytes": 0,
+        "io_syscr": 14694,
+        "io_syscw": 3085,
+        "io_wchar": 3634804,
+        "io_write_bytes": 5218304,
+        "major_faults": 0,
+        "minor_faults": 152
+      },
+      "storage_delta_bytes": {
+        "cognitive_episodic_allocated_bytes": 0,
+        "cognitive_episodic_bytes": 0,
+        "cognitive_knowledge_allocated_bytes": 0,
+        "cognitive_knowledge_bytes": 0,
+        "cognitive_queue_allocated_bytes": 0,
+        "cognitive_queue_bytes": 0,
+        "cognitive_sqlite_allocated_bytes": 0,
+        "cognitive_sqlite_bytes": 0,
+        "cognitive_workspace_allocated_bytes": 0,
+        "cognitive_workspace_bytes": 0,
+        "device_gameboy_allocated_bytes": 0,
+        "device_gameboy_bytes": 0,
+        "device_gameboy_state_allocated_bytes": 0,
+        "device_gameboy_state_bytes": 0,
+        "device_sqlite_allocated_bytes": 0,
+        "device_sqlite_bytes": 0,
+        "native_addictions_allocated_bytes": 0,
+        "native_addictions_bytes": 0,
+        "native_fridge_allocated_bytes": 0,
+        "native_fridge_bytes": 0,
+        "native_memory_allocated_bytes": 3342336,
+        "native_memory_bytes": 3337200,
+        "native_reality_allocated_bytes": 40960,
+        "native_reality_bytes": 41200,
+        "native_rewards_allocated_bytes": 0,
+        "native_rewards_bytes": 0,
+        "native_sqlite_allocated_bytes": 3383296,
+        "native_sqlite_bytes": 3378400,
+        "sqlite_allocated_bytes": 3383296,
+        "sqlite_bytes": 3378400,
+        "sqlite_journal_bytes": 0,
+        "sqlite_main_bytes": 0,
+        "sqlite_shm_bytes": 0,
+        "sqlite_wal_bytes": 3378400
+      }
+    },
+    "original_resource_snapshot": {
+      "RssAnon_KiB": 14696,
+      "RssFile_KiB": 15544,
+      "RssShmem_KiB": 0,
+      "VmHWM_KiB": 30240,
+      "VmRSS_KiB": 30240,
+      "VmSwap_KiB": 0,
+      "cognitive_episodic_allocated_bytes": 1900544,
+      "cognitive_episodic_bytes": 1900544,
+      "cognitive_knowledge_allocated_bytes": 864256,
+      "cognitive_knowledge_bytes": 864256,
+      "cognitive_queue_allocated_bytes": 212992,
+      "cognitive_queue_bytes": 208896,
+      "cognitive_sqlite_allocated_bytes": 3526656,
+      "cognitive_sqlite_bytes": 3522560,
+      "cognitive_workspace_allocated_bytes": 548864,
+      "cognitive_workspace_bytes": 548864,
+      "cpu_seconds": 28.880000000000003,
+      "cpu_system_seconds": 3.37,
+      "cpu_user_seconds": 25.51,
+      "device_gameboy_allocated_bytes": 0,
+      "device_gameboy_bytes": 0,
+      "device_gameboy_state_allocated_bytes": 0,
+      "device_gameboy_state_bytes": 0,
+      "device_sqlite_allocated_bytes": 0,
+      "device_sqlite_bytes": 0,
+      "io_counters_available": 1,
+      "io_rchar": 51912036,
+      "io_read_bytes": 0,
+      "io_syscr": 168920,
+      "io_syscw": 336333,
+      "io_wchar": 623810422,
+      "io_write_bytes": 841146368,
+      "major_faults": 0,
+      "minor_faults": 4817,
+      "native_addictions_allocated_bytes": 69632,
+      "native_addictions_bytes": 65592,
+      "native_fridge_allocated_bytes": 53248,
+      "native_fridge_bytes": 53248,
+      "native_memory_allocated_bytes": 2973696,
+      "native_memory_bytes": 2965592,
+      "native_reality_allocated_bytes": 303104,
+      "native_reality_bytes": 299424,
+      "native_rewards_allocated_bytes": 57344,
+      "native_rewards_bytes": 57344,
+      "native_sqlite_allocated_bytes": 3457024,
+      "native_sqlite_bytes": 3441200,
+      "process_pid": 5270,
+      "process_start_ticks": 311269,
+      "sqlite_allocated_bytes": 6983680,
+      "sqlite_bytes": 6963760,
+      "sqlite_files": 19,
+      "sqlite_journal_bytes": 0,
+      "sqlite_main_bytes": 6017024,
+      "sqlite_shm_bytes": 163840,
+      "sqlite_wal_bytes": 782896,
+      "storage_scope_sha256": "22020ebd7f90268ddf32939eeff286599f11a6c755f996b74f62b87ca2ac666b",
+      "threads": 5
+    },
+    "scheduler_aux": {
+      "layout": "four-file",
+      "optional": {
+        "formation": {
+          "accepted": 1,
+          "consumed": 1,
+          "model_attempts": 1,
+          "preparation_progress": 0,
+          "visits": 1609
+        },
+        "reasoning": {
+          "accepted": 0,
+          "consumed": 0,
+          "model_attempts": 0,
+          "preparation_progress": 0,
+          "visits": 1608
+        }
+      },
+      "probes": {
+        "discovery_fallback": 0,
+        "extended_fallback": 105,
+        "gap_idle": 168,
+        "knowledge_fallback": 105,
+        "projection_idle": 11500,
+        "reasoning_projection_idle": 0,
+        "recent_idle": 556,
+        "resume_empty": 0
+      },
+      "scope": "optional host callback outcomes and actual idle fall-through probes; not durable rows or inference tokens"
+    },
+    "source": "6773acfedebf25a64ce43ec0fa35838df887448f",
+    "sqlite_contention": {
+      "explicit_vfs_opens": 0,
+      "retry_sleep": {
+        "derived-episodic": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-knowledge": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-queue": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-workspace": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-addictions": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-fridge": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-memory": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-reality": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-rewards": {
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        }
+      },
+      "retry_sleep_available": true,
+      "roles": {
+        "derived-episodic": {
+          "busy": 0,
+          "calls": 11651118,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-knowledge": {
+          "busy": 0,
+          "calls": 17551584,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-queue": {
+          "busy": 0,
+          "calls": 657791,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "derived-workspace": {
+          "busy": 0,
+          "calls": 405716,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-addictions": {
+          "busy": 0,
+          "calls": 158,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-fridge": {
+          "busy": 0,
+          "calls": 86,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-memory": {
+          "busy": 0,
+          "calls": 93842,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-reality": {
+          "busy": 0,
+          "calls": 1172,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        },
+        "native-rewards": {
+          "busy": 0,
+          "calls": 118,
+          "invalid": 0,
+          "locked": 0,
+          "sleep_ns": 0,
+          "sleep_us": 0,
+          "sleeps": 0
+        }
+      },
+      "scope": "outer selected SQLite prepare/step/exec/WAL checkpoint returns; actual default VFS xSleep during calls; not all kernel or mutex lock waits",
+      "vfs_available": true
+    },
+    "sqlite_profiles": {
+      "derived-episodic": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 3093523,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 38130
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 441000000,
+          "transaction_max_ns": 32265310,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 49464,
+          "transaction_total_ns": 34014756788
+        },
+        "max_connection_end_cache_bytes": 2042504,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 12012000000,
+          "fullscan_steps": 11061403,
+          "readonly": 1997485,
+          "sorts": 176634,
+          "statements": 2062519,
+          "vm_steps": 135083098
+        },
+        "readonly_result_rows": 7974174,
+        "transaction_available": 1
+      },
+      "derived-knowledge": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 3114359,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 19975
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 45000000,
+          "transaction_max_ns": 32235955,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 40797,
+          "transaction_total_ns": 30770199106
+        },
+        "max_connection_end_cache_bytes": 932752,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 13333000000,
+          "fullscan_steps": 25033564,
+          "readonly": 1015234,
+          "sorts": 132265,
+          "statements": 1035818,
+          "vm_steps": 272968903
+        },
+        "readonly_result_rows": 15824640,
+        "transaction_available": 1
+      },
+      "derived-queue": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 119609,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 11549
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 23000000,
+          "transaction_max_ns": 24817960,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 10116,
+          "transaction_total_ns": 4225510021
+        },
+        "max_connection_end_cache_bytes": 236392,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 2214000000,
+          "fullscan_steps": 102176,
+          "readonly": 256587,
+          "sorts": 0,
+          "statements": 263655,
+          "vm_steps": 3938518
+        },
+        "readonly_result_rows": 201601,
+        "transaction_available": 1
+      },
+      "derived-workspace": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 246727,
+          "cache_misses": 0,
+          "cache_spills": 0,
+          "cache_writes": 1766
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 10000000,
+          "transaction_max_ns": 6116845,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 5993,
+          "transaction_total_ns": 2603968510
+        },
+        "max_connection_end_cache_bytes": 597616,
+        "page_cache_hit_fraction": 1.0,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 1414000000,
+          "fullscan_steps": 1683703,
+          "readonly": 156776,
+          "sorts": 723,
+          "statements": 158542,
+          "vm_steps": 20235082
+        },
+        "readonly_result_rows": 127251,
+        "transaction_available": 1
+      },
+      "native-memory": {
+        "cache_available": 1,
+        "cache_totals": {
+          "cache_hits": 35,
+          "cache_misses": 80,
+          "cache_spills": 0,
+          "cache_writes": 0
+        },
+        "connections": 1,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 0,
+          "transaction_max_ns": 0,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 0,
+          "transaction_total_ns": 0
+        },
+        "max_connection_end_cache_bytes": 44896,
+        "page_cache_hit_fraction": 0.30434782608695654,
+        "profile_available": 1,
+        "profile_totals": {
+          "elapsed_ns": 0,
+          "fullscan_steps": 0,
+          "readonly": 17,
+          "sorts": 0,
+          "statements": 17,
+          "vm_steps": 2142
+        },
+        "readonly_result_rows": 17,
+        "transaction_available": 1
+      },
+      "native-memory-retrieval": {
+        "cache_available": 3,
+        "cache_totals": {
+          "cache_hits": 6,
+          "cache_misses": 24,
+          "cache_spills": 0,
+          "cache_writes": 0
+        },
+        "connections": 3,
+        "explicit_transactions": {
+          "connections_open_at_end": 0,
+          "connections_open_at_start": 0,
+          "scope": "completed observed autocommit-off/on spans; begin statement time is not internal lock wait",
+          "transaction_begin_statement_ns": 0,
+          "transaction_max_ns": 0,
+          "transaction_partial_ends": 0,
+          "transaction_spans": 0,
+          "transaction_total_ns": 0
+        },
+        "max_connection_end_cache_bytes": 40016,
+        "page_cache_hit_fraction": 0.2,
+        "profile_available": 3,
+        "profile_totals": {
+          "elapsed_ns": 0,
+          "fullscan_steps": 9,
+          "readonly": 3,
+          "sorts": 0,
+          "statements": 3,
+          "vm_steps": 102
+        },
+        "readonly_result_rows": 306,
+        "transaction_available": 3
+      }
+    },
+    "work_ms": 36187
+  },
+  "cross_worker_original": false,
+  "inputs": "independent native readback and hashed original V40 payloads"
+}

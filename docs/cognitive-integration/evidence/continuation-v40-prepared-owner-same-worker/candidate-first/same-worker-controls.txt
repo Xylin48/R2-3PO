@@ -1,0 +1,10 @@
+pair_order=candidate,control
+Linux 7.0.0-1020-azure x86_64
+4
+model name	: Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz
+ext4   /dev/sda1
+0::/system.slice/hosted-compute-agent.service
+arm_start_candidate=2026-12-27T07:36:03Z
+arm_end_candidate=2026-12-27T07:50:48Z
+arm_start_control=2026-12-27T07:50:48Z
+arm_end_control=2026-12-27T08:05:31Z
