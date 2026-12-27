@@ -1,0 +1,67 @@
+name: Verify and retain the original V40 prepared owner profiles
+on:
+  push:
+    branches: [phase-g/evidence-v40-prepared-owner-profiles]
+    paths: [.github/workflows/r2-phase-g-read-prepared-owner-profiles.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 43
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate both completed archives and reopen their stopped owners
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tests/r2_cognitive_layout_fixture.py)" = 6d154ca8dc3689922b19b8c23e40af2969752fcb
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          mkdir retained
+          for ((poll=0;poll<145;poll++)); do
+            items=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52072235822/artifacts")
+            ready=$(jq '[.artifacts[] | select((.name=="prepared-owner-v40-control" or .name=="prepared-owner-v40-candidate") and .expired==false)] | length' <<<"$items")
+            if [[ "$ready" == 2 ]]; then break; fi
+            sleep 15
+          done
+          test "$ready" = 2
+          for scope in control candidate; do
+            row=$(jq -er --arg label "prepared-owner-v40-$scope" '.artifacts[] | select(.name==$label and .expired==false) | [.id,.digest] | @tsv' <<<"$items")
+            read -r id digest <<<"$row"
+            test "${digest#sha256:}" != "$digest"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "retained/$scope.zip"
+            printf '%s  %s.zip\n' "${digest#sha256:}" "$scope" >> retained/SHA256SUMS
+            printf '%s  %s.zip\n' "$id" "$scope" >> retained/ARTIFACT_IDS
+          done
+          (cd retained && sha256sum -c --strict SHA256SUMS)
+          python3 -B "$GITHUB_WORKSPACE/tests/r2_cognitive_prepared_owner_readback.py" "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-prepared-owner-profile
+          path: |
+            ${{ runner.temp }}/retained/independent-owner-comparison.json
+            ${{ runner.temp }}/retained/ARTIFACT_IDS
+            ${{ runner.temp }}/retained/SHA256SUMS
+          if-no-files-found: ignore
+      - name: Preserve original archives and comparison
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-v40-prepared-owner-profiles"
+          test -s "$RUNNER_TEMP/retained/SHA256SUMS"
+          (cd "$RUNNER_TEMP/retained" && sha256sum -c --strict SHA256SUMS)
+          target=docs/cognitive-integration/evidence/continuation-v40-prepared-owner-profiles/raw
+          test ! -e "$target"
+          mkdir -p "$target"
+          cp "$RUNNER_TEMP"/retained/* "$target/"
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact control and candidate V40 profiles and independent readback'
+          git push origin "HEAD:$GITHUB_REF"
