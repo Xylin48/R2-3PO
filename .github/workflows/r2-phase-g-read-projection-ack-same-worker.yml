@@ -1,0 +1,17 @@
+name: Verify and retain V40 projection ACK same-worker runs
+on:
+  push:
+    branches: [phase-g/evidence-v40-projection-ack-same-worker]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate and independently reopen both matched pairs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/r2_retain_projection_ack_same_worker_v40.sh
