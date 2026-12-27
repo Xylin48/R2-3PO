@@ -1,3 +1,27 @@
+# R2-3PO Phase G — measured selection result and matching maintenance owner improvement
+
+2026-12-26 New York. Continue from `8c99f8f27cc8528871f0d141727f57b68374da7d` on `phase-g/migration-resource-evaluation-2026-12-13`. Both original G08 timing artifacts from this block are terminal and independently reconciled. The preceding complete handoff follows verbatim.
+
+## G08 selection diagnosis is complete
+
+Keep `466a06df6b32663f76ad593950d405a579d68b9e` isolated. The leak-enabled native timing overlay `790038b974e5eaea266b8184298255e6ed04d5ef`, run 52042849089/job 160915402865, preserved 4,230 native rows, the original assessment prefix, 105 assessments, 27 synthesis pages, one deferral, decision receipt 135, one published result, and all 53 exact delivery receipts. Its canonical index head/ACK/applied closed at 14728. Nine database integrity and FK checks passed. Native ZIP 17949845605 SHA256 734beb0708abea0aaf18d72d70b06d18259a6d76c28d5a8cbfbf806e98d8407e; inner SHA256 3b4d31fb247b3845a7a3e8111f94bf06e84eb91a691eabd6fc6ad964e3958ed7. The independent reader 52042942188/job 160915711497 verified equality with the reference cut's exact 53 delivery identities and accounted for the same clock intervals. Independent ZIP 17949696991 SHA256 a46ed987f83960d87baa2b2f12cf3e77333fa4a772feb2f4d40b9a285976a2b3 and both exact archive identity and readback retained at `9542f09fb600e6de2de0f222ddeb1a4a253eb987`.
+
+The observed last synthesis HTTP request to adoption HTTP request interval was 166.207907499 s versus the prior 155.114276352 s. Active sleep was 131.821 versus 124.002 s and original recurrent dispatch was 26.111 versus 24.532 s. Seven rotations and 241 durable advances still occurred; lane 8 used 10.925 versus 10.119 s over the complete window. Full terminal samples were 562.215 versus 517.826 s. The experiments are distinct runs, so no isolated slowdown cause was established. The detached reservation savings alone did not justify promotion. Avoid duplicate unchanged full replays. Local exact predecision audit/build/offer returned 494/494 units. This is diagnostic evidence, not original workload gate credit.
+
+## Lane 1 maintenance and lane 4 refusal
+
+Both matched ordinary runs and both leak-enabled executions passed 1,136 original maintenance visits. Exact per-visit operation status and native read-call counts matched. SQLite source reservations fell from 8,624 to 7,052. For candidate-selection visits, 48 to 36. For history visits, 4,200 to 3,304. For inventory visits, 4,376 to 3,712. Source read BEGIN counts stayed at 864. Local raw traces, exact probe and rejected scan patch are under `evidence/continuation-maintenance-current-snapshot`. Leak-enabled runner `674e0fd1d91118b090100499e26d4314c60a665c`, run 52043507286/job 160917556550, artifact 17948549516 SHA256 54914bf854f31198dea613785276fc0c6c661e684f4cc149c8363e9cf82e044f. This measures owner reservations with the original fixture, not actual wall-time savings.
+
+The lane 4 scan prototype failed the original DELETE `scan-open-release` case before any native read or job publication. The prototype replaced the installed authorizer and collapsed the original two release points. The exact original suites recovered 58/58 turn admission, 76/76 turn feed and 66/66 consolidation. Preserve the failed prototype evidence and its original code paths. No production lane 4 change.
+
+## Active exact V40 service experiment
+
+Run 52043606481/job 160917870229 on `phase-g/experiment-v40-maintenance-snapshot` compares the isolated maintenance change `a08882e9008fea06e99731c9cb0402ecc9540216` to the existing archived service reference `9e93e6bc0705070362aa81ead84af78dd1be2261`. Wrapper `48fbe8b981011a67807a758b936ec67045705a3f`. Original four layouts, 4,096 history, 32 turns, batch four, context8192, 180 s drain, original restarts, foreground and concurrent writes, and the archived timed service instrumentation. This is candidate-only. Independent readback `12190ec5c68e4871b9c9358b0daac80e3f80afd4` on `phase-g/evidence-v40-maintenance-snapshot`, run 52043742670/job 160918304555, waits for and preserves the exact new ZIP, compares matched configuration and reads actual scheduler and live/stopped ACK reports. Keep the original failure exit if it repeats. Do not award paired-comparator credit from this run.
+
+Prior formal qualification remains 9/11 (81.82%), scripted 40/42, matched 36/42. G08-A3/A4/A5 and G11-A3/A6/A7 remain. G12 deferred. The frozen strict comparator `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc` and its original failures remain authoritative. Use terminal V40 evidence to decide whether a separate maintenance-only native measurement is justified. Preserve the established cadence and foreground priority. Preserve the permanent book byte-for-byte at `26bf4de198326f798e39031d491e1e9ea0bde857`.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — selection snapshot candidate and native replay in progress
 
 2026-12-26 New York. Continue from `690edc4b2b59e87f021546d1bb55c30b4ff039c6` on `phase-g/migration-resource-evaluation-2026-12-13`. This is an interim evidence checkpoint. The complete preceding return handoff follows verbatim.

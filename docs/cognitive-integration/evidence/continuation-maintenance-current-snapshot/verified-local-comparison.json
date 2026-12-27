@@ -77,5 +77,15 @@
       "turn_feed": "76/76",
       "consolidation_lane": "66/66"
     }
+  },
+  "leak_enabled_comparison": {
+    "workflow": "674e0fd1d91118b090100499e26d4314c60a665c",
+    "run": 52043507286,
+    "job": 160917556550,
+    "artifact": 17948549516,
+    "sha256": "54914bf854f31198dea613785276fc0c6c661e684f4cc149c8363e9cf82e044f",
+    "same_reservation_counts": true,
+    "baseline": "1136/1136",
+    "candidate": "1136/1136"
   }
 }

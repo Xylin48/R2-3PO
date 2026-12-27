@@ -1,0 +1,293 @@
+{
+  "decision": "Keep the selection change experimental. This timed replay preserved the final native receipts and observed a slower interval on the tested runner. An isolated reservation count does not establish a whole-host speed benefit.",
+  "source": "790038b974e5eaea266b8184298255e6ed04d5ef",
+  "producer_run": 52042849089,
+  "producer_job": 160915402865,
+  "native_archive": {
+    "id": 17949845605,
+    "sha256": "734beb0708abea0aaf18d72d70b06d18259a6d76c28d5a8cbfbf806e98d8407e"
+  },
+  "original_copied_cut": {
+    "id": 17922190069,
+    "sha256": "adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d"
+  },
+  "control": {
+    "source": "a732aceb05c14c4793422a1c8e2bcd083813fa7b",
+    "producer_run": 52040270480,
+    "native_archive": {
+      "id": 17948696691,
+      "sha256": "02c9f6ebe7fe0ddc767da16c7eabe66c16e693d7a2b6b13ce23856fd65c9672f"
+    },
+    "terminal_seconds": 517.826006571
+  },
+  "terminal_seconds": 562.214977867,
+  "producer_terminal": {
+    "native_rows": 4230,
+    "native_unchanged": true,
+    "cut": {
+      "acknowledged": 14728,
+      "applied": 14728,
+      "head": 14728,
+      "ack_digest": "9e328fa00ff4f7be05d50f20ccd431fbb92c0cba3dd17910cfbc2cf73c6cc29a",
+      "applied_digest": "9e328fa00ff4f7be05d50f20ccd431fbb92c0cba3dd17910cfbc2cf73c6cc29a",
+      "current_rows_verified": true
+    },
+    "counts": [
+      105,
+      27,
+      1
+    ],
+    "status": [
+      2,
+      1,
+      53
+    ],
+    "matched_responses": {
+      "assessment": 9,
+      "synthesis": 27,
+      "adoption": 1
+    },
+    "integrity_and_fk": {
+      "R2/r2_addictions.db": true,
+      "R2/r2_fridge.db": true,
+      "R2/r2_memory.db": true,
+      "R2/r2_reality.db": true,
+      "R2/r2_rewards.db": true,
+      "cognitive-prepared/episodic.db": true,
+      "cognitive-prepared/knowledge.db": true,
+      "cognitive-queue.db": true,
+      "cognitive-workspace.db": true
+    },
+    "reached_live_terminal": true
+  },
+  "producer_account": {
+    "start_ns": 822565530286,
+    "end_ns": 988773437785,
+    "interval_ns": 166207907499,
+    "categories_ns": {
+      "active_sleep": 131821453609,
+      "idle_sleep": 1000091788,
+      "native_worker_outside_host": 3345296,
+      "optional_outside_stage_owner": 1947989671,
+      "stage_owner": 5282751099,
+      "recurrent_dispatch": 26111466520,
+      "host_unattributed": 37250715,
+      "between_worker_iterations": 3558801
+    },
+    "dispatch_by_lane_ns": {
+      "1": 5084133763,
+      "2": 533407201,
+      "3": 498274062,
+      "4": 4346676277,
+      "5": 795085349,
+      "6": 371053028,
+      "7": 306271485,
+      "8": 10924575169,
+      "13": 175866085,
+      "14": 951603503,
+      "15": 736920519,
+      "16": 237209823,
+      "17": 203432618,
+      "18": 356804459,
+      "19": 590153179
+    },
+    "dispatch_by_lane_visits": {
+      "1": 164,
+      "2": 164,
+      "3": 164,
+      "4": 164,
+      "5": 163,
+      "6": 163,
+      "7": 164,
+      "8": 272,
+      "13": 48,
+      "14": 48,
+      "15": 47,
+      "16": 48,
+      "17": 48,
+      "18": 48,
+      "19": 165
+    }
+  },
+  "independent_run": 52042942188,
+  "independent_job": 160915711497,
+  "independent_archive": {
+    "id": 17949696991,
+    "sha256": "a46ed987f83960d87baa2b2f12cf3e77333fa4a772feb2f4d40b9a285976a2b3"
+  },
+  "independent": {
+    "interval_ns": 166207907499,
+    "archive_inner_sha256": "3b4d31fb247b3845a7a3e8111f94bf06e84eb91a691eabd6fc6ad964e3958ed7",
+    "adoption_ordinal": 36,
+    "last_synthesis_ordinal": 35,
+    "native_rows": 4230,
+    "projection": {
+      "acknowledged": 14728,
+      "applied": 14728,
+      "head": 14728,
+      "ack_digest": "9e328fa00ff4f7be05d50f20ccd431fbb92c0cba3dd17910cfbc2cf73c6cc29a",
+      "applied_digest": "9e328fa00ff4f7be05d50f20ccd431fbb92c0cba3dd17910cfbc2cf73c6cc29a"
+    },
+    "integrity_and_fk_checks": 9,
+    "decision_receipt": 135,
+    "manifest": "653fc585a7c689356ea31e4348e93f7d01e8480866c201a19b14dc116cf053c5",
+    "seal": "bc832020ba74280531396bfbf663edd0435f0eaf791acccca7ee18684a35341a",
+    "source_receipts": 53,
+    "all_categories_ns": {
+      "active_sleep": 131821453609,
+      "idle_sleep": 1000091788,
+      "native_worker_outside_host": 3345296,
+      "optional_outside_stage_owner": 1947989671,
+      "stage_owner": 5282751099,
+      "recurrent_dispatch": 26111466520,
+      "host_unattributed": 37250715,
+      "between_worker_iterations": 3558801
+    },
+    "all_lanes_ns": {
+      "1": 5084133763,
+      "2": 533407201,
+      "3": 498274062,
+      "4": 4346676277,
+      "5": 795085349,
+      "6": 371053028,
+      "7": 306271485,
+      "8": 10924575169,
+      "13": 175866085,
+      "14": 951603503,
+      "15": 736920519,
+      "16": 237209823,
+      "17": 203432618,
+      "18": 356804459,
+      "19": 590153179
+    },
+    "window_families": {
+      "rotation": {
+        "windows": 7,
+        "categories_ns": {
+          "active_sleep": 43632920164,
+          "idle_sleep": 0,
+          "native_worker_outside_host": 1291102,
+          "optional_outside_stage_owner": 304416623,
+          "stage_owner": 0,
+          "recurrent_dispatch": 10439646368,
+          "host_unattributed": 13796402,
+          "between_worker_iterations": 1381256
+        },
+        "dispatch_by_lane_ns": {
+          "1": 239565708,
+          "2": 21635357,
+          "3": 21468816,
+          "4": 180565649,
+          "5": 36891296,
+          "6": 14860035,
+          "7": 182263301,
+          "8": 9568105125,
+          "13": 6535905,
+          "14": 32307402,
+          "15": 66310555,
+          "16": 15291578,
+          "17": 11045225,
+          "18": 20157485,
+          "19": 22642931
+        }
+      },
+      "nonrotation": {
+        "windows": 234,
+        "categories_ns": {
+          "active_sleep": 82353103859,
+          "idle_sleep": 0,
+          "native_worker_outside_host": 1875930,
+          "optional_outside_stage_owner": 1270774761,
+          "stage_owner": 0,
+          "recurrent_dispatch": 14202448528,
+          "host_unattributed": 21469579,
+          "between_worker_iterations": 1989015
+        },
+        "dispatch_by_lane_ns": {
+          "1": 4810534548,
+          "2": 505056448,
+          "3": 473762408,
+          "4": 4139084828,
+          "5": 755170483,
+          "6": 356192993,
+          "7": 100189696,
+          "13": 169330180,
+          "14": 919296101,
+          "15": 670609964,
+          "16": 215699522,
+          "17": 192387393,
+          "18": 336646974,
+          "19": 558486990
+        }
+      },
+      "inside_owner": {
+        "windows": 242,
+        "categories_ns": {
+          "active_sleep": 0,
+          "idle_sleep": 0,
+          "native_worker_outside_host": 0,
+          "optional_outside_stage_owner": 0,
+          "stage_owner": 5282751099,
+          "recurrent_dispatch": 0,
+          "host_unattributed": 0,
+          "between_worker_iterations": 0
+        },
+        "dispatch_by_lane_ns": {}
+      },
+      "start_end": {
+        "windows": 2,
+        "categories_ns": {
+          "active_sleep": 5835429586,
+          "idle_sleep": 1000091788,
+          "native_worker_outside_host": 178264,
+          "optional_outside_stage_owner": 372798287,
+          "stage_owner": 0,
+          "recurrent_dispatch": 1469371624,
+          "host_unattributed": 1984734,
+          "between_worker_iterations": 188530
+        },
+        "dispatch_by_lane_ns": {
+          "1": 34033507,
+          "2": 6715396,
+          "3": 3042838,
+          "4": 27025800,
+          "5": 3023570,
+          "7": 23818488,
+          "8": 1356470044,
+          "16": 6218723,
+          "19": 9023258
+        }
+      }
+    },
+    "control_interval_ns": 155114276352,
+    "control_categories_ns": {
+      "active_sleep": 124002073854,
+      "idle_sleep": 0,
+      "native_worker_outside_host": 3599486,
+      "optional_outside_stage_owner": 1767945961,
+      "stage_owner": 4758899405,
+      "recurrent_dispatch": 24532162489,
+      "host_unattributed": 46317796,
+      "between_worker_iterations": 3277361
+    },
+    "control_lanes_ns": {
+      "1": 4981488274,
+      "2": 456863815,
+      "3": 433267461,
+      "4": 4270198409,
+      "5": 714594119,
+      "6": 343741323,
+      "7": 264127438,
+      "8": 10118810529,
+      "13": 139629923,
+      "14": 899041628,
+      "15": 651281868,
+      "16": 211019040,
+      "17": 186892876,
+      "18": 336658334,
+      "19": 524547452
+    },
+    "control_delivery_equal": true
+  },
+  "exact_archive_retained_at": "9542f09fb600e6de2de0f222ddeb1a4a253eb987"
+}
