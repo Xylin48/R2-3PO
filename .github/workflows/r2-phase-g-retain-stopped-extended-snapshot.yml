@@ -1,0 +1,54 @@
+name: Retain verified stopped extended snapshot comparison
+on:
+  push:
+    branches: [phase-g/evidence-stopped-extended-cut-snapshot]
+    paths: [.github/workflows/r2-phase-g-retain-stopped-extended-snapshot.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify and retain the original paired archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-stopped-extended-cut-snapshot"
+          target=docs/cognitive-integration/evidence/continuation-stopped-extended-cut-snapshot/raw
+          test ! -e "$target"
+          mkdir -p "$target"
+          cd "$target"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17960659574/zip" > comparison.zip
+          printf '%s  comparison.zip\n' 783b52a500ed2e04fe1392177578340488e6797e6d633133d99e28772c4c8af9 > SHA256SUMS
+          sha256sum -c --strict SHA256SUMS
+          python3 -B - <<'PY'
+          import json, statistics, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("comparison.zip") as zipped:
+              assert zipped.testzip() is None
+              raw = zipped.read("comparison.json")
+          report = json.loads(raw)
+          assert report["control"] == "dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b"
+          assert report["candidate"] == "6e15339acbc0f2a03ca302bc5eb2b6d21e00655c"
+          assert report["terminal"]["decision"][0] == 81 and report["terminal"]["decision"][2] == 2
+          assert report["terminal"]["native_rows"] == 4230
+          assert len(report["terminal"]["delivery_receipts"]) == 53
+          assert [row["scope"] for row in report["observations"]] == ["control", "candidate", "candidate", "control"]
+          assert all(row["owner_counters"] == [140,4,81,80,106] for row in report["observations"])
+          medians = {scope: statistics.median(row["elapsed_ns"] for row in report["observations"] if row["scope"] == scope)
+                     for scope in ("control", "candidate")}
+          Path("comparison.json").write_bytes(raw)
+          print(json.dumps({"medians_ns": medians, "projection": report["terminal"]["projection"],
+                            "integrity_checks": report["terminal"]["integrity_checks"]}))
+          PY
+          cd "$GITHUB_WORKSPACE"
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain independently checked stopped extended snapshot comparison'
+          git push origin "HEAD:$GITHUB_REF"
