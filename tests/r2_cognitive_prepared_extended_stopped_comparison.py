@@ -85,7 +85,12 @@ for slot, label in enumerate(("control", "candidate", "candidate", "control"), 1
         receipts = db.execute(f"SELECT f.position,f.native_id,hex(f.generation),f.owner,s.revision,hex(s.digest) "
                               f"FROM ci_extended_delivery_source_v1 s JOIN {frame_table} f USING(manifest,position) "
                               "WHERE f.kind=1 ORDER BY f.position").fetchall()
-        assert len(receipts) == 53 and {row[1] for row in receipts} == set(range(19,72))
+        assert len(receipts) == 53 and len({row[1] for row in receipts}) == 53
+        for _, event, generation, role, revision, digest in receipts:
+            assert event in native[0] and generation.lower() == native[1].hex() and role == 2
+            assert db.execute(
+                "SELECT revision,hex(digest) FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?",
+                (bytes.fromhex(generation), role, event)).fetchall() == [(revision, digest)]
     files = 0
     for database in sorted(workspace.rglob("*.db")):
         with closing(ro(database)) as db:
@@ -98,8 +103,10 @@ for slot, label in enumerate(("control", "candidate", "candidate", "control"), 1
     if expected is None:
         expected = terminal
     assert terminal == expected
+    with binary.open("rb") as handle:
+        binary_hash = hashlib.file_digest(handle, "sha256").hexdigest()
     observations.append({"scope": label, "elapsed_ns": elapsed, "owner_counters": counters,
-                         "binary_sha256": hashlib.file_digest(binary.open("rb"), "sha256").hexdigest()})
+                         "binary_sha256": binary_hash})
     print(json.dumps(observations[-1]), flush=True)
 
 report = {"scope": "detached stopped-copy native owner service; no scheduler pacing or formal gate credit",
