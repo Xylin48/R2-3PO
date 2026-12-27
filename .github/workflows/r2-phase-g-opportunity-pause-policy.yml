@@ -1,0 +1,80 @@
+name: Count actual scheduler sleep requests in the archived opportunity replay
+on:
+  push:
+    branches: [phase-g/evidence-deferred-opportunity-pause-policy]
+permissions:
+  actions: read
+jobs:
+  read:
+    timeout-minutes: 14
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read recorded pauses from the same authenticated full replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          selected=
+          for ((attempt=0;attempt<46;attempt++)); do
+            artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52040270480/artifacts")
+            selected=$(jq -er '.artifacts[] | select(.name=="full-deferred-opportunity-leak" and .expired==false) | [.id,.digest] | @tsv' <<<"$artifacts") || true
+            if [[ -n "$selected" ]]; then break; fi
+            sleep 15
+          done
+          test -n "$selected"
+          read -r id digest <<<"$selected"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > opportunity.zip
+          printf '%s  opportunity.zip\n' "${digest#sha256:}" | sha256sum -c --strict
+          python3 -B - <<'PY'
+          import collections, io, json, re, statistics, tarfile, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("opportunity.zip") as archive:
+              assert archive.testzip() is None and archive.namelist()==["replay.tgz"]
+              payload=archive.read("replay.tgz")
+          with tarfile.open(fileobj=io.BytesIO(payload),mode="r:gz") as archive:
+              def load(name):
+                  with archive.extractfile("continuation/"+name) as stream:
+                      return stream.read()
+              log=load("continued.log").decode(errors="replace")
+              profile=json.loads(load("stage-profile.json"))
+              expected=json.loads(load("verified-opportunity-timing.json"))
+          rx=re.compile(r"\[R2 Opportunity Host\] wait_ms=(\d+) next_ms=(\d+) idle_wait=(\d+) wait_ns=(\d+) wake_ns=(\d+) host_begin_ns=(\d+) host_end_ns=(\d+)")
+          slices=[tuple(map(int,m.groups())) for m in rx.finditer(log)]
+          assert slices and all(row[1]==nxt[0] for row,nxt in zip(slices,slices[1:]))
+          assert all(80<=delay<=1000 and idle==int(delay==1000) for delay,_,idle,*_ in slices)
+          t0,t1=profile["last_synthesis_request_ns"],profile["adoption_request_ns"]
+          def overlap(start,end,a,b):
+              return max(0,min(end,b)-max(start,a))
+          rotations=[(a["end_ns"],b["start_ns"])
+                     for a,b in zip(profile["between_events"],profile["between_events"][1:]) if a["rotation"]]
+          
+          wanted=collections.defaultdict(list)
+          total=collections.Counter()
+          rotating=collections.Counter()
+          for request,_,idle,start,wake,_,_ in slices:
+              elapsed=overlap(start,wake,t0,t1)
+              if not elapsed:
+                  continue
+              kind="idle_1000ms" if idle else "active_80ms_floor" if request==80 else "active_above_floor"
+              wanted[kind].append(request)
+              total[kind]+=elapsed
+              rotating[kind]+=sum(overlap(start,wake,a,b) for a,b in rotations)
+          
+          assert total["idle_1000ms"]==expected["categories_ns"]["idle_sleep"]
+          assert total["active_80ms_floor"]+total["active_above_floor"]==expected["categories_ns"]["active_sleep"]
+          last_offer=next(r for r in reversed(profile["between_events"]) if r["part"]=="offer" and r["status"]==3)
+          assert last_offer["model_due"]==1
+          out={"interval_ns":t1-t0,"slices_observed":{"lifetime":len(slices),"intersecting_window":sum(map(len,wanted.values()))},
+               "sleep_policy":{name:{"observations":len(values),"requested_median_ms":statistics.median(values),
+                                    "requested_min_ms":min(values),"requested_max_ms":max(values),
+                                    "elapsed_in_interval_ns":total[name],"elapsed_in_post_rotation_gaps_ns":rotating[name]}
+                              for name,values in wanted.items()}}
+          Path("pause-policy-readback.json").write_text(json.dumps(out,indent=2)+"\n")
+          print(json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deferred-opportunity-pause-policy-readback
+          path: ${{ runner.temp }}/pause-policy-readback.json
+          if-no-files-found: error
