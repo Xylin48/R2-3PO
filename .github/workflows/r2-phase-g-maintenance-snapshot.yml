@@ -1,0 +1,85 @@
+name: Phase G matched maintenance snapshot checks
+on:
+  push:
+    branches: [phase-g/experiment-maintenance-current-snapshot]
+    paths: [.github/workflows/r2-phase-g-maintenance-snapshot.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  matched-maintenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: wrapper
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 466a06df6b32663f76ad593950d405a579d68b9e
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 97463066120303dd6718d657e1358c3aa09e66fe
+          path: candidate
+          persist-credentials: false
+      - name: Install original detached fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libsqlite3-dev libjson-c-dev libssl-dev
+      - name: Compare original maintenance visits with leaks enabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/maintenance-snapshot"
+          mkdir "$out"
+          exec > >(tee "$out/run.log") 2>&1
+          trap 'rc=$?; echo "$rc" > "$out/exit-status"' EXIT
+          test "$(git -C control rev-parse HEAD)" = 466a06df6b32663f76ad593950d405a579d68b9e
+          test "$(git -C candidate rev-parse HEAD)" = 97463066120303dd6718d657e1358c3aa09e66fe
+          test "$(git -C control hash-object tests/cognitive_prepared_maintenance_runtime.c)" = "$(git -C candidate hash-object tests/cognitive_prepared_maintenance_runtime.c)"
+          flags=(-std=c11 -Wall -Wextra -Werror -O0 -g -UNDEBUG -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie)
+          gcc "${flags[@]}" -Icontrol control/tests/cognitive_extended_semantic_runtime.c -lsqlite3 -lcrypto -ljson-c -lm -pthread -o "$out/seed"
+          for scope in control candidate; do
+            gcc "${flags[@]}" -I"$scope" wrapper/docs/cognitive-integration/evidence/continuation-maintenance-current-snapshot/maintenance-probe.c -lsqlite3 -lcrypto -ljson-c -lm -pthread -o "$out/$scope"
+            R2_MAINTENANCE_RESERVATION_COUNTS="$out/$scope.tsv" python3 -B "$scope/tests/r2_cognitive_prepared_maintenance_runtime.py" "$out/$scope" --seed-builder "$out/seed"
+          done
+          python3 -B - "$out" <<'PY'
+          from collections import Counter, defaultdict
+          import json, sys
+          from pathlib import Path
+
+          out = Path(sys.argv[1])
+          control, candidate = [[line.split() for line in (out / (label + ".tsv")).read_text().splitlines()]
+                                for label in ("control", "candidate")]
+          assert len(control) == len(candidate) == 1136
+          totals = defaultdict(Counter)
+          for before, after in zip(control, candidate):
+              assert before[:4] == after[:4] and before[5] == after[5]
+              previous, current = int(before[4]), int(after[4])
+              assert current <= previous
+              totals[before[0]].update(visits=1, previous=previous, current=current)
+          assert sum(row["previous"] for row in totals.values()) == 8624
+          assert sum(row["current"] for row in totals.values()) == 7052
+          report = json.dumps(totals, indent=2, sort_keys=True)
+          (out / "comparison.json").write_text(report + "\n")
+          print(report)
+          PY
+          sha256sum "$out"/*.tsv "$out"/comparison.json > "$out/SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maintenance-snapshot-leak
+          path: |
+            ${{ runner.temp }}/maintenance-snapshot/*.tsv
+            ${{ runner.temp }}/maintenance-snapshot/*.json
+            ${{ runner.temp }}/maintenance-snapshot/run.log
+            ${{ runner.temp }}/maintenance-snapshot/exit-status
+            ${{ runner.temp }}/maintenance-snapshot/SHA256SUMS
+          if-no-files-found: warn
