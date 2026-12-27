@@ -68,9 +68,6 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
         return R2_CI_PREPARED_EXT_BUILD_STALE;
     n=r2_ci_decision_thread_pending_query(work,thread);
     if(n) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
-    n=r2_ci_concept_review_owned_tx(knowledge,continuation.saved.candidate,&continuation.current,
-        layout,expected,&tokens);
-    if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     int advanced=0;
     R2CIExtendedAudit completed={0};R2CIExtendedAuditEpoch epoch={0};
     R2CIExtendedAuditResult audit=r2_ci_extended_audit_durable_owned_snapshot_tx(work,knowledge,&binding,thread,version,
@@ -104,6 +101,11 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
     n=r2_ci_stage_verify_durable_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,e.header.digest);
     if(n<0) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(n==1) return R2_CI_PREPARED_EXT_BUILD_STAGE;
+    /* Audit already reads and authenticates the current review in this
+     * same snapshot. The final offer has its own exact review input. */
+    n=r2_ci_concept_review_owned_tx(knowledge,continuation.saved.candidate,&continuation.current,
+        layout,expected,&tokens);
+    if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     n=r2_ci_extended_offer_owned_tx(work,knowledge,&binding,thread,version,&continuation.current,
         layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,offer);
     return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:n==1?R2_CI_PREPARED_EXT_BUILD_OFFER:R2_CI_PREPARED_EXT_BUILD_WAIT;
@@ -125,19 +127,28 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_step
     *out=(R2CIExtendedOffer){0};
     if(!quota || thread<=0 || version<=0 || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_BUILD_YIELDED;
-    R2CIPreparedOpenState open=r2_ci_prepared_connections_state(p);
-    if(open==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED;
-    if(open!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_BUILD_WAIT;
     sqlite3 *source=p->episodic,*knowledge=p->knowledge,*work=p->work;
-    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_EXT_BUILD_ERROR;
+    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(!r2_ci_prepared_reservation_blocked(source,knowledge,reserved))
+            r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+        return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_RECOVERY_REQUIRED;
+    }
     R2CIPreparedExtendedBuildStatus status=R2_CI_PREPARED_EXT_BUILD_ERROR;
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
     R2CIPreparedAuxIntegrityProof proof_next={0};
     R2CIExtendedOffer offer={0};R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0;
     int work_attempted=0,unchanged_cut=0;
-    if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
-        sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
+    /* Classify and prepare under the same ownership. A readable pending
+     * projection still routes to maintenance without a workspace write. */
+    if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    R2CIPreparedOpenState open=r2_ci_prepared_open_state_owned_tx(source,knowledge,&p->manifest,0,&p->cut_proof);
+    if(open==R2_CI_PREPARED_OPEN_PENDING || open==R2_CI_PREPARED_OPEN_REPLAY) {
+        status=R2_CI_PREPARED_EXT_BUILD_WAIT;
+        goto done;
+    }
+    if(open!=R2_CI_PREPARED_OPEN_CURRENT || r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         r2_ci_prepared_current_proof_tx(source,knowledge,&p->manifest,&p->cut_proof,&before) ||
         r2_ci_prepared_workspace_reserve_current(p,&work_attempted,&unchanged_cut)!=SQLITE_OK ||
         r2_ci_prepared_workspace_write_begin_tx(p,quota,&initial)) goto done;
