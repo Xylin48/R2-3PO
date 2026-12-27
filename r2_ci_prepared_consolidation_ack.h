@@ -46,6 +46,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_consolidation_ack(R2CIPrepare
     R2CIPreparedAuxIntegrityProof next={0};
     R2CIPreparedAckResult status=R2_CI_PREPARED_ACK_FAILED;
     if(r2_ci_prepared_source_integrity_tx(p)) goto done;
+    R2CIPreparedPinnedSource pinned={source,sqlite3_total_changes64(source)};
     queue_attempted=1;
     int reservation=sqlite3_exec(queue,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
     if(reservation!=SQLITE_OK) {
@@ -70,7 +71,7 @@ static inline R2CIPreparedAckResult r2_ci_prepared_consolidation_ack(R2CIPrepare
         if(rc || guard.denied) goto done;
     }
     if(sqlite3_next_stmt(queue,NULL) || sqlite3_next_stmt(source,NULL) || sqlite3_txn_state(queue,"main")!=SQLITE_TXN_WRITE ||
-        r2_ci_prepared_queue_write_end_tx(p,&next) || r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
+        r2_ci_prepared_queue_write_end_tx(p,&next) || !r2_ci_prepared_pinned_source_bound(source,&pinned) ||
         r2_ci_receipt_tx(source,&actual.input,&verified)!=1 || verified!=episode ||
         r2_ci_job_read_using_tx(queue,expected->id,r2_ci_queue_legacy_identity,NULL,&saved)!=1 ||
         !r2_ci_prepared_job_ack_identity(expected,&saved) || saved.state!=R2_CI_JOB_ACKED || saved.episode!=episode) goto done;

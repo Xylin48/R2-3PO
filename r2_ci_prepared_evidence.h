@@ -128,7 +128,7 @@ static inline int r2_ci_prepared_evidence_confirm_proof(sqlite3 *source,sqlite3 
         r2_ci_prepared_revision_equal(&revision,&v->revision);
     if(ok && v->ref) ok=r2_ci_ref_read_tx(target,&v->revision.key,&ref)==1 && ref==v->ref;
     if(ok && v->resolution==R2_CI_RESOLVED) ok=v->has_revision &&
-        r2_ci_registry_dependency_tx(target,&v->revision)==R2_CI_RESOLVED;
+        r2_ci_registry_dependency_read_tx(target,&v->revision,&owner,&revision)==R2_CI_RESOLVED;
     int a=r2_ci_prepared_rollback_owned(target),b=r2_ci_prepared_rollback_owned(source);
     if(!ok || a || b) r2_ci_prepared_cut_proof_clear(proof);
     return ok && !a && !b?0:-1;

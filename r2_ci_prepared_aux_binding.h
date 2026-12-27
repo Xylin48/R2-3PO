@@ -261,6 +261,20 @@ static inline int r2_ci_prepared_aux_source_tx(sqlite3 *source,const R2CIPrepare
         r2_ci_prepared_aux_shape(source,"SELECT id,owner,generation,native_id FROM main.ci_change LIMIT 0;") ||
         r2_ci_prepared_aux_shape(source,"SELECT q.generation,q.owner,q.native_id,q.revision,q.digest,q.method,q.episode,e.id,e.kind,e.anchor_ref,m.ref_id,m.role FROM main.ci_turn_receipt q LEFT JOIN main.ci_episode e ON e.id=q.episode LEFT JOIN main.ci_member m ON m.episode_id=e.id LIMIT 0;")?-1:0;
 }
+/* Only an owner holding the authenticated source reservation constructs
+ * this witness. It is valid while that operation runs reads on source
+ * and may commit on a different role. It never survives source release. */
+typedef struct {
+    sqlite3 *db;
+    sqlite3_int64 changes;
+} R2CIPreparedPinnedSource;
+static inline int r2_ci_prepared_pinned_source_bound(sqlite3 *db,const void *context)
+{
+    const R2CIPreparedPinnedSource *source=context;
+    return source && db && db==source->db && !sqlite3_get_autocommit(db) &&
+        sqlite3_txn_state(db,"main")==SQLITE_TXN_WRITE &&
+        sqlite3_total_changes64(db)==source->changes;
+}
 /* Historical consolidation receipt operations pin the source writer
  * without modifying it. The source half of an exact FK-clean cut may
  * seed this local witness even while projection is pending; this is
@@ -279,8 +293,10 @@ static inline int r2_ci_prepared_source_integrity_tx(R2CIPreparedConnections *p)
     if(cut->valid && cut->fk_checked && cut->source==p->episodic &&
         !memcmp(&cut->manifest,&p->manifest,sizeof(p->manifest)) &&
         !r2_ci_prepared_cut_version_tx(p->episodic,&now) &&
-        r2_ci_prepared_cut_version_equal(&cut->version[0],&now))
+        r2_ci_prepared_cut_version_equal(&cut->version[0],&now)) {
         p->source_integrity=(R2CIPreparedAuxIntegrityProof){.db=p->episodic,.manifest=p->manifest,.version=now,.valid=1,.queue=2};
+        return 0;
+    }
     return r2_ci_prepared_aux_integrity_mode_tx(p->episodic,&p->manifest,2,&p->source_integrity,1);
 }
 /* Source-only receipt callers have already authenticated this role in
