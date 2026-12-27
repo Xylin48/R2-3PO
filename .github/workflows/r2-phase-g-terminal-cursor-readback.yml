@@ -1,0 +1,22 @@
+name: Read exact review cursors from original G08 cuts
+on:
+  push:
+    branches: [phase-g/evidence-g08-terminal-review-cursors]
+permissions:
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read exact four-file stopped owner state
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-terminal-review-cursors
+          d=docs/cognitive-integration/evidence/continuation-g08-prepared-owner-matrices/terminal-cursors
+          mkdir "$d"
+          python3 -B tests/r2_read_g08_terminal_cursors.py "$d/owner-stage-readback.json"
+          git add -f -- "$d"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain original stopped G08 review-session and cursor rows'
+          git push origin "HEAD:$GITHUB_REF"
