@@ -1,0 +1,81 @@
+{
+  "scope": "Detached original maintenance fixture with sqlite3_trace_v2 around each real maintenance visit. Cold and warm workload, original host wall time, and formal acceptance are separate.",
+  "baseline_source": "466a06df6b32663f76ad593950d405a579d68b9e",
+  "candidate_source": "97463066120303dd6718d657e1358c3aa09e66fe",
+  "sqlite": "3.46.1",
+  "gcc": "15.2.0",
+  "python": "3.14.4",
+  "modes": [
+    "DELETE",
+    "WAL"
+  ],
+  "seed_boundaries": [
+    7,
+    8
+  ],
+  "local_ordinary_execution": {
+    "baseline": "1136/1136",
+    "candidate": "1136/1136",
+    "summary": {
+      "candidate": {
+        "source_begin_immediate_after": 36,
+        "source_begin_immediate_before": 48,
+        "source_read_begin_after": 0,
+        "source_read_begin_before": 0,
+        "visits": 16
+      },
+      "history": {
+        "source_begin_immediate_after": 3304,
+        "source_begin_immediate_before": 4200,
+        "source_read_begin_after": 432,
+        "source_read_begin_before": 432,
+        "visits": 452
+      },
+      "inventory": {
+        "source_begin_immediate_after": 3712,
+        "source_begin_immediate_before": 4376,
+        "source_read_begin_after": 432,
+        "source_read_begin_before": 432,
+        "visits": 668
+      },
+      "per_visit_status_and_native_read_count_equal": true,
+      "total": {
+        "source_begin_immediate_after": 7052,
+        "source_begin_immediate_before": 8624,
+        "source_read_begin_after": 864,
+        "source_read_begin_before": 864,
+        "visits": 1136
+      }
+    }
+  },
+  "raw_sha256": {
+    "baseline.tsv": "f11b4c0f44f13f00d04a697dae5c424d90137be98e030e7b3e49ca732080f219",
+    "candidate.tsv": "b35085300acf2fd5d4d4ae2ae6a6b82bf3d6b5c9723d0afdf8f4de53c7df3501",
+    "maintenance-probe.c": "6baf530f185a6e2405d3e9e6805e86d4e8d8519b915d61d9cb82ac44f259d8ac"
+  },
+  "columns": [
+    "lane",
+    "mode",
+    "return_status",
+    "native_read_calls",
+    "source_begin_immediate",
+    "source_begin"
+  ],
+  "rejected_lane_4": {
+    "candidate_file_blob": "b54cc8c9fd1731f24a321c552e098d976a1c87b0",
+    "parent_source": "97463066120303dd6718d657e1358c3aa09e66fe",
+    "failing_fixture": "prepared turn admission",
+    "case": [
+      "DELETE",
+      "scan-open-release",
+      1,
+      2
+    ],
+    "cause": "The general read owner replaces the preinstalled authorizer before the merged source rollback, preventing the original release fault from being exercised. The second original release point is also absent.",
+    "original_suite_control": {
+      "turn_admission": "58/58",
+      "turn_feed": "76/76",
+      "consolidation_lane": "66/66"
+    }
+  }
+}

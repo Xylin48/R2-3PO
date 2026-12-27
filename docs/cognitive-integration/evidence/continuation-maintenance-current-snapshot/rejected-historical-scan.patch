@@ -1,0 +1,52 @@
+--- a/r2_ci_prepared_turn_admission.h
++++ b/r2_ci_prepared_turn_admission.h
+@@ -3,6 +3,7 @@
+ #include "r2_ci_prepared_consolidation_lane.h"
+ #include "r2_ci_turn_bridge.h"
+ #include "r2_ci_turn_scan.h"
++#include "r2_ci_prepared_read.h"
+ 
+ /* The foreground/scan publisher admits a fresh native observation, not
+  * model-supplied text or a guessed ID. Canonical observation commits are
+@@ -187,6 +188,21 @@
+     return v->result==R2_CI_TURN_OK && v->admitted.job>0?0:-1;
+ }
+ typedef struct {R2CITurnObservation observation;R2CITurnBridge admission;int checkpoint_committed;} R2CIPreparedScanReport;
++typedef struct {
++    R2CIPreparedScanWrite *scan;
++    int64_t id;
++} R2CIPreparedScanRead;
++
++static inline int r2_ci_prepared_turn_scan_read(sqlite3 *knowledge,void *context)
++{
++    R2CIPreparedScanRead *snapshot=context;
++    R2CIPreparedScanWrite *c=snapshot->scan;
++    R2CIPreparedConnections *p=c->p;
++    if(knowledge!=p->knowledge) return -1;
++    return r2_ci_turn_scan_read_using_tx(p->episodic,snapshot->id,r2_ci_prepared_episodic_bound_tx,&p->manifest,&c->scan)==1 &&
++        !r2_ci_turn_scan_mode(p->episodic,snapshot->id,&c->queue)?0:1;
++}
++
+ /* -1 blocked, 0 one row examined, 1 range examined, 2 retry/recovery.
+  * A confirmed job remains reportable even if its subsequent checkpoint
+  * fails. The old cursor retries the same operation idempotently. */
+@@ -198,15 +214,11 @@
+     if(id<=0 || !read) return -1;
+     int ready=r2_ci_prepared_turn_queue_check(p);
+     if(ready!=1) return ready==-2?2:-1;
+-    R2CIPreparedOpenState state=r2_ci_prepared_connections_state(p);
+-    if(state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?-1:2;
+-    if(state!=R2_CI_PREPARED_OPEN_CURRENT) return 2;
+     R2CIPreparedScanWrite c={.p=p};memcpy(c.queue.bytes,p->manifest.token[R2_CI_PREPARED_QUEUE_TOKEN],16);
+-    if(sqlite3_exec(p->episodic,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+-    int ok=r2_ci_turn_scan_read_using_tx(p->episodic,id,r2_ci_prepared_episodic_bound_tx,&p->manifest,&c.scan)==1 &&
+-        !r2_ci_turn_scan_mode(p->episodic,id,&c.queue);
+-    if(r2_ci_prepared_rollback_owned(p->episodic)) return 2;
+-    if(!ok) return -1;
++    R2CIPreparedScanRead snapshot={.scan=&c,.id=id};
++    int opened=r2_ci_prepared_read_open_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
++        r2_ci_prepared_turn_scan_read,&snapshot);
++    if(opened) return opened==-2 || opened==R2_CI_PREPARED_READ_PENDING?2:-1;
+     if(c.scan.done) return 1;
+     R2CIPreparedScanVisit visit={.p=p,.read=read,.context=context,.result=R2_CI_TURN_ERROR};
+     if(r2_ci_turn_scan_observe(p->episodic,&c.scan,discovery?discovery:read,context,r2_ci_prepared_scan_visit,&visit,&c.observation))
