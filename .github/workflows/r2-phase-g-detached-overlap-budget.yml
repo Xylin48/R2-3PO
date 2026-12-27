@@ -1,0 +1,49 @@
+name: Phase G detached Ollama overlap budget
+on:
+  push:
+    branches:
+      - phase-g/experiment-final-overlap-budget-verification
+permissions:
+  contents: read
+jobs:
+  wire-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'dcfb44cd551c68d4a7c9ca1971504c5f54e15ea9'
+          persist-credentials: false
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Compile exact hosts and exercise detached serializer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/r2-wire-evidence
+          exec > >(tee /tmp/r2-wire-evidence/verification.log) 2>&1
+          test "$(git rev-parse HEAD)" = 'dcfb44cd551c68d4a7c9ca1971504c5f54e15ea9'
+          test "$(git hash-object r2.c)" = 'f407967c4e5debd644470442f67554eb6446a7f6'
+          test "$(git hash-object tests/ollama_overlap_budget_runtime.c)" = 'e3c86ac18240c5bf2de686437e3c40dec47cac5c'
+          git rev-parse HEAD
+          gcc --version | head -1
+          flags=(-std=c11 -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+          gcc "${flags[@]}" -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie \
+            tests/ollama_overlap_budget_runtime.c -o /tmp/r2-wire-overlap -Wl,--gc-sections -ljson-c
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/r2-wire-overlap
+          subsystems=(shell.c holidays/XmasShell.c holidays/SpookyShell.c r2_diary.c Log.c SensoryJournal.c Reality.c Addiction.c Reward.c AlternateSelf.c Visual.c Ears.c AudioDiscovery.c AudioCapture.c AudioFile.c Eyes.c R2Sounds.c R2Reply.c Imagination.c)
+          libs=(-lcurl -lsqlite3 -lpthread -ljson-c -lpulse-simple -lpulse -lm)
+          gcc "${flags[@]}" -O1 tests/recent_context_budget_runtime.c "${subsystems[@]}" \
+            -o /tmp/r2-recent-overlap "${libs[@]}"
+          /tmp/r2-recent-overlap
+          make COGNITIVE=1 TARGET=/tmp/r2-detached-cognitive
+          sha256sum /tmp/r2-wire-overlap /tmp/r2-recent-overlap /tmp/r2-detached-cognitive
+      - name: Retain detached diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pinned-overlap-wire-budget
+          path: /tmp/r2-wire-evidence
+          if-no-files-found: error
