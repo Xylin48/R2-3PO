@@ -1,3 +1,4 @@
+# Launch the source-pinned original matrix after detached owner verification.
 name: G08 original deferred leak-enabled with prepared owner read reuse
 on:
   push:
