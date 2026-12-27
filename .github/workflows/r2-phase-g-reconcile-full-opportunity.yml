@@ -1,0 +1,172 @@
+name: Verify and retain full deferred opportunity attribution
+on:
+  push:
+    branches: [phase-g/evidence-full-deferred-opportunity]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconcile timing families, native assessments, and exact delivered receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git hash-object tests/r2_cognitive_opportunity_timing.py)" = b15eb4b22cb3536de6bfc7f76ee3ede65260609d
+          test "$(git hash-object tests/r2_cognitive_host_review.py)" = d484aa3e679276665a3836207fbae696d16b96d6
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          mkdir retained
+          selected=
+          for ((attempt=0;attempt<54;attempt++)); do
+            artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52040270480/artifacts")
+            selected=$(jq -er '.artifacts[] | select(.name=="full-deferred-opportunity-leak" and .expired==false) | [.id,.digest] | @tsv' <<<"$artifacts") || true
+            if [[ -n "$selected" ]]; then break; fi
+            sleep 15
+          done
+          test -n "$selected"
+          read -r id digest <<<"$selected"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > retained/full-opportunity.zip
+          (cd retained && printf '%s  full-opportunity.zip\n' "${digest#sha256:}" | sha256sum -c --strict)
+          python3 -m zipfile -t retained/full-opportunity.zip
+          printf '%s  full-opportunity.zip\n' "$id" > retained/ARTIFACT_IDS
+          printf '%s  full-opportunity.zip\n' "${digest#sha256:}" > retained/SHA256SUMS
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17922190069/zip" > original.zip
+          printf '%s  original.zip\n' adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d | sha256sum -c --strict
+          python3 -B - <<'PY'
+          import hashlib, io, json, sqlite3, tarfile, zipfile
+          from collections import Counter
+          from contextlib import closing
+          from pathlib import Path
+          
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_host_review import verified_choices
+          from r2_cognitive_layout_fixture import projection_receipt
+          from r2_cognitive_mixed_extended import extended_status, semantic_path
+          from r2_cognitive_model_observation import read_model_transcript, transcript_receipt
+          from r2_cognitive_opportunity_timing import account
+          
+          def extract(path, member, destination):
+              with zipfile.ZipFile(path) as source:
+                  assert source.namelist() == [member] and source.testzip() is None
+                  inner = source.read(member)
+              with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+                  archive.extractall(destination, filter="data")
+              return hashlib.sha256(inner).hexdigest()
+          
+          root=Path.cwd()
+          baseline=root/"original"
+          assert extract("original.zip","matched.tar.xz",baseline)=="62c15b70563d5bfb680685f5b418696ce7f8332d53e10369119630d98d2a2e5c"
+          assert (baseline/"revision").read_text().strip()=="e0052a6e0cccf41eface22b6ee649829075214e8"
+          assert (baseline/"exit-status").read_text().strip()=="1"
+          matrix=baseline/"matched/run"
+          native_base=json.loads((matrix/"common-6/common.json").read_text())["bootstrap"]["native_base"]
+          starting=matrix/"deferred-review/four-file/workspace"
+          inner=extract("retained/full-opportunity.zip","replay.tgz",root/"output")
+          trial=root/"output/continuation"
+          workspace=trial/"workspace"
+          native=native_snapshot(workspace)
+          assert native==native_snapshot(starting) and len(native[0])==4230
+          projection=projection_receipt(workspace,require_current=True)
+          assert extended_status(workspace,"four-file",allow_unstarted=True)==(2,1,53)
+          
+          def read_db(path):
+              return sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)
+          
+          with closing(read_db(semantic_path(starting,"workspace","four-file"))) as before_db, closing(
+                  read_db(semantic_path(workspace,"workspace","four-file"))) as after_db:
+              before=set(before_db.execute("SELECT * FROM ci_extended_assessment"))
+              after=set(after_db.execute("SELECT * FROM ci_extended_assessment"))
+              assert len(before)==96 and len(after)==105 and before<=after
+              (receipt, manifest, seal, state),=after_db.execute("SELECT receipt,manifest,seal,state FROM ci_extended_decision_v1").fetchall()
+              assert state==2
+          with closing(read_db(semantic_path(workspace,"knowledge","four-file"))) as owner:
+              assert owner.execute("SELECT receipt,manifest,seal FROM ci_extended_result_v1").fetchall()==[(receipt,manifest,seal)]
+              frame_table,={row[2] for row in owner.execute("PRAGMA foreign_key_list(ci_extended_delivery_source_v1)")}
+              assert frame_table in ("ci_extended_frame_v1","r2i_ci_extended_frame_v1")
+              delivery=owner.execute(f"SELECT f.native_id,f.generation,f.owner,s.revision,s.digest "
+                                     f"FROM ci_extended_delivery_source_v1 s JOIN {frame_table} f USING(manifest,position) "
+                                     "WHERE s.manifest=? AND f.kind=1 ORDER BY s.position",(manifest,)).fetchall()
+              assert len(delivery)==53 and {row[0] for row in delivery}==set(range(native_base+1,native_base+54))
+              for event,generation,role,revision,digest in delivery:
+                  assert generation==native[1] and role==2
+                  assert owner.execute("SELECT revision,digest FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?",
+                                       (generation,role,event)).fetchall()==[(revision,digest)]
+          integrity=0
+          for path in sorted(workspace.rglob("*.db")):
+              with closing(read_db(path)) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchall()==[("ok",)]
+                  assert db.execute("PRAGMA foreign_key_check").fetchall()==[]
+                  integrity+=1
+          
+          transport=trial/"model-transcript.json"
+          contents=transport.read_bytes()
+          wire=json.loads(contents)["records"]
+          seen,_=read_model_transcript(trial, transcript_receipt(transport,wire,contents))
+          choices=list(verified_choices(seen,1,native_base,defer=True))
+          last_synthesis,=[record for record,_,stage,answer in choices
+                           if "extended_synthesis" in answer and stage["integrated_rationales"]==52]
+          adoption,=[record for record,_,_,answer in choices if "knowledge" in answer]
+          clock=json.loads((trial/"model-clock.json").read_text())["started_monotonic_ns"]
+          window=tuple(clock+row["request_elapsed_ns"] for row in (last_synthesis,adoption))
+          profile=json.loads((trial/"stage-profile.json").read_text())
+          assert window==(profile["last_synthesis_request_ns"],profile["adoption_request_ns"])
+          log=(trial/"continued.log").read_text(errors="replace")
+          whole=account(log,window)
+          assert whole==json.loads((trial/"verified-opportunity-timing.json").read_text()) or json.loads(json.dumps(whole))==json.loads((trial/"verified-opportunity-timing.json").read_text())
+          between=profile["between_events"]
+          assert between and sum(r["status"] in (1,2) for r in between)==241
+          assert between[-1]["status"]==3 and between[-1]["model_due"]==1
+          families={"rotation": [], "nonrotation": [], "inside_owner": [], "start_end": []}
+          def append(name,start,end):
+              if start<end:
+                  families[name].append((start,end))
+          append("start_end",window[0],between[0]["start_ns"])
+          for a,b in zip(between,between[1:]):
+              append("rotation" if a["rotation"] else "nonrotation",a["end_ns"],b["start_ns"])
+          for item in between:
+              append("inside_owner",item["start_ns"],item["end_ns"])
+          append("start_end",between[-1]["end_ns"],window[1])
+          measured={}
+          for kind,intervals in families.items():
+              categories=Counter()
+              dispatch=Counter()
+              for cut in intervals:
+                  section=account(log,cut)
+                  categories.update(section["categories_ns"])
+                  dispatch.update(section["dispatch_by_lane_ns"])
+              measured[kind]={"windows":len(intervals),"categories_ns":dict(categories),"dispatch_by_lane_ns":dict(dispatch)}
+          assert Counter(whole["categories_ns"])==sum((Counter(v["categories_ns"]) for v in measured.values()),Counter())
+          assert Counter(whole["dispatch_by_lane_ns"])==sum((Counter(v["dispatch_by_lane_ns"]) for v in measured.values()),Counter())
+          out={"interval_ns":whole["interval_ns"],"archive_inner_sha256":inner,
+               "adoption_ordinal":adoption["ordinal"],"last_synthesis_ordinal":last_synthesis["ordinal"],
+               "native_rows":len(native[0]),"projection":projection,"integrity_and_fk_checks":integrity,
+               "decision_receipt":receipt,"manifest":manifest.hex(),"seal":seal.hex(),"source_receipts":len(delivery),
+               "all_categories_ns":whole["categories_ns"],"all_lanes_ns":whole["dispatch_by_lane_ns"],
+               "window_families":measured}
+          Path("retained/independently-reconciled-opportunity.json").write_text(json.dumps(out,indent=2)+"\n")
+          print(json.dumps(out))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independently-reconciled-full-opportunity
+          path: ${{ runner.temp }}/retained/independently-reconciled-opportunity.json
+          if-no-files-found: ignore
+      - name: Retain verified ZIP and timing on the evidence branch
+        if: always()
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-full-deferred-opportunity"
+          test -s "$RUNNER_TEMP/retained/SHA256SUMS"
+          target=docs/cognitive-integration/evidence/continuation-full-deferred-opportunity/raw
+          test ! -e "$target"
+          mkdir -p "$target"
+          cp "$RUNNER_TEMP"/retained/* "$target/"
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain full opportunity trace and independently attributed native evidence'
+          git push origin "HEAD:$GITHUB_REF"
