@@ -1,0 +1,31 @@
+{
+  "manifest_sha256": "46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e",
+  "objects": [
+    {
+      "role": "application/vnd.docker.container.image.v1+json",
+      "size": 487,
+      "sha256": "455f34728c9b5dd3376378bfb809ee166c145b0b4c1f1a6feca069055066ef9a"
+    },
+    {
+      "role": "application/vnd.ollama.image.model",
+      "size": 4920738944,
+      "sha256": "667b0c1932bc6ffc593ed1d03f895bf2dc8dc6df21db3042284a6f4416b06a29"
+    },
+    {
+      "role": "application/vnd.ollama.image.template",
+      "size": 1481,
+      "sha256": "948af2743fc78a328dcb3b0f5a31b3d75f415840fdb699e8b1235978392ecf85"
+    },
+    {
+      "role": "application/vnd.ollama.image.license",
+      "size": 12320,
+      "sha256": "0ba8f0e314b4264dfd19df045cde9d4c394a52474bf92ed6a3de22a4ca31a177"
+    },
+    {
+      "role": "application/vnd.ollama.image.params",
+      "size": 96,
+      "sha256": "56bb8bd477a519ffa694fc449c2413c6f0e1d3b1c88fa7e3c9d88d3ae49d4dcb"
+    }
+  ],
+  "inference_executed": false
+}
