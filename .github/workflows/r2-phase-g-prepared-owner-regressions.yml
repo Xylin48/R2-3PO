@@ -1,0 +1,77 @@
+name: Leak-enabled prepared owner read reuse regressions
+on:
+  push:
+    branches: [phase-g/experiment-prepared-owner-read-reuse]
+    paths: [.github/workflows/r2-phase-g-prepared-owner-regressions.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  sanitizer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: db876755dbb596d4457b29a85f4480199e238772
+          persist-credentials: false
+      - name: Install original compiler dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libsqlite3-dev libjson-c-dev libssl-dev libcurl4-openssl-dev libpulse-dev
+      - name: Prove detached owners and strict prepared host build
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/owner-regressions"
+          mkdir "$out"
+          exec > >(tee "$out/run.log") 2>&1
+          trap 'rc=$?; echo "$rc" > "$out/exit-status"' EXIT
+          git rev-parse HEAD > "$out/revision"
+          test "$(cat "$out/revision")" = db876755dbb596d4457b29a85f4480199e238772
+          test "$(git hash-object r2_ci_registry.h)" = 0a2e2928f7baf1623617baf1d84fbc848625299f
+          test "$(git hash-object r2_ci_prepared_evidence.h)" = 0a99c826cc8538199d84f5476a72dab3242cb331
+          test "$(git hash-object r2_ci_prepared_consolidation.h)" = bac0b0fddccb83fbef6f5a53c45c943025dc1238
+          test "$(git hash-object r2_ci_prepared_aux_binding.h)" = f12458ea1415e7722bc282fcf3d2fe851579a721
+          test "$(git hash-object r2_ci_prepared_workspace_delivery.h)" = cb4eccd7319b432a04f80ff089dcc0f22e3373a8
+          test "$(git hash-object r2_ci_prepared_consolidation_ack.h)" = 0209b2467780400c5eeb5bf0172f36510269b49c
+          flags=(-std=c11 -Wall -Wextra -Werror -O0 -g -UNDEBUG -I. -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie)
+          for test in prepared_evidence prepared_native_evidence prepared_turn_admission prepared_turn_feed prepared_consolidation_lane prepared_aux_binding prepared_formation prepared_workspace_delivery prepared_consolidation_ack; do
+            gcc "${flags[@]}" "tests/cognitive_${test}_runtime.c" -lsqlite3 -lcrypto -ljson-c -lm -pthread -o "$out/$test"
+            sha256sum "$out/$test" >> "$out/binary-sha256"
+          done
+          for test in prepared_evidence prepared_native_evidence; do
+            python3 -B "tests/r2_cognitive_${test}_runtime.py" "$out/$test"
+          done
+          for test in prepared_turn_feed prepared_workspace_delivery prepared_consolidation_ack prepared_consolidation_lane; do
+            python3 -B "tests/r2_cognitive_${test}_runtime.py" "$out/$test" "$out/prepared_aux_binding" "$out/prepared_formation"
+          done
+          python3 -B tests/r2_cognitive_prepared_turn_admission_runtime.py "$out/prepared_turn_admission" "$out/prepared_aux_binding" "$out/prepared_formation" "$out/prepared_consolidation_lane"
+          PYTHONPATH="$PWD/tests" R2_TEST_COGNITIVE=1 R2_TEST_SANITIZERS=1 python3 -B - "$out" <<'PY'
+          import hashlib, sys
+          from pathlib import Path
+          from r2_offline_conversation_integration import compile_core
+          out = Path(sys.argv[1])
+          work = out / "strict-build"
+          work.mkdir()
+          binary = compile_core(work, accelerate_reflection=False, prepared_layout=True,
+                                accelerate_cognitive_model=True)
+          with binary.open("rb") as handle:
+              digest = hashlib.file_digest(handle, "sha256").hexdigest()
+          (out / "prepared-host-sha256").write_text(digest + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prepared-owner-regressions-leak
+          path: |
+            ${{ runner.temp }}/owner-regressions/run.log
+            ${{ runner.temp }}/owner-regressions/exit-status
+            ${{ runner.temp }}/owner-regressions/revision
+            ${{ runner.temp }}/owner-regressions/binary-sha256
+            ${{ runner.temp }}/owner-regressions/prepared-host-sha256
+          if-no-files-found: warn
