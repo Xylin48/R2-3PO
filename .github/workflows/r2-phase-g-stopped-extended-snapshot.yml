@@ -1,0 +1,66 @@
+name: Phase G matched stopped full-review transfer snapshots
+on:
+  push:
+    branches: [phase-g/experiment-g08-extended-cut-snapshot]
+    paths: [.github/workflows/r2-phase-g-stopped-extended-snapshot.yml]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: wrapper
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: 6e15339acbc0f2a03ca302bc5eb2b6d21e00655c
+          path: candidate
+          persist-credentials: false
+      - name: Compile both original owner drivers with leak checks
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libjson-c-dev libsqlite3-dev libssl-dev
+          out="$RUNNER_TEMP/stopped-owner"
+          mkdir "$out"
+          test "$(git -C control rev-parse HEAD)" = dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b
+          test "$(git -C candidate rev-parse HEAD)" = 6e15339acbc0f2a03ca302bc5eb2b6d21e00655c
+          for scope in control candidate; do
+            test "$(git -C "$scope" hash-object tests/cognitive_prepared_extended_lane_runtime.c)" = c05107a9c1bbbd084d45b577492cb71049da4080
+            cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer \
+              -fno-sanitize-recover=all -no-pie -I"$scope" -I"$scope/tests" \
+              "$scope/tests/cognitive_prepared_extended_lane_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$out/$scope"
+            sha256sum "$out/$scope" >> "$out/binary-sha256"
+          done
+      - name: Replay alternating owners from identical stopped native copies
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/stopped-owner"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17920617206/zip" > "$out/original.zip"
+          PYTHONPATH="$PWD/control/tests" python3 -B wrapper/tests/r2_cognitive_prepared_extended_stopped_comparison.py "$out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prepared-stopped-owner-comparison
+          path: |
+            ${{ runner.temp }}/stopped-owner/comparison.json
+            ${{ runner.temp }}/stopped-owner/sample-*.log
+            ${{ runner.temp }}/stopped-owner/binary-sha256
+          if-no-files-found: warn
