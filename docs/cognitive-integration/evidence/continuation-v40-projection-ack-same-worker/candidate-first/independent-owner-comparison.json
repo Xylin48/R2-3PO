@@ -1,0 +1,538 @@
+{
+  "candidate": {
+    "closed_projection": {
+      "ack_digest": "7643ae2f1ace4208842a4a938218b99dea468067698cff740557a302a356e084",
+      "acknowledged": 2895,
+      "applied": 2895,
+      "applied_digest": "7643ae2f1ace4208842a4a938218b99dea468067698cff740557a302a356e084",
+      "current_rows_verified": false,
+      "head": 2896
+    },
+    "configuration": {
+      "batch": 4,
+      "concurrent_writes": true,
+      "context": 8192,
+      "drain_interval": 0.25,
+      "drain_observer": "endpoints",
+      "drain_seconds": 180.0,
+      "history": 4096,
+      "layout_matrix": true,
+      "repeat": 1,
+      "resource_baseline_window": true,
+      "restart_before_drain": true,
+      "restart_foreground": true,
+      "scenario_mix": true,
+      "sqlite_profile": true,
+      "turns": 32
+    },
+    "drained": false,
+    "exit_status": 2,
+    "historical_live_ack": 406,
+    "historical_stopped": {
+      "acknowledged": 411,
+      "admitted": 411,
+      "historical_acknowledged": 411,
+      "historical_admitted": 411,
+      "historical_only": 0,
+      "historical_published": 411,
+      "observed_current": 411,
+      "published": 411,
+      "remaining": 3685,
+      "total": 4096
+    },
+    "inner_sha256": "d543c546b53ebcfe6ce26fd6c88b41ab82c28470f687a32c5b84a7ed37972a62",
+    "integrity_checks": 9,
+    "live_drained": false,
+    "native_turns": 4263,
+    "shutdown": [
+      {
+        "file": "trial.log",
+        "lanes": {},
+        "maintenance": {
+          "consolidation": {
+            "dispatch_ns": 0,
+            "max_ns": 0,
+            "visits": 0
+          },
+          "cut": {
+            "dispatch_ns": 0,
+            "max_ns": 0,
+            "visits": 0
+          },
+          "workspace_delivery": {
+            "dispatch_ns": 0,
+            "max_ns": 0,
+            "visits": 0
+          }
+        },
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 0,
+          "foreground_offers": 32,
+          "foreground_reads": 32,
+          "foreground_skips": 3,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 0,
+          "recent": 0,
+          "recent_offers": 0,
+          "slices": 0,
+          "units": 0,
+          "work_ms": 71,
+          "yielded": 0
+        },
+        "service": {
+          "checkpoints": 0,
+          "first_history_ns": 0,
+          "gaps": 0,
+          "job_confirmations": 0,
+          "last_history_ns": 0,
+          "maintenance_ack": 0,
+          "projection_ack": 0,
+          "projection_applied": 0,
+          "recent_existing_ack": 0,
+          "recent_jobs": 0
+        }
+      },
+      {
+        "file": "restart.log",
+        "lanes": {
+          "1": {
+            "dispatch_ns": 13648013062,
+            "idle": 0,
+            "max_ns": 30266680,
+            "progress": 577,
+            "refusals": 0,
+            "visits": 577
+          },
+          "2": {
+            "dispatch_ns": 1058295009,
+            "idle": 413,
+            "max_ns": 4290421,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 413
+          },
+          "3": {
+            "dispatch_ns": 1015112232,
+            "idle": 413,
+            "max_ns": 4113069,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 413
+          },
+          "4": {
+            "dispatch_ns": 8343755832,
+            "idle": 0,
+            "max_ns": 26802426,
+            "progress": 413,
+            "refusals": 0,
+            "visits": 413
+          },
+          "5": {
+            "dispatch_ns": 1482637551,
+            "idle": 413,
+            "max_ns": 6099382,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 413
+          },
+          "6": {
+            "dispatch_ns": 770970987,
+            "idle": 413,
+            "max_ns": 3882267,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 413
+          },
+          "7": {
+            "dispatch_ns": 758974881,
+            "idle": 413,
+            "max_ns": 3596922,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 413
+          },
+          "10": {
+            "dispatch_ns": 2914699275,
+            "idle": 0,
+            "max_ns": 22681127,
+            "progress": 164,
+            "refusals": 0,
+            "visits": 164
+          },
+          "13": {
+            "dispatch_ns": 290575087,
+            "idle": 121,
+            "max_ns": 5135746,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 121
+          },
+          "14": {
+            "dispatch_ns": 244900643,
+            "idle": 121,
+            "max_ns": 3886104,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 121
+          },
+          "15": {
+            "dispatch_ns": 252886422,
+            "idle": 121,
+            "max_ns": 3859905,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 121
+          },
+          "16": {
+            "dispatch_ns": 462769262,
+            "idle": 120,
+            "max_ns": 6588439,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 120
+          },
+          "17": {
+            "dispatch_ns": 268995283,
+            "idle": 120,
+            "max_ns": 4158304,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 120
+          },
+          "18": {
+            "dispatch_ns": 241853475,
+            "idle": 120,
+            "max_ns": 3880914,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 120
+          },
+          "19": {
+            "dispatch_ns": 4366763569,
+            "idle": 0,
+            "max_ns": 8819430,
+            "progress": 1146,
+            "refusals": 0,
+            "visits": 1146
+          }
+        },
+        "maintenance": {
+          "consolidation": {
+            "dispatch_ns": 11653833835,
+            "max_ns": 27152542,
+            "visits": 577
+          },
+          "cut": {
+            "dispatch_ns": 714484514,
+            "max_ns": 761688,
+            "visits": 1317
+          },
+          "workspace_delivery": {
+            "dispatch_ns": 956324302,
+            "max_ns": 6220399,
+            "visits": 577
+          }
+        },
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 1154,
+          "foreground_offers": 3,
+          "foreground_reads": 3,
+          "foreground_skips": 0,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 2300,
+          "recent": 164,
+          "recent_offers": 163,
+          "slices": 1154,
+          "units": 5088,
+          "work_ms": 36205,
+          "yielded": 0
+        },
+        "service": {
+          "checkpoints": 413,
+          "first_history_ns": 489377554,
+          "gaps": 0,
+          "job_confirmations": 413,
+          "last_history_ns": 180753561199,
+          "maintenance_ack": 576,
+          "projection_ack": 573,
+          "projection_applied": 573,
+          "recent_existing_ack": 0,
+          "recent_jobs": 163
+        }
+      }
+    ],
+    "source": "5e438f36c70ee302065ee6bb2bdf84050f9849fd"
+  },
+  "control": {
+    "closed_projection": {
+      "ack_digest": "43d316501aceac3da211b8352f4da3a11a2892b5ba15a6a0c541026e451bc5a5",
+      "acknowledged": 2848,
+      "applied": 2848,
+      "applied_digest": "43d316501aceac3da211b8352f4da3a11a2892b5ba15a6a0c541026e451bc5a5",
+      "current_rows_verified": true,
+      "head": 2848
+    },
+    "configuration": {
+      "batch": 4,
+      "concurrent_writes": true,
+      "context": 8192,
+      "drain_interval": 0.25,
+      "drain_observer": "endpoints",
+      "drain_seconds": 180.0,
+      "history": 4096,
+      "layout_matrix": true,
+      "repeat": 1,
+      "resource_baseline_window": true,
+      "restart_before_drain": true,
+      "restart_foreground": true,
+      "scenario_mix": true,
+      "sqlite_profile": true,
+      "turns": 32
+    },
+    "drained": false,
+    "exit_status": 2,
+    "historical_live_ack": 397,
+    "historical_stopped": {
+      "acknowledged": 401,
+      "admitted": 402,
+      "historical_acknowledged": 401,
+      "historical_admitted": 402,
+      "historical_only": 0,
+      "historical_published": 401,
+      "observed_current": 402,
+      "published": 401,
+      "remaining": 3695,
+      "total": 4096
+    },
+    "inner_sha256": "98fbac06c0bd18236356530889f779d553c6f2465755a67b7ab210d5811c9271",
+    "integrity_checks": 9,
+    "live_drained": false,
+    "native_turns": 4263,
+    "shutdown": [
+      {
+        "file": "trial.log",
+        "lanes": {},
+        "maintenance": {
+          "consolidation": {
+            "dispatch_ns": 0,
+            "max_ns": 0,
+            "visits": 0
+          },
+          "cut": {
+            "dispatch_ns": 0,
+            "max_ns": 0,
+            "visits": 0
+          },
+          "workspace_delivery": {
+            "dispatch_ns": 0,
+            "max_ns": 0,
+            "visits": 0
+          }
+        },
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 0,
+          "foreground_offers": 32,
+          "foreground_reads": 32,
+          "foreground_skips": 3,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 0,
+          "recent": 0,
+          "recent_offers": 0,
+          "slices": 0,
+          "units": 0,
+          "work_ms": 72,
+          "yielded": 0
+        },
+        "service": {
+          "checkpoints": 0,
+          "first_history_ns": 0,
+          "gaps": 0,
+          "job_confirmations": 0,
+          "last_history_ns": 0,
+          "maintenance_ack": 0,
+          "projection_ack": 0,
+          "projection_applied": 0,
+          "recent_existing_ack": 0,
+          "recent_jobs": 0
+        }
+      },
+      {
+        "file": "restart.log",
+        "lanes": {
+          "1": {
+            "dispatch_ns": 13648226379,
+            "idle": 0,
+            "max_ns": 31279708,
+            "progress": 567,
+            "refusals": 0,
+            "visits": 567
+          },
+          "2": {
+            "dispatch_ns": 1026915653,
+            "idle": 404,
+            "max_ns": 4596064,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 404
+          },
+          "3": {
+            "dispatch_ns": 987889070,
+            "idle": 404,
+            "max_ns": 4169816,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 404
+          },
+          "4": {
+            "dispatch_ns": 8315860606,
+            "idle": 0,
+            "max_ns": 28035279,
+            "progress": 404,
+            "refusals": 0,
+            "visits": 404
+          },
+          "5": {
+            "dispatch_ns": 1434829264,
+            "idle": 403,
+            "max_ns": 6495976,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 403
+          },
+          "6": {
+            "dispatch_ns": 747693221,
+            "idle": 403,
+            "max_ns": 5851137,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 403
+          },
+          "7": {
+            "dispatch_ns": 739007724,
+            "idle": 403,
+            "max_ns": 3614537,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 403
+          },
+          "10": {
+            "dispatch_ns": 2967188915,
+            "idle": 0,
+            "max_ns": 22850340,
+            "progress": 164,
+            "refusals": 0,
+            "visits": 164
+          },
+          "13": {
+            "dispatch_ns": 283663913,
+            "idle": 118,
+            "max_ns": 5118235,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 118
+          },
+          "14": {
+            "dispatch_ns": 238017963,
+            "idle": 118,
+            "max_ns": 3794733,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 118
+          },
+          "15": {
+            "dispatch_ns": 246364013,
+            "idle": 118,
+            "max_ns": 3871827,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 118
+          },
+          "16": {
+            "dispatch_ns": 457608554,
+            "idle": 118,
+            "max_ns": 6492149,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 118
+          },
+          "17": {
+            "dispatch_ns": 264781157,
+            "idle": 118,
+            "max_ns": 4185105,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 118
+          },
+          "18": {
+            "dispatch_ns": 235305870,
+            "idle": 117,
+            "max_ns": 3832033,
+            "progress": 0,
+            "refusals": 0,
+            "visits": 117
+          },
+          "19": {
+            "dispatch_ns": 4544506713,
+            "idle": 0,
+            "max_ns": 10079825,
+            "progress": 1128,
+            "refusals": 0,
+            "visits": 1128
+          }
+        },
+        "maintenance": {
+          "consolidation": {
+            "dispatch_ns": 11692998874,
+            "max_ns": 27416637,
+            "visits": 567
+          },
+          "cut": {
+            "dispatch_ns": 699741482,
+            "max_ns": 814296,
+            "visits": 1297
+          },
+          "workspace_delivery": {
+            "dispatch_ns": 939385487,
+            "max_ns": 6729924,
+            "visits": 567
+          }
+        },
+        "scheduler": {
+          "blocked": 0,
+          "fast_slices": 1136,
+          "foreground_offers": 3,
+          "foreground_reads": 3,
+          "foreground_skips": 0,
+          "model_attempts": 1,
+          "optional": 1,
+          "progress": 2263,
+          "recent": 164,
+          "recent_offers": 163,
+          "slices": 1136,
+          "units": 4987,
+          "work_ms": 36205,
+          "yielded": 0
+        },
+        "service": {
+          "checkpoints": 404,
+          "first_history_ns": 513989312,
+          "gaps": 0,
+          "job_confirmations": 404,
+          "last_history_ns": 180934702867,
+          "maintenance_ack": 566,
+          "projection_ack": 564,
+          "projection_applied": 564,
+          "recent_existing_ack": 0,
+          "recent_jobs": 163
+        }
+      }
+    ],
+    "source": "6773acfedebf25a64ce43ec0fa35838df887448f"
+  }
+}
