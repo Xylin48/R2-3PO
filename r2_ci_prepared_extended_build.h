@@ -68,9 +68,6 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
         return R2_CI_PREPARED_EXT_BUILD_STALE;
     n=r2_ci_decision_thread_pending_query(work,thread);
     if(n) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
-    n=r2_ci_concept_review_owned_tx(knowledge,continuation.saved.candidate,&continuation.current,
-        layout,expected,&tokens);
-    if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     int advanced=0;
     R2CIExtendedAudit completed={0};R2CIExtendedAuditEpoch epoch={0};
     R2CIExtendedAuditResult audit=r2_ci_extended_audit_durable_owned_snapshot_tx(work,knowledge,&binding,thread,version,
@@ -104,6 +101,11 @@ static inline R2CIPreparedExtendedBuildStatus r2_ci_prepared_extended_build_scop
     n=r2_ci_stage_verify_durable_named_tx(work,R2_CI_STAGE_NAMES_LEGACY,e.header.digest);
     if(n<0) return R2_CI_PREPARED_EXT_BUILD_ERROR;
     if(n==1) return R2_CI_PREPARED_EXT_BUILD_STAGE;
+    /* Audit already reads and authenticates the current review in this
+     * same snapshot. The final offer has its own exact review input. */
+    n=r2_ci_concept_review_owned_tx(knowledge,continuation.saved.candidate,&continuation.current,
+        layout,expected,&tokens);
+    if(n!=1) return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:R2_CI_PREPARED_EXT_BUILD_WAIT;
     n=r2_ci_extended_offer_owned_tx(work,knowledge,&binding,thread,version,&continuation.current,
         layout,expected,&tokens,placement,R2_CI_EXT_AUDIT_PREPARED,offer);
     return n<0?R2_CI_PREPARED_EXT_BUILD_ERROR:n==1?R2_CI_PREPARED_EXT_BUILD_OFFER:R2_CI_PREPARED_EXT_BUILD_WAIT;
