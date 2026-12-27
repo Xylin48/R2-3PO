@@ -1,0 +1,145 @@
+{
+  "interval_ns": 155114276352,
+  "archive_inner_sha256": "643ece013d7d11418c1359ec217b535b101a46c5e3309edc1851e09563c9ddda",
+  "adoption_ordinal": 36,
+  "last_synthesis_ordinal": 35,
+  "native_rows": 4230,
+  "projection": {
+    "acknowledged": 14787,
+    "applied": 14787,
+    "head": 14787,
+    "ack_digest": "ef58c28145916df4bb5387b69211c8d2ae0033423e0c462051d50efa44a7cea0",
+    "applied_digest": "ef58c28145916df4bb5387b69211c8d2ae0033423e0c462051d50efa44a7cea0"
+  },
+  "integrity_and_fk_checks": 9,
+  "decision_receipt": 135,
+  "manifest": "653fc585a7c689356ea31e4348e93f7d01e8480866c201a19b14dc116cf053c5",
+  "seal": "bc832020ba74280531396bfbf663edd0435f0eaf791acccca7ee18684a35341a",
+  "source_receipts": 53,
+  "all_categories_ns": {
+    "active_sleep": 124002073854,
+    "idle_sleep": 0,
+    "native_worker_outside_host": 3599486,
+    "optional_outside_stage_owner": 1767945961,
+    "stage_owner": 4758899405,
+    "recurrent_dispatch": 24532162489,
+    "host_unattributed": 46317796,
+    "between_worker_iterations": 3277361
+  },
+  "all_lanes_ns": {
+    "1": 4981488274,
+    "19": 524547452,
+    "7": 264127438,
+    "8": 10118810529,
+    "2": 456863815,
+    "3": 433267461,
+    "4": 4270198409,
+    "16": 211019040,
+    "5": 714594119,
+    "6": 343741323,
+    "17": 186892876,
+    "18": 336658334,
+    "13": 139629923,
+    "14": 899041628,
+    "15": 651281868
+  },
+  "window_families": {
+    "rotation": {
+      "windows": 7,
+      "categories_ns": {
+        "active_sleep": 40957704763,
+        "idle_sleep": 0,
+        "native_worker_outside_host": 1342535,
+        "optional_outside_stage_owner": 307145226,
+        "stage_owner": 0,
+        "recurrent_dispatch": 9780958881,
+        "host_unattributed": 18108932,
+        "between_worker_iterations": 1235349
+      },
+      "dispatch_by_lane_ns": {
+        "1": 268633626,
+        "19": 27132711,
+        "2": 22684490,
+        "3": 23814123,
+        "4": 208902897,
+        "15": 31773270,
+        "5": 21829978,
+        "6": 12145955,
+        "7": 157721753,
+        "8": 8891321669,
+        "16": 22174480,
+        "17": 20205929,
+        "18": 27939587,
+        "14": 42471824,
+        "13": 2206589
+      }
+    },
+    "nonrotation": {
+      "windows": 234,
+      "categories_ns": {
+        "active_sleep": 76812446070,
+        "idle_sleep": 0,
+        "native_worker_outside_host": 2028896,
+        "optional_outside_stage_owner": 1130653847,
+        "stage_owner": 0,
+        "recurrent_dispatch": 13429432102,
+        "host_unattributed": 25833116,
+        "between_worker_iterations": 1883654
+      },
+      "dispatch_by_lane_ns": {
+        "6": 331595368,
+        "7": 86608564,
+        "1": 4682067700,
+        "19": 490157768,
+        "17": 166686947,
+        "2": 431369084,
+        "3": 406893526,
+        "4": 4037209912,
+        "5": 690337369,
+        "18": 308718747,
+        "13": 137423334,
+        "14": 856569804,
+        "15": 619508598,
+        "16": 184285381
+      }
+    },
+    "inside_owner": {
+      "windows": 242,
+      "categories_ns": {
+        "active_sleep": 0,
+        "idle_sleep": 0,
+        "native_worker_outside_host": 0,
+        "optional_outside_stage_owner": 0,
+        "stage_owner": 4758899405,
+        "recurrent_dispatch": 0,
+        "host_unattributed": 0,
+        "between_worker_iterations": 0
+      },
+      "dispatch_by_lane_ns": {}
+    },
+    "start_end": {
+      "windows": 2,
+      "categories_ns": {
+        "active_sleep": 6231923021,
+        "idle_sleep": 0,
+        "native_worker_outside_host": 228055,
+        "optional_outside_stage_owner": 330146888,
+        "stage_owner": 0,
+        "recurrent_dispatch": 1321771506,
+        "host_unattributed": 2375748,
+        "between_worker_iterations": 158358
+      },
+      "dispatch_by_lane_ns": {
+        "1": 30786948,
+        "19": 7256973,
+        "7": 19797121,
+        "8": 1227488860,
+        "2": 2810241,
+        "3": 2559812,
+        "4": 24085600,
+        "16": 4559179,
+        "5": 2426772
+      }
+    }
+  }
+}
