@@ -1,3 +1,15 @@
+# R2-3PO Phase G — independently reproducible maintenance-only candidate
+
+2026-12-26 New York. Continue from `4b03f94e3e019cb92b0e80083969aba976171df9` on `phase-g/migration-resource-evaluation-2026-12-13`. Preserve the complete prior handoff below. Use the current repo tip and exact job/artifact receipts for live state.
+
+The maintenance-only candidate is `cb37a2e26c7239d95509513cdd95469a29336168` on `phase-g/experiment-maintenance-only`. It is branched from the live development source and contains no selection-path change. Its exact local strict fixture passed 1,136/1,136 visits, and its entire reservation trace is byte-identical to the earlier maintenance candidate, SHA256 b35085300acf2fd5d4d4ae2ae6a6b82bf3d6b5c9723d0afdf8f4de53c7df3501. The earlier matched leak run independently reproduced all 1,136 paired statuses/native-read counts and 8,624 to 7,052 source reservations. The exact maintenance-only source remains isolated pending original-workload measurement. Keep the production dispatch cadence, foreground yields and owner boundaries.
+
+The completed selection experiment additionally passed the original local 53-root reasoning input/save/offer suite 176/176, with existing stale evidence, foreground yield, proof refusal and save rollback coverage, alongside 494/494 original predecision build/offer units. Its independently timed native path still took 166.208 s versus 155.114 s from the last synthesis request to adoption. Keep it experimental. Full native receipts and evidence are retained at the exact commits and archives below.
+
+Active original-settings candidate-only V40 run 52043606481/job 160917870229 and independent readback 52043742670/job 160918304555 remain underway at this checkpoint. The first is running the existing original workload and the second is waiting for the original-layout archive. Do not duplicate either run. Reconcile terminal source, exit, live/stopped ACKs, timed dispatch counts and raw trial receipts, then update the cumulative implementation record and decide whether the maintenance-only source is worth a matched G08 timed comparison. Formal 9/11 (81.82%), original scripted 40/42, matched 36/42. G12 deferred.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — measured selection result and matching maintenance owner improvement
 
 2026-12-26 New York. Continue from `8c99f8f27cc8528871f0d141727f57b68374da7d` on `phase-g/migration-resource-evaluation-2026-12-13`. Both original G08 timing artifacts from this block are terminal and independently reconciled. The preceding complete handoff follows verbatim.
