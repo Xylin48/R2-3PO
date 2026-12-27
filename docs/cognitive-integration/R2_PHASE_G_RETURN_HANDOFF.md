@@ -1,3 +1,15 @@
+# R2-3PO Phase G — G08-only terminal-stage comparison
+
+2026-12-27 New York. Parent `78cb53d4a7001ed21ec2466903d56ee4aa1ac4f3`. Continue from the current live branch. 
+
+The current creator requested an allowance-limited focus on G08. Existing original full 52174652805/job 161337654730 and deferred 52174656502/job 161337666320 had completed dependencies and were in their original native/verifier step with no terminal original ZIP. The first independent readers 52174757636/jobs 161337998167 and 161337998358 were waiting for the exact originals. No duplicate G08 workload or G11 work was launched in this block.
+
+Added an archive-bound four-file terminal stage comparison, revision `936010a75a9c7b73f2f769097e2a56eba009cc81` on `phase-g/evidence-g08-extended-final-stage-delta`, run 52176859562/job 161344831157. It checks the prior stopped full knowledge verification cursor 33/80 and deferred no verified knowledge manifest against archived, digest-bound original artifacts. After corrected independent readback has retained the two new originals it compares authenticated native assessment/synthesis/decision/result/delivery counts, workspace versus knowledge verification cursor, transport stages, original review rejection/completion, and native projection/outcome. The script refuses a mismatched run, job, source, layout set, physical mode or raw archive. Retained output path is `evidence/continuation-g08-extended-final-stage-delta/four-file-reconciliation.json`. This comparison does not assign acceptance. If the first independent reader detects a preflight/artifact failure, retain it and diagnose scope. Do not confuse it with an original semantic timeout.
+
+A3 and A4 still require genuine terminal evidence of the original all-layout workload and attributed result use. A5 still requires the qualifying paired real-model replay and independent evidence-bound quality review. The earlier 140 candidate replies and exact pinned model files remain preserved. No physical daemon/model run or supplemental comparator change. Formal 9/11, original scripted 40/42, matched 36/42. Preserve the permanent book `26bf4de198326f798e39031d491e1e9ea0bde857` and all original historic failures.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — combined owner guard regression and active originals
 
 2026-12-27 New York. Verified development parent `5b86670e2bc1c2bf5a541ff2a574284ece6ece6f`. Follow the exact current runnable scope at the top of the complete preceding handoff below.
