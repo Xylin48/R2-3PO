@@ -1,0 +1,37 @@
+name: Retain exact stopped deferred offer comparisons
+on:
+  push:
+    branches: [phase-g/evidence-g08-stopped-deferred-offer-comparisons]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate stopped-copy comparisons and exact fixture logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-stopped-deferred-offer-comparisons
+          root=docs/cognitive-integration/evidence/continuation-g08-stopped-deferred-owners
+          for scope in owned-open review-reuse; do
+            case "$scope" in
+              owned-open) id=18000504992; sha=a9e9a12f3a8c8c3916943f41129a48082c1efd1e4883f098f4a8bd2ecdfb4966 ;;
+              review-reuse) id=18002345833; sha=7e01e6ba2f106c3cb40887bd1f59dfebceab5fbe933659e271ddb3bc0ffaa53b ;;
+            esac
+            d="$root/$scope"
+            mkdir -p "$d"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$d/original.zip"
+            printf '%s  %s\n' "$sha" "$d/original.zip" | sha256sum --strict -c
+            unzip -q "$d/original.zip" -d "$d"
+            grep -Fq '494/494 units passed' "$d/build.log"
+            jq -e '[.[].visits] == [242,242,242,242] and [.[].reservations] == [484,242,242,484] and
+              ([.[].terminal] | unique | length) == 1' "$d/deferred-stage.json"
+          done
+          git add -f -- "$root"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact deferred offer stopped-copy runs and leak tests'
+          git push origin "HEAD:$GITHUB_REF"
