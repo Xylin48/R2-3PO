@@ -70,7 +70,7 @@ esac
   uname -srm
   getconf _NPROCESSORS_ONLN
   grep -m1 '^model name' /proc/cpuinfo
-  findmnt -no FSTYPE,SOURCE "$RUNNER_TEMP"
+  findmnt -no FSTYPE,SOURCE --target "$RUNNER_TEMP"
   cat /proc/self/cgroup
 } > "$root/retained/same-worker-controls.txt"
 for scope in "${order[@]}"; do
