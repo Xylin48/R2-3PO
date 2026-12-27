@@ -1,0 +1,35 @@
+name: Retain exact stopped stage comparison and leak receipts
+on:
+  push:
+    branches: [phase-g/evidence-g08-detached-stage-comparison]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify original stopped-stage comparison bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-detached-stage-comparison
+          dir=docs/cognitive-integration/evidence/continuation-g08-late-stage-ack/native
+          mkdir -p "$dir"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18001940366/zip" > "$dir/raw.zip"
+          printf '%s  %s\n' d9490b822d3816b7d8ed53c8eb9135811c7b84f87582dbbc0b795ee5a74147c2 "$dir/raw.zip" | sha256sum --strict -c
+          unzip -q "$dir/raw.zip" -d "$dir"
+          test -s "$dir/stage-report.json"
+          test -s "$dir/transfer-replay.log"
+          grep -Fq '666/666 units passed' "$dir/transfer-replay.log"
+          jq -e --arg control '6e15339acbc0f2a03ca302bc5eb2b6d21e00655c' --arg candidate '9ae4dafa3ab0751b122dc18b6c7ca794562d895b' \
+            '.control == $control and .candidate == $candidate and .start.head == 9545 and
+            .terminal.native_rows == 4230 and .terminal.integrity_checks == 9 and
+            (.terminal.delivery_receipts | length) == 53 and .terminal.decision[2] == 2 and
+            [.observations[].scope] == ["control","candidate","candidate","control"]' "$dir/stage-report.json"
+          git add -f -- "$dir"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain archived G08 stopped-stage comparison and leak receipt'
+          git push origin "HEAD:$GITHUB_REF"
