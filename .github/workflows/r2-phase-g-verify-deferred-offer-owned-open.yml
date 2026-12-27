@@ -1,0 +1,62 @@
+name: Verify deferred offer-owned open snapshots
+on:
+  push:
+    branches: [phase-g/verify-deferred-offer-owned-open]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: wrapper
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: control
+          ref: '6dee734ed4380f763e4fb5da3f8b1b6ce6eefff7'
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: '7a1e708bf61bcf08f584bfd587758ce1cf80a45b'
+          persist-credentials: false
+      - name: Install original native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Verify pinned original offer runtime and stopped deferred cut
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/deferred-owner"
+          mkdir -p "$out"
+          test "$(git -C control rev-parse HEAD)" = '6dee734ed4380f763e4fb5da3f8b1b6ce6eefff7'
+          test "$(git -C candidate rev-parse HEAD)" = '7a1e708bf61bcf08f584bfd587758ce1cf80a45b'
+          test "$(git -C candidate hash-object r2_ci_prepared_extended_build.h)" = 18811ad122b5330f9b6b59decae9485805c4be99
+          test "$(git -C candidate hash-object r2_ci_prepared_open.h)" = 9c6f7c8c498a62524895f4f438b41393ef7b1315
+          flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17963376537/zip" > "$out/deferred-original.zip"
+          for arm in control candidate; do
+            cc "${flags[@]}" -I"$arm" wrapper/tests/r2_measure_deferred_stopped_offer.c -lsqlite3 -lcrypto -ljson-c -o "$out/$arm"
+          done
+          PYTHONPATH="$PWD/control/tests" python3 -B wrapper/tests/r2_measure_deferred_stopped_offer.py "$out"
+          cd candidate
+          cc -std=c11 -O1 -Wall -Wextra -Werror -I. tests/cognitive_extended_semantic_runtime.c -lsqlite3 -lcrypto -ljson-c -o "$out/seed"
+          cc "${flags[@]}" -I. tests/cognitive_prepared_extended_build_runtime.c -lsqlite3 -lcrypto -ljson-c -o "$out/build"
+          python3 -B tests/r2_cognitive_prepared_extended_build_runtime.py "$out/build" --seed-builder "$out/seed" | tee "$out/build.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stopped-deferred-offer-owner-comparison
+          path: |
+            ${{ runner.temp }}/deferred-owner/deferred-stage.json
+            ${{ runner.temp }}/deferred-owner/build.log
+          if-no-files-found: error
