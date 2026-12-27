@@ -4880,7 +4880,8 @@ static int ollama_chat_input_bytes(struct json_object *messages, size_t template
  * fit. A source explicitly requested by the user is never omitted here. */
 static struct json_object *ollama_fit_chat_messages(struct json_object *sections,
     int translated, size_t optional_start, size_t optional_count,
-    int num_ctx, size_t text_budget, int *num_predict, int *optional_omitted)
+    int num_ctx, size_t text_budget, int reply_budget_cap,
+    int *num_predict, int *optional_omitted)
 {
     *optional_omitted = 0;
     struct json_object *messages = ollama_json_chat_messages(sections);
@@ -4889,7 +4890,7 @@ static struct json_object *ollama_fit_chat_messages(struct json_object *sections
     if (ollama_chat_input_bytes(messages, translated ? 64U : 0U, &bytes) != 0)
         goto fail;
     if (translated) {
-        if (r2_fit_complete_input(bytes, num_ctx, num_predict) == 0) return messages;
+        if (r2_fit_complete_input(bytes, num_ctx, num_predict) == 0) goto fitted;
         if (errno != E2BIG || !optional_count) {
             fprintf(stderr, "[R2 Ollama] Full translated input exceeds context "
                             "(input_bytes=%zu, context_tokens=%d); no partial payload sent.\\n",
@@ -4905,13 +4906,22 @@ static struct json_object *ollama_fit_chat_messages(struct json_object *sections
             goto fail;
         *optional_omitted = 1;
     }
-    if (bytes <= text_budget) return messages;
+    if (bytes <= text_budget) goto fitted;
     fprintf(stderr, "[R2 Ollama] Final content allocation mismatch "
                     "(serialized_bytes=%zu, allocated_bytes=%zu).\\n", bytes, text_budget);
     errno = EOVERFLOW;
 fail:
     json_object_put(messages);
     return NULL;
+fitted:
+    /* The selected archive can shrink after its complete dialogue is confirmed.
+     * Give back only capacity measured on the final wire, up to the original
+     * requested reply budget. No selection or review is repeated. */
+    if (reply_budget_cap > *num_predict &&
+        r2_fit_complete_input(bytes, num_ctx, &reply_budget_cap) == 0 &&
+        reply_budget_cap > *num_predict)
+        *num_predict = reply_budget_cap;
+    return messages;
 }
 
 /* The content budget excludes heap terminators and JSON syntax. It includes
@@ -6013,6 +6023,7 @@ static char *ollama_chat_with_limit(
             bound_pair.cue != SIZE_MAX && !!include[bound_pair.cue], bound_complete);
     int translated_visual_inputs = 0;
     int has_input_provenance = 0;
+    int shortened_archive = 0;
     int current_visual_frames = 0, current_visual_observations = 0;
     size_t serialized_current_user = SIZE_MAX;
     size_t visual_start = 0, optional_visual_count = 0;
@@ -6028,7 +6039,9 @@ static char *ollama_chat_with_limit(
             content_length == strlen(content) &&
             !(bound_complete && i == bound_pair.cue)) {
             content = overlap->section_without_duplicate;
-            content_length = strlen(content);
+            size_t replacement_length = strlen(content);
+            shortened_archive |= replacement_length < content_length;
+            content_length = replacement_length;
         }
         int append_rc = 0;
         if (i == current_user_index && explicit_visual) {
@@ -6131,7 +6144,8 @@ static char *ollama_chat_with_limit(
     int optional_visual_omitted = 0;
     struct json_object *chat_messages = ollama_fit_chat_messages(arr,
         translated_visual_inputs, visual_start, optional_visual_count,
-        num_ctx, actual_input_budget, &num_predict, &optional_visual_omitted);
+        num_ctx, actual_input_budget, shortened_archive ? requested_predict : 0,
+        &num_predict, &optional_visual_omitted);
     if (ollama_json_object_add_checked(root, "messages", chat_messages) != 0) {
         json_object_put(arr);
         json_object_put(root);
