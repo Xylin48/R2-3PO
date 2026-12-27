@@ -26,9 +26,9 @@ static inline int r2_ci_prepared_turn_observation_tx(sqlite3 *db,const R2CIRevis
     R2CIRevision latest={0};
     if(r2_ci_revision_read_tx(db,&input->key,&latest)!=1) return -1;
     if(r2_ci_revision_matches(input,&latest) && latest.observation>=input->observation)
-        return r2_ci_registry_dependency_tx(db,input)==R2_CI_RESOLVED?1:-1;
+        return r2_ci_registry_dependency_read_tx(db,input,NULL,&latest)==R2_CI_RESOLVED?1:-1;
     return latest.revision>input->revision && r2_ci_revision_continues(input,&latest) &&
-        r2_ci_registry_dependency_tx(db,&latest)==R2_CI_RESOLVED?0:-1;
+        r2_ci_registry_dependency_read_tx(db,&latest,NULL,&latest)==R2_CI_RESOLVED?0:-1;
 }
 /* Preserve the exact original operation key and canonical episode/member
  * rules. The episode+receipt is one authoritative commit. If ingestion
