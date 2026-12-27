@@ -1,7 +1,7 @@
-name: R2 G08 Full Deferred Opportunity Attribution
+name: Phase G isolated selection snapshot timing
 on:
   push:
-    branches: [phase-g/experiment-deferred-opportunity-full]
+    branches: [phase-g/experiment-deferred-selection-snapshot]
 permissions:
   actions: read
   contents: read
@@ -33,6 +33,10 @@ jobs:
           test "$(git hash-object r2_ci_prepared_extended_build.h)" = ac8afdea7ae6fc7af6ebe84b9b3c783912374cce
           test "$(git hash-object r2_ci_prepared_scheduler.h)" = e536af98a2942f4fdf7e495c375d14c42a79de6f
           test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = c3ce5500da85638cf970b8430571d9b2f96b5c9e
+          test "$(git hash-object r2_ci_prepared_open.h)" = 9c6f7c8c498a62524895f4f438b41393ef7b1315
+          test "$(git hash-object r2_ci_prepared_concept_selection.h)" = 9f6c14d3f986a59588143387088281cd65e04ee6
+          test "$(git hash-object r2_ci_prepared_read.h)" = f38760b670dbf6f5751584fa66aaf09d2cad34ad
+          git rev-parse HEAD > "$RUNNER_TEMP/source-revision"
           export PYTHONPATH="$PWD/tests"
           opportunity_analyzer="$PWD/tests/r2_cognitive_opportunity_timing.py"
           cd "$RUNNER_TEMP"
@@ -215,11 +219,12 @@ jobs:
         if: always()
         run: |
           if test -d "$RUNNER_TEMP/continuation"; then
+            cp "$RUNNER_TEMP/source-revision" "$RUNNER_TEMP/continuation/source-revision"
             tar -czf "$RUNNER_TEMP/replay.tgz" -C "$RUNNER_TEMP" continuation
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: full-deferred-opportunity-${{ matrix.mode }}
+          name: deferred-selection-snapshot-${{ matrix.mode }}
           path: ${{ runner.temp }}/replay.tgz
           if-no-files-found: warn
