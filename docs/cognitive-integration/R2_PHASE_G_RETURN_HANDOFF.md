@@ -1,3 +1,25 @@
+# R2-3PO Phase G — completed native V40 owner comparison and isolated transfer candidate
+
+2026-12-27 New York. Continue from the live `phase-g/migration-resource-evaluation-2026-12-13` tip. Verified development parent `157a2bef75bd63ccaebe20f4ad30f4b6484c9e85`. Preserve the preceding complete handoff verbatim below.
+
+## Native V40 comparison is terminal
+
+The identical original-controls candidate-only arms at `6773acfedebf25a64ce43ec0fa35838df887448f` and `e7d26cb45b8009a4bdf4c9e616ef27884fa46fd4` independently reproduced their final native owners. Both actually exited 2 and missed a complete drain. Candidate live historical ACK 765 versus control 222, stopped historical ACK 774 versus 226, historical checkpoints 777 versus 228. Both verified 4,263 native conversations within their own trial, all nine integrity/FK checks and exact current canonical projection at the stopped heads 4705 and 1977 respectively. Each preserves its own generation and tokens. Baseline and candidate executed on separate disposable workers; the observed difference is not an isolated causal speedup estimate.
+
+The elapsed lane 1 totals were candidate 13.604 s / 940 visits and control 14.156 s / 389 visits. Workspace delivery candidate 1.084 s / 940 and control 2.440 s / 389, consolidation candidate 11.656 s / 940 and control 11.148 s / 389. The independently timed course includes actual role limits, all original settings, durable local history, projection and separate foreground admission. Preserve the reference run 389 live ACKs and earlier maintenance-only 368 as separate timings.
+
+Candidate artifact 17961507400 SHA256 adf8c7298f6d60ea72d62bd491df60e84b4d4be26db6213071ee41244fe4e22f. Control 17960793847 SHA256 8cae6318b315f6c0e5133466364b56ef982c5565dac6558c7d03c2fb6ec9580f. Independent ZIP 17962160467 SHA256 cd6ebe3b9ff7a984f14483d5003f12456dea17c633b0d5e10a879599e41f1de2. The exact prior raw archives and independent report are retained on the evidence branch at `38fea0ec2d6448e4c7216d3751a0593f46b25882`. A same-runner local alternation is running as a separate detached owner service comparison. Neither diagnostic earns paired G11 qualification or closes its original outstanding conditions.
+
+## Additional G08 late transfer source is independent
+
+Candidate `03ca1cf135901aed09193d22dc5b6503514badbf` on `phase-g/experiment-prepared-extended-read-snapshot` checks current, pending and replay state in the same source reservation used for the exact protected extended decision read. It preserves the borrowed read entry, busy/error/recovery outcomes, the independent replay ACK, bounded frame and verification units, native freshness, and pacing. No production promotion. Local original prepared extended stage/replay passed 666/666, original native delivery 22/22, and original detached scheduler eight cases/6,826 visits with foreground yields. Original detached WAL transfer boundary gave the same 165 functional observations. The 164 timed ownership calls had 652 versus 489 traced source reservations, with exact original returned statuses and separate ownership boundaries preserved.
+
+Archived source `6e15339acbc0f2a03ca302bc5eb2b6d21e00655c` from original full-review source `dcb6460cb7894a79bbb19d2edab9ea2eafd1a83b` keeps that source's independent readonly cut validation. ABBA leak-enabled stopped-copy comparison run 52073921829/job 161014794859, wrapper `f73732bb834a0a790f131965eaf5b395542ee456`, compares the original exact same pending cut artifact 17920617206 within one disposable runner, after original group 9508 recovery. Check its terminal results before assessing the candidate. No scheduler pace or formal G08 inference from this detached transfer diagnostic.
+
+Original G08 full and deferred run 52073038376 and 52073040691, and their original pinned independent reader 52073152109, are still active. Verify them before launching repeats or promoting prepared owners. Formal 9/11 (81.82%), original scripted 40/42, matched 36/42 pending original terminal evidence. Frozen G11 reference and all original failures stay intact.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — prepared owner profiling and original sanitizer qualification
 
 2026-12-27 New York. Continue the existing `phase-g/migration-resource-evaluation-2026-12-13` branch. Verified evidence parent `2d3cbbc5511bda4a552241082a0cde6dc22eeb70`. The preceding complete handoff follows verbatim.

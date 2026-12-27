@@ -1,0 +1,18 @@
+{
+  "reference": "74ccd42965f6810b93fe1e2242f492ac7a3403ed",
+  "candidate": "03ca1cf135901aed09193d22dc5b6503514badbf",
+  "detached_tests": {
+    "original_transfer": 666,
+    "native_delivery": 22,
+    "scheduler_visits": 6826
+  },
+  "comparison": {
+    "fixture_boundary": 1,
+    "journal": "WAL",
+    "functional_observations_each": 165,
+    "traced_visits": 164,
+    "baseline_reservations": 652,
+    "candidate_reservations": 489
+  },
+  "stdout": "Seeded pending extended compatibility boundary 1\nbaseline 165\nextended 165\n{'visits': 164, 'baseline': 652, 'candidate': 489}\n"
+}
