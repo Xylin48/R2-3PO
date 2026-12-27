@@ -93,25 +93,15 @@ static inline int r2_ci_prepared_aux_snapshot(sqlite3 *db,const R2CIPreparedMani
     int ok=!r2_ci_prepared_aux_tx(db,m,quota,queue);
     return !r2_ci_prepared_rollback_owned(db) && ok?0:-1;
 }
-/* Validate the legal restart states without applying, repairing or ACKing
- * anything. In a pending prefix the final current-cut check is deferred
- * until all pending groups have been delivered. */
-static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqlite3 *source,sqlite3 *target,
+/* Authenticate the open state inside the caller's source reservation and
+ * knowledge snapshot. A pending prefix permits recovery only. */
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state_owned_tx(sqlite3 *source,sqlite3 *target,
     const R2CIPreparedManifest *m,int full_history,R2CIPreparedCutProof *proof)
 {
-    if(!m || !r2_ci_prepared_delivery_connections(source,target)) {
-        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_OPEN_INVALID;
-    }
-    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
-    if(reserved!=SQLITE_OK) {
-        if(!r2_ci_prepared_reservation_blocked(source,target,reserved)) r2_ci_prepared_cut_proof_clear(proof);
-        return R2_CI_PREPARED_OPEN_INVALID;
-    }
     R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
     R2CIPreparedCursor a={0},b={0};R2CIPreparedGroup g={0};int64_t head=0;
     R2CIPreparedCutProof sampled={0};
     int retained_pending=0;
-    if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
     if(!full_history && r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,0,&a)) {
         if(proof->fk_checked) {state=R2_CI_PREPARED_OPEN_CURRENT;goto done;}
         /* An unchanged authenticated canonical cut may lack only FK
@@ -182,10 +172,31 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqli
         *proof=sampled;retained_pending=1;
     }
 done:
-    {int a_rc=r2_ci_prepared_rollback_owned(target),b_rc=r2_ci_prepared_rollback_owned(source);
-    if(a_rc || b_rc) state=R2_CI_PREPARED_OPEN_INVALID;}
     if(state==R2_CI_PREPARED_OPEN_INVALID || (state!=R2_CI_PREPARED_OPEN_CURRENT && !retained_pending))
         r2_ci_prepared_cut_proof_clear(proof);
+    return state;
+}
+/* Validate the legal restart states without applying, repairing or ACKing
+ * anything. In a pending prefix the final current-cut check is deferred
+ * until all pending groups have been delivered. */
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state_proof_checked(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,int full_history,R2CIPreparedCutProof *proof)
+{
+    if(!m || !r2_ci_prepared_delivery_connections(source,target)) {
+        r2_ci_prepared_cut_proof_clear(proof);return R2_CI_PREPARED_OPEN_INVALID;
+    }
+    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(!r2_ci_prepared_reservation_blocked(source,target,reserved)) r2_ci_prepared_cut_proof_clear(proof);
+        return R2_CI_PREPARED_OPEN_INVALID;
+    }
+    R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
+    if(sqlite3_exec(target,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK)
+        state=r2_ci_prepared_open_state_owned_tx(source,target,m,full_history,proof);
+    int target_cleanup=r2_ci_prepared_rollback_owned(target);
+    int source_cleanup=r2_ci_prepared_rollback_owned(source);
+    if(target_cleanup || source_cleanup) state=R2_CI_PREPARED_OPEN_INVALID;
+    if(state==R2_CI_PREPARED_OPEN_INVALID) r2_ci_prepared_cut_proof_clear(proof);
     return state;
 }
 static inline R2CIPreparedOpenState r2_ci_prepared_open_state_checked(sqlite3 *source,sqlite3 *target,
