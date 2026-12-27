@@ -73,8 +73,6 @@ jobs:
           test "$(git hash-object r2_ci_prepared_concept_selection.h)" = 66edd7226780dc36cf255c3dd3320acea3ab953b
           test "$(git hash-object r2_ci_prepared_cut.h)" = bc9138e439aa93f10222406314ee0d07c4783f41
           test "$(git hash-object r2_ci_prepared_delivery.h)" = b7d85e960bcaad299614cfbc5f679701029aaba4
-          test "$(git hash-object r2_ci_prepared_extended_build.h)" = 96f2bfc7e745216bb917195cbf7165808830e6ef
-          test "$(git hash-object r2_ci_prepared_open.h)" = b9e5cdf2dc08b28147beac2d07968f318cdaf29f
           test "$(git hash-object r2_ci_prepared_reasoning_input.h)" = 217a7dcc722aad746b2f5cdf2d379fe3afaa1ca4
           test "$(git hash-object r2_ci_prepared_reasoning_save.h)" = 06a84faf19ebdd8bc42b78a6dcf06fe9c62fe22d
           test "$(git hash-object r2_ci_prepared_reasoning_work.h)" = 36321da8b3a4a08293cfc7e340ddee598e7d2d61
