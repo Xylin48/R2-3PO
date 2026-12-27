@@ -49,28 +49,61 @@ static inline int r2_ci_prepared_extended_read_tx(sqlite3 *work,const R2CIPrepar
         !s.sealed || s.position<=0 || memcmp(p.offer.seal,s.seal,32)) return -1;
     *out=p;*stage=s;*state=found;return 1;
 }
-static inline int r2_ci_prepared_extended_read(R2CIPreparedConnections *p,const size_t quota[5],int64_t id,
-    R2CIExtendedPending *out,R2CIExtendedStage *stage,R2CIKnowledgeIntentState *state)
+enum { R2_CI_PREPARED_EXT_READ_WAIT=2 };
+
+/* The stage and freshness owner classify a noncurrent cut under the same
+ * reservation used for their decision read. Other readers retain the
+ * existing current-only return contract. */
+static inline int r2_ci_prepared_extended_read_mode(R2CIPreparedConnections *p,const size_t quota[5],int64_t id,
+    R2CIExtendedPending *out,R2CIExtendedStage *stage,R2CIKnowledgeIntentState *state,int check_open)
 {
     if(!out || !stage || !state) return -1;
     *out=(R2CIExtendedPending){0};*stage=(R2CIExtendedStage){0};*state=R2_CI_KINTENT_PENDING;
-    if(!quota || id<=0 || !r2_ci_prepared_aux_connections(p) ||
-        sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
+    if(!quota || id<=0 || !r2_ci_prepared_aux_connections(p)) return -1;
+    int reserved=sqlite3_exec(p->episodic,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(check_open && !r2_ci_prepared_reservation_blocked(p->episodic,p->knowledge,reserved))
+            r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+        return -1;
+    }
     R2CIExtendedPending v={0};R2CIExtendedStage s={0};R2CIKnowledgeIntentState found=R2_CI_KINTENT_PENDING;
-    R2CIPreparedCursor cut={0};R2CIPreparedAuxBinding binding={0};int n=-1;
-    if(!r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest) &&
-        sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
-        !r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut) &&
-        sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
+    R2CIPreparedCursor cut={0};R2CIPreparedAuxBinding binding={0};int n=-1,a=0,b=0,c=0,work_attempted=0;
+    if(check_open) {
+        if(sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) {
+            r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+            goto done;
+        }
+        R2CIPreparedOpenState open_state=r2_ci_prepared_open_state_owned_tx(p->episodic,p->knowledge,&p->manifest,0,&p->cut_proof);
+        if(open_state==R2_CI_PREPARED_OPEN_PENDING || open_state==R2_CI_PREPARED_OPEN_REPLAY) {
+            n=R2_CI_PREPARED_EXT_READ_WAIT;
+            goto done;
+        }
+        if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) goto done;
+    }
+    if(r2_ci_prepared_aux_source_tx(p->episodic,&p->manifest)) goto done;
+    if(!check_open && (sqlite3_exec(p->knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
+        r2_ci_prepared_current_proof_tx(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&cut))) goto done;
+    work_attempted=1;
+    if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)==SQLITE_OK &&
         !r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,quota,&p->work_integrity,&binding))
         n=r2_ci_prepared_extended_read_tx(p->work,&p->manifest,id,&v,&s,&found);
-    int a=r2_ci_prepared_rollback_owned(p->work),b=r2_ci_prepared_rollback_owned(p->knowledge),
-        c=r2_ci_prepared_rollback_owned(p->episodic);
-    if(a || b || c) {p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};return -2;}
+done:
+    a=r2_ci_prepared_rollback_owned(p->work);
+    b=r2_ci_prepared_rollback_owned(p->knowledge);
+    c=r2_ci_prepared_rollback_owned(p->episodic);
+    if(a || b || c) {
+        if(work_attempted || !check_open) p->work_integrity=(R2CIPreparedAuxIntegrityProof){0};
+        if(check_open) r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+        return -2;
+    }
     if(n<0) return -1;
     if(n==1) {*out=v;*stage=s;*state=found;}
     return n;
 }
+static inline int r2_ci_prepared_extended_read(R2CIPreparedConnections *p,const size_t quota[5],int64_t id,
+    R2CIExtendedPending *out,R2CIExtendedStage *stage,R2CIKnowledgeIntentState *state)
+{return r2_ci_prepared_extended_read_mode(p,quota,id,out,stage,state,0);}
+
 typedef struct {
     const R2CIPreparedManifest *manifest;
     const R2CIExtendedPending *pending;
@@ -151,12 +184,9 @@ static inline R2CIPreparedExtendedStageStatus r2_ci_prepared_extended_stage_step
 {
     if(!quota || id<=0 || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_STAGE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_STAGE_YIELDED;
-    R2CIPreparedOpenState open_state=r2_ci_prepared_connections_state(p);
-    if(open_state==R2_CI_PREPARED_OPEN_INVALID) return r2_ci_prepared_aux_connections(p)?
-        R2_CI_PREPARED_EXT_STAGE_ERROR:R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED;
-    if(open_state!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_STAGE_WAIT;
     R2CIExtendedPending pending={0};R2CIExtendedStage source={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
-    int n=r2_ci_prepared_extended_read(p,quota,id,&pending,&source,&state);
+    int n=r2_ci_prepared_extended_read_mode(p,quota,id,&pending,&source,&state,1);
+    if(n==R2_CI_PREPARED_EXT_READ_WAIT) return R2_CI_PREPARED_EXT_STAGE_WAIT;
     if(n!=1) return n==-2?R2_CI_PREPARED_EXT_STAGE_RECOVERY_REQUIRED:
         n<0?R2_CI_PREPARED_EXT_STAGE_ERROR:R2_CI_PREPARED_EXT_STAGE_IDLE;
     R2CIPreparedAckResult ack=r2_ci_prepared_extended_replay(p,quota,&pending);

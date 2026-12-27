@@ -262,14 +262,9 @@ static inline R2CIPreparedExtendedLaneStatus r2_ci_prepared_extended_flight_resu
     if(!quota || !r2_ci_prepared_extended_flight_valid(flight) || !flight->active ||
         !read || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_LANE_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_EXT_LANE_YIELDED;
-    R2CIPreparedOpenState open=r2_ci_prepared_connections_state(p);
-    if(open==R2_CI_PREPARED_OPEN_INVALID) {
-        if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
-        r2_ci_prepared_extended_flight_clear(flight);return R2_CI_PREPARED_EXT_LANE_ERROR;
-    }
-    if(open!=R2_CI_PREPARED_OPEN_CURRENT) return R2_CI_PREPARED_EXT_LANE_WAIT;
     R2CIExtendedPending pending={0};R2CIExtendedStage stage={0};R2CIKnowledgeIntentState state=R2_CI_KINTENT_PENDING;
-    int n=r2_ci_prepared_extended_read(p,quota,flight->active,&pending,&stage,&state);
+    int n=r2_ci_prepared_extended_read_mode(p,quota,flight->active,&pending,&stage,&state,1);
+    if(n==R2_CI_PREPARED_EXT_READ_WAIT) return R2_CI_PREPARED_EXT_LANE_WAIT;
     if(n==-2) return R2_CI_PREPARED_EXT_LANE_RECOVERY_REQUIRED;
     if(n!=1) {
         r2_ci_prepared_extended_flight_clear(flight);
