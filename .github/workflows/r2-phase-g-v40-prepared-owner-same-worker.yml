@@ -1,0 +1,36 @@
+name: Phase G same-worker original V40 comparison
+on:
+  push:
+    branches: [phase-g/experiment-v40-prepared-owner-same-worker]
+permissions:
+  contents: read
+jobs:
+  paired-workloads:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [control-first, candidate-first]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev zip
+      - name: Compare original controls serially on this disposable worker
+        env:
+          PAIR: ${{ matrix.pair }}
+        run: bash tests/r2_phase_g_same_worker_v40.sh "$PAIR"
+      - name: Archive native workspaces, actual timing and exact readback
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: same-worker-prepared-owner-v40-${{ matrix.pair }}
+          path: ${{ runner.temp }}/v40-same-worker/retained/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
