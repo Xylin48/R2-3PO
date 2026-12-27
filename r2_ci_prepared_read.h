@@ -82,9 +82,12 @@ static inline int r2_ci_prepared_read_current_proof(sqlite3 *source,sqlite3 *kno
 static inline int r2_ci_prepared_read_current_scoped(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeScopedRead read,void *context)
 {return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,NULL,read,context,0);}
-/* Selection checks require FK evidence and must distinguish authenticated
+/* Open-state readers require FK evidence and distinguish authenticated
  * pending or replay from failure. Use the same snapshots for the proof
  * and callback. Neither pending state invokes the callback. */
+static inline int r2_ci_prepared_read_open_proof(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeRead read,void *context)
+{return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,read,NULL,context,1);}
 static inline int r2_ci_prepared_read_open_scoped(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeScopedRead read,void *context)
 {return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,NULL,read,context,1);}
