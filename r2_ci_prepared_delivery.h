@@ -333,21 +333,29 @@ static inline R2CIPreparedDeliveryResult r2_ci_prepared_ack_next_proof(sqlite3 *
        canonical rows still carry the proof above. Recheck both roles in
        full if the ACK caused additional writes. */
     if(g.last==head && !exact_ack && r2_ci_prepared_current_tx(source,target,m,&verify)) goto done;
-    if(owned_ack &&
-        !r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&retained) &&
-        retained.head==head && r2_ci_prepared_cursor_equal(&b,&retained.cursor) &&
-        r2_ci_prepared_cursor_equal(&b,&retained.target_cursor)) {
-        retained.checked_span_width=checked_width;
-        /* The exact ACK changed only the source cursor. Reuse the
-         * authenticated target prefix and final images of the group just
-         * acknowledged. Load the next sealed group independently. */
-        if(b.after<head) {
-            if(r2_ci_prepared_group_next_span_tx(source,m,b.after,checked_width,&retained.pending)==1) {
-                retained.phase=1;
-            } else r2_ci_prepared_cut_proof_clear(&retained);
-        } else retained.tail_images_checked=1;
-        if(retained.valid) retained.fk_checked=1;
-    } else r2_ci_prepared_cut_proof_clear(&retained);
+    if(owned_ack) {
+        /* The applied-phase proof authenticated the target in this same
+         * read transaction. The exact one-row ACK did not touch target;
+         * the source role and new cursor were independently read above.
+         * Refresh the SQLite version samples before carrying the proof
+         * through the original commit and clean release. */
+        R2CIPreparedCutVersion source_now={0},target_now={0};
+        const R2CIPreparedCutVersion *source_before=&proof->version[0];
+        if(!r2_ci_prepared_cut_version_tx(source,&source_now) &&
+            !r2_ci_prepared_cut_version_tx(target,&target_now) &&
+            source_now.external==source_before->external && source_now.schema==source_before->schema &&
+            source_now.changes>=source_before->changes && source_now.changes-source_before->changes==1 &&
+            r2_ci_prepared_cut_version_equal(&target_now,&proof->version[1])) {
+            retained=(R2CIPreparedCutProof){.source=source,.target=target,.manifest=*m,
+                .cursor=verify,.target_cursor=b,.head=head,.version={source_now,target_now},
+                .valid=1,.fk_checked=1,.checked_span_width=checked_width};
+            if(b.after<head) {
+                if(r2_ci_prepared_group_next_span_tx(source,m,b.after,checked_width,&retained.pending)==1)
+                    retained.phase=1;
+                else r2_ci_prepared_cut_proof_clear(&retained);
+            } else retained.tail_images_checked=1;
+        }
+    }
     if(sqlite3_exec(source,"COMMIT;",NULL,NULL,NULL)==SQLITE_OK && sqlite3_get_autocommit(source)) status=R2_CI_PREPARED_DELIVERY_ACKED;
 done:
     status=r2_ci_prepared_delivery_finish(source,target,status,&g,out);
