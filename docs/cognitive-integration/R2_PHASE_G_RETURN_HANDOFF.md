@@ -1,3 +1,27 @@
+# R2-3PO Phase G — terminal original G08 and controlled V40 readbacks
+
+2026-12-27 New York. Verified parent `f8cd585fa7128697d1b104670e93bc0c3368bb05`. Reconcile live branch before continuing from the exact cuts below.
+
+## Original G08 sanitizer matrices and stopped owner boundary
+
+Original full-review 52073038376/job 161012007386 and deferred-review 52073040691/job 161012014361 are terminal. Both actual matrix processes exited 1 and did not match across layouts. The one- and three-file original runs passed in each matrix. Full four-file completed synthesis 27/27 and assessment 53/53 and committed a durable decision. It reached decision state 1, no result, no native source receipt, and no downstream feedback. The knowledge owner copied all 80 sealed frames and its independent verification cursor stopped at 33. The separate workspace verified all 80 frames already. The exact stopped current projection ACK/applied/head is 9545. Deferred four-file reached synthesis 27/27, 105 assessment records, one deferral, and a retained retry. It recorded no final decision or destination manifest, result or delivery. The final offer predicate failed. Its stopped projection ACK/applied/head is 12786. Both four-file cases retain 4230 native rows. The deferred cut is upstream of the full-review transfer cut.
+
+Pinned independent 52073152109/jobs 161012373651 and 161012373370 reopened the exact archives with all four strict build receipts per case. Retention job 161028954885 committed both original and compiler ZIPs and foreground readbacks to `972f6c3d98e183125629584b984335e016f5b877`. Full original archive 17963126763 SHA256 1421ba39edb2a8d79e23feac81fd8da50143666e826a8fb6110ca9e9f2e33225, inner 3e8f92df21c8008622479165848ec79d5fb0ccd99695bdeff436a9264e978082. Deferred archive 17963376537 SHA256 82a4733797c46be4a4694ce349c0215aecec9ce57d49de1e9de082e5e5290e81, inner 01a7be6fb8461db6218250392b1daf95c9ce19fe29b138c97502b79ad14b533b. Stopped owner cursor and original scheduler log readback 52172120342 retained at `86bcf571cc0092d450de692b6756a82009556da3`. All nine databases in both cuts passed quick and FK checks. The failed original native criteria are retained. No original individual, matched, or gate credit changes.
+
+## V40 same-worker original-controls experiment is terminal
+
+Correct wrapper `c4804dd9ce7e488a7a442b64c85f3db2db242888`, run 52075869898. First wrapper 52075727382 failed before starting its native workloads because a filesystem lookup passed a directory without selecting target mode. It is not another workload failure. Both exact original-control pairs ran serially in fresh disposable workspaces on their respective hosted worker, in opposite orders. Control-first four-file live historical ACKs 709 control / 710 candidate, stopped 717 / 718. Candidate-first live ACKs 421 control / 426 candidate, stopped 426 / 431. All four actual workload exits 2 and did not drain. Within each pair lane 1 cost is similar (15.51/15.74 and 21.79/21.47 ms per visit), whereas speed differs between workers. All four independently reopened exact stopped projection and nine integrity/FK checks. The large separate-worker 222/765 difference did not reproduce under the same-worker controls. This is a candidate-only comparison of owner cost and cannot substitute for the frozen strict original comparison.
+
+Readback 52171962663 repeated exact native owner and archive checks for both pairs, added core resources and per-role SQLite counters, and independently retained both raw pair ZIPs and reports on `745cbefb91e6f75afb91abfcc36b72cda795c496`. Control-first artifact 17963279538 SHA256 9a697cf9c100e55fc671c8cc590b9e63254a0aafb352729446e81d08263bc851. Candidate-first artifact 17963388174 SHA256 669ac9cee76963e9f85e56acef8860aa80fa89331353a4654adc9cee11ec7dc3. Do not rerun unchanged pairs or claim cause from the earlier separate-worker comparison.
+
+## Terminal exact reply-budget checks
+
+Candidate `dcfb44cd551c68d4a7c9ca1971504c5f54e15ea9` archived scoped wire-budget six-case LeakSanitizer/ASan/UBSan success, existing original recent-context runtime pass and exact prepared host build at 52075446803/job 161019662869. Archive 17962715547 SHA256 c5bd6f590d66564b0293c9dde5947b221c7ba9604d06cbe45ec6bd658596d109. Core blob, payload scope, open effective-control differences and no physical model launch are as recorded below.
+
+Formal 9/11 (81.82%), individual scripted 40/42 (95.24%), matched 36/42 (85.71%). G08-A3/A4/A5 and G11-A3/A6/A7 open. G12 deferred. Preserve frozen strict G11 reference `d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc`, all original failures, active source separation and permanent book `26bf4de198326f798e39031d491e1e9ea0bde857`.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — final wire-budget candidate and projection ACK leak result
 
 2026-12-27 New York. Development parent `33c290fb1bfdaee0e699639475e1be56245a7d81`. Continue the live Phase G branch from the exact qualification work below.
