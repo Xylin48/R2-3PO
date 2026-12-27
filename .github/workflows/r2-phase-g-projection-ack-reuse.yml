@@ -1,0 +1,54 @@
+name: Leak-enabled prepared projection ACK regressions
+on:
+  push:
+    branches: [phase-g/experiment-prepared-projection-ack-reuse]
+    paths: [.github/workflows/r2-phase-g-projection-ack-reuse.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 15b13f31514f791e79ffdeb849328daca2d361f7
+          persist-credentials: false
+      - name: Install original fixture libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libsqlite3-dev libjson-c-dev libssl-dev
+      - name: Run original delivery, cut, open, and history cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/projection-ack"
+          mkdir "$out"
+          exec > >(tee "$out/run.log") 2>&1
+          trap 'rc=$?; echo "$rc" > "$out/exit-status"' EXIT
+          git rev-parse HEAD > "$out/revision"
+          test "$(cat "$out/revision")" = 15b13f31514f791e79ffdeb849328daca2d361f7
+          test "$(git hash-object r2_ci_prepared_delivery.h)" = b28afb4725a93987af59b775ed921333017b8b47
+          flags=(-std=c11 -Wall -Wextra -Werror -O0 -g -UNDEBUG -I. -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie)
+          for test in prepared_delivery prepared_cut prepared_open; do
+            ext=()
+            if [[ "$test" == prepared_delivery ]]; then ext+=(-D_GNU_SOURCE); fi
+            gcc "${flags[@]}" "${ext[@]}" "tests/cognitive_${test}_runtime.c" -lsqlite3 -lcrypto -ljson-c -lm -pthread -o "$out/$test"
+            sha256sum "$out/$test" >> "$out/binary-sha256"
+            python3 -B "tests/r2_cognitive_${test}_runtime.py" "$out/$test"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prepared-projection-ack-regressions-leak
+          path: |
+            ${{ runner.temp }}/projection-ack/run.log
+            ${{ runner.temp }}/projection-ack/revision
+            ${{ runner.temp }}/projection-ack/binary-sha256
+            ${{ runner.temp }}/projection-ack/exit-status
+          if-no-files-found: warn
