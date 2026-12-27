@@ -1,0 +1,220 @@
+{
+  "source_commit": "a732aceb05c14c4793422a1c8e2bcd083813fa7b",
+  "source_run": 52040270480,
+  "native_artifact": {
+    "id": 17948696691,
+    "sha256": "sha256:02c9f6ebe7fe0ddc767da16c7eabe66c16e693d7a2b6b13ce23856fd65c9672f"
+  },
+  "producer_terminal": {
+    "native_rows": 4230,
+    "native_unchanged": true,
+    "cut": {
+      "acknowledged": 14787,
+      "applied": 14787,
+      "head": 14787,
+      "ack_digest": "ef58c28145916df4bb5387b69211c8d2ae0033423e0c462051d50efa44a7cea0",
+      "applied_digest": "ef58c28145916df4bb5387b69211c8d2ae0033423e0c462051d50efa44a7cea0",
+      "current_rows_verified": true
+    },
+    "counts": [
+      105,
+      27,
+      1
+    ],
+    "status": [
+      2,
+      1,
+      53
+    ],
+    "matched_responses": {
+      "assessment": 9,
+      "synthesis": 27,
+      "adoption": 1
+    },
+    "integrity_and_fk": {
+      "R2/r2_addictions.db": true,
+      "R2/r2_fridge.db": true,
+      "R2/r2_memory.db": true,
+      "R2/r2_reality.db": true,
+      "R2/r2_rewards.db": true,
+      "cognitive-prepared/episodic.db": true,
+      "cognitive-prepared/knowledge.db": true,
+      "cognitive-queue.db": true,
+      "cognitive-workspace.db": true
+    },
+    "reached_live_terminal": true
+  },
+  "independent_run": 52040409396,
+  "independent_artifact": {
+    "id": 17947304659,
+    "sha256": "sha256:a452bffefb664263af2bf587eee6281062bc0bec2d639db99919b5fd5607e340"
+  },
+  "independent_result": {
+    "interval_ns": 155114276352,
+    "archive_inner_sha256": "643ece013d7d11418c1359ec217b535b101a46c5e3309edc1851e09563c9ddda",
+    "adoption_ordinal": 36,
+    "last_synthesis_ordinal": 35,
+    "native_rows": 4230,
+    "projection": {
+      "acknowledged": 14787,
+      "applied": 14787,
+      "head": 14787,
+      "ack_digest": "ef58c28145916df4bb5387b69211c8d2ae0033423e0c462051d50efa44a7cea0",
+      "applied_digest": "ef58c28145916df4bb5387b69211c8d2ae0033423e0c462051d50efa44a7cea0"
+    },
+    "integrity_and_fk_checks": 9,
+    "decision_receipt": 135,
+    "manifest": "653fc585a7c689356ea31e4348e93f7d01e8480866c201a19b14dc116cf053c5",
+    "seal": "bc832020ba74280531396bfbf663edd0435f0eaf791acccca7ee18684a35341a",
+    "source_receipts": 53,
+    "all_categories_ns": {
+      "active_sleep": 124002073854,
+      "idle_sleep": 0,
+      "native_worker_outside_host": 3599486,
+      "optional_outside_stage_owner": 1767945961,
+      "stage_owner": 4758899405,
+      "recurrent_dispatch": 24532162489,
+      "host_unattributed": 46317796,
+      "between_worker_iterations": 3277361
+    },
+    "all_lanes_ns": {
+      "1": 4981488274,
+      "2": 456863815,
+      "3": 433267461,
+      "4": 4270198409,
+      "5": 714594119,
+      "6": 343741323,
+      "7": 264127438,
+      "8": 10118810529,
+      "13": 139629923,
+      "14": 899041628,
+      "15": 651281868,
+      "16": 211019040,
+      "17": 186892876,
+      "18": 336658334,
+      "19": 524547452
+    },
+    "window_families": {
+      "rotation": {
+        "windows": 7,
+        "categories_ns": {
+          "active_sleep": 40957704763,
+          "idle_sleep": 0,
+          "native_worker_outside_host": 1342535,
+          "optional_outside_stage_owner": 307145226,
+          "stage_owner": 0,
+          "recurrent_dispatch": 9780958881,
+          "host_unattributed": 18108932,
+          "between_worker_iterations": 1235349
+        },
+        "dispatch_by_lane_ns": {
+          "1": 268633626,
+          "2": 22684490,
+          "3": 23814123,
+          "4": 208902897,
+          "5": 21829978,
+          "6": 12145955,
+          "7": 157721753,
+          "8": 8891321669,
+          "13": 2206589,
+          "14": 42471824,
+          "15": 31773270,
+          "16": 22174480,
+          "17": 20205929,
+          "18": 27939587,
+          "19": 27132711
+        }
+      },
+      "nonrotation": {
+        "windows": 234,
+        "categories_ns": {
+          "active_sleep": 76812446070,
+          "idle_sleep": 0,
+          "native_worker_outside_host": 2028896,
+          "optional_outside_stage_owner": 1130653847,
+          "stage_owner": 0,
+          "recurrent_dispatch": 13429432102,
+          "host_unattributed": 25833116,
+          "between_worker_iterations": 1883654
+        },
+        "dispatch_by_lane_ns": {
+          "1": 4682067700,
+          "2": 431369084,
+          "3": 406893526,
+          "4": 4037209912,
+          "5": 690337369,
+          "6": 331595368,
+          "7": 86608564,
+          "13": 137423334,
+          "14": 856569804,
+          "15": 619508598,
+          "16": 184285381,
+          "17": 166686947,
+          "18": 308718747,
+          "19": 490157768
+        }
+      },
+      "inside_owner": {
+        "windows": 242,
+        "categories_ns": {
+          "active_sleep": 0,
+          "idle_sleep": 0,
+          "native_worker_outside_host": 0,
+          "optional_outside_stage_owner": 0,
+          "stage_owner": 4758899405,
+          "recurrent_dispatch": 0,
+          "host_unattributed": 0,
+          "between_worker_iterations": 0
+        },
+        "dispatch_by_lane_ns": {}
+      },
+      "start_end": {
+        "windows": 2,
+        "categories_ns": {
+          "active_sleep": 6231923021,
+          "idle_sleep": 0,
+          "native_worker_outside_host": 228055,
+          "optional_outside_stage_owner": 330146888,
+          "stage_owner": 0,
+          "recurrent_dispatch": 1321771506,
+          "host_unattributed": 2375748,
+          "between_worker_iterations": 158358
+        },
+        "dispatch_by_lane_ns": {
+          "1": 30786948,
+          "2": 2810241,
+          "3": 2559812,
+          "4": 24085600,
+          "5": 2426772,
+          "7": 19797121,
+          "8": 1227488860,
+          "16": 4559179,
+          "19": 7256973
+        }
+      }
+    }
+  },
+  "pause_classifier_run": 52040940988,
+  "pause_classifier_artifact": {
+    "id": 17947664680,
+    "sha256": "sha256:84d140260ba3204e6e16bafb415642bed4b7b4623bee32749c98f8bd2baaed26"
+  },
+  "pause_classifier": {
+    "interval_ns": 155114276352,
+    "slices_observed": {
+      "lifetime": 2545,
+      "intersecting_window": 701
+    },
+    "sleep_policy": {
+      "active_above_floor": {
+        "observations": 701,
+        "requested_median_ms": 164,
+        "requested_min_ms": 84,
+        "requested_max_ms": 972,
+        "elapsed_in_interval_ns": 124002073854,
+        "elapsed_in_post_rotation_gaps_ns": 40957704763
+      }
+    }
+  },
+  "retained_raw_commit": "b028e068fdc20b0324eed95e945867376f53947c"
+}
