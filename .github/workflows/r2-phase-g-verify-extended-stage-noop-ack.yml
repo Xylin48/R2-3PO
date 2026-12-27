@@ -1,0 +1,70 @@
+name: Verify extended stage absent-result reserve reuse
+on:
+  push:
+    branches: [phase-g/verify-extended-stage-noop-ack]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: wrapper
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: control
+          ref: '6e15339acbc0f2a03ca302bc5eb2b6d21e00655c'
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          ref: '9ae4dafa3ab0751b122dc18b6c7ca794562d895b'
+          persist-credentials: false
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Exercise the exact stopped cut in both owner binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/late-stage"
+          mkdir -p "$out"
+          test "$(git -C control rev-parse HEAD)" = '6e15339acbc0f2a03ca302bc5eb2b6d21e00655c'
+          test "$(git -C candidate rev-parse HEAD)" = '9ae4dafa3ab0751b122dc18b6c7ca794562d895b'
+          test "$(git -C candidate hash-object r2_ci_prepared_extended_transfer.h)" = 421318584924879874ab29ca0d117f7c3353df01
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17963126763/zip" > "$out/original.zip"
+          flags=(-std=c11 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          for scope in control candidate; do
+            test "$(git -C "$scope" hash-object tests/cognitive_prepared_extended_lane_runtime.c)" = c05107a9c1bbbd084d45b577492cb71049da4080
+            cc "${flags[@]}" -I"$scope" -I"$scope/tests" "$scope/tests/cognitive_prepared_extended_lane_runtime.c" \
+              -lsqlite3 -lcrypto -ljson-c -o "$out/$scope"
+          done
+          PYTHONPATH="$PWD/control/tests" python3 -B wrapper/tests/r2_measure_current_g08_stopped_stage.py "$out"
+          cp "$out/comparison.json" "$RUNNER_TEMP/stage-report.json"
+      - name: Verify the original transfer/replay fixture with leak detection
+        run: |
+          set -euo pipefail
+          cd candidate
+          out="$RUNNER_TEMP/late-stage"
+          flags=(-std=c11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          cc -std=c11 -O1 -Wall -Wextra -Werror -I. tests/cognitive_extended_semantic_runtime.c -lsqlite3 -lcrypto -ljson-c -o "$out/seed"
+          cc "${flags[@]}" -I. tests/cognitive_prepared_extended_transfer_runtime.c -lsqlite3 -lcrypto -ljson-c -o "$out/transfer"
+          python3 -B tests/r2_cognitive_prepared_extended_transfer_runtime.py "$out/transfer" --seed-builder "$out/seed" | tee "$RUNNER_TEMP/transfer-replay.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stopped-g08-stage-owner-ack-comparison
+          path: |
+            ${{ runner.temp }}/stage-report.json
+            ${{ runner.temp }}/transfer-replay.log
+            ${{ runner.temp }}/late-stage/sample-*.log
+          if-no-files-found: error
