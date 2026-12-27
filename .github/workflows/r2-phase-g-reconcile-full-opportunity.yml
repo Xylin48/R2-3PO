@@ -1,7 +1,7 @@
-name: Verify and retain full deferred opportunity attribution
+name: Verify and retain the selection snapshot replay
 on:
   push:
-    branches: [phase-g/evidence-full-deferred-opportunity]
+    branches: [phase-g/evidence-deferred-selection-snapshot]
 permissions:
   actions: read
   contents: write
@@ -23,20 +23,22 @@ jobs:
           mkdir retained
           selected=
           for ((attempt=0;attempt<54;attempt++)); do
-            artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52040270480/artifacts")
-            selected=$(jq -er '.artifacts[] | select(.name=="full-deferred-opportunity-leak" and .expired==false) | [.id,.digest] | @tsv' <<<"$artifacts") || true
+            artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/52042849089/artifacts")
+            selected=$(jq -er '.artifacts[] | select(.name=="deferred-selection-snapshot-leak" and .expired==false) | [.id,.digest] | @tsv' <<<"$artifacts") || true
             if [[ -n "$selected" ]]; then break; fi
             sleep 15
           done
           test -n "$selected"
           read -r id digest <<<"$selected"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > retained/full-opportunity.zip
-          (cd retained && printf '%s  full-opportunity.zip\n' "${digest#sha256:}" | sha256sum -c --strict)
-          python3 -m zipfile -t retained/full-opportunity.zip
-          printf '%s  full-opportunity.zip\n' "$id" > retained/ARTIFACT_IDS
-          printf '%s  full-opportunity.zip\n' "${digest#sha256:}" > retained/SHA256SUMS
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > retained/selection-snapshot.zip
+          (cd retained && printf '%s  selection-snapshot.zip\n' "${digest#sha256:}" | sha256sum -c --strict)
+          python3 -m zipfile -t retained/selection-snapshot.zip
+          printf '%s  selection-snapshot.zip\n' "$id" > retained/ARTIFACT_IDS
+          printf '%s  selection-snapshot.zip\n' "${digest#sha256:}" > retained/SHA256SUMS
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17922190069/zip" > original.zip
           printf '%s  original.zip\n' adcf0a315230bd6e1dc998f99155787f0bc79951cbc47114927299b68cc9113d | sha256sum -c --strict
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17948696691/zip" > baseline.zip
+          printf '%s  baseline.zip\n' 02c9f6ebe7fe0ddc767da16c7eabe66c16e693d7a2b6b13ce23856fd65c9672f | sha256sum -c --strict
           python3 -B - <<'PY'
           import hashlib, io, json, sqlite3, tarfile, zipfile
           from collections import Counter
@@ -66,8 +68,11 @@ jobs:
           matrix=baseline/"matched/run"
           native_base=json.loads((matrix/"common-6/common.json").read_text())["bootstrap"]["native_base"]
           starting=matrix/"deferred-review/four-file/workspace"
-          inner=extract("retained/full-opportunity.zip","replay.tgz",root/"output")
+          inner=extract("retained/selection-snapshot.zip","replay.tgz",root/"output")
           trial=root/"output/continuation"
+          assert (trial/"source-revision").read_text().strip()=="790038b974e5eaea266b8184298255e6ed04d5ef"
+          assert extract("baseline.zip","replay.tgz",root/"control")=="643ece013d7d11418c1359ec217b535b101a46c5e3309edc1851e09563c9ddda"
+          control=root/"control/continuation"
           workspace=trial/"workspace"
           native=native_snapshot(workspace)
           assert native==native_snapshot(starting) and len(native[0])==4230
@@ -96,6 +101,19 @@ jobs:
                   assert generation==native[1] and role==2
                   assert owner.execute("SELECT revision,digest FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?",
                                        (generation,role,event)).fetchall()==[(revision,digest)]
+          control_space=control/"workspace"
+          assert native==native_snapshot(control_space)
+          assert extended_status(control_space,"four-file",allow_unstarted=True)==(2,1,53)
+          with closing(read_db(semantic_path(control_space,"knowledge","four-file"))) as owner:
+              control_frames,={row[2] for row in owner.execute("PRAGMA foreign_key_list(ci_extended_delivery_source_v1)")}
+              assert control_frames in ("ci_extended_frame_v1","r2i_ci_extended_frame_v1")
+              control_delivery=owner.execute(f"SELECT f.native_id,f.generation,f.owner,s.revision,s.digest "
+                                            f"FROM ci_extended_delivery_source_v1 s JOIN {control_frames} f USING(manifest,position) "
+                                            "WHERE f.kind=1 ORDER BY s.position").fetchall()
+              assert delivery==control_delivery
+          control_profile=json.loads((control/"stage-profile.json").read_text())
+          control_window=(control_profile["last_synthesis_request_ns"],control_profile["adoption_request_ns"])
+          control_clock=account((control/"continued.log").read_text(errors="replace"),control_window)
           integrity=0
           for path in sorted(workspace.rglob("*.db")):
               with closing(read_db(path)) as db:
@@ -147,26 +165,30 @@ jobs:
                "native_rows":len(native[0]),"projection":projection,"integrity_and_fk_checks":integrity,
                "decision_receipt":receipt,"manifest":manifest.hex(),"seal":seal.hex(),"source_receipts":len(delivery),
                "all_categories_ns":whole["categories_ns"],"all_lanes_ns":whole["dispatch_by_lane_ns"],
-               "window_families":measured}
+               "window_families":measured,
+               "control_interval_ns":control_clock["interval_ns"],
+               "control_categories_ns":control_clock["categories_ns"],
+               "control_lanes_ns":control_clock["dispatch_by_lane_ns"],
+               "control_delivery_equal":True}
           Path("retained/independently-reconciled-opportunity.json").write_text(json.dumps(out,indent=2)+"\n")
           print(json.dumps(out))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: independently-reconciled-full-opportunity
+          name: independently-reconciled-selection-snapshot
           path: ${{ runner.temp }}/retained/independently-reconciled-opportunity.json
           if-no-files-found: ignore
       - name: Retain verified ZIP and timing on the evidence branch
         if: always()
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-full-deferred-opportunity"
+          test "$GITHUB_REF" = "refs/heads/phase-g/evidence-deferred-selection-snapshot"
           test -s "$RUNNER_TEMP/retained/SHA256SUMS"
-          target=docs/cognitive-integration/evidence/continuation-full-deferred-opportunity/raw
+          target=docs/cognitive-integration/evidence/continuation-deferred-selection-snapshot/raw
           test ! -e "$target"
           mkdir -p "$target"
           cp "$RUNNER_TEMP"/retained/* "$target/"
           git add -f -- "$target"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain full opportunity trace and independently attributed native evidence'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain the exact selection snapshot archive and readback records'
           git push origin "HEAD:$GITHUB_REF"
