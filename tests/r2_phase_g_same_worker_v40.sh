@@ -6,7 +6,7 @@ run_arm() (
   SCOPE="$1"
   case "$SCOPE" in
     control) SOURCE=6773acfedebf25a64ce43ec0fa35838df887448f ;;
-    candidate) SOURCE=e7d26cb45b8009a4bdf4c9e616ef27884fa46fd4 ;;
+    candidate) SOURCE=5e438f36c70ee302065ee6bb2bdf84050f9849fd ;;
     *) return 1 ;;
   esac
   R2_EVIDENCE_DIR="$root/$SCOPE-input"
@@ -21,24 +21,21 @@ run_arm() (
   test "$(git hash-object tests/r2_cognitive_reproducible_workload.py)" = 9be43ef3651b32485fb09220c6c057944ef8ea37
   test "$(git hash-object tests/r2_cognitive_mixed_workload.py)" = 8e7bd250c5d7509a7869de38fa6d0d335a0e2b14
   test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
-  if [[ "$SCOPE" == candidate ]]; then
-    test "$(git hash-object r2_ci_registry.h)" = 0a2e2928f7baf1623617baf1d84fbc848625299f
-    test "$(git hash-object r2_ci_prepared_evidence.h)" = 0a99c826cc8538199d84f5476a72dab3242cb331
-    test "$(git hash-object r2_ci_prepared_consolidation.h)" = bac0b0fddccb83fbef6f5a53c45c943025dc1238
-    test "$(git hash-object r2_ci_prepared_aux_binding.h)" = f12458ea1415e7722bc282fcf3d2fe851579a721
-    test "$(git hash-object r2_ci_prepared_workspace_delivery.h)" = cb4eccd7319b432a04f80ff089dcc0f22e3373a8
-    test "$(git hash-object r2_ci_prepared_consolidation_ack.h)" = 0209b2467780400c5eeb5bf0172f36510269b49c
-  else
     test "$(git hash-object r2_ci_registry.h)" = d1e8e9cff2c3f4e09acaee5db07ca781987f1f94
     test "$(git hash-object r2_ci_prepared_evidence.h)" = 35bf99b73f7f6139b51c5c9089037f41a2c99b32
     test "$(git hash-object r2_ci_prepared_consolidation.h)" = 680f08816d2dbf62e9de26eb395f25593e1109c2
     test "$(git hash-object r2_ci_prepared_aux_binding.h)" = d8899c866000bcf36f18336f7fbf72863766e304
     test "$(git hash-object r2_ci_prepared_workspace_delivery.h)" = 42f6d82f1984e024ab4d0e5de81e8dcbced1d6f4
     test "$(git hash-object r2_ci_prepared_consolidation_ack.h)" = 4b30b0bb2f434ab6c140d1688bd76ebba0b98e7e
+  if [[ "$SCOPE" == candidate ]]; then
+    expected_delivery=bd9fb8e656d7129b3ad1f98387cb323a5bbf076f
+  else
+    expected_delivery=b7d85e960bcaad299614cfbc5f679701029aaba4
   fi
+  test "$(git hash-object r2_ci_prepared_delivery.h)" = "$expected_delivery"
   git cat-file -e d6c9e13ce5dfc2a05bb9ab4b7b7a1e67421a82dc^{commit}
   printf '%s\n' "$SOURCE" > "$R2_EVIDENCE_DIR/candidate"
-  git hash-object r2_ci_prepared_recurrent.h tests/r2_ci_prepared_host_experiment.h r2_ci_registry.h r2_ci_prepared_evidence.h r2_ci_prepared_consolidation.h r2_ci_prepared_aux_binding.h r2_ci_prepared_workspace_delivery.h r2_ci_prepared_consolidation_ack.h > "$R2_EVIDENCE_DIR/profile-blobs"
+  git hash-object r2_ci_prepared_delivery.h r2_ci_prepared_recurrent.h tests/r2_ci_prepared_host_experiment.h r2_ci_registry.h r2_ci_prepared_evidence.h r2_ci_prepared_consolidation.h r2_ci_prepared_aux_binding.h r2_ci_prepared_workspace_delivery.h r2_ci_prepared_consolidation_ack.h > "$R2_EVIDENCE_DIR/profile-blobs"
   unset PYTHONOPTIMIZE R2_TEST_SANITIZERS R2_TEST_COGNITIVE
   python3 --version
   cc --version

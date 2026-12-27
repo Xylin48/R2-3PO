@@ -1,7 +1,7 @@
-name: Phase G same-worker original V40 comparison
+name: Phase G same-worker V40 projection ACK reuse
 on:
   push:
-    branches: [phase-g/experiment-v40-prepared-owner-same-worker]
+    branches: [phase-g/experiment-v40-projection-ack-same-worker]
 permissions:
   contents: read
 jobs:
@@ -29,7 +29,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: same-worker-prepared-owner-v40-${{ matrix.pair }}
+          name: same-worker-projection-ack-v40-${{ matrix.pair }}
           path: ${{ runner.temp }}/v40-same-worker/retained/
           if-no-files-found: error
           compression-level: 0

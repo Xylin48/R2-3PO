@@ -15,7 +15,7 @@ from r2_cognitive_native_conversation_receipt import native_conversation_receipt
 from r2_cognitive_workload_progress import progress
 from r2_cognitive_workload_scenarios import HISTORICAL
 
-SOURCES = {"control": "6773acfedebf25a64ce43ec0fa35838df887448f", "candidate": "e7d26cb45b8009a4bdf4c9e616ef27884fa46fd4"}
+SOURCES = {"control": "6773acfedebf25a64ce43ec0fa35838df887448f", "candidate": "5e438f36c70ee302065ee6bb2bdf84050f9849fd"}
 PHASES = {0: "cut", 1: "workspace_delivery", 2: "consolidation"}
 
 
