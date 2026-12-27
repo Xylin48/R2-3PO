@@ -188,20 +188,39 @@ static inline int r2_ci_registry_probe(sqlite3 *db,R2EvidenceOwner owner,R2CISou
 /* Compare a dependency receipt to the latest observed owner generation
  * and exact record revision. A catalog entry never substitutes for fresh
  * owner resolution. No mutation or new source identity. */
-static inline R2CIResolution r2_ci_registry_dependency_tx(sqlite3 *db,const R2CIRevision *expected)
+/* The optional rows must have been read in this same owned transaction,
+ * with no owner/revision change between the read and dependency check.
+ * Borrowed reads outside a transaction always use fresh SQL. */
+static inline R2CIResolution r2_ci_registry_dependency_read_tx(sqlite3 *db,const R2CIRevision *expected,
+    const R2CIRegistryOwner *owner_read,const R2CIRevision *revision_read)
 {
-    if (!expected || !r2_evidence_key_valid(&expected->key) || expected->status!=R2_CI_RESOLVED || expected->known!=R2_CI_REV_PRESENT || expected->revision<=0 || expected->observation<expected->revision) return R2_CI_INVALID;
-    R2CIRegistryOwner owner={0};int n=r2_ci_registry_read_tx(db,expected->key.owner,&owner);
-    if (n<0) return R2_CI_INVALID;
-    if (!n) return R2_CI_NOT_REQUESTED;
-    if (owner.status!=R2_CI_RESOLVED) return owner.status;
-    if (memcmp(owner.last_generation.bytes,expected->key.generation.bytes,16)) return R2_CI_GENERATION_CHANGED;
-    R2CIRevision current={0};n=r2_ci_revision_read_tx(db,&expected->key,&current);
-    if (n<0) return R2_CI_INVALID;
-    if (!n) return R2_CI_NOT_REQUESTED;
-    if (current.status!=R2_CI_RESOLVED) return current.status;
-    return r2_ci_revision_matches(expected,&current) && expected->observation<=current.observation?R2_CI_RESOLVED:R2_CI_INVALID;
+    if (!expected || !r2_evidence_key_valid(&expected->key) || expected->status!=R2_CI_RESOLVED ||
+        expected->known!=R2_CI_REV_PRESENT || expected->revision<=0 || expected->observation<expected->revision) return R2_CI_INVALID;
+    if(!db) return R2_CI_INVALID;
+    int owned=(owner_read || revision_read) && sqlite3_txn_state(db,"main")!=SQLITE_TXN_NONE && !sqlite3_get_autocommit(db);
+    R2CIRegistryOwner owner={0};
+    if(!owned || !owner_read || owner_read->owner!=expected->key.owner) {
+        int n=r2_ci_registry_read_tx(db,expected->key.owner,&owner);
+        if(n<0) return R2_CI_INVALID;
+        if(!n) return R2_CI_NOT_REQUESTED;
+        owner_read=&owner;
+    }
+    if(owner_read->status!=R2_CI_RESOLVED) return owner_read->status;
+    if(memcmp(owner_read->last_generation.bytes,expected->key.generation.bytes,16)) return R2_CI_GENERATION_CHANGED;
+    R2CIRevision current={0};
+    if(!owned || !revision_read || !r2_evidence_key_equal(&revision_read->key,&expected->key)) {
+        int n=r2_ci_revision_read_tx(db,&expected->key,&current);
+        if(n<0) return R2_CI_INVALID;
+        if(!n) return R2_CI_NOT_REQUESTED;
+        revision_read=&current;
+    }
+    if(revision_read->status!=R2_CI_RESOLVED) return revision_read->status;
+    return r2_ci_revision_matches(expected,revision_read) && expected->observation<=revision_read->observation?
+        R2_CI_RESOLVED:R2_CI_INVALID;
 }
+
+static inline R2CIResolution r2_ci_registry_dependency_tx(sqlite3 *db,const R2CIRevision *expected)
+{return r2_ci_registry_dependency_read_tx(db,expected,NULL,NULL);}
 
 #define R2_CI_DEPENDENCY_MAX 64
 /* One consistent index snapshot for a bounded group of dependencies.

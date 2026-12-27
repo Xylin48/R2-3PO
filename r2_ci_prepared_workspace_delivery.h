@@ -34,8 +34,6 @@ static inline int r2_ci_prepared_work_authorize(void *context,int action,const c
     }
     g->denied=1;return SQLITE_DENY;
 }
-static inline int r2_ci_prepared_work_source_bound(sqlite3 *db,const void *expected)
-{return !r2_ci_prepared_aux_source_tx(db,expected);}
 static inline int r2_ci_prepared_work_page(sqlite3 *work,const R2CIDelivery *old,const R2CIChange *event,
     R2CIThreadPage *page,R2CIDeliveryFault *fault)
 {
@@ -63,6 +61,7 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
     R2CIPreparedAuxIntegrityProof proof_next={0};
     if(r2_ci_prepared_aux_source_tx(source,m) || r2_ci_prepared_aux_reserve(work,&work_attempted)!=SQLITE_OK ||
         r2_ci_prepared_workspace_write_begin_tx(p,quota,&binding)) goto done;
+    R2CIPreparedPinnedSource pinned={source,sqlite3_total_changes64(source)};
     old=next=binding.delivery;
     out->fault.stage=R2_CI_DELIVERY_FAULT_EVENT;out->fault.event=old.active;
     int rc=r2_ci_delivery_read(source,old.done,0,&event);
@@ -78,7 +77,7 @@ static inline R2CIPreparedWorkStatus r2_ci_prepared_workspace_delivery_step(R2CI
         if(page.count) {
             R2CIThread thread=page.items[0];R2CIThreadReview review={0};
             out->thread=out->fault.thread=thread.id;out->fault.stage=R2_CI_DELIVERY_FAULT_RECONCILE;
-            if(r2_ci_thread_review_using_tx(source,&thread,r2_ci_prepared_work_source_bound,m,&review)) goto done;
+            if(r2_ci_thread_review_using_tx(source,&thread,r2_ci_prepared_pinned_source_bound,&pinned,&review)) goto done;
             if(thread.state==R2_CI_THREAD_ACTIVE && review.unresolved) {
                 thread.state=R2_CI_THREAD_WAITING;
                 if(sqlite3_set_authorizer(work,r2_ci_prepared_work_authorize,&guard)!=SQLITE_OK) goto done;
