@@ -1,0 +1,17 @@
+name: Verify and retain both V40 same-worker pairs
+on:
+  push:
+    branches: [phase-g/evidence-retained-v40-same-worker-pairs]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  independent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify paired originals, SQLite and core receipt counters
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/r2_retain_same_worker_v40.sh
