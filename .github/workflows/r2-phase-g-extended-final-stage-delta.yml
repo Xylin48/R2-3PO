@@ -1,0 +1,42 @@
+name: Compare original G08 native stages after integrated reruns
+on:
+  push:
+    branches: [phase-g/evidence-g08-extended-final-stage-delta]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate the known original stopped checkpoints
+        run: |
+          python3 -B tests/r2_g08_extended_terminal_delta.py \
+            docs/cognitive-integration/evidence/continuation-g08-prepared-owner-matrices/raw - -
+      - name: Wait for the existing independent readers and compare actual terminal evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-delta"
+          mkdir -p "$out"
+          for attempt in $(seq 1 110); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/52174757636" > "$out/reader-run.json"
+            if [[ "$(jq -r '.status' "$out/reader-run.json")" == completed ]]; then break; fi
+            sleep 50
+          done
+          test "$(jq -r '.status' "$out/reader-run.json")" = completed
+          test "$(jq -r '.head_sha' "$out/reader-run.json")" = 'ed10f3117499ed6961a2c9e7e0128dad68ebf8cf'
+          git fetch --no-tags --depth=1 origin phase-g/evidence-g08-extended-reuse-matrices
+          git archive FETCH_HEAD docs/cognitive-integration/evidence/continuation-g08-extended-reuse-matrices/raw-corrected | tar -xf - -C "$out"
+          old=docs/cognitive-integration/evidence/continuation-g08-prepared-owner-matrices/raw
+          latest="$out/docs/cognitive-integration/evidence/continuation-g08-extended-reuse-matrices/raw-corrected"
+          target=docs/cognitive-integration/evidence/continuation-g08-extended-final-stage-delta
+          mkdir -p "$target"
+          python3 -B tests/r2_g08_extended_terminal_delta.py "$old" "$latest" "$target/four-file-reconciliation.json"
+          cp "$out/reader-run.json" "$target/"
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain authenticated original G08 stage and transport comparison'
+          git push origin "HEAD:$GITHUB_REF"
