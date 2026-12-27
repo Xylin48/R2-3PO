@@ -68,7 +68,7 @@ for i, name in enumerate(("control","candidate","candidate","control")):
     assert projection_receipt(ws, require_current=True, verify_current_rows=True) == cut
     with closing(ro(ws / "cognitive-workspace.db")) as db:
         assert db.execute("SELECT count(*) FROM ci_extended_decision_v1").fetchone() == (0,)
-        cursor = db.execute("SELECT visited,assessed,total FROM ci_extended_audit_cursor").fetchall()
+        cursor = db.execute("SELECT visited,assessed,through_count FROM ci_extended_audit_cursor").fetchall()
         staged = db.execute("SELECT position FROM ci_extended_manifest_v1").fetchall()
         verified = db.execute("SELECT position,verified FROM ci_extended_verify_v1").fetchall()
     for path in ws.rglob("*.db"):
