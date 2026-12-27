@@ -1,0 +1,1081 @@
+{
+  "errors": [
+    "Runtime condition failed (exit=None):",
+    "incomplete semantic matrix: full-review/four-file: AssertionError: Runtime condition failed (exit=None):"
+  ],
+  "exit": 1,
+  "inner": "3e8f92df21c8008622479165848ec79d5fb0ccd99695bdeff436a9264e978082",
+  "layouts": {
+    "four-file": {
+      "actual": [
+        1,
+        0,
+        0
+      ],
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "backlog": {
+        "cohorts": {
+          "appended": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          },
+          "foreground": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          }
+        },
+        "feed": [
+          417,
+          4185
+        ],
+        "job_states": {
+          "1": 2,
+          "5": 466
+        }
+      },
+      "counts": {
+        "ci_concept_reasoning": 81,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27
+      },
+      "disputed": false,
+      "exit": 1,
+      "failure": "Runtime condition failed (exit=None):",
+      "feedback": false,
+      "inner": "3e8f92df21c8008622479165848ec79d5fb0ccd99695bdeff436a9264e978082",
+      "layout": "four-file",
+      "projection": {
+        "ack_digest": "5118af6f92d1f3c8af1b3511d84012ab40d71c87cc09d1158ae191d2e6d645e4",
+        "acknowledged": 9545,
+        "applied": 9545,
+        "applied_digest": "5118af6f92d1f3c8af1b3511d84012ab40d71c87cc09d1158ae191d2e6d645e4",
+        "current_rows_verified": true,
+        "head": 9545
+      },
+      "records": 252,
+      "recovery": {},
+      "review_rejection": "assert state == 2 and owner_thread == thread and decision_note == reason == ADOPT and wait == 1",
+      "rows": 4230,
+      "sanitized": true,
+      "scenario": "full-review",
+      "stages": {
+        "initial_process/foreground_answer": {
+          "first_ns": 340048586,
+          "last_ns": 477234893,
+          "requests": 2
+        },
+        "initial_process/formation": {
+          "first_ns": 1222790156,
+          "last_ns": 1222790156,
+          "requests": 1
+        },
+        "initial_process/other": {
+          "first_ns": 344997480,
+          "last_ns": 483432881,
+          "requests": 4
+        },
+        "initial_process/retrieval_planner": {
+          "first_ns": 231283417,
+          "last_ns": 382121154,
+          "requests": 2
+        },
+        "restart_process/concept_reasoning": {
+          "first_ns": 66715931187,
+          "last_ns": 897566211930,
+          "requests": 81
+        },
+        "restart_process/foreground_answer": {
+          "first_ns": 3580036930,
+          "last_ns": 21694054994,
+          "requests": 32
+        },
+        "restart_process/formation": {
+          "first_ns": 4471594092,
+          "last_ns": 174057292232,
+          "requests": 33
+        },
+        "restart_process/other": {
+          "first_ns": 3585834342,
+          "last_ns": 904470216971,
+          "requests": 65
+        },
+        "restart_process/retrieval_planner": {
+          "first_ns": 3480998944,
+          "last_ns": 21657330887,
+          "requests": 32
+        }
+      },
+      "state": 1,
+      "status": "failed",
+      "zip": "1421ba39edb2a8d79e23feac81fd8da50143666e826a8fb6110ca9e9f2e33225"
+    },
+    "one-file": {
+      "actual": [
+        2,
+        1,
+        53
+      ],
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "backlog": {
+        "cohorts": {
+          "appended": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          },
+          "foreground": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          }
+        },
+        "feed": [
+          429,
+          4185
+        ],
+        "job_states": {
+          "1": 33,
+          "5": 449
+        }
+      },
+      "counts": {
+        "ci_concept_reasoning": 82,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "disputed": true,
+      "exit": 0,
+      "feedback": true,
+      "inner": "3e8f92df21c8008622479165848ec79d5fb0ccd99695bdeff436a9264e978082",
+      "layout": "one-file",
+      "projection": null,
+      "records": 263,
+      "recovery": {},
+      "result_sha256": "a17b4284f220176c32daaba9aaa00074d860d56c8d283c0ac2d36a01bb90c967",
+      "review": {
+        "adoption_receipt": 81,
+        "adoption_seal": "178501c49c7888bbbf34af9bc668e81cc6fbc1df06e813d7545daa2e876dbaf1",
+        "assessments": 53,
+        "candidate": 1,
+        "pass_timing": {
+          "final_review_pass": 1,
+          "first_adoption_offer_ns": 636220999356,
+          "first_synthesis_offer_ns": 385599349101,
+          "passes": [
+            {
+              "first_complete_offer_ns": 385599349101,
+              "first_offer_to_completion_lower_ns": 344965863175,
+              "first_offer_to_completion_upper_ns": 349939426396,
+              "first_root_offer_ns": 35659922705,
+              "last_root_offer_ns": 380625785880,
+              "review_pass": 1,
+              "root_offers": 53
+            }
+          ],
+          "scope": "verified fixture offers on one trial clock; completion visibility bounds, not commit timestamps",
+          "synthesis_to_adoption_offer_ns": 250621650255
+        },
+        "roots": [
+          [
+            19,
+            1
+          ],
+          [
+            20,
+            1
+          ],
+          [
+            21,
+            1
+          ],
+          [
+            22,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            24,
+            1
+          ],
+          [
+            25,
+            1
+          ],
+          [
+            26,
+            1
+          ],
+          [
+            27,
+            1
+          ],
+          [
+            28,
+            1
+          ],
+          [
+            29,
+            1
+          ],
+          [
+            30,
+            1
+          ],
+          [
+            31,
+            1
+          ],
+          [
+            32,
+            1
+          ],
+          [
+            33,
+            1
+          ],
+          [
+            34,
+            1
+          ],
+          [
+            35,
+            1
+          ],
+          [
+            36,
+            1
+          ],
+          [
+            37,
+            1
+          ],
+          [
+            38,
+            1
+          ],
+          [
+            39,
+            1
+          ],
+          [
+            40,
+            1
+          ],
+          [
+            41,
+            1
+          ],
+          [
+            42,
+            1
+          ],
+          [
+            43,
+            1
+          ],
+          [
+            44,
+            1
+          ],
+          [
+            45,
+            1
+          ],
+          [
+            46,
+            1
+          ],
+          [
+            47,
+            1
+          ],
+          [
+            48,
+            1
+          ],
+          [
+            49,
+            1
+          ],
+          [
+            50,
+            1
+          ],
+          [
+            51,
+            1
+          ],
+          [
+            52,
+            1
+          ],
+          [
+            53,
+            1
+          ],
+          [
+            54,
+            1
+          ],
+          [
+            55,
+            1
+          ],
+          [
+            56,
+            1
+          ],
+          [
+            57,
+            1
+          ],
+          [
+            58,
+            1
+          ],
+          [
+            59,
+            1
+          ],
+          [
+            60,
+            1
+          ],
+          [
+            61,
+            1
+          ],
+          [
+            62,
+            1
+          ],
+          [
+            63,
+            1
+          ],
+          [
+            64,
+            1
+          ],
+          [
+            65,
+            1
+          ],
+          [
+            66,
+            1
+          ],
+          [
+            67,
+            1
+          ],
+          [
+            68,
+            1
+          ],
+          [
+            69,
+            1
+          ],
+          [
+            70,
+            1
+          ],
+          [
+            71,
+            1
+          ]
+        ],
+        "synthesis_pages": 27,
+        "synthesis_ranges": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ],
+          [
+            24,
+            26
+          ],
+          [
+            26,
+            28
+          ],
+          [
+            28,
+            30
+          ],
+          [
+            30,
+            32
+          ],
+          [
+            32,
+            34
+          ],
+          [
+            34,
+            36
+          ],
+          [
+            36,
+            38
+          ],
+          [
+            38,
+            40
+          ],
+          [
+            40,
+            42
+          ],
+          [
+            42,
+            44
+          ],
+          [
+            44,
+            46
+          ],
+          [
+            46,
+            48
+          ],
+          [
+            48,
+            50
+          ],
+          [
+            50,
+            52
+          ],
+          [
+            52,
+            53
+          ]
+        ]
+      },
+      "review_complete": true,
+      "rows": 4232,
+      "sanitized": true,
+      "scenario": "full-review",
+      "stages": {
+        "initial_process/foreground_answer": {
+          "first_ns": 287029115,
+          "last_ns": 426037733,
+          "requests": 2
+        },
+        "initial_process/formation": {
+          "first_ns": 1219389331,
+          "last_ns": 1219389331,
+          "requests": 1
+        },
+        "initial_process/other": {
+          "first_ns": 297405832,
+          "last_ns": 435008168,
+          "requests": 4
+        },
+        "initial_process/retrieval_planner": {
+          "first_ns": 187589859,
+          "last_ns": 338519797,
+          "requests": 2
+        },
+        "restart_process/concept_reasoning": {
+          "first_ns": 35659922705,
+          "last_ns": 698510724343,
+          "requests": 83
+        },
+        "restart_process/foreground_answer": {
+          "first_ns": 3477876814,
+          "last_ns": 682996850756,
+          "requests": 34
+        },
+        "restart_process/formation": {
+          "first_ns": 4401654604,
+          "last_ns": 685432321173,
+          "requests": 35
+        },
+        "restart_process/other": {
+          "first_ns": 3485816125,
+          "last_ns": 683008281445,
+          "requests": 68
+        },
+        "restart_process/retrieval_planner": {
+          "first_ns": 3381758996,
+          "last_ns": 682788990414,
+          "requests": 34
+        }
+      },
+      "state": 2,
+      "status": "passed",
+      "zip": "1421ba39edb2a8d79e23feac81fd8da50143666e826a8fb6110ca9e9f2e33225"
+    },
+    "three-file": {
+      "actual": [
+        2,
+        1,
+        53
+      ],
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "backlog": {
+        "cohorts": {
+          "appended": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          },
+          "foreground": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          }
+        },
+        "feed": [
+          4235,
+          4273
+        ],
+        "job_states": {
+          "5": 4232
+        }
+      },
+      "counts": {
+        "ci_concept_reasoning": 82,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "disputed": true,
+      "exit": 0,
+      "feedback": true,
+      "inner": "3e8f92df21c8008622479165848ec79d5fb0ccd99695bdeff436a9264e978082",
+      "layout": "three-file",
+      "projection": null,
+      "records": 261,
+      "recovery": {},
+      "result_sha256": "ba9aeb1fa66a5760e9d125304f6d3f79b13501ac7294a9a8ba8172de41173817",
+      "review": {
+        "adoption_receipt": 81,
+        "adoption_seal": "204cd8a7a1229ffd6cb775d7ad7e455fd957f7c5d569f0a2452f77f292caefcf",
+        "assessments": 53,
+        "candidate": 1,
+        "pass_timing": {
+          "final_review_pass": 1,
+          "first_adoption_offer_ns": 626732848793,
+          "first_synthesis_offer_ns": 396142470614,
+          "passes": [
+            {
+              "first_complete_offer_ns": 396142470614,
+              "first_offer_to_completion_lower_ns": 363459465123,
+              "first_offer_to_completion_upper_ns": 369196782440,
+              "first_root_offer_ns": 26945688174,
+              "last_root_offer_ns": 390405153297,
+              "review_pass": 1,
+              "root_offers": 53
+            }
+          ],
+          "scope": "verified fixture offers on one trial clock; completion visibility bounds, not commit timestamps",
+          "synthesis_to_adoption_offer_ns": 230590378179
+        },
+        "roots": [
+          [
+            19,
+            1
+          ],
+          [
+            20,
+            1
+          ],
+          [
+            21,
+            1
+          ],
+          [
+            22,
+            1
+          ],
+          [
+            23,
+            1
+          ],
+          [
+            24,
+            1
+          ],
+          [
+            25,
+            1
+          ],
+          [
+            26,
+            1
+          ],
+          [
+            27,
+            1
+          ],
+          [
+            28,
+            1
+          ],
+          [
+            29,
+            1
+          ],
+          [
+            30,
+            1
+          ],
+          [
+            31,
+            1
+          ],
+          [
+            32,
+            1
+          ],
+          [
+            33,
+            1
+          ],
+          [
+            34,
+            1
+          ],
+          [
+            35,
+            1
+          ],
+          [
+            36,
+            1
+          ],
+          [
+            37,
+            1
+          ],
+          [
+            38,
+            1
+          ],
+          [
+            39,
+            1
+          ],
+          [
+            40,
+            1
+          ],
+          [
+            41,
+            1
+          ],
+          [
+            42,
+            1
+          ],
+          [
+            43,
+            1
+          ],
+          [
+            44,
+            1
+          ],
+          [
+            45,
+            1
+          ],
+          [
+            46,
+            1
+          ],
+          [
+            47,
+            1
+          ],
+          [
+            48,
+            1
+          ],
+          [
+            49,
+            1
+          ],
+          [
+            50,
+            1
+          ],
+          [
+            51,
+            1
+          ],
+          [
+            52,
+            1
+          ],
+          [
+            53,
+            1
+          ],
+          [
+            54,
+            1
+          ],
+          [
+            55,
+            1
+          ],
+          [
+            56,
+            1
+          ],
+          [
+            57,
+            1
+          ],
+          [
+            58,
+            1
+          ],
+          [
+            59,
+            1
+          ],
+          [
+            60,
+            1
+          ],
+          [
+            61,
+            1
+          ],
+          [
+            62,
+            1
+          ],
+          [
+            63,
+            1
+          ],
+          [
+            64,
+            1
+          ],
+          [
+            65,
+            1
+          ],
+          [
+            66,
+            1
+          ],
+          [
+            67,
+            1
+          ],
+          [
+            68,
+            1
+          ],
+          [
+            69,
+            1
+          ],
+          [
+            70,
+            1
+          ],
+          [
+            71,
+            1
+          ]
+        ],
+        "synthesis_pages": 27,
+        "synthesis_ranges": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            8,
+            10
+          ],
+          [
+            10,
+            12
+          ],
+          [
+            12,
+            14
+          ],
+          [
+            14,
+            16
+          ],
+          [
+            16,
+            18
+          ],
+          [
+            18,
+            20
+          ],
+          [
+            20,
+            22
+          ],
+          [
+            22,
+            24
+          ],
+          [
+            24,
+            26
+          ],
+          [
+            26,
+            28
+          ],
+          [
+            28,
+            30
+          ],
+          [
+            30,
+            32
+          ],
+          [
+            32,
+            34
+          ],
+          [
+            34,
+            36
+          ],
+          [
+            36,
+            38
+          ],
+          [
+            38,
+            40
+          ],
+          [
+            40,
+            42
+          ],
+          [
+            42,
+            44
+          ],
+          [
+            44,
+            46
+          ],
+          [
+            46,
+            48
+          ],
+          [
+            48,
+            50
+          ],
+          [
+            50,
+            52
+          ],
+          [
+            52,
+            53
+          ]
+        ]
+      },
+      "review_complete": true,
+      "rows": 4232,
+      "sanitized": true,
+      "scenario": "full-review",
+      "stages": {
+        "initial_process/foreground_answer": {
+          "first_ns": 328818775,
+          "last_ns": 464974386,
+          "requests": 2
+        },
+        "initial_process/formation": {
+          "first_ns": 1198434300,
+          "last_ns": 1198434300,
+          "requests": 1
+        },
+        "initial_process/other": {
+          "first_ns": 333935715,
+          "last_ns": 470728602,
+          "requests": 4
+        },
+        "initial_process/retrieval_planner": {
+          "first_ns": 226019415,
+          "last_ns": 376499619,
+          "requests": 2
+        },
+        "restart_process/concept_reasoning": {
+          "first_ns": 26945688174,
+          "last_ns": 678784638026,
+          "requests": 82
+        },
+        "restart_process/foreground_answer": {
+          "first_ns": 3551411199,
+          "last_ns": 680300792655,
+          "requests": 34
+        },
+        "restart_process/formation": {
+          "first_ns": 4416896550,
+          "last_ns": 660193229502,
+          "requests": 34
+        },
+        "restart_process/other": {
+          "first_ns": 3556024884,
+          "last_ns": 680306811912,
+          "requests": 68
+        },
+        "restart_process/retrieval_planner": {
+          "first_ns": 3457116347,
+          "last_ns": 680093041112,
+          "requests": 34
+        }
+      },
+      "state": 2,
+      "status": "passed",
+      "zip": "1421ba39edb2a8d79e23feac81fd8da50143666e826a8fb6110ca9e9f2e33225"
+    }
+  },
+  "matched": false
+}

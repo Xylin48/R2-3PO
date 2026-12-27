@@ -1,0 +1,17 @@
+{
+  "id": 17963376537,
+  "sha": "82a4733797c46be4a4694ce349c0215aecec9ce57d49de1e9de082e5e5290e81",
+  "size": 9382690,
+  "inner": "01a7be6fb8461db6218250392b1daf95c9ce19fe29b138c97502b79ad14b533b",
+  "binaries": {
+    "matched/run/deferred-review/three-file/r2-offline-conversation": "be95726bf2a57912a293382abd5f9bba65b7cf153653bf36cff81db38342fbff",
+    "matched/run/deferred-review/four-file/r2-offline-conversation": "e7ee7f2142e5bd1b4b81eaf638ac401d89af80ead7e18f122513eb8201bd8f00",
+    "matched/run/deferred-review/one-file/r2-offline-conversation": "55a81eebc60feb80224fbd35e9afb785e61ff6e10c885ee55c7bd6b2e77792cc",
+    "matched/run/common-6/r2-offline-conversation": "9604bd5f6eee3f9fe32e89625a4d4be8ec10da8c52e3f6589352e55c71b41c0f"
+  },
+  "binary_receipt_files": [],
+  "scenario": "deferred-review",
+  "source": "6dee734ed4380f763e4fb5da3f8b1b6ce6eefff7",
+  "exit": 1,
+  "san": true
+}
