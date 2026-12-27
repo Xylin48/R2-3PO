@@ -1,0 +1,110 @@
+[
+  {
+    "source": "control",
+    "visits": 242,
+    "reservations": 484,
+    "elapsed_ns": 7566262364,
+    "terminal": [
+      "3:dd7c5f21dcbbe06adb8dc079f03244dcf73d61e361800581f009e86663150d0b:e69734175b884def9e02b5269faec4ec94555ed29c219ba3758baed3c622b194",
+      [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      [
+        [
+          80
+        ]
+      ],
+      [
+        [
+          80,
+          1
+        ]
+      ]
+    ]
+  },
+  {
+    "source": "candidate",
+    "visits": 242,
+    "reservations": 242,
+    "elapsed_ns": 5877818175,
+    "terminal": [
+      "3:dd7c5f21dcbbe06adb8dc079f03244dcf73d61e361800581f009e86663150d0b:e69734175b884def9e02b5269faec4ec94555ed29c219ba3758baed3c622b194",
+      [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      [
+        [
+          80
+        ]
+      ],
+      [
+        [
+          80,
+          1
+        ]
+      ]
+    ]
+  },
+  {
+    "source": "candidate",
+    "visits": 242,
+    "reservations": 242,
+    "elapsed_ns": 5388426816,
+    "terminal": [
+      "3:dd7c5f21dcbbe06adb8dc079f03244dcf73d61e361800581f009e86663150d0b:e69734175b884def9e02b5269faec4ec94555ed29c219ba3758baed3c622b194",
+      [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      [
+        [
+          80
+        ]
+      ],
+      [
+        [
+          80,
+          1
+        ]
+      ]
+    ]
+  },
+  {
+    "source": "control",
+    "visits": 242,
+    "reservations": 484,
+    "elapsed_ns": 6752997429,
+    "terminal": [
+      "3:dd7c5f21dcbbe06adb8dc079f03244dcf73d61e361800581f009e86663150d0b:e69734175b884def9e02b5269faec4ec94555ed29c219ba3758baed3c622b194",
+      [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      [
+        [
+          80
+        ]
+      ],
+      [
+        [
+          80,
+          1
+        ]
+      ]
+    ]
+  }
+]
