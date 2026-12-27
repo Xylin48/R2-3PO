@@ -1,0 +1,22 @@
+name: Read terminal owner and scheduler state from original G08 cuts
+on:
+  push:
+    branches: [phase-g/evidence-g08-terminal-owner-stage-readback]
+permissions:
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read exact four-file stopped owner state
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-terminal-owner-stage-readback
+          d=docs/cognitive-integration/evidence/continuation-g08-prepared-owner-matrices/terminal-owners
+          mkdir "$d"
+          python3 -B tests/r2_read_g08_terminal_owners.py "$d/owner-stage-readback.json"
+          git add -f -- "$d"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain original stopped G08 owner and scheduler stage readback'
+          git push origin "HEAD:$GITHUB_REF"
