@@ -34,12 +34,9 @@ static inline R2CIPreparedCandidateStatus r2_ci_prepared_candidate_visit(R2CIPre
     if(!cursor || !r2_ci_recurrent_cursor_valid(*cursor) || !r2_ci_prepared_aux_connections(p))
         return R2_CI_PREPARED_CANDIDATE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
-    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
-    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut==R2_CI_PREPARED_CONCEPT_PENDING?
-        R2_CI_PREPARED_CANDIDATE_PENDING:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
-        R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
     R2CIPreparedCandidateVisit c={.m=&p->manifest,.cursor=*cursor};
-    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_candidate_visit_read,&c);
+    int n=r2_ci_prepared_read_open_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_candidate_visit_read,&c);
+    if(n==R2_CI_PREPARED_READ_PENDING) return R2_CI_PREPARED_CANDIDATE_PENDING;
     if(n) return n==-2?R2_CI_PREPARED_CANDIDATE_RECOVERY_REQUIRED:R2_CI_PREPARED_CANDIDATE_ERROR;
     if(yield && yield(yield_ctx)) return R2_CI_PREPARED_CANDIDATE_YIELDED;
     *cursor=c.cursor;*out=c.id;
