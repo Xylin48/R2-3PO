@@ -1,0 +1,20 @@
+{
+  "scope": "Projection ACK owned prefix trace",
+  "baseline": "74ccd42965f6810b93fe1e2242f492ac7a3403ed",
+  "candidate": "15b13f31514f791e79ffdeb849328daca2d361f7",
+  "header": "b28afb4725a93987af59b775ed921333017b8b47",
+  "checks": {
+    "delivery": 68,
+    "cut": 35,
+    "open": 50,
+    "open_history": 30
+  },
+  "traces": {
+    "matched": 8,
+    "before": 60,
+    "after": 44,
+    "baseline_sha256": "3f03b6ccecda86625b08110807bb5a2827520ab34a342abfd263634f50d0bc16",
+    "candidate_sha256": "556df07648f6a254500ff3da7e2417f736dd3f0a58135148c00a36867fcd24d8"
+  },
+  "leak_run": 52074621192
+}
