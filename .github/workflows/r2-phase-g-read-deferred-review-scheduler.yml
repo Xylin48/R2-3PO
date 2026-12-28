@@ -1,0 +1,57 @@
+name: Locate remaining G08 elapsed time in the matched native scheduler replays
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-review-reuse-scheduler]
+    paths: [.github/workflows/r2-phase-g-read-deferred-review-scheduler.yml]
+permissions:
+  contents: write
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            docs/cognitive-integration/evidence/continuation-g08-deferred-review-reuse-matched
+      - name: Measure same-worker scheduler activity from retained logs
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-deferred-review-reuse-scheduler
+          dest=docs/cognitive-integration/evidence/continuation-g08-deferred-review-reuse-matched
+          printf '%s  %s\n' 6925ec3819957b13fbd70179c8424f07330e40df07c7663a7469568080f241b5 "$dest/matched.zip" | sha256sum --strict -c
+          python3 - "$dest" <<'PY'
+          import io
+          import json
+          from pathlib import Path
+          import re
+          import sys
+          import tarfile
+          import zipfile
+          d = Path(sys.argv[1])
+          with zipfile.ZipFile(d / "matched.zip") as archive:
+              assert archive.testzip() is None and archive.namelist() == ["g08-reuse-matched.tar.xz"]
+              payload = archive.read("g08-reuse-matched.tar.xz")
+          summary = {}
+          with tarfile.open(fileobj=io.BytesIO(payload)) as archive:
+              for arm in ("1-control", "2-reuse", "3-reuse", "4-control"):
+                  result = json.load(archive.extractfile(f"trials/{arm}/result.json"))
+                  lines = archive.extractfile(f"trials/{arm}/continued.log").read().decode(errors="replace").splitlines()
+                  ending, = [line for line in lines if line.startswith("[R2 Prepared Scheduler] ")]
+                  counts = {key:int(value) for key,value in re.findall(r"(\w+)=(\d+)",ending)}
+                  assert counts["model_attempts"] >= 5 and counts["slices"] > 0
+                  times = result["request_elapsed_ns"]
+                  regions = [(b-a)/1e9 for a,b in zip(times,times[1:])]
+                  assert result["events"] == [57,58,59,60,61]
+                  lane = [line for line in lines if "Scheduler" in line and ("four-file" in line or "Optional" in line)]
+                  summary[arm] = {"shutdown_scheduler_totals":counts,"offer_gaps_seconds":regions,
+                                  "raw_native_scheduler_observations":lane}
+          print(json.dumps({k:{"totals":x["shutdown_scheduler_totals"],"gaps":x["offer_gaps_seconds"]} for k,x in summary.items()},sort_keys=True))
+          out={"scope":"Shutdown totals cover the full detached process, and the offer gaps cover consecutive exact requests.",
+               "archive":18044733113,"arms":summary}
+          (d/"scheduler-readback.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+          PY
+          git add -- "$dest/scheduler-readback.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Record exact G08 same-worker scheduler totals and offer spacing'
+          git push origin "HEAD:$GITHUB_REF"
