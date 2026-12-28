@@ -1,3 +1,21 @@
+# R2-3PO Phase G — terminal G08 reruns and earlier reasoning path
+
+2026-12-27 New York. Development parent `dfceaa55d6f82894fe8fd5f74842457a14e2fa4e`.
+
+## Original G08 integrated reruns reconciled
+
+Original integrated full 52174652805/job 161337654730 and deferred 52174656502/job 161337666320 both actually exited 1 and failed the original timed native and matched predicates. Full one-file and three-file passed. Full four-file completed 53 assessments and 20/27 synthesis, with no decision, result or delivery. It retained all 4230 native rows and canonical current projection head/ACK/applied 7173. The prior comparison run reached 27/27 synthesis, a durable state-1 decision, preserved all 80 knowledge frames and verified 33. Deferred one-/three-file reached all 105 assessments and 27 synthesis units but lacked the final offer/decision. Deferred four-file retained the first deferral, recorded a genuine retry, and completed 35/53 in the second review (87 combined assessments), no synthesis, decision or delivery. All 4230 native rows and current projection cut 8722 retained. The previous deferred four-file completed all 53 assessments and 27 synthesis before missing final offer. The earlier one-/three-file successes remain original historical evidence. Slower unaffected layouts show runner-wide timing differences are possible. Separate runs do not establish a regression caused by the four-header change.
+
+Exact raw full archive 18003698225 SHA256 049b0064f47e38636182ce20a97c3c3f3cff6f64ff6451aaea5db6f425ab384f, strict build archive 18004895572 SHA256 537cb25a6882ebe72ab74d1b8f788e7b64adb8cb2fc17551e8192aeb3dee3fc9. Deferred raw archive 18004823054 SHA256 52df872f3e73feb8b3a951ed0b4f5704e089010b5ee359898f191f4322f9b9eb, strict build 18004626927 SHA256 30a136fe7ab85087f1964a629006d19db4f4df3f3bf7af0e8bd11a8b38c7e034. Both independent readbacks and original archives retained on `35be4e9` by run 52174757636/job 161360653487. Authenticated stopped stage comparison 52176859562/job 161344831157 independently rechecked all native databases and produced report at `b8bf72d32af37b3e9942f971e0125f396dbb96cc`. Preserve exact native/matched results and earlier failures. No earned new original script or gate credit.
+
+## Earlier reasoning owner work in progress
+
+Isolated source `1153ed66ea9be204448c53f94d502668c410200e` uses the original owned open-state classifier inside the existing guarded reasoning preflight reader. Authentic current/retry/pending/replay and source/knowledge/work owner checks preserved. First matching fixture traces record one source writer reservation per preflight rather than two. Six scope-specific first pending, replay and nonzero pending conditions across DELETE and WAL, 56/56 including the original opening fixture, history 30/30 passed. Exact leak-enabled archive comparison is active at run 52196177103/job 161407066666 on `543c1fd7f8b55b9eaf5a2020ef20c9ba89f1ad5f`. It tests full and deferred authentic recent stopped owners independently, retaining matched READY and stale version outcomes and unchanged native/projection/work state. An additional isolated selection snapshot reuse is at `64adc3a056ea87445b81c02b06b4899c7a3501bf` and under local matched testing. Its pending, replay and nonzero pending checks already pass. Do not claim live workload speed or original acceptance absent earned evidence. Preserve the four-second model cooldown, actual foreground priority, restart behavior, one durable unit per original owner call and the original 900-second drain/wait controls.
+
+G08-A3/A4/A5 remain open, paired real-model review still outstanding and no physical R2 or model runtime started. Formal 9/11, scripted 40/42, matched 36/42. Continue G08 as most recent scope.
+
+--- EXACT COMPLETE PREVIOUS RETURN HANDOFF (VERBATIM) ---
+
 # R2-3PO Phase G — G08-only terminal-stage comparison
 
 2026-12-27 New York. Parent `78cb53d4a7001ed21ec2466903d56ee4aa1ac4f3`. Continue from the current live branch. 
