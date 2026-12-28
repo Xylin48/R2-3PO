@@ -21,20 +21,39 @@ static inline R2CIPreparedReasonWorkStatus r2_ci_prepared_reasoning_work_bound_m
     int guarded,const R2CIThread *saved_thread)
 {
     if(!quota || (!!write==!!scoped) || !authorize || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_WORK_FAILED;
-    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
-    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS)
-        return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_REASON_WORK_WAIT:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
-        R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED:R2_CI_PREPARED_REASON_WORK_FAILED;
+    if(!scoped) {
+        R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
+        if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS)
+            return cut==R2_CI_PREPARED_CONCEPT_PENDING?R2_CI_PREPARED_REASON_WORK_WAIT:cut==R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED?
+            R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED:R2_CI_PREPARED_REASON_WORK_FAILED;
+    }
     sqlite3 *source=p->episodic,*index=p->knowledge,*work=p->work;
-    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_REASON_WORK_FAILED;
+    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(scoped && !r2_ci_prepared_reservation_blocked(source,index,reserved))
+            r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+        return scoped && !r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_REASON_WORK_RECOVERY_REQUIRED:
+            R2_CI_PREPARED_REASON_WORK_FAILED;
+    }
     R2CIPreparedReasonWorkStatus status=R2_CI_PREPARED_REASON_WORK_FAILED;
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
     R2CIPreparedAuxIntegrityProof proof_next={0};
     R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0,retained=0;
     int work_attempted=0,unchanged_cut=0;
-    if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
-        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
+    if((!scoped && r2_ci_prepared_aux_source_tx(source,&p->manifest)) ||
+        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    if(scoped) {
+        /* Classify the audited write under the reservation that will
+         * protect the workspace write. Pending/replay owns no work DB. */
+        R2CIPreparedOpenState open=r2_ci_prepared_open_state_owned_tx(source,index,&p->manifest,0,&p->cut_proof);
+        if(open==R2_CI_PREPARED_OPEN_PENDING || open==R2_CI_PREPARED_OPEN_REPLAY) {
+            status=R2_CI_PREPARED_REASON_WORK_WAIT;
+            goto done;
+        }
+        if(open!=R2_CI_PREPARED_OPEN_CURRENT) goto done;
+    }
+    if((scoped && r2_ci_prepared_aux_source_tx(source,&p->manifest)) ||
         r2_ci_prepared_current_proof_tx(source,index,&p->manifest,&p->cut_proof,&before) ||
         r2_ci_prepared_workspace_reserve_current(p,&work_attempted,&unchanged_cut)!=SQLITE_OK ||
         (guarded?r2_ci_prepared_workspace_write_begin_tx(p,quota,&initial):
