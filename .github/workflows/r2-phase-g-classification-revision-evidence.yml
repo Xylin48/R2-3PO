@@ -1,0 +1,56 @@
+name: Retain exact classification revision fixture evidence
+on:
+  push:
+    branches: [phase-g/evidence-g08-classification-revisions]
+    paths: [.github/workflows/r2-phase-g-classification-revision-evidence.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Independently recompute the exact original fixture summaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-classification-revisions
+          mkdir -p "$evidence"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18089310083/zip" > "$evidence/prepared.zip"
+          printf '%s  %s\n' ce53bd8c27be71b29675162c476df208d1102151355e6f9cfcebfeea42680c71 "$evidence/prepared.zip" | sha256sum --strict -c
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18088097460/zip" > "$evidence/current.zip"
+          printf '%s  %s\n' 7aa6f4ba0f34217c4d49b280a8329e5e019e55a703169b9b2058ab17af2debb7 "$evidence/current.zip" | sha256sum --strict -c
+          python3 - "$evidence" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          import zipfile
+
+          directory = Path(sys.argv[1])
+          spec = [["prepared",18089310083,"ce53bd8c27be71b29675162c476df208d1102151355e6f9cfcebfeea42680c71","aa05c11ff3537210f67fde091eee76a90286c173"],["current",18088097460,"7aa6f4ba0f34217c4d49b280a8329e5e019e55a703169b9b2058ab17af2debb7","4cd57dda61736e9b9a6fb8526a0f8ff4b645ae3c"]]
+          result = {}
+          for key, identity, sha, revision in spec:
+              with zipfile.ZipFile(directory / (key + ".zip")) as archive:
+                  assert archive.testzip() is None
+                  assert archive.read("candidate-revision").decode().strip() == revision
+                  assert b"176/176 visits passed" in archive.read("fixture.log")
+                  rows = [tuple(map(int,row.split())) for row in archive.read("revision.trace").decode().splitlines()]
+              assert len(rows) == 172
+              old_queries,new_queries,old_prepares,new_prepares = map(sum,zip(*rows))
+              assert all(a==b and c>d for a,b,c,d in rows) if key=="prepared" else all(a>b and c>d for a,b,c,d in rows)
+              result[key] = {"artifact_id":identity, "sha256":sha, "candidate":revision, "review_pairs":len(rows),
+                             "queries":[old_queries,new_queries], "prepares":[old_prepares,new_prepares]}
+          (directory/"readback.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(result,sort_keys=True))
+          PY
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m "Retain exact classification and current revision dependency fixture evidence"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
