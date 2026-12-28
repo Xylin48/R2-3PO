@@ -1,0 +1,46 @@
+name: Independently verify and retain the G08 selection stage breakdown
+on:
+  push:
+    branches: [phase-g/evidence-g08-selection-stage-cost]
+    paths: [.github/workflows/r2-phase-g-selection-stage-cost-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Recompute native timing and retain exact archive bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-selection-stage-cost
+          mkdir -p "$evidence"
+          run=52383644132
+          wanted_head=ce2708e85f16e5a837abbd06ac02486b88c2b40c
+          api="repos/$GITHUB_REPOSITORY/actions"
+          [[ "$(gh api "$api/runs/$run" --jq .head_sha)" == "$wanted_head" ]]
+          for attempt in {1..24}; do
+            gh api "$api/runs/$run/artifacts" > "$RUNNER_TEMP/g08-artifacts.json"
+            found=$(jq -c '.artifacts | map(select(.name == "exact-g08-detached-selection-stage-cost" and (.expired | not))) | .[]' "$RUNNER_TEMP/g08-artifacts.json")
+            [[ -z "$found" ]] || break
+            sleep 15
+          done
+          [[ -n "$found" ]]
+          id=$(jq -er .id <<< "$found")
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          gh api "$api/artifacts/$id/zip" > "$evidence/stage-cost.zip"
+          python3 -B tests/r2_g08_selection_stage_cost_readback.py "$evidence/stage-cost.zip" "$digest" > "$evidence/stage-cost-readback.json"
+          jq -ne --argjson id "$id" --arg sha "$digest" --arg source 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d '{artifact_id:$id, sha256:$sha, source:$source}' > "$evidence/stage-cost-identity.json"
+          cat "$evidence/"*readback.json
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m "Retain four native selection stage timing witnesses"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
