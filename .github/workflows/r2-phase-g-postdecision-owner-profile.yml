@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 4
           persist-credentials: false
       - name: Install original build dependencies
         run: |
@@ -28,7 +28,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^^)" = 64adc3a056ea87445b81c02b06b4899c7a3501bf
+          git merge-base --is-ancestor 64adc3a056ea87445b81c02b06b4899c7a3501bf HEAD
+          git diff --exit-code 64adc3a056ea87445b81c02b06b4899c7a3501bf -- '*.h' r2.c
           test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
           test "$(git hash-object tests/r2_cognitive_host_review.py)" = d484aa3e679276665a3836207fbae696d16b96d6
           export PYTHONPATH="$PWD/tests"
