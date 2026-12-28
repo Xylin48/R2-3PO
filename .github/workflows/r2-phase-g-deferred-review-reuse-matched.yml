@@ -1,0 +1,73 @@
+name: Compare five deferred G08 offers on a single worker
+on:
+  push:
+    branches: [phase-g/verify-g08-deferred-review-reuse-matched]
+    paths: [.github/workflows/r2-phase-g-deferred-review-reuse-matched.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  matched:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install original native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Compare identical stopped inputs under original model cadence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-reuse-matched"
+          mkdir -p "$out/control" "$out/reuse" "$out/trials"
+          for item in 'control=7d0e62ccdf79d28068b3c18565f71d25ba2207ee' 'reuse=a894af24179e6997abc0ac1c64f6835d2f551a98'; do
+            arm="${item%%=*}"
+            rev="${item#*=}"
+            test "$(git rev-parse "$rev^{commit}")" = "$rev"
+            git archive "$rev" '*.h' '*.c' tests tools | tar -x -C "$out/$arm"
+            test "$(git hash-object "$out/$arm/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18033033356/zip" > "$out/original.zip"
+          for run in 1-control 2-reuse 3-reuse 4-control; do
+            arm="${run#*-}"
+            PYTHONPATH="$out/$arm/tests" python3 -B tests/r2_g08_matched_deferred_replay.py "$out/original.zip" "$out/trials/$run"
+          done
+          python3 -B - "$out/trials" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          names = ("1-control", "2-reuse", "3-reuse", "4-control")
+          rows = {name: json.loads((root / name / "result.json").read_text()) for name in names}
+          first = rows[names[0]]
+          assert all(row["events"] == first["events"] and row["initial_projection"] == first["initial_projection"]
+                     and row["native_rows"] == 4230 for row in rows.values())
+          (root / "comparison.json").write_text(json.dumps(rows, indent=2, sort_keys=True) + "\n")
+          print(json.dumps({name: row["offer_span_ns"] for name, row in rows.items()}, sort_keys=True))
+          PY
+      - name: Retain stopped copy observations
+        if: always()
+        run: |
+          tar -cJf "$RUNNER_TEMP/g08-reuse-matched.tar.xz" -C "$RUNNER_TEMP/g08-reuse-matched" trials
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-deferred-same-worker-native-replays
+          path: ${{ runner.temp }}/g08-reuse-matched.tar.xz
+          if-no-files-found: warn

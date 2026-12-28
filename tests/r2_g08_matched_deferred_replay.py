@@ -1,0 +1,150 @@
+"""Replay five authentic deferred assessment offers from the same stopped native cut."""
+import argparse
+from contextlib import closing
+import hashlib
+import io
+import json
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import tarfile
+import time
+from types import SimpleNamespace
+import zipfile
+
+import r2_offline_conversation_integration as fixture
+from r2_cognitive_compatibility import await_condition, native_snapshot
+from r2_cognitive_host_review import deferred_restart_choice, verified_choices
+from r2_cognitive_layout_fixture import activate_environment, projection_receipt
+from r2_cognitive_mixed_adoption_matrix import model_controls
+from r2_cognitive_mixed_extended import semantic_path
+from r2_cognitive_mixed_workload import stop_trial
+from r2_cognitive_model_observation import ModelObservation
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def assessment_state(workspace):
+    path = semantic_path(workspace, "workspace", "four-file")
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=.5)) as db:
+        db.execute("BEGIN")
+        counts = db.execute(
+            "SELECT count(*) FROM ci_extended_assessment GROUP BY start_version ORDER BY start_version"
+        ).fetchall()
+        deferrals, = db.execute("SELECT count(*) FROM ci_extended_deferred_v1").fetchone()
+    return [row[0] for row in counts], deferrals
+
+
+def assessment_records(records, candidate, base):
+    return [(record, stage) for record, _, stage, answer in verified_choices(
+        records, candidate, base, defer=True
+    ) if "extended_review" in answer and stage["review_pass"] == 2]
+
+
+def main():
+    cli = argparse.ArgumentParser()
+    cli.add_argument("archive", type=Path)
+    cli.add_argument("trial", type=Path)
+    args = cli.parse_args()
+    args.trial.mkdir()
+    binary = fixture.compile_core(args.trial, accelerate_reflection=False, prepared_layout=True,
+                                  accelerate_cognitive_model=True)
+    raw = args.archive.read_bytes()
+    assert digest(raw) == "ac7173652269176c9d81a360c6e7695ee547d5e3e8d3ef9411689da178293c26"
+    prefix = "matched/run/deferred-review/four-file/workspace"
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        assert archive.testzip() is None and archive.namelist() == ["matched.tar.xz"]
+        inner = archive.read("matched.tar.xz")
+    origin = args.trial / "input"
+    with tarfile.open(fileobj=io.BytesIO(inner)) as archive:
+        assert archive.extractfile("revision").read().strip() == b"7d0e62ccdf79d28068b3c18565f71d25ba2207ee"
+        assert archive.extractfile("exit-status").read().strip() == b"1"
+        base = json.load(archive.extractfile("matched/run/common-6/common.json"))["bootstrap"]["native_base"]
+        entries = [row for row in archive.getmembers() if row.name.startswith(prefix + "/")]
+        assert entries
+        archive.extractall(origin, members=entries, filter="data")
+    workspace = args.trial / "workspace"
+    shutil.copytree(origin / prefix, workspace, dirs_exist_ok=True)
+    shutil.rmtree(origin)
+    # SQLite can recover a hot journal only in this detached copy.
+    for journal in workspace.rglob("*.db-journal"):
+        with closing(sqlite3.connect(journal.with_name(journal.name[:-8]))) as db:
+            assert db.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+    initial_native = native_snapshot(workspace)
+    assert len(initial_native[0]) == 4230 and assessment_state(workspace) == ([52, 38], 1)
+    cut = projection_receipt(workspace, require_current=True, verify_current_rows=True)
+    assert cut["head"] == cut["applied"] == cut["acknowledged"] == 9081
+    index = semantic_path(workspace, "knowledge", "four-file")
+    with closing(sqlite3.connect(index.as_uri() + "?mode=ro", uri=True)) as db:
+        ((candidate,),) = db.execute(
+            "SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL"
+        ).fetchall()
+
+    observer = ModelObservation(fixture.CONVERSATION_OPENING)
+    observer.set_phase("restart_process")
+    server, thread = fixture.serve()
+    log = args.trial / "continued.log"
+    try:
+        env = fixture.runtime_environment(workspace, f"http://127.0.0.1:{server.server_port}", 8192)
+        activate_environment(env, "four-file")
+        with model_controls(SimpleNamespace(feedback_revision=True)):
+            with fixture.LocalOllama.lock:
+                fixture.LocalOllama.request_observer = observer
+                fixture.LocalOllama.compatibility_reasoning = lambda payload: deferred_restart_choice(
+                    payload, candidate, base, before_restart=False
+                )
+            with log.open("w") as output:
+                child = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
+                                         stdout=output, stderr=subprocess.STDOUT, text=True)
+                start = time.monotonic()
+                try:
+                    await_condition(child, log, lambda: "R2-3PO ONLINE" in log.read_text(errors="replace"))
+                    while child.poll() is None and time.monotonic() - start < 180:
+                        try:
+                            counts, _ = assessment_state(workspace)
+                        except sqlite3.OperationalError as error:
+                            if "locked" not in str(error).lower():
+                                raise
+                        else:
+                            if counts[1] >= 43:
+                                break
+                        time.sleep(.25)
+                finally:
+                    if child.poll() is None:
+                        stop_trial(child)
+                    if child.stdin is not None:
+                        child.stdin.close()
+                assert child.returncode == 0
+    finally:
+        with fixture.LocalOllama.lock:
+            fixture.LocalOllama.request_observer = None
+            fixture.LocalOllama.compatibility_reasoning = None
+        observer.retain(args.trial / "model-transcript.json")
+        server.shutdown()
+        server.server_close()
+        thread.join(5)
+        assert not thread.is_alive()
+
+    assert native_snapshot(workspace) == initial_native and assessment_state(workspace) == ([52, 43], 1)
+    chosen = assessment_records(observer.records, candidate, base)
+    assert len(chosen) == 5
+    records = [record for record, _ in chosen]
+    events = [stage["next_native_event"] for _, stage in chosen]
+    clocks = [record["request_elapsed_ns"] for record in records]
+    assert events == list(range(base + 39, base + 44)) and clocks == sorted(set(clocks))
+    for path in workspace.rglob("*.db"):
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            assert db.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+            assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    result = {"events": events, "request_elapsed_ns": clocks, "offer_span_ns": clocks[-1] - clocks[0],
+              "native_rows": len(initial_native[0]), "initial_projection": cut,
+              "binary_sha256": digest(binary.read_bytes())}
+    print(json.dumps(result, sort_keys=True), flush=True)
+    (args.trial / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
