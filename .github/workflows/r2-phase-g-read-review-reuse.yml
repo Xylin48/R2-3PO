@@ -1,0 +1,81 @@
+name: Authenticate both G08 guarded review experiments from native traces
+on:
+  push:
+    branches: [phase-g/evidence-g08-review-reuse-traces]
+    paths: [.github/workflows/r2-phase-g-read-review-reuse.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  trace-readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            docs/cognitive-integration/evidence/continuation-g08-earlier-reasoning-cuts
+      - name: Authenticate actual matched trace and original fixture results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-review-reuse-traces
+          target=docs/cognitive-integration/evidence/continuation-g08-review-reuse-traces
+          mkdir -p "$target"
+          for scope in '52248781523 161574907282 1d3d668d04291de5a8334f1d1d0f582dd79257f6 exact-g08-refresh-owner-leak' '52249762546 161578061015 ca76249b0643f13c1f091c9134449c454efbd5ae exact-g08-same-snapshot-review-leak'; do
+            read -r run job revision name <<< "$scope"
+            ready=0
+            for attempt in $(seq 1 50); do
+              gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job" > "$RUNNER_TEMP/g08-job.json"
+              jq -e --argjson run "$run" --arg revision "$revision" '.run_id == $run and .head_sha == $revision' "$RUNNER_TEMP/g08-job.json" >/dev/null
+              if jq -e '.status == "completed"' "$RUNNER_TEMP/g08-job.json" >/dev/null; then
+                ready=1
+                break
+              fi
+              sleep 30
+            done
+            test "$ready" = 1
+            record=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" | jq -er --arg name "$name" '.artifacts[] | select(.name == $name and .expired == false) | [.id,.digest] | @tsv')
+            read -r id digest <<< "$record"
+            case "$digest" in sha256:*) ;; *) exit 1 ;; esac
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$target/$name.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "$target/$name.zip" | sha256sum --strict -c
+            python3 -B - "$target" "$name" "$revision" "$run" "$job" "$id" "$digest" <<'PY'
+          from collections import Counter
+          import json
+          from pathlib import Path
+          import sys
+          import zipfile
+
+          directory, name, revision, run, job, artifact, digest = sys.argv[1:]
+          directory = Path(directory)
+          with zipfile.ZipFile(directory / f"{name}.zip") as archive:
+              assert archive.testzip() is None
+              assert set(archive.namelist()) == {"old.trace", "new.trace", "old.log", "new.log", "counts.log"}
+              assert archive.read("old.log") == archive.read("new.log")
+              assert b"176/176 visits passed" in archive.read("new.log")
+              before, after = (
+                  [tuple(map(int, line.split())) for line in archive.read(f"{arm}.trace").decode().splitlines()]
+                  for arm in ("old", "new")
+              )
+          assert len(before) == len(after) == 172
+          savings = Counter()
+          for a,b in zip(before, after):
+              assert a[:2] == b[:2] and a[2] >= b[2]
+              savings[a[2] - b[2]] += 1
+          totals = [sum(row[2] for row in arm) for arm in (before, after)]
+          assert totals[1] < totals[0]
+          report = {"source_wrapper": revision, "run": int(run), "job": int(job),
+                    "artifact": int(artifact), "zip_digest": digest, "fixture_visits_each": 176,
+                    "matched_inputs": len(before), "registry_owner_reads": totals,
+                    "savings_per_input": dict(sorted(savings.items()))}
+          print(json.dumps(report, sort_keys=True))
+          (directory / f"{name}.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+          PY
+          done
+          git add --sparse -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain independently verified guarded G08 review trace pairs'
+          git push origin "HEAD:$GITHUB_REF"
