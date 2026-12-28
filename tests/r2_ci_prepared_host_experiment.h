@@ -411,9 +411,17 @@ static unsigned r2_layout_host_tick_profiled(uint64_t now)
             r2_prepared_host_cancel_source_burst_locked(h);
         backlog=r2_prepared_host_backlog_locked(h);
         h->scheduler.core.recurrent.pair_maintenance=backlog;
+        const R2CIConceptSelection *selection=&h->scheduler.core.recurrent.selection;
+        const int64_t before_thread=selection->thread,before_version=selection->version;
+        const size_t before_next=selection->refresh.next;
+        const uint64_t dispatch_begin=r2_g08_monotonic_ns();
         R2CIPreparedTickStatus status=r2_ci_prepared_scheduler_step_mode(&h->placement,&h->scheduler,
             r2_cognitive_scheduler_bounds,r2_ci_owner_reader,r2_cognitive_turn_discovery,NULL,
             (int64_t)wall,30,2,r2_cognitive_scheduler_yield,NULL,h->reasoning,&report);
+        const uint64_t dispatch_end=r2_g08_monotonic_ns();
+        const int64_t after_thread=selection->thread,after_version=selection->version;
+        const size_t after_next=selection->refresh.next,after_total=selection->refresh.sources.count;
+        const int after_result=selection->result;
         if(!r2_ci_prepared_aux_connections(&h->placement))
             status=R2_CI_PREPARED_TICK_RECOVERY_REQUIRED;
         if(report.extended_progress) h->extended_slices_left=report.extended_progress>0?R2_CI_TICK_MAX:0;
@@ -449,6 +457,14 @@ static unsigned r2_layout_host_tick_profiled(uint64_t now)
             h->scheduler.host_recent_maintenance_left=0;
         int active=r2_ci_prepared_extended_pool_active(&h->scheduler.extended);
         pthread_mutex_unlock(&prepared_host_lock);
+        fprintf(stderr,"[G08 Native Dispatch] begin=%" PRIu64 " end=%" PRIu64
+            " outer=%d recurrent=%d status=%d concept=%d"
+            " before_thread=%" PRId64 " before_version=%" PRId64 " before_next=%zu"
+            " after_thread=%" PRId64 " after_version=%" PRId64
+            " after_next=%zu after_total=%zu after_result=%d\n",
+            dispatch_begin,dispatch_end,(int)report.lane,(int)report.recurrent.step.lane,
+            (int)status,(int)report.recurrent.concept,before_thread,before_version,before_next,
+            after_thread,after_version,after_next,after_total,after_result);
         h->steps++;
         r2_ci_lane_metrics_record(&h->dispatch,r2_prepared_host_metrics_lane(&report),
             status==R2_CI_PREPARED_TICK_PROGRESS,
