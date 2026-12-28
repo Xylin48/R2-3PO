@@ -288,10 +288,13 @@ static uint64_t r2_g08_monotonic_ns(void)
 
 static int r2_prepared_host_reasoning_tick(R2PreparedHostExperiment *h,uint64_t now)
 {
-    const R2CIConceptSelection *selection=&h->scheduler.core.recurrent.selection;
     const uint64_t begin=r2_g08_monotonic_ns();
+    pthread_mutex_lock(&prepared_host_lock);
+    const R2CIConceptSelection *selection=&h->scheduler.core.recurrent.selection;
     const int64_t thread=selection->thread;
-    const int selected=selection->result,due=r2_prepared_host_model_due(h,now);
+    const int selected=selection->result;
+    pthread_mutex_unlock(&prepared_host_lock);
+    const int due=r2_prepared_host_model_due(h,now);
     const uint64_t attempts=h->model_attempts;
     int used=r2_prepared_host_reasoning_tick_impl(h,now);
     fprintf(stderr,"[G08 Reasoning Time] begin=%" PRIu64 " end=%" PRIu64
