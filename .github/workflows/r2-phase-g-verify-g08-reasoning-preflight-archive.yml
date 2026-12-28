@@ -1,0 +1,74 @@
+name: Verify same-cut G08 reasoning preflight from source archives
+on:
+  push:
+    branches: [phase-g/verify-g08-reasoning-preflight-source-archive]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: probes
+          fetch-depth: 4
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Materialize both pinned repository source subsets
+        run: |
+          set -euo pipefail
+          for spec in 'control=f1c484e599cc0ecd312db2026e3d40c6627a2fa9' 'candidate=1153ed66ea9be204448c53f94d502668c410200e'; do
+            folder="${spec%%=*}"
+            revision="${spec#*=}"
+            mkdir "$folder"
+            test "$(git -C probes rev-parse "$revision^{commit}")" = "$revision"
+            git -C probes archive "$revision" '*.h' tests tools | tar -x -C "$folder"
+            printf '%s\n' "$revision" > "$folder/source-revision"
+          done
+      - name: Install original fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Compile exact owner revisions and check native readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-preflight"
+          mkdir -p "$out"
+          test "$(cat candidate/source-revision)" = '1153ed66ea9be204448c53f94d502668c410200e'
+          test "$(cat control/source-revision)" = 'f1c484e599cc0ecd312db2026e3d40c6627a2fa9'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18003698225/zip" > "$out/full.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18004823054/zip" > "$out/deferred.zip"
+          flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          for scope in control candidate; do
+            cc "${flags[@]}" -I"$scope" probes/tests/r2_g08_preflight_cut_probe.c -lsqlite3 -lcrypto -ljson-c -o "$out/$scope"
+          done
+          PYTHONPATH="$PWD/control/tests" python3 -B probes/tests/r2_g08_preflight_cut_probe.py "$out"
+      - name: Verify exact reasoning fixtures with leak detection
+        if: always()
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-preflight"
+          mkdir -p "$out"
+          cd candidate
+          flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          cc -std=c11 -O1 -Wall -Wextra -Werror -I. tests/cognitive_extended_semantic_runtime.c -lsqlite3 -lcrypto -ljson-c -o "$out/seed"
+          cc "${flags[@]}" -I. ../probes/tests/r2_g08_preflight_reasoning_trace.c -lsqlite3 -lcrypto -ljson-c -o "$out/reasoning"
+          R2_PREFLIGHT_TRACE="$out/reservation-counts.tsv" python3 -B tests/r2_cognitive_prepared_reasoning_runtime.py "$out/reasoning" --seed-builder "$out/seed" | tee "$out/fixture.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-g08-preflight-cut-comparison
+          path: |
+            ${{ runner.temp }}/g08-preflight/comparison.json
+            ${{ runner.temp }}/g08-preflight/reservation-counts.tsv
+            ${{ runner.temp }}/g08-preflight/fixture.log
+          if-no-files-found: error
