@@ -56,9 +56,6 @@ static inline int r2_ci_prepared_read_current_mode(sqlite3 *source,sqlite3 *know
     /* A matching current proof was already checked within these same
      * snapshots during classification. A cold classification still
      * takes the original current-proof path before invoking the reader. */
-#ifdef R2_TEST_PREPARED_LAYOUT
-    if(r2_ci_foreground_cut_witness) authenticated_current=0;
-#endif
     if((!authenticated_current && r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before)) ||
         sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&guard)!=SQLITE_OK) goto done;
     source_guard=1;
