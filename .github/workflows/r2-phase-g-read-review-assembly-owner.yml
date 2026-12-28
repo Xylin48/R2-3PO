@@ -1,0 +1,52 @@
+name: Retain verified canonical G08 review assembly traces
+on:
+  push:
+    branches: [phase-g/evidence-g08-review-assembly-owner]
+    paths: [.github/workflows/r2-phase-g-read-review-assembly-owner.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  digest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            docs/cognitive-integration/evidence/continuation-g08-review-reuse-traces
+      - name: Authenticate and verify the exact native review trace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-review-assembly-owner
+          out=docs/cognitive-integration/evidence/continuation-g08-review-assembly-owner
+          mkdir -p "$out"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18045331222/zip" > "$out/trace.zip"
+          printf '%s  %s\n' 3d7cda0a075b35fcf15d0d248900997696bb1565333d219b483f673ed460462f "$out/trace.zip" | sha256sum --strict -c
+          python3 - "$out" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          import zipfile
+          out = Path(sys.argv[1])
+          with zipfile.ZipFile(out / "trace.zip") as z:
+              assert z.testzip() is None
+              assert set(z.namelist()) == {"fixture.log", "savings.log", "review.trace", "input.trace"}
+              assert b"176/176 visits passed" in z.read("fixture.log")
+              reviews = [tuple(map(int, row.split())) for row in z.read("review.trace").decode().splitlines()]
+              inputs = z.read("input.trace").splitlines()
+          assert len(reviews) == len(inputs) == 172
+          assert all(before > after for before, after in reviews)
+          totals = [sum(before for before, _ in reviews), sum(after for _, after in reviews)]
+          assert totals == [23048,11868]
+          receipt = {"original_run":52281017105,"original_job":161681061990,"artifact":18045331222,
+                     "fixture_visits":176,"paired_canonical_reviews":172,"owner_queries":totals}
+          print(json.dumps(receipt, sort_keys=True))
+          (out / "readback.json").write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n")
+          PY
+          git add --sparse -f -- "$out"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact G08 canonical review assembly archive'
+          git push origin "HEAD:$GITHUB_REF"
