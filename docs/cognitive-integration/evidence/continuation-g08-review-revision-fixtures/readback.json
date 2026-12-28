@@ -1,0 +1,11 @@
+{
+  "archive_id": 18087067702,
+  "archive_sha256": "042c1fb3e42f259cc84bfc994f80a5e47b89d970c40a4167bbd69009457825ff",
+  "candidate_prepares": 23564,
+  "fixture_visits": 176,
+  "inventory_archive_sha256": "70599e8b06f309aa9b1e3981a6238547cf4a7ce0a4d52343078e3010148ba325",
+  "per_arm_revision_queries": 34744,
+  "reference_prepares": 34744,
+  "review_comparisons": 172,
+  "same_snapshot_inventory_comparisons": 14214
+}
