@@ -1,0 +1,14 @@
+{
+  "archive_id": 18090380677,
+  "archive_sha256": "e85263ceb5b6a6cccb08a2883e37892dd76a0dff38098725a9deb36ce06868fb",
+  "candidate": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+  "current_cases": 18,
+  "current_statement_counts": [
+    1368,
+    720
+  ],
+  "open_checks": 50,
+  "pending_or_replay_cases": 18,
+  "reasoning_visits": 176,
+  "restart_history_checks": 30
+}
