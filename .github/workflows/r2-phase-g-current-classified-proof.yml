@@ -1,0 +1,80 @@
+name: Compare classified current-cut proofs in their owning snapshots
+on:
+  push:
+    branches: [phase-g/verify-g08-current-classified-proof]
+    paths: [.github/workflows/r2-phase-g-current-classified-proof.yml]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install native fixture build dependencies
+        run: sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Verify snapshot ownership, open classifications and original prepared reasoning
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/g08-classified-cut"
+          mkdir -p "$work/src" "$work/evidence"
+          test "$(git rev-parse HEAD^)" = bd275fbe018830196a3f24f58413fc7469a9e65d
+          test "$(git rev-parse HEAD^^)" = 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d
+          git archive bd275fbe018830196a3f24f58413fc7469a9e65d '*.h' tests tools | tar -x -C "$work/src"
+          test "$(git hash-object "$work/src/r2_ci_prepared_open.h")" = e3e08bdb10c906f5dbd6d3c2c278eb694bfddb23
+          test "$(git hash-object "$work/src/r2_ci_prepared_read.h")" = 920c95e53d59eb9e7edec0ff3ae7205ca46e16c4
+          test "$(git hash-object "$work/src/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          git show 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d:r2_ci_prepared_read.h > "$work/original-read.h"
+          test "$(git hash-object "$work/original-read.h")" = 20e50f9e75061b4987f3ce17b03baedb3742e601
+          python3 -B - "$work/original-read.h" "$work/reference.h" <<'PY'
+          from pathlib import Path
+          import sys
+          original = Path(sys.argv[1]).read_text()
+          fn = original[original.index("static inline int r2_ci_prepared_read_current_mode"):
+                        original.index("static inline int r2_ci_prepared_read_current_proof(")]
+          Path(sys.argv[2]).write_text(fn.replace("r2_ci_prepared_read_current_mode","reference_read_current_mode",1))
+          PY
+          cp "$work/src/tests/cognitive_prepared_open_runtime.c" "$work/probe.c"
+          python3 -B tests/r2_g08_classified_current_probe.py "$work/probe.c" "$work/reference.h"
+          flags=(-std=c11 -O1 -Wall -Wextra -Werror)
+          san=(-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie)
+          cc "${flags[@]}" "${san[@]}" -I "$work/src" "$work/probe.c" -lsqlite3 -lcrypto -ljson-c -o "$work/probe"
+          PYTHONPATH="$work/src/tests" python3 -B - "$work/probe" <<'PY' | tee "$work/evidence/open.log"
+          import subprocess
+          import sys
+          import r2_cognitive_prepared_open_runtime as fixture
+          run = subprocess.run
+          def audited(*args, **kwargs):
+              output = run(*args,**kwargs)
+              if isinstance(output.stderr,str):
+                  for line in output.stderr.splitlines():
+                      if line.startswith("classified "):
+                          print(line)
+              return output
+          subprocess.run=audited
+          fixture.run(sys.argv[1])
+          PY
+          grep -F 'prepared open: 50/50 passed' "$work/evidence/open.log"
+          grep -F 'prepared open history: 30/30 passed' "$work/evidence/open.log"
+          awk '$1=="classified" && $2==0 { current++; old+=$3; new+=$4 } END { if (!current || !(old>new)) exit 1; print current, old, new }' "$work/evidence/open.log" > "$work/evidence/current-counts.log"
+          cc "${flags[@]}" -I "$work/src" "$work/src/tests/cognitive_extended_semantic_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$work/seed"
+          cc "${flags[@]}" "${san[@]}" -I "$work/src" "$work/src/tests/cognitive_prepared_reasoning_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$work/runtime"
+          python3 -B "$work/src/tests/r2_cognitive_prepared_reasoning_runtime.py" "$work/runtime" --seed-builder "$work/seed" | tee "$work/evidence/reasoning.log"
+          grep -F '176/176 visits passed' "$work/evidence/reasoning.log"
+          printf '%s\n' bd275fbe018830196a3f24f58413fc7469a9e65d > "$work/evidence/candidate-revision"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-g08-current-classified-proof-leak
+          path: ${{ runner.temp }}/g08-classified-cut/evidence/
+          if-no-files-found: error
