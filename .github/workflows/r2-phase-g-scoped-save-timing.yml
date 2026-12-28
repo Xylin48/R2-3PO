@@ -9,7 +9,7 @@ permissions:
 jobs:
   chronology:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 125
     steps:
       - uses: actions/checkout@v5
         with:
@@ -28,7 +28,7 @@ jobs:
           work="$RUNNER_TEMP/g08-chronology"
           mkdir -p "$work"
           status=
-          for attempt in $(seq 1 68); do
+          for attempt in $(seq 1 132); do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$reader" > "$work/reader.json"
             jq -e --argjson reader "$reader" '.id == $reader and .head_sha == "bbf5e64ee1590db198f909eebc185d924c22c2cc"' "$work/reader.json" > /dev/null
             status=$(jq -r '.status' "$work/reader.json")
