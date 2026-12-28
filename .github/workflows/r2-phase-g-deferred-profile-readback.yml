@@ -1,0 +1,50 @@
+name: Independently verify and retain the G08 detached timing archives
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-opportunity-dispatch]
+    paths: [.github/workflows/r2-phase-g-deferred-profile-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Recompute native timing and retain exact archive bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-deferred-opportunity-dispatch
+          mkdir -p "$evidence"
+          previous=18045022978
+          previous_digest=ca4d5e34a5499c88d702eecc600ffdcfaea1f40ee69974a45751bcff6b928f17
+          run=52285700646
+          wanted_head=f514fe767e1c60a35213633b32460c0c3f2d51a8
+          api="repos/$GITHUB_REPOSITORY/actions"
+          [[ "$(gh api "$api/runs/$run" --jq .head_sha)" == "$wanted_head" ]]
+          gh api "$api/artifacts/$previous/zip" > "$evidence/opportunity.zip"
+          python3 -B tests/r2_g08_replay_timing_readback.py "$evidence/opportunity.zip" "$previous_digest" > "$evidence/opportunity-readback.json"
+          for attempt in {1..24}; do
+            gh api "$api/runs/$run/artifacts" > "$RUNNER_TEMP/g08-artifacts.json"
+            found=$(jq -c '.artifacts | map(select(.name == "exact-g08-detached-dispatch-profile" and (.expired | not))) | .[]' "$RUNNER_TEMP/g08-artifacts.json")
+            [[ -z "$found" ]] || break
+            sleep 15
+          done
+          [[ -n "$found" ]]
+          id=$(jq -er .id <<< "$found")
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          gh api "$api/artifacts/$id/zip" > "$evidence/dispatch.zip"
+          python3 -B tests/r2_g08_replay_timing_readback.py "$evidence/dispatch.zip" "$digest" > "$evidence/dispatch-readback.json"
+          jq -ne --argjson id "$id" --arg sha "$digest" --arg source de94ae31c839066c1f63f3c50cbd9957f0dacd97 '{artifact_id:$id, sha256:$sha, source:$source}' > "$evidence/dispatch-identity.json"
+          cat "$evidence/"*readback.json
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m "Retain exact deferred opportunity and dispatch replay witnesses"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
