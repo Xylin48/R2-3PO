@@ -1,0 +1,71 @@
+name: Compare original G08 reasoning qualification timelines
+on:
+  push:
+    branches: [phase-g/evidence-g08-earlier-reasoning-timing]
+    paths: [.github/workflows/r2-phase-g-earlier-reasoning-timing.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  chronology:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            tests
+            docs/cognitive-integration/evidence/continuation-g08-original-all-layout-timing
+          fetch-depth: 1
+      - name: Read the two exact independent archive receipts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-earlier-reasoning-timing
+          reader=52197376097
+          work="$RUNNER_TEMP/g08-chronology"
+          mkdir -p "$work"
+          status=
+          for attempt in $(seq 1 68); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$reader" > "$work/reader.json"
+            jq -e --argjson reader "$reader" '.id == $reader and .head_sha == "c6c5e3f2d9700d53122d377721d69cc20903f463"' "$work/reader.json" > /dev/null
+            status=$(jq -r '.status' "$work/reader.json")
+            [[ "$status" != completed ]] || break
+            sleep 50
+          done
+          test "$status" = completed
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$reader/artifacts" > "$work/archive-receipts.json"
+          for scenario in full deferred; do
+            name="original-$scenario-review-san-independent-readback"
+            row=$(jq -r --arg name "$name" '.artifacts[] | select(.name == $name and .expired == false) | [.id,.digest] | @tsv' "$work/archive-receipts.json")
+            read -r artifact digest <<< "$row"
+            case "$digest" in sha256:*) ;; *) exit 1 ;; esac
+            test "$artifact" -gt 0
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$work/$name.zip"
+            printf '%s  %s\n' "${digest#sha256:}" "$work/$name.zip" | sha256sum --strict -c
+            python3 -B - "$work/$name.zip" "$work/$name" <<'PY'
+          import sys
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              assert archive.testzip() is None
+              members = archive.namelist()
+              assert {"original-matrix.json", "matrix-readback.json"}.issubset(members)
+              assert len(set(members)) == len(members)
+              for member in members:
+                  name = PurePosixPath(member)
+                  assert not name.is_absolute() and ".." not in name.parts
+              archive.extractall(Path(sys.argv[2]))
+          PY
+          done
+          original=docs/cognitive-integration/evidence/continuation-g08-original-all-layout-timing/review-offers.json
+          target=docs/cognitive-integration/evidence/continuation-g08-earlier-reasoning-timing
+          mkdir -p "$target"
+          python3 -B tests/r2_g08_reasoning_qualification_timing.py "$original" "$work" "$target/review-offers.json"
+          jq -c 'map_values({source,original_artifact,original_exit,same_stage_time_deltas})' "$target/review-offers.json"
+          git add -f -- "$target/review-offers.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain independent G08 qualification timeline differences'
+          git push origin "HEAD:$GITHUB_REF"
