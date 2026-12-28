@@ -1,0 +1,24 @@
+{
+  "id": 18026144831,
+  "sha": "443a6de4a21231dc210d57f4936349d6adb3579f5620b0b73e248aff967293a5",
+  "size": 705,
+  "inner": "06fba747dd07b207e9491b0c79f28ebe693f008b06fc0da0cfce7b6a406149e6",
+  "builds": {
+    "compile-prepared-ordinary": {
+      "exit": 0,
+      "reported_binary": "658ac32e6374a6ce7596a027f4df65ada79363cf1347ac0cc502cd1d7aa0c485"
+    },
+    "compile-prepared-san": {
+      "exit": 0,
+      "reported_binary": "fad30a1f82e2f4ae650720f919cb7b115b37205d24cf4f2ef748e63ea1f38ef0"
+    },
+    "compile-single-ordinary": {
+      "exit": 0,
+      "reported_binary": "afdf05dfa3995b4c3a1d5b54741d9679cc9897bb8295da8c73d437c916dc67bf"
+    },
+    "compile-single-san": {
+      "exit": 0,
+      "reported_binary": "51126c258f9c7d8c39c82b00f521d78c28af0a2135ca06ee7f37e0ad8842160d"
+    }
+  }
+}

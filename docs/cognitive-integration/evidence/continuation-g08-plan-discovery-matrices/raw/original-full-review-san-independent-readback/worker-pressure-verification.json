@@ -1,0 +1,110 @@
+{
+  "members": [
+    "g08-worker-pressure.jsonl",
+    "g08-worker-summary.json",
+    "g08-worker-observer.log",
+    "g08-worker-observer.exit"
+  ],
+  "summary": {
+    "cgroup_cpu_delta": {
+      "burst_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nice_usec": 0,
+      "nr_bursts": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "system_usec": 106553000,
+      "throttled_usec": 0,
+      "usage_usec": 730654000,
+      "user_usec": 624101000
+    },
+    "host": {
+      "affinity_cpus": 4,
+      "clock_tick_hz": 100,
+      "cpu_max": null,
+      "cpu_models": [
+        "AMD EPYC 7763 64-Core Processor"
+      ],
+      "kind": "host",
+      "platform": [
+        "Linux",
+        "7.0.0-1020-azure",
+        "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026",
+        "x86_64"
+      ]
+    },
+    "processes": [
+      {
+        "first_observed_ns": 452512486026,
+        "last_observed_ns": 452512486026,
+        "observed_ns": 0,
+        "observed_schedule_count": null,
+        "pid": 4734,
+        "samples": 1,
+        "scheduler_runtime_ns": null,
+        "scheduler_wait_ns": null,
+        "start_ticks": 45136
+      },
+      {
+        "first_observed_ns": 467519319593,
+        "last_observed_ns": 1187856998086,
+        "observed_ns": 720337678493,
+        "observed_schedule_count": 7502,
+        "pid": 4753,
+        "samples": 49,
+        "scheduler_runtime_ns": 1447389683,
+        "scheduler_wait_ns": 1990495,
+        "start_ticks": 45463
+      },
+      {
+        "first_observed_ns": 1232878060856,
+        "last_observed_ns": 1232878060856,
+        "observed_ns": 0,
+        "observed_schedule_count": null,
+        "pid": 5203,
+        "samples": 1,
+        "scheduler_runtime_ns": null,
+        "scheduler_wait_ns": null,
+        "start_ticks": 123050
+      },
+      {
+        "first_observed_ns": 1247884609668,
+        "last_observed_ns": 2148344708587,
+        "observed_ns": 900460098919,
+        "observed_schedule_count": 9310,
+        "pid": 5222,
+        "samples": 61,
+        "scheduler_runtime_ns": 848588296,
+        "scheduler_wait_ns": 1760945,
+        "start_ticks": 123376
+      },
+      {
+        "first_observed_ns": 2193373066878,
+        "last_observed_ns": 2193373066878,
+        "observed_ns": 0,
+        "observed_schedule_count": null,
+        "pid": 5706,
+        "samples": 1,
+        "scheduler_runtime_ns": null,
+        "scheduler_wait_ns": null,
+        "start_ticks": 219216
+      },
+      {
+        "first_observed_ns": 2208380154256,
+        "last_observed_ns": 3078789244608,
+        "observed_ns": 870409090352,
+        "observed_schedule_count": 9000,
+        "pid": 5725,
+        "samples": 59,
+        "scheduler_runtime_ns": 1582407397,
+        "scheduler_wait_ns": 3485572,
+        "start_ticks": 219544
+      }
+    ],
+    "samples": 183,
+    "scope": "portable only over sampled windows; no per-layout attribution without native process joins",
+    "trace_sha256": "a80b41918e49e0a5f92b2dc5965116a5d26d4ad7fb3530ce4a67e68457b4ec72",
+    "worker_observed_ns": 2725133994747
+  },
+  "trace_verified": true
+}
