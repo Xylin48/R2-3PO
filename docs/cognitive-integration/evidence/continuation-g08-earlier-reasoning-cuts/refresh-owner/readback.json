@@ -1,0 +1,21 @@
+{
+  "scope": "Detached exploratory baseline with older refresh header. Exact archived candidate separately verified in hosted run.",
+  "exact_control": "4e75c08f8cd2ceb7e6750c816a44880661d7dd07",
+  "exact_candidate": "4f6d69ec4261347663ba6842c3a5bbe4e0dfb5ce",
+  "local_control_header": "d65d91a759592a57c171646e436b659429dace89",
+  "local_candidate_header": "07be9887a32fe98f6f066a06ceb64c6e66dcd888",
+  "matched_input_builds": 172,
+  "fixture_checks_each": 176,
+  "registry_owner_reads": [
+    352640,
+    314056
+  ],
+  "stale_second_observation": {
+    "journals": [
+      "DELETE",
+      "WAL"
+    ],
+    "observed": "retry on both arms"
+  },
+  "exact_hosted_run": 52248781523
+}
