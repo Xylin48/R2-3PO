@@ -1,0 +1,21 @@
+{
+  "elapsed_gaps_seconds": {
+    "knowledge_copy_first_to_knowledge_copy_sealed": 30.174004093999997,
+    "knowledge_copy_sealed_to_knowledge_verify_complete": 28.166812663999963,
+    "knowledge_verify_complete_to_final_result_ack": 24.14801137400002,
+    "pending_decision_to_knowledge_copy_first": 2.0108605280000234
+  },
+  "first_observed_seconds": {
+    "final_result_ack": 115.99743761000002,
+    "first_source_receipt": 91.849426236,
+    "knowledge_copy_first": 33.50860947800004,
+    "knowledge_copy_sealed": 63.68261357200004,
+    "knowledge_verify_complete": 91.849426236,
+    "pending_decision": 31.497748950000016
+  },
+  "inner_sha256": "f0935a27e6e8cde0341580c2a08e9d0dbcff570c319d1ffeb8a0080778ab8658",
+  "original_artifact": 18011299775,
+  "profile_artifact": 18025068219,
+  "samples": 45,
+  "scope": "Read-only sampled milestone times on the detached original stopped workspace."
+}
