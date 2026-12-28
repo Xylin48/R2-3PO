@@ -1,0 +1,40 @@
+name: Verify latest G08 stopped full-review restart independently
+on:
+  push:
+    branches: [phase-g/evidence-g08-latest-full-stopped-restart]
+    paths: [.github/workflows/r2-phase-g-read-full-stopped-restart.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            tests
+            tools
+          fetch-depth: 1
+      - name: Authenticate exact archives, native source receipts and model transport
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-latest-full-stopped-restart
+          export PYTHONPATH="$PWD/tests"
+          script="$PWD/tests/r2_g08_read_full_stopped_restart.py"
+          target="$PWD/docs/cognitive-integration/evidence/continuation-g08-latest-full-stopped-restart"
+          cd "$RUNNER_TEMP"
+          mkdir retain
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18011299775/zip" > original.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18025492543/zip" > retain/full-restart.zip
+          printf '%s  %s\n' 563b0c9a39670732a50dbb17f307e910715e74af78f7127cbd17203128d40104 original.zip \
+             a87e47321f546edf2c60f1c2bec8abd3a4c95d098970ef7f391eb6316790123d retain/full-restart.zip | sha256sum --strict -c
+          python3 -B "$script"
+          mkdir -p "$target"
+          cp retain/{native-owners-independent.json,full-restart.zip} "$target/"
+          git -C "$GITHUB_WORKSPACE" add --sparse -f -- "$target"
+          git -C "$GITHUB_WORKSPACE" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain verified G08 full-review restart and native source receipts'
+          git -C "$GITHUB_WORKSPACE" push origin "HEAD:$GITHUB_REF"
