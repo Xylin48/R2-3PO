@@ -16,13 +16,13 @@ jobs:
         include:
           - scenario: full-review
             mode: san
-            run: 52279748339
-            job: 161676815736
+            run: 52280394142
+            job: 161678980853
             source: b93feaec8388b5968313f0445c341b0082a188ec
           - scenario: deferred-review
             mode: san
-            run: 52279743182
-            job: 161676799279
+            run: 52280397182
+            job: 161678991980
             source: a894af24179e6997abc0ac1c64f6835d2f551a98
     steps:
       - uses: actions/checkout@v5
@@ -208,7 +208,7 @@ jobs:
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/phase-g/evidence-g08-review-reuse-originals"
           source="$RUNNER_TEMP/readback-archives"
-          target=docs/cognitive-integration/evidence/continuation-g08-review-reuse-matrices/raw
+          target=docs/cognitive-integration/evidence/continuation-g08-review-reuse-matrices/raw-corrected
           test ! -e "$target"
           test -d "$source"
           mkdir -p "$target"
