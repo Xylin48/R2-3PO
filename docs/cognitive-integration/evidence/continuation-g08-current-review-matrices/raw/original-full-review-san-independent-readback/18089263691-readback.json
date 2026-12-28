@@ -1,0 +1,374 @@
+{
+  "errors": [
+    "Runtime condition failed (exit=None):",
+    "Runtime condition failed (exit=None):",
+    "Runtime condition failed (exit=None):",
+    "incomplete semantic matrix: full-review/three-file: AssertionError: Runtime condition failed (exit=None):"
+  ],
+  "exit": 1,
+  "inner": "4c7084682d57e598bc5d52fae37af4ffd5808384ccdb430d86c65f85fa7e8dac",
+  "layouts": {
+    "four-file": {
+      "actual": [
+        0,
+        0,
+        0
+      ],
+      "audit": [],
+      "backlog": {
+        "cohorts": {
+          "appended": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          },
+          "foreground": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          }
+        },
+        "feed": [
+          134,
+          4185
+        ],
+        "job_states": {
+          "1": 2,
+          "5": 183
+        }
+      },
+      "counts": {
+        "ci_concept_reasoning": 67,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 14
+      },
+      "disputed": false,
+      "exit": 1,
+      "failure": "Runtime condition failed (exit=None):",
+      "feedback": false,
+      "inner": "4c7084682d57e598bc5d52fae37af4ffd5808384ccdb430d86c65f85fa7e8dac",
+      "layout": "four-file",
+      "projection": {
+        "ack_digest": "a347bf4b7a05d10b2231214c060c2f95c8de383ed1c6e920e13a2b476a9cbaf2",
+        "acknowledged": 6598,
+        "applied": 6598,
+        "applied_digest": "a347bf4b7a05d10b2231214c060c2f95c8de383ed1c6e920e13a2b476a9cbaf2",
+        "current_rows_verified": true,
+        "head": 6598
+      },
+      "records": 241,
+      "recovery": {},
+      "review_rejection": "assert len(synthesis) == PAGES",
+      "rows": 4230,
+      "sanitized": true,
+      "scenario": "full-review",
+      "stages": {
+        "initial_process/foreground_answer": {
+          "first_ns": 429272121,
+          "last_ns": 561885047,
+          "requests": 2
+        },
+        "initial_process/formation": {
+          "first_ns": 1296675857,
+          "last_ns": 1296675857,
+          "requests": 1
+        },
+        "initial_process/other": {
+          "first_ns": 434478408,
+          "last_ns": 568130711,
+          "requests": 4
+        },
+        "initial_process/retrieval_planner": {
+          "first_ns": 300457550,
+          "last_ns": 451060826,
+          "requests": 2
+        },
+        "restart_process/concept_reasoning": {
+          "first_ns": 55567411940,
+          "last_ns": 919902257073,
+          "requests": 67
+        },
+        "restart_process/foreground_answer": {
+          "first_ns": 3615709597,
+          "last_ns": 23225458904,
+          "requests": 32
+        },
+        "restart_process/formation": {
+          "first_ns": 6522440468,
+          "last_ns": 156470130295,
+          "requests": 33
+        },
+        "restart_process/other": {
+          "first_ns": 3620585558,
+          "last_ns": 923548516026,
+          "requests": 68
+        },
+        "restart_process/retrieval_planner": {
+          "first_ns": 3501836670,
+          "last_ns": 23180583627,
+          "requests": 32
+        }
+      },
+      "state": 0,
+      "status": "failed",
+      "zip": "f17421fedee292872ea2c801b16ad1fa68956f221b7c6b9032f349b509564744"
+    },
+    "one-file": {
+      "actual": [
+        0,
+        0,
+        0
+      ],
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "backlog": {
+        "cohorts": {
+          "appended": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          },
+          "foreground": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          }
+        },
+        "feed": [
+          220,
+          4185
+        ],
+        "job_states": {
+          "1": 34,
+          "5": 237
+        }
+      },
+      "counts": {
+        "ci_concept_reasoning": 80,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27
+      },
+      "disputed": false,
+      "exit": 1,
+      "failure": "Runtime condition failed (exit=None):",
+      "feedback": false,
+      "inner": "4c7084682d57e598bc5d52fae37af4ffd5808384ccdb430d86c65f85fa7e8dac",
+      "layout": "one-file",
+      "projection": null,
+      "records": 251,
+      "recovery": {},
+      "review_rejection": "((receipt, seal, state, decision_note, reason, wait, owner_thread),) = db.execute(",
+      "rows": 4230,
+      "sanitized": true,
+      "scenario": "full-review",
+      "stages": {
+        "initial_process/foreground_answer": {
+          "first_ns": 442094043,
+          "last_ns": 574410518,
+          "requests": 2
+        },
+        "initial_process/formation": {
+          "first_ns": 1425135094,
+          "last_ns": 1425135094,
+          "requests": 1
+        },
+        "initial_process/other": {
+          "first_ns": 451367104,
+          "last_ns": 585229794,
+          "requests": 4
+        },
+        "initial_process/retrieval_planner": {
+          "first_ns": 312413596,
+          "last_ns": 462677298,
+          "requests": 2
+        },
+        "restart_process/concept_reasoning": {
+          "first_ns": 53139892741,
+          "last_ns": 817987410758,
+          "requests": 80
+        },
+        "restart_process/foreground_answer": {
+          "first_ns": 3634198900,
+          "last_ns": 22862269952,
+          "requests": 32
+        },
+        "restart_process/formation": {
+          "first_ns": 4757979479,
+          "last_ns": 157990550207,
+          "requests": 33
+        },
+        "restart_process/other": {
+          "first_ns": 3671924261,
+          "last_ns": 904555235282,
+          "requests": 65
+        },
+        "restart_process/retrieval_planner": {
+          "first_ns": 3516381098,
+          "last_ns": 22812481797,
+          "requests": 32
+        }
+      },
+      "state": 0,
+      "status": "failed",
+      "zip": "f17421fedee292872ea2c801b16ad1fa68956f221b7c6b9032f349b509564744"
+    },
+    "three-file": {
+      "actual": [
+        0,
+        0,
+        0
+      ],
+      "audit": [],
+      "backlog": {
+        "cohorts": {
+          "appended": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          },
+          "foreground": {
+            "acknowledged": 34,
+            "admitted": 34,
+            "historical_acknowledged": 34,
+            "historical_admitted": 34,
+            "historical_only": 0,
+            "historical_published": 34,
+            "observed_current": 34,
+            "published": 34,
+            "remaining": 0,
+            "total": 34
+          }
+        },
+        "feed": [
+          2897,
+          4185
+        ],
+        "job_states": {
+          "1": 1,
+          "5": 2947
+        }
+      },
+      "counts": {
+        "ci_concept_reasoning": 78,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 25
+      },
+      "disputed": false,
+      "exit": 1,
+      "failure": "Runtime condition failed (exit=None):",
+      "feedback": false,
+      "inner": "4c7084682d57e598bc5d52fae37af4ffd5808384ccdb430d86c65f85fa7e8dac",
+      "layout": "three-file",
+      "projection": null,
+      "records": 250,
+      "recovery": {},
+      "review_rejection": "assert len(synthesis) == PAGES",
+      "rows": 4230,
+      "sanitized": true,
+      "scenario": "full-review",
+      "stages": {
+        "initial_process/foreground_answer": {
+          "first_ns": 392971102,
+          "last_ns": 523652084,
+          "requests": 2
+        },
+        "initial_process/formation": {
+          "first_ns": 1260208636,
+          "last_ns": 1260208636,
+          "requests": 1
+        },
+        "initial_process/other": {
+          "first_ns": 399225713,
+          "last_ns": 530374739,
+          "requests": 4
+        },
+        "initial_process/retrieval_planner": {
+          "first_ns": 259708960,
+          "last_ns": 409570372,
+          "requests": 2
+        },
+        "restart_process/concept_reasoning": {
+          "first_ns": 51219190445,
+          "last_ns": 921167609562,
+          "requests": 79
+        },
+        "restart_process/foreground_answer": {
+          "first_ns": 3743921174,
+          "last_ns": 24599173580,
+          "requests": 32
+        },
+        "restart_process/formation": {
+          "first_ns": 4601486815,
+          "last_ns": 190353180741,
+          "requests": 33
+        },
+        "restart_process/other": {
+          "first_ns": 3749255052,
+          "last_ns": 904580382996,
+          "requests": 65
+        },
+        "restart_process/retrieval_planner": {
+          "first_ns": 3622051822,
+          "last_ns": 24554741506,
+          "requests": 32
+        }
+      },
+      "state": 0,
+      "status": "failed",
+      "zip": "f17421fedee292872ea2c801b16ad1fa68956f221b7c6b9032f349b509564744"
+    }
+  },
+  "matched": false
+}

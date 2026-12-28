@@ -1,0 +1,137 @@
+{
+  "members": [
+    "g08-worker-pressure.jsonl",
+    "g08-worker-summary.json",
+    "g08-worker-observer.log",
+    "g08-worker-observer.exit"
+  ],
+  "summary": {
+    "cgroup_cpu_delta": {
+      "burst_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nice_usec": 0,
+      "nr_bursts": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "system_usec": 96990000,
+      "throttled_usec": 0,
+      "usage_usec": 858453000,
+      "user_usec": 761463000
+    },
+    "host": {
+      "affinity_cpus": 4,
+      "clock_tick_hz": 100,
+      "cpu_max": null,
+      "cpu_models": [
+        "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz"
+      ],
+      "kind": "host",
+      "platform": [
+        "Linux",
+        "7.0.0-1020-azure",
+        "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026",
+        "x86_64"
+      ],
+      "schema": 2
+    },
+    "matched_thread_intervals": [
+      {
+        "layout": "four-file",
+        "matched_thread_intervals": 426,
+        "observed_schedule_count": 130950,
+        "scenario": "deferred-review",
+        "scheduler_runtime_ns": 220611808896,
+        "scheduler_wait_ns": 46437730
+      },
+      {
+        "layout": "one-file",
+        "matched_thread_intervals": 408,
+        "observed_schedule_count": 107529,
+        "scenario": "deferred-review",
+        "scheduler_runtime_ns": 217030434517,
+        "scheduler_wait_ns": 46160713
+      },
+      {
+        "layout": "three-file",
+        "matched_thread_intervals": 398,
+        "observed_schedule_count": 321041,
+        "scenario": "deferred-review",
+        "scheduler_runtime_ns": 157578122371,
+        "scheduler_wait_ns": 61345305
+      }
+    ],
+    "processes": [
+      {
+        "first_observed_ns": 286552996492,
+        "last_observed_ns": 391597335786,
+        "observed_ns": 105044339294,
+        "observed_schedule_count": 1051,
+        "pid": 4153,
+        "samples": 8,
+        "scheduler_runtime_ns": 32506200,
+        "scheduler_wait_ns": 191155,
+        "start_ticks": 27252
+      },
+      {
+        "first_observed_ns": 406603077812,
+        "last_observed_ns": 1306970060385,
+        "observed_ns": 900366982573,
+        "observed_schedule_count": 9173,
+        "pid": 4242,
+        "samples": 61,
+        "scheduler_runtime_ns": 869694189,
+        "scheduler_wait_ns": 3049152,
+        "start_ticks": 39188
+      },
+      {
+        "first_observed_ns": 1366994863336,
+        "last_observed_ns": 1532057962924,
+        "observed_ns": 165063099588,
+        "observed_schedule_count": 1648,
+        "pid": 4785,
+        "samples": 12,
+        "scheduler_runtime_ns": 52284801,
+        "scheduler_wait_ns": 226863,
+        "start_ticks": 135364
+      },
+      {
+        "first_observed_ns": 1547063996926,
+        "last_observed_ns": 2447428786923,
+        "observed_ns": 900364789997,
+        "observed_schedule_count": 13249,
+        "pid": 4847,
+        "samples": 61,
+        "scheduler_runtime_ns": 1893862993,
+        "scheduler_wait_ns": 2254371,
+        "start_ticks": 154097
+      },
+      {
+        "first_observed_ns": 2507457411701,
+        "last_observed_ns": 2612503723276,
+        "observed_ns": 105046311575,
+        "observed_schedule_count": 1049,
+        "pid": 5250,
+        "samples": 8,
+        "scheduler_runtime_ns": 32401377,
+        "scheduler_wait_ns": 185613,
+        "start_ticks": 249858
+      },
+      {
+        "first_observed_ns": 2627508548656,
+        "last_observed_ns": 3542869573959,
+        "observed_ns": 915361025303,
+        "observed_schedule_count": 11433,
+        "pid": 5301,
+        "samples": 62,
+        "scheduler_runtime_ns": 2792378154,
+        "scheduler_wait_ns": 3788275,
+        "start_ticks": 262590
+      }
+    ],
+    "samples": 226,
+    "scope": "Partial sampled thread intervals, linked only by exact process working layout and scenario. These times exclude unsampled threads and disappearances.",
+    "trace_sha256": "e9217117622c64a0dc26c0203c1f2432791af53451c1a3fdb8ce0a05eb8b71df",
+    "worker_observed_ns": 3365372342294
+  },
+  "trace_verified": true
+}
