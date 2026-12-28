@@ -1,0 +1,60 @@
+name: Verify and retain the guarded current-cut runtime fixtures
+on:
+  push:
+    branches: [phase-g/evidence-g08-current-classified-proof]
+    paths: [.github/workflows/r2-phase-g-current-classified-proof-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Check authentic open, restart, and reasoning receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-current-classified-proof
+          mkdir -p "$evidence"
+          archive="$evidence/classified-proof.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18089111664/zip" > "$archive"
+          printf '%s  %s\n' 54d11c89d0e441e6eab688b0f574a0e701e70886cfd8390da25a0276694159e7 "$archive" | sha256sum --strict -c
+          python3 - "$archive" "$evidence/readback.json" <<'PY'
+          from collections import defaultdict
+          import json
+          from pathlib import Path
+          import sys
+          import zipfile
+          by_state = defaultdict(list)
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              assert archive.testzip() is None
+              assert archive.read("candidate-revision").decode().strip() == "bd275fbe018830196a3f24f58413fc7469a9e65d"
+              opening = archive.read("open.log").decode()
+              assert "prepared open: 50/50 passed" in opening
+              assert "prepared open history: 30/30 passed" in opening
+              assert b"176/176 visits passed" in archive.read("reasoning.log")
+              for line in opening.splitlines():
+                  if line.startswith("classified "):
+                      state, previous, current = map(int,line.split()[1:])
+                      by_state[state].append((previous,current))
+              assert set(by_state) == {0,2}
+              assert by_state[0] == [(76,40)]*18
+              assert by_state[2] == [(40,40)]*18
+              assert archive.read("current-counts.log").decode().strip() == "18 1368 720"
+          proof = {"current_cases":18,"pending_or_replay_cases":18,"open_checks":50,"restart_history_checks":30,
+                   "reasoning_visits":176,"current_statement_counts":[1368,720],
+                   "candidate":"bd275fbe018830196a3f24f58413fc7469a9e65d","archive_id":18089111664,"archive_sha256":"54d11c89d0e441e6eab688b0f574a0e701e70886cfd8390da25a0276694159e7"}
+          Path(sys.argv[2]).write_text(json.dumps(proof,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(proof,sort_keys=True))
+          PY
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m 'Retain exact current-cut proof native fixture readback'
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
