@@ -256,11 +256,15 @@ static inline int r2_ci_prepared_selection_check_read(sqlite3 *index,void *conte
     if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->status=R2_CI_PREPARED_CONCEPT_ERROR;
     if(!r2_ci_prepared_workspace_binding_proof_tx(p->work,p->episodic,&p->manifest,c->quota,&p->work_integrity,&binding)) {
-        c->status=r2_ci_prepared_selection_current_using_tx(p,c->selection,r2_ci_prepared_knowledge_read_bound,cut);
+        R2CIPreparedSelectionSnapshot snapshot={0};
+        c->status=r2_ci_prepared_selection_snapshot_using_tx(p,c->selection,
+            r2_ci_prepared_knowledge_read_bound,cut,c->finish?&snapshot:NULL);
         if(c->finish && c->status==R2_CI_PREPARED_CONCEPT_PROGRESS) {
             R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
-            R2CIConceptRefreshResult r=r2_ci_concept_refresh_finish_owned_tx(index,&c->selection->refresh,
-                r2_ci_prepared_knowledge_read_bound,cut,&tokens,&c->review);
+            /* The guarded selection just read this review under the
+             * same knowledge snapshot. Refresh still checks its sources. */
+            R2CIConceptRefreshResult r=r2_ci_concept_refresh_finish_with_review_tx(index,&c->selection->refresh,
+                r2_ci_prepared_knowledge_read_bound,cut,&tokens,&snapshot.review,&c->review);
             c->status=r==R2_CI_CONCEPT_REFRESH_COMPLETE?R2_CI_PREPARED_CONCEPT_COMPLETE:
                 r==R2_CI_CONCEPT_REFRESH_ERROR?R2_CI_PREPARED_CONCEPT_ERROR:
                 r==R2_CI_CONCEPT_REFRESH_ABSENT?R2_CI_PREPARED_CONCEPT_ABSENT:R2_CI_PREPARED_CONCEPT_RETRY;
