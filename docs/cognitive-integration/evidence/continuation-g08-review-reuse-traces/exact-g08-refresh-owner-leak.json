@@ -1,0 +1,18 @@
+{
+  "artifact": 18031956998,
+  "fixture_visits_each": 176,
+  "job": 161574907282,
+  "matched_inputs": 172,
+  "registry_owner_reads": [
+    352640,
+    314056
+  ],
+  "run": 52248781523,
+  "savings_per_input": {
+    "132": 54,
+    "264": 80,
+    "272": 38
+  },
+  "source_wrapper": "1d3d668d04291de5a8334f1d1d0f582dd79257f6",
+  "zip_digest": "sha256:f0ab5c7e383700e27c45b66f54f53c6bd90e8f1f4ad16f2c21f835ca2eede748"
+}
