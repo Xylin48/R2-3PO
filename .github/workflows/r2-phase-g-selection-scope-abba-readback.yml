@@ -1,0 +1,46 @@
+name: Independently verify and retain the deferred selection scope comparison
+on:
+  push:
+    branches: [phase-g/evidence-g08-selection-scope-abba]
+    paths: [.github/workflows/r2-phase-g-selection-scope-abba-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Recompute native timing and retain exact archive bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-selection-scope-abba
+          mkdir -p "$evidence"
+          run=52286662388
+          wanted_head=bfef74130e15cc59808561218598a7053a84af03
+          api="repos/$GITHUB_REPOSITORY/actions"
+          [[ "$(gh api "$api/runs/$run" --jq .head_sha)" == "$wanted_head" ]]
+          for attempt in {1..24}; do
+            gh api "$api/runs/$run/artifacts" > "$RUNNER_TEMP/g08-artifacts.json"
+            found=$(jq -c '.artifacts | map(select(.name == "exact-g08-detached-selection-scope-abba" and (.expired | not))) | .[]' "$RUNNER_TEMP/g08-artifacts.json")
+            [[ -z "$found" ]] || break
+            sleep 15
+          done
+          [[ -n "$found" ]]
+          id=$(jq -er .id <<< "$found")
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          gh api "$api/artifacts/$id/zip" > "$evidence/scope-abba.zip"
+          python3 -B tests/r2_g08_scope_abba_readback.py "$evidence/scope-abba.zip" "$digest" > "$evidence/scope-abba-readback.json"
+          jq -ne --argjson id "$id" --arg sha "$digest" --arg source 9e5db40ff4d567c4f018580f32d18771c22ea7e9 '{artifact_id:$id, sha256:$sha, source:$source}' > "$evidence/scope-abba-identity.json"
+          cat "$evidence/"*readback.json
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m "Retain byte-verified selection scope ABBA replay evidence"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
