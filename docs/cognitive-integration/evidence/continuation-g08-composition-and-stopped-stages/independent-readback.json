@@ -1,0 +1,16 @@
+{
+  "compiler": {
+    "binary-digests": "051a46d6d98a5958f762f60b2b469aaa1605437aca2342f9a4d817bd93930997",
+    "broken-ordinary.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "broken-ordinary.log": "065a22e8060004e4ee7bd800d8a57b9a90e6bba3fe22088e24a6144b5a56d473",
+    "fixed-ordinary.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "fixed-ordinary.log": "da23601267e31d855c374d5008d30b64cd983aec859ea53619dfc3dae34984f8",
+    "fixed-san.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "fixed-san.log": "c9afd098bc9a7ee421b49ea84a0d445aac6c739faf514c55c834b821dfc2c478",
+    "revisions": "10d37f156474348330e0c0afa31e196747767ffc9a8da36eb72b7e21c5ea335a",
+    "source.diff": "0716ab07f4bff8315deb3593445d601ff8612ab4600f39f17de490d1e050ee95"
+  },
+  "stages": {
+    "stages.json": "f778154aced21342dbe0c9c2db3d92928c3cb83b00bc826be486a6d5982c0864"
+  }
+}

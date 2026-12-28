@@ -1,0 +1,463 @@
+{
+  "deferred": {
+    "artifact": 18089848456,
+    "layouts": {
+      "four-file": {
+        "archived_members": {
+          "cognitive-prepared/knowledge.db": [
+            "main"
+          ],
+          "cognitive-workspace.db": [
+            "main"
+          ]
+        },
+        "audit_cursor_columns": [
+          "thread",
+          "seed",
+          "synthesis",
+          "work_epoch",
+          "index_epoch",
+          "identity_epoch",
+          "work_schema",
+          "index_schema",
+          "catalog_after",
+          "visited",
+          "assessed",
+          "through_count",
+          "progress"
+        ],
+        "audit_cursors": [],
+        "counts": {
+          "ci_extended_assessment": 89,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_synthesis": 0
+        },
+        "knowledge_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        },
+        "sessions": [
+          [
+            1,
+            2,
+            1,
+            213,
+            53,
+            "8B9ECB2A389B141C4F2D107C7D46DE19D3C9C8D9309E358089C6143DA3AA8D1A"
+          ],
+          [
+            1,
+            56,
+            1,
+            213,
+            53,
+            "3915EB14562F6C7372D3D4B4B34C0A578FB07AF0C5C56D4F31ECFAA6F73E1296"
+          ]
+        ],
+        "workspace_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        }
+      },
+      "one-file": {
+        "archived_members": {
+          "cognitive-single/roles.db": [
+            "main"
+          ]
+        },
+        "audit_cursor_columns": [
+          "thread",
+          "seed",
+          "synthesis",
+          "work_epoch",
+          "index_epoch",
+          "identity_epoch",
+          "work_schema",
+          "index_schema",
+          "catalog_after",
+          "visited",
+          "assessed",
+          "through_count",
+          "progress"
+        ],
+        "audit_cursors": [
+          {
+            "actual_identity_epoch": 0,
+            "actual_index_epochs": {
+              "1": 155
+            },
+            "actual_index_schema": 328,
+            "actual_work_epoch": 136,
+            "actual_work_schema": 328,
+            "persisted": [
+              1,
+              "AD09802474B3DEBAE66EE42089B059F545BAED0757502F968F87D110B80F5457",
+              "8E0195705D279C134695E0EB24161513A7C2AE896E0C2CC4D8E02F9C7D884EEB",
+              136,
+              155,
+              0,
+              328,
+              328,
+              32,
+              32,
+              32,
+              0,
+              "E1B662F0F26BC359FB2C4F8CD30A59788EA73842D8CDC0AC41DCA1E52BFC4A40"
+            ]
+          }
+        ],
+        "counts": {
+          "ci_extended_assessment": 105,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_synthesis": 27
+        },
+        "knowledge_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        },
+        "sessions": [
+          [
+            1,
+            2,
+            1,
+            213,
+            53,
+            "8B9ECB2A389B141C4F2D107C7D46DE19D3C9C8D9309E358089C6143DA3AA8D1A"
+          ],
+          [
+            1,
+            56,
+            1,
+            213,
+            53,
+            "3915EB14562F6C7372D3D4B4B34C0A578FB07AF0C5C56D4F31ECFAA6F73E1296"
+          ]
+        ],
+        "workspace_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        }
+      },
+      "three-file": {
+        "archived_members": {
+          "cognitive-index.db": [
+            "main"
+          ],
+          "cognitive-workspace.db": [
+            "main"
+          ]
+        },
+        "audit_cursor_columns": [
+          "thread",
+          "seed",
+          "synthesis",
+          "work_epoch",
+          "index_epoch",
+          "identity_epoch",
+          "work_schema",
+          "index_schema",
+          "catalog_after",
+          "visited",
+          "assessed",
+          "through_count",
+          "progress"
+        ],
+        "audit_cursors": [
+          {
+            "actual_identity_epoch": 0,
+            "actual_index_epochs": {
+              "1": 155
+            },
+            "actual_index_schema": 1,
+            "actual_work_epoch": 136,
+            "actual_work_schema": 1,
+            "persisted": [
+              1,
+              "3915EB14562F6C7372D3D4B4B34C0A578FB07AF0C5C56D4F31ECFAA6F73E1296",
+              "054F6B83632CA00B66416B72246436C5C8258A2AD082B168B2873BD2291B6B9D",
+              136,
+              155,
+              0,
+              1,
+              1,
+              53,
+              53,
+              53,
+              53,
+              "43CC05520BF3B04A956FAB2F599890F5A3B234C3463FE1A93D2C54931F91827B"
+            ]
+          }
+        ],
+        "counts": {
+          "ci_extended_assessment": 105,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_synthesis": 27
+        },
+        "knowledge_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        },
+        "sessions": [
+          [
+            1,
+            2,
+            1,
+            213,
+            53,
+            "8B9ECB2A389B141C4F2D107C7D46DE19D3C9C8D9309E358089C6143DA3AA8D1A"
+          ],
+          [
+            1,
+            56,
+            1,
+            213,
+            53,
+            "3915EB14562F6C7372D3D4B4B34C0A578FB07AF0C5C56D4F31ECFAA6F73E1296"
+          ]
+        ],
+        "workspace_stage": {
+          "frame_counts": [
+            [
+              "83BE6EFF9BB89E18894B18EC2F331D23C3B19F988CAF032C71F2CC7318EE5E66",
+              1,
+              53,
+              1,
+              79
+            ],
+            [
+              "83BE6EFF9BB89E18894B18EC2F331D23C3B19F988CAF032C71F2CC7318EE5E66",
+              2,
+              27,
+              3,
+              80
+            ]
+          ],
+          "manifest": [
+            [
+              "83BE6EFF9BB89E18894B18EC2F331D23C3B19F988CAF032C71F2CC7318EE5E66",
+              80,
+              1
+            ]
+          ],
+          "verified": [
+            [
+              "83BE6EFF9BB89E18894B18EC2F331D23C3B19F988CAF032C71F2CC7318EE5E66",
+              7,
+              0
+            ]
+          ]
+        }
+      }
+    },
+    "sha256": "2f1acfbec5573571c8c2e960585e0494d5a2adc6b785dad4afec460cbbd74a7d",
+    "source": "74421d40875e619d2bc7b9fe3fd69a2c94dddb9d"
+  },
+  "full": {
+    "artifact": 18089263691,
+    "layouts": {
+      "four-file": {
+        "archived_members": {
+          "cognitive-prepared/knowledge.db": [
+            "main"
+          ],
+          "cognitive-workspace.db": [
+            "main"
+          ]
+        },
+        "audit_cursor_columns": [
+          "thread",
+          "seed",
+          "synthesis",
+          "work_epoch",
+          "index_epoch",
+          "identity_epoch",
+          "work_schema",
+          "index_schema",
+          "catalog_after",
+          "visited",
+          "assessed",
+          "through_count",
+          "progress"
+        ],
+        "audit_cursors": [],
+        "counts": {
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_synthesis": 14
+        },
+        "knowledge_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        },
+        "sessions": [
+          [
+            1,
+            2,
+            1,
+            213,
+            53,
+            "94C27533CA6EEAEB0B514BD4387EB4CFBB8DC9B37242334CF8892DC7E1DD193A"
+          ]
+        ],
+        "workspace_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        }
+      },
+      "one-file": {
+        "archived_members": {
+          "cognitive-single/roles.db": [
+            "main"
+          ]
+        },
+        "audit_cursor_columns": [
+          "thread",
+          "seed",
+          "synthesis",
+          "work_epoch",
+          "index_epoch",
+          "identity_epoch",
+          "work_schema",
+          "index_schema",
+          "catalog_after",
+          "visited",
+          "assessed",
+          "through_count",
+          "progress"
+        ],
+        "audit_cursors": [
+          {
+            "actual_identity_epoch": 0,
+            "actual_index_epochs": {
+              "1": 155
+            },
+            "actual_index_schema": 328,
+            "actual_work_epoch": 81,
+            "actual_work_schema": 328,
+            "persisted": [
+              1,
+              "783FDD896A3294FBAADFFBE99C423B1A8922358F319F98115FC9243BABDA822A",
+              "329057E8A80DF0239FCAD09D22AD38576105ABEBB059E3BC4748E2B4B93EDF10",
+              81,
+              155,
+              0,
+              328,
+              328,
+              53,
+              53,
+              53,
+              53,
+              "5F9C6D4FFF2C375B5EEE9FA6F275A951EE46A53AAD19B65FA3FA5BF7E88175DE"
+            ]
+          }
+        ],
+        "counts": {
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_synthesis": 27
+        },
+        "knowledge_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        },
+        "sessions": [
+          [
+            1,
+            2,
+            1,
+            213,
+            53,
+            "94C27533CA6EEAEB0B514BD4387EB4CFBB8DC9B37242334CF8892DC7E1DD193A"
+          ]
+        ],
+        "workspace_stage": {
+          "frame_counts": [
+            [
+              "AF8363580616DE41592A56E403E27C0AB1E5388BF50703D77CA139953AE40652",
+              1,
+              32,
+              1,
+              47
+            ],
+            [
+              "AF8363580616DE41592A56E403E27C0AB1E5388BF50703D77CA139953AE40652",
+              2,
+              15,
+              3,
+              45
+            ]
+          ],
+          "manifest": [
+            [
+              "AF8363580616DE41592A56E403E27C0AB1E5388BF50703D77CA139953AE40652",
+              47,
+              0
+            ]
+          ],
+          "verified": []
+        }
+      },
+      "three-file": {
+        "archived_members": {
+          "cognitive-index.db": [
+            "main"
+          ],
+          "cognitive-workspace.db": [
+            "main"
+          ]
+        },
+        "audit_cursor_columns": [
+          "thread",
+          "seed",
+          "synthesis",
+          "work_epoch",
+          "index_epoch",
+          "identity_epoch",
+          "work_schema",
+          "index_schema",
+          "catalog_after",
+          "visited",
+          "assessed",
+          "through_count",
+          "progress"
+        ],
+        "audit_cursors": [],
+        "counts": {
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_synthesis": 25
+        },
+        "knowledge_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        },
+        "sessions": [
+          [
+            1,
+            2,
+            1,
+            213,
+            53,
+            "94C27533CA6EEAEB0B514BD4387EB4CFBB8DC9B37242334CF8892DC7E1DD193A"
+          ]
+        ],
+        "workspace_stage": {
+          "frame_counts": [],
+          "manifest": [],
+          "verified": []
+        }
+      }
+    },
+    "sha256": "f17421fedee292872ea2c801b16ad1fa68956f221b7c6b9032f349b509564744",
+    "source": "2857b20839ed90bf440887ec4ab979d84611ce69"
+  }
+}

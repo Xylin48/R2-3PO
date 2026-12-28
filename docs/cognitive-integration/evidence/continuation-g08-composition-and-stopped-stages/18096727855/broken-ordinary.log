@@ -1,0 +1,17 @@
+In file included from /home/runner/work/_temp/broken-full/r2_ci_prepared_source_lane.h:4,
+                 from /home/runner/work/_temp/broken-full/r2_ci_prepared_recurrent.h:3,
+                 from /home/runner/work/_temp/broken-full/r2_ci_prepared_scheduler.h:3,
+                 from /home/runner/work/_temp/broken-full/tests/r2_ci_prepared_host_experiment.h:6,
+                 from /home/runner/work/_temp/broken-full/r2.c:18492:
+/home/runner/work/_temp/broken-full/r2_ci_prepared_read.h: In function ‘r2_ci_prepared_read_current_mode’:
+/home/runner/work/_temp/broken-full/r2_ci_prepared_read.h:60:8: error: ‘r2_ci_foreground_cut_witness’ undeclared (first use in this function)
+   60 |     if(r2_ci_foreground_cut_witness) authenticated_current=0;
+      |        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/runner/work/_temp/broken-full/r2_ci_prepared_read.h:60:8: note: each undeclared identifier is reported only once for each function it appears in
+Traceback (most recent call last):
+  File "<stdin>", line 5, in <module>
+  File "/home/runner/work/_temp/broken-full/tests/r2_offline_conversation_integration.py", line 491, in compile_core
+    subprocess.run(
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-DR2_ENABLE_COGNITIVE_INTEGRATION', '-DR2_TEST_PREPARED_LAYOUT', '-I', '/home/runner/work/_temp/broken-full', '-DR2_ROOT="/home/runner/work/_temp/compile-broken-ordinary/workspace"', '-DR2_HOME="/home/runner/work/_temp/compile-broken-ordinary/workspace/R2"', '-DR2_WORKSPACE="/home/runner/work/_temp/compile-broken-ordinary/workspace"', '-DR2_DIARY_DATABASE="/home/runner/work/_temp/compile-broken-ordinary/workspace/R2/r2_memory.db"', '-DR2_DIARY_DIR="/home/runner/work/_temp/compile-broken-ordinary/workspace/R2_Diary"', '-DR2_CI_MODEL_ATTEMPT_INTERVAL=4', '/home/runner/work/_temp/broken-full/r2.c', '/home/runner/work/_temp/broken-full/shell.c', '/home/runner/work/_temp/broken-full/holidays/XmasShell.c', '/home/runner/work/_temp/broken-full/holidays/SpookyShell.c', '/home/runner/work/_temp/broken-full/r2_diary.c', '/home/runner/work/_temp/broken-full/Log.c', '/home/runner/work/_temp/broken-full/Reality.c', '/home/runner/work/_temp/broken-full/Addiction.c', '/home/runner/work/_temp/broken-full/Reward.c', '/home/runner/work/_temp/broken-full/AlternateSelf.c', '/home/runner/work/_temp/broken-full/Imagination.c', '/home/runner/work/_temp/broken-full/SensoryJournal.c', '/home/runner/work/_temp/broken-full/Visual.c', '/home/runner/work/_temp/broken-full/Ears.c', '/home/runner/work/_temp/broken-full/AudioDiscovery.c', '/home/runner/work/_temp/broken-full/AudioCapture.c', '/home/runner/work/_temp/broken-full/AudioFile.c', '/home/runner/work/_temp/broken-full/Eyes.c', '/home/runner/work/_temp/broken-full/R2Sounds.c', '/home/runner/work/_temp/broken-full/R2Reply.c', '-o', '/home/runner/work/_temp/compile-broken-ordinary/r2-offline-conversation', '-lcurl', '-lsqlite3', '-lpthread', '-ljson-c', '-lpulse-simple', '-lpulse', '-lm', '-lcrypto']' returned non-zero exit status 1.
