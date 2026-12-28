@@ -4,6 +4,7 @@ from contextlib import closing
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -49,6 +50,7 @@ def main():
     cli.add_argument("archive", type=Path)
     cli.add_argument("trial", type=Path)
     args = cli.parse_args()
+    assert fixture.REPO.resolve() == Path(os.environ['G08_EXPECT_SOURCE_ROOT']).resolve()
     args.trial.mkdir()
     binary = fixture.compile_core(args.trial, accelerate_reflection=False, prepared_layout=True,
                                   accelerate_cognitive_model=True)

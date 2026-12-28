@@ -25,7 +25,6 @@ jobs:
           persist-credentials: false
       - name: Install original native build dependencies
         run: |
-          sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
       - name: Compare identical stopped inputs under original model cadence
         env:
@@ -39,13 +38,14 @@ jobs:
             arm="${item%%=*}"
             rev="${item#*=}"
             test "$(git rev-parse "$rev^{commit}")" = "$rev"
-            git archive "$rev" '*.h' '*.c' tests tools | tar -x -C "$out/$arm"
+            git archive "$rev" '*.h' '*.c' holidays tests tools | tar -x -C "$out/$arm"
             test "$(git hash-object "$out/$arm/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
           done
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18033033356/zip" > "$out/original.zip"
+          cp tests/r2_g08_matched_deferred_replay.py "$out/replay.py"
           for run in 1-control 2-reuse 3-reuse 4-control; do
             arm="${run#*-}"
-            PYTHONPATH="$out/$arm/tests" python3 -B tests/r2_g08_matched_deferred_replay.py "$out/original.zip" "$out/trials/$run"
+            G08_EXPECT_SOURCE_ROOT="$out/$arm" PYTHONPATH="$out/$arm/tests" python3 -B "$out/replay.py" "$out/original.zip" "$out/trials/$run"
           done
           python3 -B - "$out/trials" <<'PY'
           import json
