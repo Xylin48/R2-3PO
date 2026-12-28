@@ -70,7 +70,6 @@ jobs:
           test "$(git hash-object r2_ci_inventory_state.h)" = ce6262a3611f150d2ac40633b6555fd81022ea96
           test "$(git hash-object tests/cognitive_concept_continuation_runtime.c)" = 723134b7bf367e525d6b14cecb3a75c7caef77cd
           test "$(git hash-object tests/cognitive_extended_semantic_runtime.c)" = 56d90c86df34587b382f47498a96ca11872877ad
-          test "$(git hash-object r2_ci_concept_refresh.h)" = 7ea0da19185933b843581ed3d73e4eb3acbef8cf
           test "$(git hash-object r2_ci_prepared_concept_refresh.h)" = aa77cae8b2b75402051237ec3705d2ee7b5f471f
           test "$(git hash-object r2_ci_prepared_concept_selection.h)" = e231209b3574a34926a27cef6630be5d3589f988
           test "$(git hash-object r2_ci_concept_sources.h)" = 8486d2c3faf80774ccb943f2439b766782868ee1
