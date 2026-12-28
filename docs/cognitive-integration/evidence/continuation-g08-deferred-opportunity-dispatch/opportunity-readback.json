@@ -1,0 +1,68 @@
+{
+  "binary_sha256": "ad56728a0534a5eae1f91134c622788cec81a5ea4330002c08e191b52442e80c",
+  "clock": "shared Linux CLOCK_MONOTONIC",
+  "deferred_assessments_by_pass": [
+    52,
+    43
+  ],
+  "dispatch_records": 0,
+  "events": [
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "raw_sha256": "ca4d5e34a5499c88d702eecc600ffdcfaea1f40ee69974a45751bcff6b928f17",
+  "scope": "Detached instrumented replay. Between-tick time is elapsed, not attributed CPU wait or sleep.",
+  "windows": [
+    {
+      "between_host_ticks_ns": 16903215683,
+      "inside_host_tick_ns": 4432565775,
+      "model_not_due": 14,
+      "no_selected_thread": 2,
+      "optional_calls": 97,
+      "selected_result_counts": {
+        "0": 96,
+        "1": 1
+      },
+      "span_ns": 21335781458
+    },
+    {
+      "between_host_ticks_ns": 16934948848,
+      "inside_host_tick_ns": 4430545762,
+      "model_not_due": 13,
+      "no_selected_thread": 2,
+      "optional_calls": 96,
+      "selected_result_counts": {
+        "0": 95,
+        "1": 1
+      },
+      "span_ns": 21365494610
+    },
+    {
+      "between_host_ticks_ns": 16847636779,
+      "inside_host_tick_ns": 4421243364,
+      "model_not_due": 13,
+      "no_selected_thread": 3,
+      "optional_calls": 94,
+      "selected_result_counts": {
+        "0": 93,
+        "1": 1
+      },
+      "span_ns": 21268880143
+    },
+    {
+      "between_host_ticks_ns": 7660578679,
+      "inside_host_tick_ns": 2114542277,
+      "model_not_due": 11,
+      "no_selected_thread": 0,
+      "optional_calls": 36,
+      "selected_result_counts": {
+        "0": 35,
+        "1": 1
+      },
+      "span_ns": 9775120956
+    }
+  ]
+}
