@@ -1,0 +1,556 @@
+{
+  "latest/deferred": {
+    "four-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 89,
+        "ci_extended_assessment": 87,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 1,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 0
+      },
+      "native_status": "failed",
+      "stages": {
+        "initial_process/pass-1/assessment": {
+          "first_ns": 16661229952,
+          "last_ns": 178124682327,
+          "longest_gap_ns": 11224908997,
+          "median_gap_ns": 10712675613,
+          "offers": 16
+        },
+        "initial_process/pass-1/defer": {
+          "first_ns": 188911731741,
+          "last_ns": 188911731741,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 236425125000,
+          "last_ns": 684768440460,
+          "longest_gap_ns": 34177407270,
+          "median_gap_ns": 10942457740,
+          "offers": 36
+        },
+        "restart_process/pass-1/retry": {
+          "first_ns": 695891630434,
+          "last_ns": 695891630434,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "first_ns": 706956925495,
+          "last_ns": 1102244630929,
+          "longest_gap_ns": 12074736047,
+          "median_gap_ns": 11671550238.5,
+          "offers": 35
+        }
+      }
+    },
+    "one-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 134,
+        "ci_extended_assessment": 105,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 1,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "failed",
+      "stages": {
+        "initial_process/pass-1/assessment": {
+          "first_ns": 12375648611,
+          "last_ns": 115849551584,
+          "longest_gap_ns": 7118195141,
+          "median_gap_ns": 6926574190,
+          "offers": 16
+        },
+        "initial_process/pass-1/defer": {
+          "first_ns": 122770328133,
+          "last_ns": 122770328133,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 173741925589,
+          "last_ns": 463527214467,
+          "longest_gap_ns": 33124778905,
+          "median_gap_ns": 6585759755,
+          "offers": 36
+        },
+        "restart_process/pass-1/retry": {
+          "first_ns": 470116185492,
+          "last_ns": 470116185492,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "first_ns": 476629563519,
+          "last_ns": 828365406136,
+          "longest_gap_ns": 7052906143,
+          "median_gap_ns": 6758519678.5,
+          "offers": 53
+        },
+        "restart_process/pass-2/synthesis": {
+          "first_ns": 834953928889,
+          "last_ns": 1002594505621,
+          "longest_gap_ns": 6608177228,
+          "median_gap_ns": 6445135237.0,
+          "offers": 27
+        }
+      }
+    },
+    "three-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 134,
+        "ci_extended_assessment": 105,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 1,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "failed",
+      "stages": {
+        "initial_process/pass-1/assessment": {
+          "first_ns": 9572615573,
+          "last_ns": 120420888967,
+          "longest_gap_ns": 8339161756,
+          "median_gap_ns": 7198719707,
+          "offers": 16
+        },
+        "initial_process/pass-1/defer": {
+          "first_ns": 127745626142,
+          "last_ns": 127745626142,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 154459694675,
+          "last_ns": 447233437769,
+          "longest_gap_ns": 12201722110,
+          "median_gap_ns": 8126106332,
+          "offers": 36
+        },
+        "restart_process/pass-1/retry": {
+          "first_ns": 454650221430,
+          "last_ns": 454650221430,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "first_ns": 462101302641,
+          "last_ns": 861877468211,
+          "longest_gap_ns": 9360669707,
+          "median_gap_ns": 7553470673.5,
+          "offers": 53
+        },
+        "restart_process/pass-2/synthesis": {
+          "first_ns": 869171205905,
+          "last_ns": 995181504204,
+          "longest_gap_ns": 7853072924,
+          "median_gap_ns": 4130772822.0,
+          "offers": 27
+        }
+      }
+    }
+  },
+  "latest/full": {
+    "four-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 73,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 20
+      },
+      "native_status": "failed",
+      "stages": {
+        "restart_process/pass-1/assessment": {
+          "first_ns": 44604121349,
+          "last_ns": 694656060164,
+          "longest_gap_ns": 38336104976,
+          "median_gap_ns": 11115431102.5,
+          "offers": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "first_ns": 705636723261,
+          "last_ns": 913339941335,
+          "longest_gap_ns": 11177265592,
+          "median_gap_ns": 10863728485,
+          "offers": 20
+        }
+      }
+    },
+    "one-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 82,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "passed",
+      "stages": {
+        "restart_process/pass-1/adoption": {
+          "first_ns": 822851662860,
+          "last_ns": 822851662860,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 48718830927,
+          "last_ns": 472132656661,
+          "longest_gap_ns": 33295410673,
+          "median_gap_ns": 6730165635.5,
+          "offers": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "first_ns": 478750318411,
+          "last_ns": 648245528123,
+          "longest_gap_ns": 6650734886,
+          "median_gap_ns": 6514025455.5,
+          "offers": 27
+        }
+      }
+    },
+    "three-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 82,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "passed",
+      "stages": {
+        "restart_process/pass-1/adoption": {
+          "first_ns": 711145406686,
+          "last_ns": 711145406686,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 27012120274,
+          "last_ns": 422838845622,
+          "longest_gap_ns": 12945028003,
+          "median_gap_ns": 8040727949.5,
+          "offers": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "first_ns": 429186897061,
+          "last_ns": 599330230783,
+          "longest_gap_ns": 8611648975,
+          "median_gap_ns": 6028398975.5,
+          "offers": 27
+        }
+      }
+    }
+  },
+  "previous/deferred": {
+    "four-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 134,
+        "ci_extended_assessment": 105,
+        "ci_extended_decision_v1": 0,
+        "ci_extended_deferred_v1": 1,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "failed",
+      "stages": {
+        "initial_process/pass-1/assessment": {
+          "first_ns": 10326766204,
+          "last_ns": 110781717541,
+          "longest_gap_ns": 7097207073,
+          "median_gap_ns": 6750756143,
+          "offers": 16
+        },
+        "initial_process/pass-1/defer": {
+          "first_ns": 117452958881,
+          "last_ns": 117452958881,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 157839077102,
+          "last_ns": 470955369591,
+          "longest_gap_ns": 29172288151,
+          "median_gap_ns": 6749746882,
+          "offers": 36
+        },
+        "restart_process/pass-1/retry": {
+          "first_ns": 477664411115,
+          "last_ns": 477664411115,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "first_ns": 484114514530,
+          "last_ns": 853170819837,
+          "longest_gap_ns": 7447399340,
+          "median_gap_ns": 7078372973.5,
+          "offers": 53
+        },
+        "restart_process/pass-2/synthesis": {
+          "first_ns": 860220938729,
+          "last_ns": 1034600252546,
+          "longest_gap_ns": 7070479828,
+          "median_gap_ns": 6734044005.5,
+          "offers": 27
+        }
+      }
+    },
+    "one-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 136,
+        "ci_extended_assessment": 105,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 1,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "passed",
+      "stages": {
+        "initial_process/pass-1/assessment": {
+          "first_ns": 9427557619,
+          "last_ns": 75436268795,
+          "longest_gap_ns": 4635795717,
+          "median_gap_ns": 4384030655,
+          "offers": 16
+        },
+        "initial_process/pass-1/defer": {
+          "first_ns": 79868684566,
+          "last_ns": 79868684566,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 116884978393,
+          "last_ns": 364632539950,
+          "longest_gap_ns": 20348232439,
+          "median_gap_ns": 8132744567,
+          "offers": 36
+        },
+        "restart_process/pass-1/retry": {
+          "first_ns": 368786166950,
+          "last_ns": 368786166950,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/adoption": {
+          "first_ns": 822427587238,
+          "last_ns": 822427587238,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "first_ns": 373075743070,
+          "last_ns": 595917714937,
+          "longest_gap_ns": 4403670175,
+          "median_gap_ns": 4277753246.5,
+          "offers": 53
+        },
+        "restart_process/pass-2/synthesis": {
+          "first_ns": 600302712698,
+          "last_ns": 708232829615,
+          "longest_gap_ns": 4364833893,
+          "median_gap_ns": 4147427530.0,
+          "offers": 27
+        }
+      }
+    },
+    "three-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 136,
+        "ci_extended_assessment": 105,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 1,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "passed",
+      "stages": {
+        "initial_process/pass-1/assessment": {
+          "first_ns": 9460624051,
+          "last_ns": 82322685332,
+          "longest_gap_ns": 6379499547,
+          "median_gap_ns": 4755227086,
+          "offers": 16
+        },
+        "initial_process/pass-1/defer": {
+          "first_ns": 87184339867,
+          "last_ns": 87184339867,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 108338606164,
+          "last_ns": 369767101462,
+          "longest_gap_ns": 9010445984,
+          "median_gap_ns": 8093568688,
+          "offers": 36
+        },
+        "restart_process/pass-1/retry": {
+          "first_ns": 374228769451,
+          "last_ns": 374228769451,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/adoption": {
+          "first_ns": 841304091599,
+          "last_ns": 841304091599,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "first_ns": 378813291801,
+          "last_ns": 616788964090,
+          "longest_gap_ns": 5676692871,
+          "median_gap_ns": 4639137502.0,
+          "offers": 53
+        },
+        "restart_process/pass-2/synthesis": {
+          "first_ns": 620908051975,
+          "last_ns": 727620890034,
+          "longest_gap_ns": 4938605033,
+          "median_gap_ns": 4071416710.5,
+          "offers": 27
+        }
+      }
+    }
+  },
+  "previous/full": {
+    "four-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 81,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 0,
+        "ci_extended_result_v1": 0,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "failed",
+      "stages": {
+        "restart_process/pass-1/adoption": {
+          "first_ns": 897566211930,
+          "last_ns": 897566211930,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 66715931187,
+          "last_ns": 535290600299,
+          "longest_gap_ns": 32882384537,
+          "median_gap_ns": 8115837169.5,
+          "offers": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "first_ns": 543244717199,
+          "last_ns": 744411730473,
+          "longest_gap_ns": 9016052026,
+          "median_gap_ns": 7665127083.5,
+          "offers": 27
+        }
+      }
+    },
+    "one-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 82,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "passed",
+      "stages": {
+        "restart_process/pass-1/adoption": {
+          "first_ns": 636220999356,
+          "last_ns": 636220999356,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 35659922705,
+          "last_ns": 380625785880,
+          "longest_gap_ns": 20612866076,
+          "median_gap_ns": 4985508417.0,
+          "offers": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "first_ns": 385599349101,
+          "last_ns": 506894499504,
+          "longest_gap_ns": 4975184317,
+          "median_gap_ns": 4653975768.5,
+          "offers": 27
+        }
+      }
+    },
+    "three-file": {
+      "durable_counts": {
+        "ci_concept_reasoning": 82,
+        "ci_extended_assessment": 53,
+        "ci_extended_decision_v1": 1,
+        "ci_extended_deferred_v1": 0,
+        "ci_extended_delivery_source_v1": 53,
+        "ci_extended_result_v1": 1,
+        "ci_extended_synthesis": 27
+      },
+      "native_status": "passed",
+      "stages": {
+        "restart_process/pass-1/adoption": {
+          "first_ns": 626732848793,
+          "last_ns": 626732848793,
+          "longest_gap_ns": null,
+          "median_gap_ns": null,
+          "offers": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "first_ns": 26945688174,
+          "last_ns": 390405153297,
+          "longest_gap_ns": 8218570018,
+          "median_gap_ns": 8062750944.5,
+          "offers": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "first_ns": 396142470614,
+          "last_ns": 533935675572,
+          "longest_gap_ns": 6518320752,
+          "median_gap_ns": 5088989469.5,
+          "offers": 27
+        }
+      }
+    }
+  }
+}
