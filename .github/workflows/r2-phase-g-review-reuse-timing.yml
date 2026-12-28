@@ -24,13 +24,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-review-reuse-timing
-          reader=52279857598
+          reader=52280484110
           work="$RUNNER_TEMP/g08-chronology"
           mkdir -p "$work"
           status=
           for attempt in $(seq 1 132); do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$reader" > "$work/reader.json"
-            jq -e --argjson reader "$reader" '.id == $reader and .head_sha == "1fc701f759991278bbe64e205b9d551e2be2a65b"' "$work/reader.json" > /dev/null
+            jq -e --argjson reader "$reader" '.id == $reader and .head_sha == "ad751e539c06098b9a1fac1eac555390da81bfb9"' "$work/reader.json" > /dev/null
             status=$(jq -r '.status' "$work/reader.json")
             [[ "$status" != completed ]] || break
             sleep 50
