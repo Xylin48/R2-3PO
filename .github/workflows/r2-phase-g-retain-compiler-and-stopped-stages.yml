@@ -1,0 +1,70 @@
+name: Retain exact G08 compiler regression and stopped-stage archives
+on:
+  push:
+    branches: [phase-g/evidence-g08-compiler-and-stopped-stages]
+    paths: [.github/workflows/r2-phase-g-retain-compiler-and-stopped-stages.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate and retain original diagnostic archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=docs/cognitive-integration/evidence/continuation-g08-composition-and-stopped-stages
+          test ! -e "$target"
+          mkdir -p "$target"
+          for row in '18096727855 03d738fc00c3137e205cfe3e8eadb9581362d677d45f727fb319bb80eb34e0eb 52408628025' '18096908689 7b8831b9f3e2403bfaeeada9f1b79ffb9c19cbc96759bfd6e9e0d6df0d0671cd 52408815369'; do
+            read -r id digest run <<< "$row"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$target/$id-metadata.json"
+            jq -e --arg digest "sha256:$digest" --argjson run "$run" '.digest == $digest and .expired == false and .workflow_run.id == $run' "$target/$id-metadata.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$target/$id.zip"
+            printf '%s  %s\n' "$digest" "$target/$id.zip" | sha256sum --strict -c
+          done
+          python3 -B - "$target" <<'PY'
+          import hashlib,json,sys,zipfile
+          from pathlib import Path,PurePosixPath
+          root=Path(sys.argv[1])
+          def read(id):
+              out=root/str(id)
+              out.mkdir()
+              with zipfile.ZipFile(root/f"{id}.zip") as z:
+                  assert z.testzip() is None
+                  names=z.namelist()
+                  assert len(names)==len(set(names))
+                  for name in names:
+                      p=PurePosixPath(name)
+                      assert not p.is_absolute() and ".." not in p.parts
+                      assert not z.getinfo(name).is_dir()
+                  z.extractall(out)
+              return out,{n:hashlib.sha256((out/n).read_bytes()).hexdigest() for n in names}
+          compiler,cfiles=read(18096727855)
+          assert (compiler/"revisions").read_text().splitlines()==["6261875b5dc5bab46bf60e7eddcc8ccd0f58c1fc","dade9058d36043a0610a5001ffe8927212f93d73"]
+          assert int((compiler/"broken-ordinary.exit").read_text())!=0
+          assert "r2_ci_foreground_cut_witness" in (compiler/"broken-ordinary.log").read_text()
+          assert "undeclared" in (compiler/"broken-ordinary.log").read_text()
+          for mode,digest in [("ordinary","f0dba52d4e0940788e44adc7c20671e3b831b1b11fc25309577dea04564f5b99"),("san","1ae5bebb7e2ceff8dccf98b8298095f1ae13e28791ff566410a03f8cde11061c")]:
+              assert int((compiler/f"fixed-{mode}.exit").read_text())==0
+              assert digest in (compiler/f"fixed-{mode}.log").read_text()
+              assert digest in (compiler/"binary-digests").read_text()
+          stages,sfiles=read(18096908689)
+          data=json.loads((stages/"stages.json").read_text())
+          assert data["full"]["artifact"]==18089263691
+          assert data["deferred"]["artifact"]==18089848456
+          assert data["full"]["layouts"]["one-file"]["workspace_stage"]["manifest"][0][1:]==[47,0]
+          assert data["deferred"]["layouts"]["one-file"]["audit_cursors"][0]["persisted"][9:12]==[32,32,0]
+          assert data["deferred"]["layouts"]["three-file"]["workspace_stage"]["manifest"][0][1:]==[80,1]
+          assert data["deferred"]["layouts"]["three-file"]["workspace_stage"]["verified"][0][1:]==[7,0]
+          receipt={"compiler":cfiles,"stages":sfiles}
+          (root/"independent-readback.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(receipt,sort_keys=True))
+          PY
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain original compiler regression and all-layout stopped-stage proof'
+          git push origin "HEAD:$GITHUB_REF"
