@@ -1,0 +1,23 @@
+{
+  "control": "64adc3a056ea87445b81c02b06b4899c7a3501bf",
+  "candidate": "6d79d21c56dee2978823cc03bc6535c7625e3286",
+  "candidate_blob": "bc9913b24bc211c36da2a509618653e454792dba",
+  "native_fixture": {
+    "passed_each": 176,
+    "expected_each": 176
+  },
+  "input_builds": 172,
+  "reservations": {
+    "control": 3544,
+    "candidate": 3200,
+    "distribution": {
+      "25->23": 118,
+      "11->9": 54
+    }
+  },
+  "restart": {
+    "open_matches": 56,
+    "history_matches": 30
+  },
+  "configuration": "Detached local ordinary fixture, exact journal transitions and selected logical outputs. Hosted leak-enabled paired verification 52200059673 awaits terminal evidence."
+}
