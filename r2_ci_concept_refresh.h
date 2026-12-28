@@ -280,17 +280,23 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_owned_tx(sql
     }
     if(result==R2_CI_CONCEPT_REFRESH_COMPLETE && !r2_ci_concept_sources_same(&r->sources,&s))
         result=R2_CI_CONCEPT_REFRESH_RETRY;
+    R2CIRegistryOwner owner={0};
+    int owner_found=0;
     for(size_t i=0;result==R2_CI_CONCEPT_REFRESH_COMPLETE && i<r->next;i++) {
         const R2EvidenceKey *key=&r->sources.sources[i].key;
         const R2CIConceptObservation *old=&r->observations[i];
-        R2CIRegistryOwner owner={0};int n=r2_ci_registry_read_tx(index,key->owner,&owner);
-        if(n<0) {result=R2_CI_CONCEPT_REFRESH_ERROR;break;}
-        if(!n || owner.status!=old->owner.status || owner.observation<old->owner.observation ||
+        /* Consecutive sources can share an owner row within this
+         * projected snapshot. Check each selected revision separately. */
+        if(!projected || !owner_found || owner.owner!=key->owner) {
+            owner_found=r2_ci_registry_read_tx(index,key->owner,&owner);
+            if(owner_found<0) {result=R2_CI_CONCEPT_REFRESH_ERROR;break;}
+        }
+        if(!owner_found || owner.status!=old->owner.status || owner.observation<old->owner.observation ||
             memcmp(owner.last_generation.bytes,old->owner.last_generation.bytes,16)) {
             result=R2_CI_CONCEPT_REFRESH_RETRY;break;
         }
         if(old->exact_observation) {
-            R2CIRevision now={0};n=r2_ci_revision_read_tx(index,key,&now);
+            R2CIRevision now={0};int n=r2_ci_revision_read_tx(index,key,&now);
             if(n<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
             else if(!n || !r2_ci_concept_observation_same(&old->receipt,&now)) result=R2_CI_CONCEPT_REFRESH_RETRY;
         }
