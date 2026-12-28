@@ -1,0 +1,612 @@
+{
+  "deferred": {
+    "layouts": {
+      "four-file": {
+        "durable_counts": {
+          "ci_concept_reasoning": 66,
+          "ci_extended_assessment": 64,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0
+        },
+        "native_status": "failed",
+        "stages": {
+          "initial_process/pass-1/assessment": {
+            "first_ns": 20924604544,
+            "last_ns": 235054913951,
+            "longest_gap_ns": 20885232997,
+            "median_gap_ns": 13756135338,
+            "offers": 16
+          },
+          "initial_process/pass-1/defer": {
+            "first_ns": 252918181337,
+            "last_ns": 252918181337,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-1/assessment": {
+            "first_ns": 327245057442,
+            "last_ns": 944016581665,
+            "longest_gap_ns": 77365908044,
+            "median_gap_ns": 15974611740,
+            "offers": 36
+          },
+          "restart_process/pass-1/retry": {
+            "first_ns": 959006821802,
+            "last_ns": 959006821802,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-2/assessment": {
+            "first_ns": 974640137533,
+            "last_ns": 1170222078560,
+            "longest_gap_ns": 24591036349,
+            "median_gap_ns": 17235723961,
+            "offers": 12
+          }
+        }
+      },
+      "one-file": {
+        "durable_counts": {
+          "ci_concept_reasoning": 113,
+          "ci_extended_assessment": 105,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 6
+        },
+        "native_status": "failed",
+        "stages": {
+          "initial_process/pass-1/assessment": {
+            "first_ns": 20103413557,
+            "last_ns": 226797977648,
+            "longest_gap_ns": 23802075984,
+            "median_gap_ns": 13826308044,
+            "offers": 16
+          },
+          "initial_process/pass-1/defer": {
+            "first_ns": 236623939794,
+            "last_ns": 236623939794,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-1/assessment": {
+            "first_ns": 298963289802,
+            "last_ns": 607491172712,
+            "longest_gap_ns": 42236704131,
+            "median_gap_ns": 6806834959,
+            "offers": 36
+          },
+          "restart_process/pass-1/retry": {
+            "first_ns": 618846983253,
+            "last_ns": 618846983253,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-2/assessment": {
+            "first_ns": 624751568716,
+            "last_ns": 1091527527359,
+            "longest_gap_ns": 16830434132,
+            "median_gap_ns": 7837853568.0,
+            "offers": 53
+          },
+          "restart_process/pass-2/synthesis": {
+            "first_ns": 1098824746287,
+            "last_ns": 1155518245307,
+            "longest_gap_ns": 13773526849,
+            "median_gap_ns": 11129116264,
+            "offers": 6
+          }
+        }
+      },
+      "three-file": {
+        "durable_counts": {
+          "ci_concept_reasoning": 64,
+          "ci_extended_assessment": 62,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 1,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 0
+        },
+        "native_status": "failed",
+        "stages": {
+          "initial_process/pass-1/assessment": {
+            "first_ns": 15735995131,
+            "last_ns": 271772922924,
+            "longest_gap_ns": 34025850290,
+            "median_gap_ns": 15912514055.0,
+            "offers": 17
+          },
+          "initial_process/pass-1/defer": {
+            "first_ns": 286682961034,
+            "last_ns": 286682961034,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-1/assessment": {
+            "first_ns": 325405304343,
+            "last_ns": 962266244693,
+            "longest_gap_ns": 42795867158,
+            "median_gap_ns": 16639295862,
+            "offers": 36
+          },
+          "restart_process/pass-1/retry": {
+            "first_ns": 969594551187,
+            "last_ns": 969594551187,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-2/assessment": {
+            "first_ns": 983126052726,
+            "last_ns": 1198316432576,
+            "longest_gap_ns": 36257290600,
+            "median_gap_ns": 22297992980,
+            "offers": 10
+          }
+        }
+      }
+    },
+    "original_artifact": 18013936659,
+    "original_exit": 1,
+    "same_stage_time_deltas": {
+      "four-file": {
+        "initial_process/pass-1/assessment": {
+          "current_count": 16,
+          "median_gap_delta_ns": 3043459725,
+          "offer_span_delta_ns": 52666857032,
+          "previous_count": 16
+        },
+        "initial_process/pass-1/defer": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "current_count": 36,
+          "median_gap_delta_ns": 5032154000,
+          "offer_span_delta_ns": 168428208763,
+          "previous_count": 36
+        },
+        "restart_process/pass-1/retry": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "current_count": 12,
+          "median_gap_delta_ns": 5564173722.5,
+          "previous_count": 35
+        }
+      },
+      "one-file": {
+        "initial_process/pass-1/assessment": {
+          "current_count": 16,
+          "median_gap_delta_ns": 6899733854,
+          "offer_span_delta_ns": 103220661118,
+          "previous_count": 16
+        },
+        "initial_process/pass-1/defer": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "current_count": 36,
+          "median_gap_delta_ns": 221075204,
+          "offer_span_delta_ns": 18742594032,
+          "previous_count": 36
+        },
+        "restart_process/pass-1/retry": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "current_count": 53,
+          "median_gap_delta_ns": 1079333889.5,
+          "offer_span_delta_ns": 115040116026,
+          "previous_count": 53
+        },
+        "restart_process/pass-2/synthesis": {
+          "current_count": 6,
+          "median_gap_delta_ns": 4683981027.0,
+          "previous_count": 27
+        }
+      },
+      "three-file": {
+        "initial_process/pass-1/assessment": {
+          "current_count": 17,
+          "median_gap_delta_ns": 8713794348.0,
+          "previous_count": 16
+        },
+        "initial_process/pass-1/defer": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "current_count": 36,
+          "median_gap_delta_ns": 8513189530,
+          "offer_span_delta_ns": 344087197256,
+          "previous_count": 36
+        },
+        "restart_process/pass-1/retry": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-2/assessment": {
+          "current_count": 10,
+          "median_gap_delta_ns": 14744522306.5,
+          "previous_count": 53
+        }
+      }
+    },
+    "source": "c1a39a3d763008c0e4b0d61da5e7831fc865f23e",
+    "whole_worker_pressure": {
+      "members": [
+        "g08-worker-pressure.jsonl",
+        "g08-worker-observer.log",
+        "g08-worker-summary.json",
+        "g08-worker-observer.exit"
+      ],
+      "summary": {
+        "cgroup_cpu_delta": {
+          "burst_usec": 0,
+          "core_sched.force_idle_usec": 0,
+          "nice_usec": 0,
+          "nr_bursts": 0,
+          "nr_periods": 0,
+          "nr_throttled": 0,
+          "system_usec": 88195000,
+          "throttled_usec": 0,
+          "usage_usec": 576040000,
+          "user_usec": 487845000
+        },
+        "host": {
+          "affinity_cpus": 4,
+          "clock_tick_hz": 100,
+          "cpu_max": null,
+          "cpu_models": [
+            "AMD EPYC 9V74 80-Core Processor"
+          ],
+          "kind": "host",
+          "platform": [
+            "Linux",
+            "7.0.0-1020-azure",
+            "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026",
+            "x86_64"
+          ]
+        },
+        "processes": [
+          {
+            "first_observed_ns": 300773258456,
+            "last_observed_ns": 570861282225,
+            "observed_ns": 270088023769,
+            "observed_schedule_count": 2697,
+            "pid": 3892,
+            "samples": 19,
+            "scheduler_runtime_ns": 84791585,
+            "scheduler_wait_ns": 250625,
+            "start_ticks": 28824
+          },
+          {
+            "first_observed_ns": 585866022591,
+            "last_observed_ns": 1486153413905,
+            "observed_ns": 900287391314,
+            "observed_schedule_count": 9429,
+            "pid": 4018,
+            "samples": 61,
+            "scheduler_runtime_ns": 1442906243,
+            "scheduler_wait_ns": 2126965,
+            "start_ticks": 57789
+          },
+          {
+            "first_observed_ns": 1546177907897,
+            "last_observed_ns": 1786253954298,
+            "observed_ns": 240076046401,
+            "observed_schedule_count": 2397,
+            "pid": 4493,
+            "samples": 17,
+            "scheduler_runtime_ns": 73056915,
+            "scheduler_wait_ns": 407286,
+            "start_ticks": 153566
+          },
+          {
+            "first_observed_ns": 1801258584737,
+            "last_observed_ns": 2701549900532,
+            "observed_ns": 900291315795,
+            "observed_schedule_count": 9364,
+            "pid": 4550,
+            "samples": 61,
+            "scheduler_runtime_ns": 1227050048,
+            "scheduler_wait_ns": 1207883,
+            "start_ticks": 179115
+          },
+          {
+            "first_observed_ns": 2746564365408,
+            "last_observed_ns": 2971635725557,
+            "observed_ns": 225071360149,
+            "observed_schedule_count": 2247,
+            "pid": 4935,
+            "samples": 16,
+            "scheduler_runtime_ns": 83605422,
+            "scheduler_wait_ns": 330613,
+            "start_ticks": 274550
+          },
+          {
+            "first_observed_ns": 2986640463679,
+            "last_observed_ns": 3901930558750,
+            "observed_ns": 915290095071,
+            "observed_schedule_count": 10619,
+            "pid": 4980,
+            "samples": 62,
+            "scheduler_runtime_ns": 2462330866,
+            "scheduler_wait_ns": 3875642,
+            "start_ticks": 298535
+          }
+        ],
+        "samples": 248,
+        "scope": "portable only over sampled windows; no per-layout attribution without native process joins",
+        "trace_sha256": "45058ca74a9202411b7427cab9ff6da39fbcd6505936a3a2f3e99ae4f1c19361",
+        "worker_observed_ns": 3695996081260
+      },
+      "trace_verified": true
+    }
+  },
+  "full": {
+    "layouts": {
+      "four-file": {
+        "durable_counts": {
+          "ci_concept_reasoning": 80,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 0,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 0,
+          "ci_extended_result_v1": 0,
+          "ci_extended_synthesis": 27
+        },
+        "native_status": "failed",
+        "stages": {
+          "restart_process/pass-1/assessment": {
+            "first_ns": 46296408984,
+            "last_ns": 549088027771,
+            "longest_gap_ns": 33254823889,
+            "median_gap_ns": 8343449564.5,
+            "offers": 53
+          },
+          "restart_process/pass-1/synthesis": {
+            "first_ns": 557223318317,
+            "last_ns": 767898882870,
+            "longest_gap_ns": 8284801609,
+            "median_gap_ns": 8090156054.0,
+            "offers": 27
+          }
+        }
+      },
+      "one-file": {
+        "durable_counts": {
+          "ci_concept_reasoning": 82,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27
+        },
+        "native_status": "passed",
+        "stages": {
+          "restart_process/pass-1/adoption": {
+            "first_ns": 657530628065,
+            "last_ns": 657530628065,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-1/assessment": {
+            "first_ns": 37145841892,
+            "last_ns": 390094311204,
+            "longest_gap_ns": 24569618502,
+            "median_gap_ns": 5137234248.0,
+            "offers": 53
+          },
+          "restart_process/pass-1/synthesis": {
+            "first_ns": 395207061685,
+            "last_ns": 522568709073,
+            "longest_gap_ns": 4957650798,
+            "median_gap_ns": 4901064712.5,
+            "offers": 27
+          }
+        }
+      },
+      "three-file": {
+        "durable_counts": {
+          "ci_concept_reasoning": 82,
+          "ci_extended_assessment": 53,
+          "ci_extended_decision_v1": 1,
+          "ci_extended_deferred_v1": 0,
+          "ci_extended_delivery_source_v1": 53,
+          "ci_extended_result_v1": 1,
+          "ci_extended_synthesis": 27
+        },
+        "native_status": "passed",
+        "stages": {
+          "restart_process/pass-1/adoption": {
+            "first_ns": 583606618438,
+            "last_ns": 583606618438,
+            "longest_gap_ns": null,
+            "median_gap_ns": null,
+            "offers": 1
+          },
+          "restart_process/pass-1/assessment": {
+            "first_ns": 22228041519,
+            "last_ns": 376628324581,
+            "longest_gap_ns": 8964568616,
+            "median_gap_ns": 8042483472,
+            "offers": 54
+          },
+          "restart_process/pass-1/synthesis": {
+            "first_ns": 382132179347,
+            "last_ns": 494573196610,
+            "longest_gap_ns": 5388175803,
+            "median_gap_ns": 4236251351.5,
+            "offers": 27
+          }
+        }
+      }
+    },
+    "original_artifact": 18011299775,
+    "original_exit": 1,
+    "same_stage_time_deltas": {
+      "four-file": {
+        "restart_process/pass-1/assessment": {
+          "current_count": 53,
+          "median_gap_delta_ns": -2771981538.0,
+          "offer_span_delta_ns": -147260320028,
+          "previous_count": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "current_count": 27,
+          "median_gap_delta_ns": -2773572431.0,
+          "previous_count": 20
+        }
+      },
+      "one-file": {
+        "restart_process/pass-1/adoption": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "current_count": 53,
+          "median_gap_delta_ns": -1592931387.5,
+          "offer_span_delta_ns": -70465356422,
+          "previous_count": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "current_count": 27,
+          "median_gap_delta_ns": -1612960743.0,
+          "offer_span_delta_ns": -42133562324,
+          "previous_count": 27
+        }
+      },
+      "three-file": {
+        "restart_process/pass-1/adoption": {
+          "current_count": 1,
+          "offer_span_delta_ns": 0,
+          "previous_count": 1
+        },
+        "restart_process/pass-1/assessment": {
+          "current_count": 54,
+          "median_gap_delta_ns": 1755522.5,
+          "previous_count": 53
+        },
+        "restart_process/pass-1/synthesis": {
+          "current_count": 27,
+          "median_gap_delta_ns": -1792147624.0,
+          "offer_span_delta_ns": -57702316459,
+          "previous_count": 27
+        }
+      }
+    },
+    "source": "64adc3a056ea87445b81c02b06b4899c7a3501bf",
+    "whole_worker_pressure": {
+      "members": [
+        "g08-worker-pressure.jsonl",
+        "g08-worker-summary.json",
+        "g08-worker-observer.log",
+        "g08-worker-observer.exit"
+      ],
+      "summary": {
+        "cgroup_cpu_delta": {
+          "burst_usec": 0,
+          "core_sched.force_idle_usec": 0,
+          "nice_usec": 0,
+          "nr_bursts": 0,
+          "nr_periods": 0,
+          "nr_throttled": 0,
+          "system_usec": 55345879,
+          "throttled_usec": 0,
+          "usage_usec": 594788328,
+          "user_usec": 539442450
+        },
+        "host": {
+          "affinity_cpus": 4,
+          "clock_tick_hz": 100,
+          "cpu_max": null,
+          "cpu_models": [
+            "Intel(R) Xeon(R) 6975P-C"
+          ],
+          "kind": "host",
+          "platform": [
+            "Linux",
+            "7.0.0-1018-aws",
+            "#19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026",
+            "x86_64"
+          ]
+        },
+        "processes": [
+          {
+            "first_observed_ns": 274735246610,
+            "last_observed_ns": 919897393316,
+            "observed_ns": 645162146706,
+            "observed_schedule_count": 8173,
+            "pid": 3970,
+            "samples": 44,
+            "scheduler_runtime_ns": 2083439012,
+            "scheduler_wait_ns": 2731023,
+            "start_ticks": 27266
+          },
+          {
+            "first_observed_ns": 964908458225,
+            "last_observed_ns": 1880136052483,
+            "observed_ns": 915227594258,
+            "observed_schedule_count": 18330,
+            "pid": 4415,
+            "samples": 62,
+            "scheduler_runtime_ns": 1763452383,
+            "scheduler_wait_ns": 2487495,
+            "start_ticks": 96158
+          },
+          {
+            "first_observed_ns": 1910143300165,
+            "last_observed_ns": 1910143300165,
+            "observed_ns": 0,
+            "observed_schedule_count": null,
+            "pid": 4870,
+            "samples": 1,
+            "scheduler_runtime_ns": null,
+            "scheduler_wait_ns": null,
+            "start_ticks": 190973
+          },
+          {
+            "first_observed_ns": 1925146923788,
+            "last_observed_ns": 2645326915266,
+            "observed_ns": 720179991478,
+            "observed_schedule_count": 7451,
+            "pid": 4889,
+            "samples": 49,
+            "scheduler_runtime_ns": 1228539876,
+            "scheduler_wait_ns": 1960773,
+            "start_ticks": 191293
+          }
+        ],
+        "samples": 165,
+        "scope": "portable only over sampled windows; no per-layout attribution without native process joins",
+        "trace_sha256": "9eb86c0879630b9ef1f8f5b1818c4fe74e311df00c38d7d24f169d4560994fe2",
+        "worker_observed_ns": 2453421005805
+      },
+      "trace_verified": true
+    }
+  }
+}
