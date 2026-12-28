@@ -1,0 +1,88 @@
+{
+  "members": [
+    "g08-worker-pressure.jsonl",
+    "g08-worker-summary.json",
+    "g08-worker-observer.log",
+    "g08-worker-observer.exit"
+  ],
+  "summary": {
+    "cgroup_cpu_delta": {
+      "burst_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nice_usec": 0,
+      "nr_bursts": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "system_usec": 55345879,
+      "throttled_usec": 0,
+      "usage_usec": 594788328,
+      "user_usec": 539442450
+    },
+    "host": {
+      "affinity_cpus": 4,
+      "clock_tick_hz": 100,
+      "cpu_max": null,
+      "cpu_models": [
+        "Intel(R) Xeon(R) 6975P-C"
+      ],
+      "kind": "host",
+      "platform": [
+        "Linux",
+        "7.0.0-1018-aws",
+        "#19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026",
+        "x86_64"
+      ]
+    },
+    "processes": [
+      {
+        "first_observed_ns": 274735246610,
+        "last_observed_ns": 919897393316,
+        "observed_ns": 645162146706,
+        "observed_schedule_count": 8173,
+        "pid": 3970,
+        "samples": 44,
+        "scheduler_runtime_ns": 2083439012,
+        "scheduler_wait_ns": 2731023,
+        "start_ticks": 27266
+      },
+      {
+        "first_observed_ns": 964908458225,
+        "last_observed_ns": 1880136052483,
+        "observed_ns": 915227594258,
+        "observed_schedule_count": 18330,
+        "pid": 4415,
+        "samples": 62,
+        "scheduler_runtime_ns": 1763452383,
+        "scheduler_wait_ns": 2487495,
+        "start_ticks": 96158
+      },
+      {
+        "first_observed_ns": 1910143300165,
+        "last_observed_ns": 1910143300165,
+        "observed_ns": 0,
+        "observed_schedule_count": null,
+        "pid": 4870,
+        "samples": 1,
+        "scheduler_runtime_ns": null,
+        "scheduler_wait_ns": null,
+        "start_ticks": 190973
+      },
+      {
+        "first_observed_ns": 1925146923788,
+        "last_observed_ns": 2645326915266,
+        "observed_ns": 720179991478,
+        "observed_schedule_count": 7451,
+        "pid": 4889,
+        "samples": 49,
+        "scheduler_runtime_ns": 1228539876,
+        "scheduler_wait_ns": 1960773,
+        "start_ticks": 191293
+      }
+    ],
+    "samples": 165,
+    "scope": "portable only over sampled windows; no per-layout attribution without native process joins",
+    "trace_sha256": "9eb86c0879630b9ef1f8f5b1818c4fe74e311df00c38d7d24f169d4560994fe2",
+    "worker_observed_ns": 2453421005805
+  },
+  "trace_verified": true
+}
