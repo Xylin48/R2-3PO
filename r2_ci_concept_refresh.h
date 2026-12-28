@@ -251,8 +251,9 @@ static inline int r2_ci_concept_refresh_owned_bound_tx(sqlite3 *index,
         !memcmp(tokens.target.bytes,b->sources->target.bytes,16) &&
         !memcmp(tokens.journal.bytes,b->sources->journal.bytes,16);
 }
-static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_owned_tx(sqlite3 *index,
-    const R2CIConceptRefresh *r,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,R2CIConceptReview *out)
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_with_review_tx(sqlite3 *index,
+    const R2CIConceptRefresh *r,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,
+    const R2CIConceptReview *authenticated,R2CIConceptReview *out)
 {
     if(!out) return R2_CI_CONCEPT_REFRESH_ERROR;
     *out=(R2CIConceptReview){0};
@@ -262,9 +263,21 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_owned_tx(sql
     R2CIConceptRefreshBinding b={&r->sources,layout,expected};
     if(!r2_ci_concept_refresh_owned_bound_tx(index,&b,projected)) return R2_CI_CONCEPT_REFRESH_ERROR;
     R2CIConceptSources s={0};R2CIConceptReview v={0};
-    int found=r2_ci_concept_sources_attention_owned_tx(index,r->sources.candidate,
-        r->sources.rotation_requested?r->sources.rotation_after:NULL,
-        r->sources.comparison_requested?r->sources.comparison_after:-1,&s,&v,layout,expected,projected);
+    const int64_t *after=r->sources.rotation_requested?r->sources.rotation_after:NULL;
+    int64_t comparison_after=r->sources.comparison_requested?r->sources.comparison_after:-1;
+    int found;
+    if(authenticated) {
+        if(!projected || sqlite3_txn_state(index,"main")!=SQLITE_TXN_READ ||
+            authenticated->candidate!=r->sources.candidate ||
+            memcmp(authenticated->target.bytes,projected->target.bytes,16) ||
+            memcmp(authenticated->journal.bytes,projected->journal.bytes,16))
+            return R2_CI_CONCEPT_REFRESH_ERROR;
+        v=*authenticated;
+        found=r2_ci_concept_sources_from_review_tx(index,r->sources.candidate,after,comparison_after,&v,&s);
+    } else {
+        found=r2_ci_concept_sources_attention_owned_tx(index,r->sources.candidate,
+            after,comparison_after,&s,&v,layout,expected,projected);
+    }
     R2CIConceptRefreshResult result=R2_CI_CONCEPT_REFRESH_COMPLETE;
     if(found<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
     else if(!found) result=R2_CI_CONCEPT_REFRESH_ABSENT;
@@ -280,17 +293,23 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_owned_tx(sql
     }
     if(result==R2_CI_CONCEPT_REFRESH_COMPLETE && !r2_ci_concept_sources_same(&r->sources,&s))
         result=R2_CI_CONCEPT_REFRESH_RETRY;
+    R2CIRegistryOwner owner={0};
+    int owner_found=0;
     for(size_t i=0;result==R2_CI_CONCEPT_REFRESH_COMPLETE && i<r->next;i++) {
         const R2EvidenceKey *key=&r->sources.sources[i].key;
         const R2CIConceptObservation *old=&r->observations[i];
-        R2CIRegistryOwner owner={0};int n=r2_ci_registry_read_tx(index,key->owner,&owner);
-        if(n<0) {result=R2_CI_CONCEPT_REFRESH_ERROR;break;}
-        if(!n || owner.status!=old->owner.status || owner.observation<old->owner.observation ||
+        /* Consecutive sources can share an owner row within this
+         * projected snapshot. Check each selected revision separately. */
+        if(!projected || !owner_found || owner.owner!=key->owner) {
+            owner_found=r2_ci_registry_read_tx(index,key->owner,&owner);
+            if(owner_found<0) {result=R2_CI_CONCEPT_REFRESH_ERROR;break;}
+        }
+        if(!owner_found || owner.status!=old->owner.status || owner.observation<old->owner.observation ||
             memcmp(owner.last_generation.bytes,old->owner.last_generation.bytes,16)) {
             result=R2_CI_CONCEPT_REFRESH_RETRY;break;
         }
         if(old->exact_observation) {
-            R2CIRevision now={0};n=r2_ci_revision_read_tx(index,key,&now);
+            R2CIRevision now={0};int n=r2_ci_revision_read_tx(index,key,&now);
             if(n<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
             else if(!n || !r2_ci_concept_observation_same(&old->receipt,&now)) result=R2_CI_CONCEPT_REFRESH_RETRY;
         }
@@ -300,6 +319,10 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_owned_tx(sql
     if(result==R2_CI_CONCEPT_REFRESH_COMPLETE) *out=v;
     return result;
 }
+
+static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_owned_tx(sqlite3 *index,
+    const R2CIConceptRefresh *r,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,R2CIConceptReview *out)
+{return r2_ci_concept_refresh_finish_with_review_tx(index,r,layout,expected,projected,NULL,out);}
 
 static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_using_tx(sqlite3 *index,
     const R2CIConceptRefresh *r,R2CIIndexBinding layout,const void *expected,R2CIConceptReview *out)

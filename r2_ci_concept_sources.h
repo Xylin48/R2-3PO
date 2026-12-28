@@ -54,16 +54,15 @@ static inline int r2_ci_concept_text(sqlite3_stmt *st,int col,char *out,size_t c
     if(!p || n<=0 || (size_t)n>=cap || memchr(p,0,(size_t)n)) return -1;
     memcpy(out,p,(size_t)n);out[n]=0;return 0;
 }
-/* Read canonical inputs in the same index snapshot as their review.
- * 1 found, 0 absent, -1 invalid. No implicit semantic classifications. */
-static inline int r2_ci_concept_sources_attention_owned_tx(sqlite3 *db,int64_t candidate,
-    const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review,
-    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
+/* Internal query after authenticating the review in this same snapshot. */
+static inline int r2_ci_concept_sources_from_review_tx(sqlite3 *db,int64_t candidate,
+    const int64_t *after,int64_t comparison_after,const R2CIConceptReview *authenticated,
+    R2CIConceptSources *out)
 {
-    if(!out || !review) return -1;
-    *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
-    R2CIConceptReview v={0};int found=r2_ci_concept_review_owned_tx(db,candidate,&v,layout,expected,projected);
-    if(found!=1) return found;
+    if(!db || !out || !authenticated || authenticated->candidate!=candidate ||
+        sqlite3_get_autocommit(db)) return -1;
+    *out=(R2CIConceptSources){0};
+    R2CIConceptReview v=*authenticated;
     R2CIConceptSources s={.candidate=candidate,.target=v.target,.journal=v.journal,
         .history_before=v.review.evidence.history_before,.history_through=v.review.evidence.history_through,
         .comparison_pending=v.comparison_pending,.comparison_older=v.comparison_older};
@@ -147,7 +146,21 @@ static inline int r2_ci_concept_sources_attention_owned_tx(sqlite3 *db,int64_t c
         if(r2_ci_concept_source_add(&s,&row->lineage.evidence.key,R2_CI_CONCEPT_OLDER_EVIDENCE,&pos) ||
             r2_ci_concept_source_add(&s,&row->lineage.root.key,R2_CI_CONCEPT_OLDER_ROOT,&pos)) return -1;
     }
-    *out=s;*review=v;return 1;
+    *out=s;return 1;
+}
+/* Read canonical inputs in the same index snapshot as their review. */
+static inline int r2_ci_concept_sources_attention_owned_tx(sqlite3 *db,int64_t candidate,
+    const int64_t *after,int64_t comparison_after,R2CIConceptSources *out,R2CIConceptReview *review,
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
+{
+    if(!out || !review) return -1;
+    *out=(R2CIConceptSources){0};*review=(R2CIConceptReview){0};
+    R2CIConceptReview v={0};
+    int found=r2_ci_concept_review_owned_tx(db,candidate,&v,layout,expected,projected);
+    if(found!=1) return found;
+    found=r2_ci_concept_sources_from_review_tx(db,candidate,after,comparison_after,&v,out);
+    if(found==1) *review=v;
+    return found;
 }
 /* The original single-index and single-file callers retain their
  * existing token resolution. Prepared consumers supply bound tokens
