@@ -1,0 +1,46 @@
+name: Independently verify the G08 revision statement timing experiment
+on:
+  push:
+    branches: [phase-g/evidence-g08-review-revision-timing]
+    paths: [.github/workflows/r2-phase-g-review-revision-timing-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Recompute native timing and retain exact archive bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-review-revision-timing
+          mkdir -p "$evidence"
+          run=52385249922
+          wanted_head=9a0a642b3f388e14a465f0010529779284c03174
+          api="repos/$GITHUB_REPOSITORY/actions"
+          [[ "$(gh api "$api/runs/$run" --jq .head_sha)" == "$wanted_head" ]]
+          for attempt in {1..24}; do
+            gh api "$api/runs/$run/artifacts" > "$RUNNER_TEMP/g08-artifacts.json"
+            found=$(jq -c '.artifacts | map(select(.name == "exact-g08-detached-review-revision-statement-timing" and (.expired | not))) | .[]' "$RUNNER_TEMP/g08-artifacts.json")
+            [[ -z "$found" ]] || break
+            sleep 15
+          done
+          [[ -n "$found" ]]
+          id=$(jq -er .id <<< "$found")
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          gh api "$api/artifacts/$id/zip" > "$evidence/revision-timing.zip"
+          python3 -B tests/r2_g08_revision_statement_timing_readback.py "$evidence/revision-timing.zip" "$digest" > "$evidence/revision-timing-readback.json"
+          jq -ne --argjson id "$id" --arg sha "$digest" --arg source 831b88d884ac64395d83c6cf5107b806e570dd8a '{artifact_id:$id, sha256:$sha, source:$source}' > "$evidence/revision-timing-identity.json"
+          cat "$evidence/"*readback.json
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m "Retain the exact revision statement replay witnesses"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
