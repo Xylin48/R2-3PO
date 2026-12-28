@@ -1,0 +1,115 @@
+{
+  "members": [
+    "g08-worker-pressure.jsonl",
+    "g08-worker-summary.json",
+    "g08-worker-observer.log",
+    "g08-worker-observer.exit"
+  ],
+  "summary": {
+    "cgroup_cpu_delta": {
+      "burst_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nice_usec": 1060000,
+      "nr_bursts": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "system_usec": 76633000,
+      "throttled_usec": 0,
+      "usage_usec": 537017000,
+      "user_usec": 460384000
+    },
+    "host": {
+      "affinity_cpus": 4,
+      "clock_tick_hz": 100,
+      "cpu_max": null,
+      "cpu_models": [
+        "AMD EPYC 9V45 96-Core Processor"
+      ],
+      "kind": "host",
+      "platform": [
+        "Linux",
+        "7.0.0-1020-azure",
+        "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026",
+        "x86_64"
+      ],
+      "schema": 2
+    },
+    "matched_thread_intervals": [
+      {
+        "layout": "four-file",
+        "matched_thread_intervals": 360,
+        "observed_schedule_count": 119558,
+        "scenario": "full-review",
+        "scheduler_runtime_ns": 156558035606,
+        "scheduler_wait_ns": 25491788
+      },
+      {
+        "layout": "one-file",
+        "matched_thread_intervals": 312,
+        "observed_schedule_count": 84403,
+        "scenario": "full-review",
+        "scheduler_runtime_ns": 128826462602,
+        "scheduler_wait_ns": 23033866
+      },
+      {
+        "layout": "three-file",
+        "matched_thread_intervals": 282,
+        "observed_schedule_count": 252243,
+        "scenario": "full-review",
+        "scheduler_runtime_ns": 90740888225,
+        "scheduler_wait_ns": 30149512
+      }
+    ],
+    "processes": [
+      {
+        "first_observed_ns": 223854968550,
+        "last_observed_ns": 929046941329,
+        "observed_ns": 705191972779,
+        "observed_schedule_count": 7467,
+        "pid": 3918,
+        "samples": 48,
+        "scheduler_runtime_ns": 1209917348,
+        "scheduler_wait_ns": 2454894,
+        "start_ticks": 21225
+      },
+      {
+        "first_observed_ns": 959054384102,
+        "last_observed_ns": 959054384102,
+        "observed_ns": 0,
+        "observed_schedule_count": null,
+        "pid": 5141,
+        "samples": 1,
+        "scheduler_runtime_ns": null,
+        "scheduler_wait_ns": null,
+        "start_ticks": 95820
+      },
+      {
+        "first_observed_ns": 974058326176,
+        "last_observed_ns": 1874303835736,
+        "observed_ns": 900245509560,
+        "observed_schedule_count": 10901,
+        "pid": 5160,
+        "samples": 61,
+        "scheduler_runtime_ns": 660949554,
+        "scheduler_wait_ns": 704397,
+        "start_ticks": 96143
+      },
+      {
+        "first_observed_ns": 1919316453485,
+        "last_observed_ns": 2699531648579,
+        "observed_ns": 780215195094,
+        "observed_schedule_count": 8743,
+        "pid": 5596,
+        "samples": 53,
+        "scheduler_runtime_ns": 1374255758,
+        "scheduler_wait_ns": 2078903,
+        "start_ticks": 190935
+      }
+    ],
+    "samples": 172,
+    "scope": "Partial sampled thread intervals, linked only by exact process working layout and scenario. These times exclude unsampled threads and disappearances.",
+    "trace_sha256": "1b01c5718d927b285340ab4fd4abd7e32788a5df66621d907f864c963d293d5a",
+    "worker_observed_ns": 2552902176363
+  },
+  "trace_verified": true
+}

@@ -1,0 +1,172 @@
+[
+  {
+    "file": "matched/run/full-review/four-file/phase-0.log",
+    "line": 52,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-0.log",
+    "line": 77,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 52,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 77,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 106,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 131,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 156,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 181,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 206,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 231,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 260,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 285,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 312,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 339,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 365,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 391,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 421,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 447,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 473,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 499,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 525,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 551,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 577,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 603,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 633,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 659,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 685,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 711,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 737,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 763,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 789,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 819,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 845,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  },
+  {
+    "file": "matched/run/full-review/four-file/phase-1.log",
+    "line": 871,
+    "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+  }
+]

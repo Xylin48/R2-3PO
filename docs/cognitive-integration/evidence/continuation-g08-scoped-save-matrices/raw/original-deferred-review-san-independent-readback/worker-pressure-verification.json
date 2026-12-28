@@ -1,0 +1,148 @@
+{
+  "members": [
+    "g08-worker-pressure.jsonl",
+    "g08-worker-observer.log",
+    "g08-worker-observer.exit",
+    "g08-worker-summary.json"
+  ],
+  "summary": {
+    "cgroup_cpu_delta": {
+      "burst_usec": 0,
+      "core_sched.force_idle_usec": 0,
+      "nice_usec": 0,
+      "nr_bursts": 0,
+      "nr_periods": 0,
+      "nr_throttled": 0,
+      "system_usec": 137240000,
+      "throttled_usec": 0,
+      "usage_usec": 888159000,
+      "user_usec": 750919000
+    },
+    "host": {
+      "affinity_cpus": 4,
+      "clock_tick_hz": 100,
+      "cpu_max": null,
+      "cpu_models": [
+        "AMD EPYC 9V74 80-Core Processor"
+      ],
+      "kind": "host",
+      "platform": [
+        "Linux",
+        "7.0.0-1020-azure",
+        "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026",
+        "x86_64"
+      ],
+      "schema": 2
+    },
+    "matched_thread_intervals": [
+      {
+        "layout": "four-file",
+        "matched_thread_intervals": 432,
+        "observed_schedule_count": 124838,
+        "scenario": "deferred-review",
+        "scheduler_runtime_ns": 233373042310,
+        "scheduler_wait_ns": 39737221
+      },
+      {
+        "layout": "one-file",
+        "matched_thread_intervals": 408,
+        "observed_schedule_count": 104248,
+        "scenario": "deferred-review",
+        "scheduler_runtime_ns": 220771181269,
+        "scheduler_wait_ns": 37264580
+      },
+      {
+        "layout": "three-file",
+        "matched_thread_intervals": 402,
+        "observed_schedule_count": 321598,
+        "scenario": "deferred-review",
+        "scheduler_runtime_ns": 168524718066,
+        "scheduler_wait_ns": 62441393
+      }
+    ],
+    "processes": [
+      {
+        "first_observed_ns": 253789049750,
+        "last_observed_ns": 253789049750,
+        "observed_ns": 0,
+        "observed_schedule_count": null,
+        "pid": 4063,
+        "samples": 1,
+        "scheduler_runtime_ns": null,
+        "scheduler_wait_ns": null,
+        "start_ticks": 25238
+      },
+      {
+        "first_observed_ns": 313813775276,
+        "last_observed_ns": 418858942494,
+        "observed_ns": 105045167218,
+        "observed_schedule_count": 1050,
+        "pid": 4144,
+        "samples": 8,
+        "scheduler_runtime_ns": 38326393,
+        "scheduler_wait_ns": 148280,
+        "start_ticks": 30584
+      },
+      {
+        "first_observed_ns": 433865217808,
+        "last_observed_ns": 1349266766156,
+        "observed_ns": 915401548348,
+        "observed_schedule_count": 9827,
+        "pid": 4229,
+        "samples": 62,
+        "scheduler_runtime_ns": 2274016028,
+        "scheduler_wait_ns": 2724728,
+        "start_ticks": 42919
+      },
+      {
+        "first_observed_ns": 1394284041163,
+        "last_observed_ns": 1574360819554,
+        "observed_ns": 180076778391,
+        "observed_schedule_count": 1796,
+        "pid": 4762,
+        "samples": 13,
+        "scheduler_runtime_ns": 60821076,
+        "scheduler_wait_ns": 432140,
+        "start_ticks": 139083
+      },
+      {
+        "first_observed_ns": 1589367365796,
+        "last_observed_ns": 2489773517492,
+        "observed_ns": 900406151696,
+        "observed_schedule_count": 9235,
+        "pid": 4819,
+        "samples": 61,
+        "scheduler_runtime_ns": 1023095330,
+        "scheduler_wait_ns": 2027243,
+        "start_ticks": 157620
+      },
+      {
+        "first_observed_ns": 2534791411922,
+        "last_observed_ns": 2654842949510,
+        "observed_ns": 120051537588,
+        "observed_schedule_count": 1214,
+        "pid": 5282,
+        "samples": 9,
+        "scheduler_runtime_ns": 184038870,
+        "scheduler_wait_ns": 147948,
+        "start_ticks": 253443
+      },
+      {
+        "first_observed_ns": 2669849192707,
+        "last_observed_ns": 3570243500913,
+        "observed_ns": 900394308206,
+        "observed_schedule_count": 9523,
+        "pid": 5326,
+        "samples": 61,
+        "scheduler_runtime_ns": 1217485039,
+        "scheduler_wait_ns": 1926834,
+        "start_ticks": 265778
+      }
+    ],
+    "samples": 226,
+    "scope": "Partial sampled thread intervals, linked only by exact process working layout and scenario. These times exclude unsampled threads and disappearances.",
+    "trace_sha256": "31e18f45facdad17b26ca38be16f952fbdc1c297feed7895783ba9d2a296e835",
+    "worker_observed_ns": 3369487519731
+  },
+  "trace_verified": true
+}
