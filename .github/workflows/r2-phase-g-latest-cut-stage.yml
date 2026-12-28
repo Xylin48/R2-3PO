@@ -1,0 +1,28 @@
+name: Read the latest original G08 terminal native owners
+on:
+  push:
+    branches: [phase-g/evidence-g08-latest-cut-stage]
+    paths: [.github/workflows/r2-phase-g-latest-cut-stage.yml]
+permissions:
+  contents: write
+jobs:
+  cut:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            tests
+            docs/cognitive-integration/evidence/continuation-g08-earlier-reasoning-matrices
+      - name: Reconcile exact stopped G08 source and workspace owners
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-latest-cut-stage
+          target=docs/cognitive-integration/evidence/continuation-g08-latest-cut-stage
+          mkdir -p "$target"
+          python3 -B tests/r2_g08_latest_cut_stage.py "$target/terminal-owners.json"
+          git add --sparse -f -- "$target/terminal-owners.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain native owners and sealed stage at the latest G08 deadline'
+          git push origin "HEAD:$GITHUB_REF"
