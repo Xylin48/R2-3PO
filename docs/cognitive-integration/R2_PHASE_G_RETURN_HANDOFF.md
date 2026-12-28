@@ -2,6 +2,20 @@
 
 2026-12-28 New York.
 
+## Current G08 review-assembly experiment and corrected matched diagnostic
+
+Separate exact experimental review assembly commit `2cc06bbc5179b241864c60e529f7ee4ad0393d9c` changes only `r2_ci_concept_review.h` (blob `fdf5c5b45b6dfef0a389c431deda1ca4b4d36f04`). Adjacent same-owner references share the registry observation only while building one projected review in a guarded read snapshot. Each exact revision is still read and the canonical input sequence to the review digest remains identical. The other original caller API continues its existing non-reused reads. Local detached original reasoning fixture passed 176/176, comparing 172 canonical review results against the exact old review body inside the same snapshot. Registry queries in those paired review invocations fell 23048 to 11868. The initial two DELETE/WAL protected checks each went 134 to 69. Retained diagnostic traces and ordinary fixture at `62f355c47efc84dfd4e7c89ba9754bb00d473eaf`. Exact leak-enabled comparison 52281017105/job 161681061990, wrapper `f959f6164bc8f55ccb9f13bd5fbd63ebed76f26d`, verifies byte-exact reference body and unchanged canonical results. Keep this extra experiment isolated from the two already-running original qualification candidates.
+
+The first ABBA same-worker diagnostic 52280266475/job 161678547257 used the wrong Python import root because the script directory shadowed PYTHONPATH, so no native replay executed. Corrected wrapper `dc4af71f03505ca0757aa32ee67b5380d7ce8831` isolated Python imports and checked the exact source root. Run 52281628725/job 161683085981 then stopped dependency installation before native replay. Current corrected diagnostic 52281895835 on `b40fd90e5b05d41737ef79d97e3ba4eeb7c5f71b` refreshes package sources with bounded download retries. It preserves the exact earlier original stopped native input and evaluates detached request spans only. Preserve the two pre-runtime failures as execution evidence, with no original case credit.
+
+Current unchanged original qualification pair 52280394142 and 52280397182 still executing at 06:05 New York, with strict native reader 52280484110 and stage/timing reader 52280531205. Formal state remains carried 9/11 with 40/42 individual and 36/42 matched cases. Wait for exact original native evidence before counting, promoting or starting another original attempt. Original workbook and permanent information book remain the authority.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-28 New York.
+
 ## G08 continuation — scoped-save terminal evidence and verified review reuse
 
 Both scoped-save original matrices exited 1. Raw source-pinned original/native readbacks were retained at `3f64d609612b985f33f02df77827bc5f747018fe`; corrected chronology, sealed stage and verified per-thread measurements at `1fe90e0e2d682143b4c0b902414cd02deccd56f6`. Initial chronology 52248616987 had a wait bound shorter than the deferred retention completion. Its corrected wrapper `f85767005bf81638e1bb163f2651810db3c50b41` retained the same original evidence.
