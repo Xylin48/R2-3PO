@@ -1,0 +1,33 @@
+legacy layout guard: PASS
+prepared open: 56/56 passed
+DELETE current seed PASS
+DELETE zero-cut orphan span PASS
+DELETE first pending PASS
+DELETE first replay PASS
+DELETE first current PASS
+DELETE second current PASS
+DELETE old event changed at current cut PASS
+DELETE old event restored PASS
+DELETE nonzero pending PASS
+DELETE old event changed while pending PASS
+DELETE nonzero replay PASS
+DELETE old event changed while replaying PASS
+DELETE pending seal changed PASS
+DELETE replay restored PASS
+DELETE final current PASS
+WAL current seed PASS
+WAL zero-cut orphan span PASS
+WAL first pending PASS
+WAL first replay PASS
+WAL first current PASS
+WAL second current PASS
+WAL old event changed at current cut PASS
+WAL old event restored PASS
+WAL nonzero pending PASS
+WAL old event changed while pending PASS
+WAL nonzero replay PASS
+WAL old event changed while replaying PASS
+WAL pending seal changed PASS
+WAL replay restored PASS
+WAL final current PASS
+prepared open history: 30/30 passed
