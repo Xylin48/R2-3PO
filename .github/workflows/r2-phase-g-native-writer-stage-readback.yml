@@ -1,0 +1,48 @@
+name: Independently verify native writer staging and commit timing
+on:
+  push:
+    branches: [phase-g/evidence-g08-native-writer-stage]
+    paths: [.github/workflows/r2-phase-g-native-writer-stage-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Recompute native timing and retain exact archive bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-native-writer-stage
+          mkdir -p "$evidence"
+          run=52387445223
+          wanted_head=a06ac7ec5a3ba56ee9b285f01decac9653ebf30d
+          api="repos/$GITHUB_REPOSITORY/actions"
+          [[ "$(gh api "$api/runs/$run" --jq .head_sha)" == "$wanted_head" ]]
+          for attempt in {1..24}; do
+            gh api "$api/runs/$run/artifacts" > "$RUNNER_TEMP/g08-artifacts.json"
+            found=$(jq -c '.artifacts | map(select(.name == "exact-g08-detached-native-writer-stage" and (.expired | not))) | .[]' "$RUNNER_TEMP/g08-artifacts.json")
+            [[ -z "$found" ]] || break
+            sleep 15
+          done
+          [[ -n "$found" ]]
+          id=$(jq -er .id <<< "$found")
+          [[ "$id" == 18089241851 ]]
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          [[ "$digest" == e59fe85ed04d85c592c026c3a290f3a7a53e9ab1dfd263dda784d46922058721 ]]
+          gh api "$api/artifacts/$id/zip" > "$evidence/writer-stage.zip"
+          python3 -B tests/r2_g08_native_writer_stage_readback.py "$evidence/writer-stage.zip" "$digest" > "$evidence/writer-stage-readback.json"
+          jq -ne --argjson id "$id" --arg sha "$digest" --arg source 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d '{artifact_id:$id, sha256:$sha, source:$source}' > "$evidence/writer-stage-identity.json"
+          cat "$evidence/"*readback.json
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m "Retain the exact native writer timing witness"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
