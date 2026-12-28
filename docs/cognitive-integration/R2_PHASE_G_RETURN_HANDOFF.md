@@ -2,6 +2,20 @@
 
 2026-12-27 New York.
 
+## Exact G08 stopped-workspace probe verified
+
+Replacement run 52198390970/job 161414224775 on wrapper `2f1b07a374740ccc6a406f60829df4bebee79950` completed both stopped four-file workspace comparisons and the original reasoning fixture 176/176 under ASan, UBSan and leak detection. Exact output archive 18010084810, ZIP SHA-256 `287ed37d648b9985b1314e07d8182d75446999be36ec417b4f594588b9c4d65d`. Independently pinned original inputs were full archive 18003698225 and deferred 18004823054. Each trial verified the native snapshot (4230 rows), current projection (7173 full, 8722 deferred), logical workspace and per-database integrity/FK before counting. In both ABBA comparisons, each arm returned 112 READY and 16 RETRY per trial. Reservations 256 control to 128 candidate. Full probe means 1354.461 to 1235.600 ms (-8.78%). Deferred probe means 1401.272 to 1387.098 ms (-1.01%) with overlapping observations. These are stopped-workspace preflight probes. Use only exact original timed evidence for deadline and gate acceptance.
+
+Terminal probe receipts retained at `17807e0883f5ccf4bc2a0822a4ddd84f13971919` on `phase-g/evidence-g08-earlier-reasoning-cuts`. Both separate discovery restart regressions and matching logs were retained at `ed14e1a8d7b1e62108e42d7fb883a4b92ae569fd`. The later local ASan/UBSan all-owner diagnostic disabled leak detection after this workspace sandbox rejected LeakSanitizer. Hosted stopped-workspace and discovery proofs ran with leak detection enabled.
+
+Continue tracking exact original full 52197268357/job 161410551365 and deferred 52197269896/job 161410556087 and their already-running reader 52197376097. Full and deferred were in the original native step at 20:02 New York. Original acceptance remains 40/42 individual, 36/42 matched, 9/11 formal, with G08-A3/A4/A5 open. The A5 paired real-model replay and evidence review remain outstanding. No promotion, duplicate original matrix or changed workload thresholds.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-27 New York.
+
 ## G08 stopped-workspace retry and separate discovery qualification
 
 The original preflight comparison 52196177103/job 161407066666 was cancelled at the second checkout. The native comparison step never started and no evidence artifact exists from that attempt. Its replacement 52198390970/job 161414224775 uses the single sparse checkout wrapper `2f1b07a374740ccc6a406f60829df4bebee79950` on `phase-g/verify-g08-reasoning-preflight-source-archive`. It materialized both exact source subsets and completed compilation and the native stopped-workspace comparison. The leak-enabled reasoning fixture was still executing. Read the terminal artifact rather than inferring the comparison result from the step status.
