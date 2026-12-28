@@ -1,0 +1,51 @@
+name: Resume G08 full review from the stopped verification cursor
+on:
+  push:
+    branches: [phase-g/verify-g08-latest-full-stopped-restart]
+    paths: [.github/workflows/r2-phase-g-latest-full-stopped-restart.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  restart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install original build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Reopen the stopped full-review native copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 64adc3a056ea87445b81c02b06b4899c7a3501bf
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object tests/r2_cognitive_host_review.py)" = d484aa3e679276665a3836207fbae696d16b96d6
+          export PYTHONPATH="$PWD/tests"
+          script="$PWD/tests/r2_g08_latest_full_stopped_restart.py"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18011299775/zip" > original.zip
+          python3 -B "$script"
+      - name: Archive the detached native replay
+        if: always()
+        run: |
+          if [[ -d "$RUNNER_TEMP/continuation" ]]; then
+            tar -czf "$RUNNER_TEMP/replay.tgz" -C "$RUNNER_TEMP" continuation
+            sha256sum "$RUNNER_TEMP/replay.tgz"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-full-stopped-verification-restart
+          path: ${{ runner.temp }}/replay.tgz
+          if-no-files-found: warn
