@@ -1,0 +1,77 @@
+name: Read back exact G08 inventory and revision review fixture archives
+on:
+  push:
+    branches: [phase-g/evidence-g08-review-revision-fixtures]
+    paths: [.github/workflows/r2-phase-g-review-revision-fixture-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tests
+      - name: Verify original fixture receipts and retain the archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-review-revision-fixtures
+          mkdir -p "$evidence"
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/artifacts/18047216876/zip" > "$evidence/inventory.zip"
+          printf '%s  %s\n' 70599e8b06f309aa9b1e3981a6238547cf4a7ce0a4d52343078e3010148ba325 "$evidence/inventory.zip" | sha256sum --strict -c
+          run=52384149269
+          test "$(gh api "$api/runs/$run" --jq .head_sha)" = 3731ab5d4cac79dd6f20d3736dd58dc3e12192fc
+          for attempt in {1..48}; do
+            gh api "$api/runs/$run/artifacts" > "$RUNNER_TEMP/g08-fixture-artifacts.json"
+            found=$(jq -c '.artifacts[] | select(.name == "exact-g08-review-revision-statement-leak" and (.expired | not))' "$RUNNER_TEMP/g08-fixture-artifacts.json")
+            [[ -z "$found" ]] || break
+            sleep 15
+          done
+          [[ -n "$found" ]]
+          id=$(jq -er .id <<< "$found")
+          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          gh api "$api/artifacts/$id/zip" > "$evidence/revision.zip"
+          printf '%s  %s\n' "$digest" "$evidence/revision.zip" | sha256sum --strict -c
+          python3 -B - "$evidence" "$id" "$digest" <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import sys
+          import zipfile
+
+          directory, identity, digest = sys.argv[1:]
+          directory = Path(directory)
+          def examine(name, required):
+              with zipfile.ZipFile(directory / name) as archive:
+                  assert archive.testzip() is None
+                  assert required.issubset(archive.namelist())
+                  return {p: archive.read(p).decode() for p in required}
+          inventory = examine("inventory.zip", {"exact.log", "paired.log", "candidate-revision"})
+          assert inventory["candidate-revision"].strip() == "2857b20839ed90bf440887ec4ab979d84611ce69"
+          for name in ("exact.log", "paired.log"):
+              assert "176/176 visits passed" in inventory[name]
+          assert "Equal same-read inventory observations: 14214" in inventory["paired.log"].splitlines()
+          review = examine("revision.zip", {"fixture.log", "revision.trace", "summary.log", "candidate-revision"})
+          assert review["candidate-revision"].strip() == "c59c93c8acc6f87bb34badda6b6c79aee9914dff"
+          assert "176/176 visits passed" in review["fixture.log"]
+          counts = [tuple(map(int, row.split())) for row in review["revision.trace"].splitlines()]
+          assert len(counts) == 172 and all(old == new and p0 > p1 for old,new,p0,p1 in counts)
+          result = {"same_snapshot_inventory_comparisons":14214, "fixture_visits":176,
+                    "review_comparisons":len(counts), "per_arm_revision_queries":sum(r[0] for r in counts),
+                    "reference_prepares":sum(r[2] for r in counts), "candidate_prepares":sum(r[3] for r in counts),
+                    "archive_id":int(identity), "archive_sha256":digest,
+                    "inventory_archive_sha256":hashlib.sha256((directory/"inventory.zip").read_bytes()).hexdigest()}
+          (directory/"readback.json").write_text(json.dumps(result, indent=2, sort_keys=True)+"\n")
+          print(json.dumps(result, sort_keys=True))
+          PY
+          git config user.name "R2 Phase G evidence"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --sparse "$evidence"
+          git commit -m "Retain verified inventory and revision review native fixture traces"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
