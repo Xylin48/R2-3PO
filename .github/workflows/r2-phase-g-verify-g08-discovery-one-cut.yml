@@ -1,0 +1,55 @@
+name: Verify G08 concept discovery across exact guarded cuts
+on:
+  push:
+    branches: [phase-g/verify-g08-concept-discovery-one-cut]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 4
+          sparse-checkout: |
+            tests
+            tools
+            docs/cognitive-integration/evidence/continuation-g08-earlier-reasoning-cuts
+          persist-credentials: false
+      - name: Install exact native fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Check exact discovery boundaries and original prepared scheduler
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-discovery"
+          mkdir -p "$out/control" "$out/candidate" "$out/retained"
+          for spec in 'control=64adc3a056ea87445b81c02b06b4899c7a3501bf' 'candidate=c72fb08b4d187f2148668ff0953d6537e39cc72f'; do
+            role="${spec%%=*}"
+            rev="${spec#*=}"
+            test "$(git rev-parse "$rev^{commit}")" = "$rev"
+            git archive "$rev" '*.h' tests tools | tar -x -C "$out/$role"
+          done
+          test "$(git hash-object "$out/control/r2_ci_prepared_concept_discovery.h")" = ee9d58fd731b5f9014c3695c946cc760052e1733
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_concept_discovery.h")" = 899c6b70d632de55ac391df58373b7aa8b3624d6
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          d=docs/cognitive-integration/evidence/continuation-g08-earlier-reasoning-cuts
+          flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          cc -std=c11 -O1 -Wall -Wextra -Werror -I"$out/candidate" "$out/candidate/tests/cognitive_extended_semantic_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$out/seed"
+          for role in control candidate; do
+            cc "${flags[@]}" -I"$out/$role" "$d/discovery-check.c" -lsqlite3 -lcrypto -ljson-c -o "$out/check-$role"
+          done
+          PYTHONPATH="$out/candidate/tests" python3 -B "$d/discovery-check.py" "$out/check-control" "$out/check-candidate" "$out/seed" | tee "$out/retained/matched-discovery.log"
+          cc "${flags[@]}" -I"$out/candidate" "$out/candidate/tests/cognitive_prepared_scheduler_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$out/scheduler"
+          python3 -B "$out/candidate/tests/r2_cognitive_prepared_scheduler_runtime.py" "$out/scheduler" --seed-builder "$out/seed" | tee "$out/retained/prepared-scheduler.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guarded-discovery-and-scheduler-leak
+          path: ${{ runner.temp }}/g08-discovery/retained/
+          if-no-files-found: warn
