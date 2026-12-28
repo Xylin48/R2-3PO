@@ -1,0 +1,173 @@
+name: Measure the composed guarded reads and writer checks in identical G08 replays
+on:
+  push:
+    branches: [phase-g/verify-g08-combined-guarded-read-writer]
+    paths: [.github/workflows/r2-phase-g-combined-guarded-read-writer.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install original native build dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y --no-install-recommends build-essential libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Replay the exact stopped cut and attribute complete offer intervals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-opportunity"
+          mkdir -p "$out/control" "$out/candidate"
+          test "$(git rev-parse HEAD^)" = 46eae71a4760a7daeb4e247af809fb5140ec6532
+          git archive 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d '*.h' '*.c' holidays tests tools | tar -x -C "$out/control"
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 '*.h' '*.c' holidays tests tools | tar -x -C "$out/candidate"
+          git show de94ae31c839066c1f63f3c50cbd9957f0dacd97:tests/r2_ci_prepared_host_experiment.h > "$out/host-profile.h"
+          test "$(git hash-object "$out/host-profile.h")" = 2f2be3cc5d39783295564f0a174aa598da727c74
+          for arm in "$out/control" "$out/candidate"; do
+            test "$(git hash-object "$arm/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+            cp "$out/host-profile.h" "$arm/tests/r2_ci_prepared_host_experiment.h"
+          done
+          test "$(git hash-object "$out/control/r2_ci_prepared_concept_selection.h")" = c74571a737cf1a8a321c084a4152a326d2846b7d
+          test "$(git hash-object "$out/control/r2_ci_extended_assessment.h")" = f8bb115dc6a1b039b730046166c77e37233630d6
+          test "$(git hash-object "$out/control/r2_ci_extended_gap_verify.h")" = 6c1a8ab963b963567f4886192380d098983de92e
+          test "$(git hash-object "$out/control/r2_ci_extended_rank_verify.h")" = 350e612eb6bb179d9bb7614aea1202fd1cf15fb2
+          test "$(git hash-object "$out/control/r2_ci_extended_root_verify.h")" = 0db19e79f882e36748670dbd12927d0c291a458a
+          test "$(git hash-object "$out/control/r2_ci_concept_review.h")" = fdf5c5b45b6dfef0a389c431deda1ca4b4d36f04
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_concept_selection.h")" = c74571a737cf1a8a321c084a4152a326d2846b7d
+          test "$(git hash-object "$out/candidate/r2_ci_extended_assessment.h")" = f8bb115dc6a1b039b730046166c77e37233630d6
+          test "$(git hash-object "$out/candidate/r2_ci_extended_gap_verify.h")" = 6c1a8ab963b963567f4886192380d098983de92e
+          test "$(git hash-object "$out/candidate/r2_ci_extended_rank_verify.h")" = 350e612eb6bb179d9bb7614aea1202fd1cf15fb2
+          test "$(git hash-object "$out/candidate/r2_ci_extended_root_verify.h")" = 0db19e79f882e36748670dbd12927d0c291a458a
+          test "$(git hash-object "$out/candidate/r2_ci_concept_review.h")" = 848bd0d062d672400b110a768c9531056ff24162
+          test "$(git hash-object "$out/control/r2_ci_revision.h")" = 4c3a1151ac67e73e7b8ef5511f67a1f720c54116
+          test "$(git hash-object "$out/candidate/r2_ci_revision.h")" = 309504ca161040e9d3527f5e885df022f543124d
+          test "$(git hash-object "$out/candidate/r2_ci_candidate.h")" = 36de271c20f63a61a5fcc662b78201dc517bcb81
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_open.h")" = e3e08bdb10c906f5dbd6d3c2c278eb694bfddb23
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_read.h")" = 920c95e53d59eb9e7edec0ff3ae7205ca46e16c4
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_source.h")" = cee144adb1a4e2f4a86bb5a0caa2880b838bc25a
+          diff -u <(printf '%s\n' r2_ci_candidate.h r2_ci_concept_review.h r2_ci_prepared_open.h r2_ci_prepared_read.h r2_ci_prepared_source.h r2_ci_revision.h) <(git diff --name-only 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d 46eae71a4760a7daeb4e247af809fb5140ec6532)
+          mkdir "$out/results"
+          for arm in "$out/control" "$out/candidate"; do
+            python3 -B tests/r2_g08_instrument_selection.py "$arm/r2_ci_prepared_concept_selection.h"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18033033356/zip" > "$out/original.zip"
+          cp tests/r2_g08_opportunity_probe.py "$out/replay.py"
+          for pair in control-1 candidate-1 candidate-2 control-2; do
+            arm="$out/${pair%-*}"
+            G08_EXPECT_SOURCE_ROOT="$arm" PYTHONPATH="$arm/tests" python3 -B "$out/replay.py" "$out/original.zip" "$out/results/$pair"
+          done
+          for trial in "$out/results/"*/; do
+          python3 - "$trial" <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import sys
+
+          trial = Path(sys.argv[1])
+          result = json.loads((trial / "result.json").read_text())
+          log = (trial / "continued.log").read_text(errors="replace").splitlines()
+          def trace(prefix):
+              return [{key: int(val) for key, val in re.findall(r"(\w+)=(-?\d+)", line)}
+                      for line in log if line.startswith(prefix)]
+          ticks = trace("[G08 Host Tick Time]")
+          reasoning = trace("[G08 Reasoning Time]")
+          dispatches = trace("[G08 Native Dispatch]")
+          visits = trace("[G08 Selection Visit]")
+          snapshots = trace("[G08 Selection Snapshot]")
+          assert ticks and reasoning and dispatches and visits and snapshots
+          assert all(v["begin"] <= v["checked"] <= v["observed"] <= v["end"] for v in visits)
+          assert all(v["begin"] <= v["checkpoint"] <= v["review"] <= v["attention"] <= v["end"]
+                     for v in snapshots)
+          assert all(d["begin"] < d["end"] for d in dispatches)
+          assert all(a["end"] <= b["begin"] for a,b in zip(dispatches,dispatches[1:]))
+          assert all(any(t["begin"] <= d["begin"] < d["end"] <= t["end"] for t in ticks)
+                     for d in dispatches)
+          assert all(t["begin"] < t["end"] for t in ticks)
+          assert all(a["end"] <= b["begin"] for a,b in zip(ticks,ticks[1:]))
+          assert sum(r["attempted"] for r in reasoning) == len(result["events"]) == 5
+          stamps = [result["observer_started_ns"] + n for n in result["request_elapsed_ns"]]
+          assert all(any(t["begin"] <= s <= t["end"] for t in ticks) for s in stamps)
+          samples = []
+          for start, end in zip(stamps, stamps[1:]):
+              inside = sum(max(0,min(t["end"],end)-max(t["begin"],start)) for t in ticks)
+              assert 0 < inside <= end-start
+              reasoning_window = [r for r in reasoning if start <= r["begin"] < end]
+              by_lane = {}
+              source = []
+              for d in dispatches:
+                  if not start <= d["begin"] < end:
+                      continue
+                  assert d["end"] <= end
+                  lane = f'{d["outer"]}/{d["recurrent"]}'
+                  entry = by_lane.setdefault(lane, {"units": 0, "ns": 0})
+                  entry["units"] += 1
+                  entry["ns"] += d["end"] - d["begin"]
+                  if (d["outer"], d["recurrent"]) == (1, 8):
+                      source.append(d)
+              cursor_advances = [d for d in source if d["before_thread"] == d["after_thread"]
+                                 and d["before_version"] == d["after_version"]
+                                 and d["after_next"] == d["before_next"] + 1]
+              edges = [(a,b) for a,b in zip(ticks,ticks[1:]) if start <= a["end"] <= b["begin"] <= end]
+              requested = sum(a["pause_ms"] * 1_000_000 for a,b in edges)
+              actual = sum(b["begin"] - a["end"] for a,b in edges)
+              samples.append({"dispatch_by_lane":by_lane,"source_cursor_advances":len(cursor_advances),
+                              "source_next_ranges":sorted({(d["before_next"],d["after_next"],d["after_total"]) for d in source}),
+                              "complete_intertick_edges":len(edges),"requested_pause_ns":requested,
+                              "matched_intertick_ns":actual,"span_ns":end-start, "inside_host_tick_ns":inside, "between_host_ticks_ns":end-start-inside,
+                              "optional_calls":len(reasoning_window),
+                              "no_selected_thread":sum(r["thread"] == 0 for r in reasoning_window),
+                              "model_not_due":sum(r["due"] == 0 for r in reasoning_window),
+                              "selected_result_counts":{str(k):sum(r["selected"] == k for r in reasoning_window)
+                                                        for k in sorted({r["selected"] for r in reasoning_window})}})
+          stage_windows = []
+          for start, end in zip(stamps, stamps[1:]):
+              window = [v for v in visits if start <= v["begin"] <= v["end"] <= end]
+              nested = [s for s in snapshots if any(v["begin"] <= s["begin"] <= s["end"] <= v["end"] for v in window)]
+              assert len(window) == 34 and len(nested) == 68, (len(window),len(nested))
+              stage_windows.append({
+                  "n":len(window),
+                  "pre_ns":sum(v["checked"]-v["begin"] for v in window),
+                  "native_ns":sum(v["observed"]-v["checked"] for v in window),
+                  "post_ns":sum(v["end"]-v["observed"] for v in window),
+                  "checkpoint_ns":sum(s["checkpoint"]-s["begin"] for s in nested),
+                  "review_ns":sum(s["review"]-s["checkpoint"] for s in nested),
+                  "attention_ns":sum(s["attention"]-s["review"] for s in nested),
+                  "cursor_ns":sum(s["end"]-s["attention"] for s in nested),
+              })
+          report = {"events":result["events"], "clock":"shared Linux CLOCK_MONOTONIC", "selection_stages":stage_windows,
+                    "scope":"Detached instrumented replay. Between-tick time is elapsed, not attributed CPU wait or sleep.",
+                    "windows":samples}
+          print(json.dumps(report, sort_keys=True))
+          (trial / "opportunity-timing.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+          PY
+          done
+      - name: Preserve the detached native timing witness
+        if: always()
+        run: |
+          root="$RUNNER_TEMP/g08-opportunity"
+          if [[ -d "$root/results" ]]; then
+            tar -cJf "$RUNNER_TEMP/g08-opportunity.tar.xz" -C "$root" results
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-g08-detached-combined-guarded-read-writer
+          path: ${{ runner.temp }}/g08-opportunity.tar.xz
+          if-no-files-found: warn
