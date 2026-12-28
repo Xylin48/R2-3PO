@@ -185,7 +185,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_snapshot_using_
         layout,expected,&tokens);
     if(n!=1) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_ABSENT;
     R2CIExtendedAttention attention={0};
-    n=r2_ci_extended_attention_owned_tx(work,index,s->thread,s->version,&v.current,0,
+    n=r2_ci_extended_attention_using_tx(work,index,s->thread,s->version,&v.current,0,1,
         layout,expected,&attention);
     if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(n==R2_CI_EXT_PROGRESS_PENDING || (n==1)!=(s->extended.progress.session.start>0))
@@ -195,8 +195,11 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_snapshot_using_
         if(!r2_ci_extended_attention_same(&attention,&s->extended)) return R2_CI_PREPARED_CONCEPT_RETRY;
         unsigned char placement[32],scope[32];
         r2_ci_prepared_selection_placement(&p->manifest,placement);
+        R2CIExtendedScopeInputs scopes;
+        if(work==index || r2_ci_extended_scope_inputs(work,index,R2_CI_STAGE_NAMES_LEGACY,
+            attention.progress.session.candidate,&scopes)) return R2_CI_PREPARED_CONCEPT_ERROR;
         n=r2_ci_extended_gap_work_current(work,s->thread,&s->gap_cursor);
-        if(n<0 || r2_ci_extended_gap_scope_owned(work,index,placement,&attention.progress,scope))
+        if(n<0 || r2_ci_extended_gap_scope_using(&scopes,placement,&attention.progress,scope))
             return R2_CI_PREPARED_CONCEPT_ERROR;
         if(!n || s->gap_cursor.observed!=attention.progress.gaps ||
             s->gap_cursor.checked!=s->gap_cursor.observed || memcmp(scope,s->gap_cursor.scope,32))
@@ -210,7 +213,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_snapshot_using_
             const R2CIExtendedGapCursor *c=&s->root_cursor[lane-1];
             int64_t expected=lane==R2_CI_ROOT_DEFERRED?attention.progress.deferred:attention.progress.done;
             n=r2_ci_extended_root_work_current(work,s->thread,lane,c,0);
-            if(n<0 || r2_ci_extended_root_scope_owned(work,index,placement,&attention.progress,lane,scope))
+            if(n<0 || r2_ci_extended_root_scope_using(&scopes,placement,&attention.progress,lane,scope))
                 return R2_CI_PREPARED_CONCEPT_ERROR;
             if(!n || c->observed!=expected || c->checked!=expected || memcmp(scope,c->scope,32))
                 return R2_CI_PREPARED_CONCEPT_RETRY;
@@ -223,7 +226,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_snapshot_using_
         int64_t expected=attention.progress.done+attention.progress.gaps+attention.progress.deferred;
         if(expected) {
             R2CIExtendedRankCursor rank={0};
-            if(r2_ci_extended_rank_scope_owned(work,index,placement,&attention.progress.session,rank.scope) ||
+            if(r2_ci_extended_rank_scope_using(&scopes,placement,&attention.progress.session,rank.scope) ||
                 r2_ci_extended_rank_load_tx(work,s->thread,&rank)) return R2_CI_PREPARED_CONCEPT_ERROR;
             if(rank.after!=attention.progress.traversed_after || rank.roots!=expected)
                 return R2_CI_PREPARED_CONCEPT_RETRY;
