@@ -1,0 +1,114 @@
+{
+  "run": 52198390970,
+  "job": 161414224775,
+  "workflow": "2f1b07a374740ccc6a406f60829df4bebee79950",
+  "control": "f1c484e599cc0ecd312db2026e3d40c6627a2fa9",
+  "candidate": "1153ed66ea9be204448c53f94d502668c410200e",
+  "output_artifact": {
+    "id": 18010084810,
+    "sha256": "287ed37d648b9985b1314e07d8182d75446999be36ec417b4f594588b9c4d65d"
+  },
+  "inputs": {
+    "full": {
+      "id": 18003698225,
+      "head": 7173
+    },
+    "deferred": {
+      "id": 18004823054,
+      "head": 8722
+    }
+  },
+  "source": "Exact terminal job stdout, with runner-pinned original input ZIP digests. Raw output artifact separately retained by the exact job.",
+  "checked": {
+    "native_rows_each": 4230,
+    "matched_native_state_and_current_projection": true,
+    "logical_workspace_preserved": true,
+    "per_database_integrity": true,
+    "original_fixture_with_leaks": {
+      "passed": 176,
+      "total": 176
+    }
+  },
+  "rows": [
+    {
+      "scenario": "full",
+      "scope": "control",
+      "thread": 1,
+      "version": 74,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 256,
+      "elapsed_ns": 1388370605
+    },
+    {
+      "scenario": "full",
+      "scope": "candidate",
+      "thread": 1,
+      "version": 74,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 128,
+      "elapsed_ns": 1231034237
+    },
+    {
+      "scenario": "full",
+      "scope": "candidate",
+      "thread": 1,
+      "version": 74,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 128,
+      "elapsed_ns": 1240165482
+    },
+    {
+      "scenario": "full",
+      "scope": "control",
+      "thread": 1,
+      "version": 74,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 256,
+      "elapsed_ns": 1320550449
+    },
+    {
+      "scenario": "deferred",
+      "scope": "control",
+      "thread": 1,
+      "version": 90,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 256,
+      "elapsed_ns": 1393294198
+    },
+    {
+      "scenario": "deferred",
+      "scope": "candidate",
+      "thread": 1,
+      "version": 90,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 128,
+      "elapsed_ns": 1320990374
+    },
+    {
+      "scenario": "deferred",
+      "scope": "candidate",
+      "thread": 1,
+      "version": 90,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 128,
+      "elapsed_ns": 1453205821
+    },
+    {
+      "scenario": "deferred",
+      "scope": "control",
+      "thread": 1,
+      "version": 90,
+      "ready": 112,
+      "retry": 16,
+      "reservations": 256,
+      "elapsed_ns": 1409249754
+    }
+  ]
+}
