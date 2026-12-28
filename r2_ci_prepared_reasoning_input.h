@@ -181,12 +181,14 @@ static inline int r2_ci_prepared_reasoning_plan_read(sqlite3 *index,void *contex
 static inline R2CIPreparedReasonInputStatus r2_ci_prepared_reasoning_plan(R2CIPreparedReasoningPlan *c)
 {
     R2CIPreparedConnections *p=c->p;
-    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
-    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return r2_ci_prepared_reason_input_status(cut);
+    if(!r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_REASON_INPUT_ERROR;
     c->status=R2_CI_PREPARED_REASON_INPUT_ERROR;
-    int n=r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_reasoning_plan_read,c);
+    int n=r2_ci_prepared_read_classified(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_reasoning_plan_read,c);
     if(n==-2 || c->cleanup) return R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED;
-    return n<0?R2_CI_PREPARED_REASON_INPUT_ERROR:c->status;
+    if(n==R2_CI_PREPARED_READ_PENDING) return R2_CI_PREPARED_REASON_INPUT_PENDING;
+    if(n<0) return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_REASON_INPUT_ERROR:
+        R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED;
+    return c->status;
 }
 typedef struct {
     R2CIPreparedConnections *p;
