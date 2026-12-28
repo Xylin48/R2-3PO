@@ -1,0 +1,83 @@
+name: Verify guarded classification revision statement reuse
+on:
+  push:
+    branches: [phase-g/verify-g08-classification-revision-statement]
+    paths: [.github/workflows/r2-phase-g-classification-revision-statement.yml]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install native fixture dependencies
+        run: sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Compare exact revisions and review bytes in the guarded snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/g08-review-revision"
+          mkdir -p "$work/src" "$work/evidence"
+          test "$(git rev-parse HEAD^)" = aa05c11ff3537210f67fde091eee76a90286c173
+          test "$(git rev-parse HEAD^^)" = c59c93c8acc6f87bb34badda6b6c79aee9914dff
+          git archive aa05c11ff3537210f67fde091eee76a90286c173 '*.h' tests tools | tar -x -C "$work/src"
+          test "$(git hash-object "$work/src/r2_ci_revision.h")" = 309504ca161040e9d3527f5e885df022f543124d
+          test "$(git hash-object "$work/src/r2_ci_concept_review.h")" = 848bd0d062d672400b110a768c9531056ff24162
+          test "$(git hash-object "$work/src/r2_ci_candidate.h")" = d773345adb7c83c70d293b28d1805b1301936b29
+          test "$(git hash-object "$work/src/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          git show c59c93c8acc6f87bb34badda6b6c79aee9914dff:r2_ci_concept_review.h > "$work/review-control.h"
+          git show c59c93c8acc6f87bb34badda6b6c79aee9914dff:r2_ci_candidate.h > "$work/classification-control.h"
+          git show c59c93c8acc6f87bb34badda6b6c79aee9914dff:r2_ci_metacognition.h > "$work/attention-control.h"
+          python3 -B - "$work/review-control.h" "$work/classification-control.h" "$work/attention-control.h" tests/r2_g08_classification_revision_probe.c <<'PY'
+          import sys
+          from pathlib import Path
+          review, classification, attention, probe = (Path(name).read_text() for name in sys.argv[1:])
+          baseline_classification = classification[classification.index("static inline int r2_ci_candidate_review_tx"):
+                                                   classification.index("\n/* Preserve the original observed-record-only review")]
+          baseline_attention = attention[attention.index("static inline int r2_ci_meta_review_using_tx"):
+                                         attention.index("static inline int r2_ci_meta_review_tx")]
+          baseline_review = review[review.index("typedef struct {\n    R2EvidenceOwner owner;"):
+                                   review.index("static inline int r2_ci_concept_review_using_tx")]
+          for text in (baseline_classification, baseline_attention, baseline_review):
+              for old,new in (
+                  ("r2_ci_candidate_review_tx","reference_candidate_review_tx"),
+                  ("r2_ci_meta_review_using_tx","reference_meta_review_using_tx"),
+                  ("r2_ci_concept_review_owned_tx","reference_review"),
+                  ("r2_ci_concept_hash_source","reference_hash_source"),
+                  ("R2CIConceptReviewOwner","R2CIReferenceReviewOwner"),
+              ):
+                  text = text.replace(old,new)
+              assert probe.count(text.strip()) == 1
+          PY
+          flags=(-std=c11 -O1 -Wall -Wextra -Werror)
+          san=(-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie)
+          cc "${flags[@]}" -I "$work/src" "$work/src/tests/cognitive_extended_semantic_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$work/seed"
+          cc "${flags[@]}" "${san[@]}" -I "$work/src" tests/r2_g08_classification_revision_probe.c -Wl,--wrap=sqlite3_prepare_v2             -lsqlite3 -lcrypto -ljson-c -o "$work/trace"
+          R2_REFRESH_OWNER_TRACE="$work/evidence/input.trace" R2_REVIEW_PROBE_TRACE="$work/evidence/revision.trace"             python3 -B "$work/src/tests/r2_cognitive_prepared_reasoning_runtime.py" "$work/trace" --seed-builder "$work/seed"             | tee "$work/evidence/fixture.log"
+          python3 - "$work/evidence/revision.trace" <<'PY' | tee "$work/evidence/summary.log"
+          from pathlib import Path
+          import sys
+          data = [tuple(map(int, row.split())) for row in Path(sys.argv[1]).read_text().splitlines()]
+          assert len(data) == 172 and all(old_reads == new_reads and old_prepare > new_prepare for old_reads,new_reads,old_prepare,new_prepare in data)
+          executed, _, old, new = map(sum,zip(*data))
+          print(f"172 equal authenticated reviews, {executed} exact revisions per arm, prepares {old} -> {new}")
+          PY
+          grep -F '176/176 visits passed' "$work/evidence/fixture.log"
+          printf '%s\n' aa05c11ff3537210f67fde091eee76a90286c173 > "$work/evidence/candidate-revision"
+          sha256sum "$work/trace" "$work/seed" > "$work/evidence/binaries.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-g08-classification-revision-statement-leak
+          path: ${{ runner.temp }}/g08-review-revision/evidence/
+          if-no-files-found: error
