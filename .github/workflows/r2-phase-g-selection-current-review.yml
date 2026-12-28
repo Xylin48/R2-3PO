@@ -1,0 +1,88 @@
+name: Verify current-review inventory reuse in the original prepared fixture
+on:
+  push:
+    branches: [phase-g/verify-g08-selection-current-review]
+    paths: [.github/workflows/r2-phase-g-selection-current-review.yml]
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install native fixture build dependencies
+        run: sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Verify production inputs and compare inventory observations in the same read transaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/g08-current-review"
+          mkdir -p "$work/src" "$work/evidence"
+          test "$(git rev-parse HEAD^)" = 2857b20839ed90bf440887ec4ab979d84611ce69
+          git archive 2857b20839ed90bf440887ec4ab979d84611ce69 '*.h' tests tools | tar -x -C "$work/src"
+          test "$(git hash-object "$work/src/r2_ci_extended_gap_verify.h")" = 6c1a8ab963b963567f4886192380d098983de92e
+          test "$(git hash-object "$work/src/r2_ci_extended_root_verify.h")" = 0db19e79f882e36748670dbd12927d0c291a458a
+          test "$(git hash-object "$work/src/r2_ci_extended_rank_verify.h")" = 350e612eb6bb179d9bb7614aea1202fd1cf15fb2
+          test "$(git hash-object "$work/src/r2_ci_extended_assessment.h")" = f8bb115dc6a1b039b730046166c77e37233630d6
+          test "$(git hash-object "$work/src/r2_ci_prepared_concept_selection.h")" = c74571a737cf1a8a321c084a4152a326d2846b7d
+          test "$(git hash-object "$work/src/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object "$work/src/r2_ci_concept_review.h")" = fdf5c5b45b6dfef0a389c431deda1ca4b4d36f04
+          flags=(-std=c11 -O1 -Wall -Wextra -Werror)
+          san=(-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie)
+          cc "${flags[@]}" -I "$work/src" "$work/src/tests/cognitive_extended_semantic_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$work/seed"
+          cc "${flags[@]}" "${san[@]}" -I "$work/src" "$work/src/tests/cognitive_prepared_reasoning_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$work/exact"
+          python3 -B "$work/src/tests/r2_cognitive_prepared_reasoning_runtime.py" "$work/exact" --seed-builder "$work/seed" | tee "$work/evidence/exact.log"
+          python3 - "$work/src/r2_ci_extended_assessment.h" <<'PY'
+          from pathlib import Path
+          import sys
+
+          header = Path(sys.argv[1])
+          text = header.read_text()
+          anchor = "        current=review->inventory;"
+          assert text.count(anchor) == 1
+          header.write_text(text.replace(anchor, anchor + """
+                  R2CIInventoryState independent={0};
+                  if(r2_ci_inventory_observed_tx(index,review->candidate,&independent)!=1 ||
+                      !r2_ci_inventory_state_same(&independent,&current)) return -1;
+                  fputs("inventory-pair-equivalent\\n",stderr);"""))
+          PY
+          cc "${flags[@]}" "${san[@]}" -I "$work/src" "$work/src/tests/cognitive_prepared_reasoning_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$work/paired"
+          PYTHONPATH="$work/src/tests" python3 -B - "$work/paired" "$work/seed" <<'PY' | tee "$work/evidence/paired.log"
+          import subprocess
+          import sys
+          import r2_cognitive_prepared_reasoning_runtime as fixture
+
+          paired = 0
+          def invoke(args):
+              global paired
+              run = subprocess.run(args, capture_output=True, text=True, timeout=180)
+              assert run.returncode == 0, (args, run.returncode, run.stdout, run.stderr)
+              lines = run.stderr.splitlines()
+              assert all(line == "inventory-pair-equivalent" for line in lines), lines
+              paired += len(lines)
+              return run.stdout.strip()
+
+          fixture.invoke = invoke
+          fixture.run(sys.argv[1], sys.argv[2])
+          assert paired > 0
+          print(f"Equal same-read inventory observations: {paired}")
+          PY
+          grep -F '176/176 visits passed' "$work/evidence/exact.log" "$work/evidence/paired.log"
+          printf '%s\n' 2857b20839ed90bf440887ec4ab979d84611ce69 > "$work/evidence/candidate-revision"
+          sha256sum "$work/exact" "$work/paired" "$work/seed" > "$work/evidence/binaries.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-g08-current-review-inventory-leak
+          path: ${{ runner.temp }}/g08-current-review/evidence/
+          if-no-files-found: error
