@@ -1,0 +1,22 @@
+{
+  "run": 52234286001,
+  "job": 161528925357,
+  "source": "4e75c08f8cd2ceb7e6750c816a44880661d7dd07",
+  "wrapper": "4146e8f8e67429fe2c75c7a2cb36c56dc360ab9c",
+  "artifact": [
+    18026007106,
+    "exact-scoped-reason-save-leak",
+    "sha256:ab1257b056917c2961a6e160a8b9dd5cbfcfb097cb7a7b24bbee0da10073ef0c",
+    1821
+  ],
+  "stdout": [
+    "2026-12-28T05:49:05.4598309Z prepared open: 58/58 passed",
+    "2026-12-28T05:49:05.4630422Z prepared open history: 30/30 passed",
+    "2026-12-28T05:56:34.5618385Z prepared 53-root reasoning input/save/offer: 176/176 visits passed",
+    "2026-12-28T05:57:03.3695058Z prepared open: 58/58 passed",
+    "2026-12-28T05:57:03.3708612Z prepared open history: 30/30 passed",
+    "2026-12-28T06:04:30.6341551Z prepared 53-root reasoning input/save/offer: 176/176 visits passed",
+    "2026-12-28T06:04:30.6724897Z 170 matched saves; reservations 3242 -> 3076; {'bad-quote': 2, 'deny': 4, 'normal': 162, 'stale': 2}",
+    "2026-12-28T06:04:31.3389843Z SHA256 digest of uploaded artifact zip is ab1257b056917c2961a6e160a8b9dd5cbfcfb097cb7a7b24bbee0da10073ef0c"
+  ]
+}
