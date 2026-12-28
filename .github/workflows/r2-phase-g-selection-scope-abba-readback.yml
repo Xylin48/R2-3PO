@@ -34,7 +34,9 @@ jobs:
           done
           [[ -n "$found" ]]
           id=$(jq -er .id <<< "$found")
+          [[ "$id" == 18047596513 ]]
           digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          [[ "$digest" == ed463eb4486473014c38906a7e51be574d752fd58a12871a68ac446df80c7a25 ]]
           gh api "$api/artifacts/$id/zip" > "$evidence/scope-abba.zip"
           python3 -B tests/r2_g08_scope_abba_readback.py "$evidence/scope-abba.zip" "$digest" > "$evidence/scope-abba-readback.json"
           jq -ne --argjson id "$id" --arg sha "$digest" --arg source 9e5db40ff4d567c4f018580f32d18771c22ea7e9 '{artifact_id:$id, sha256:$sha, source:$source}' > "$evidence/scope-abba-identity.json"

@@ -40,7 +40,11 @@ def verify_trial(inner, expected_digest, prefix):
         requests = Counter(row["request_elapsed_ns"] for row in transcript["records"])
         assert all(requests[clock] == 1 for clock in clocks)
         assert result["offer_span_ns"] == clocks[-1] - clocks[0]
-        assert hashlib.sha256(payload("r2-offline-conversation")).hexdigest() == result["binary_sha256"]
+        binary = payload("r2-offline-conversation")
+        assert hashlib.sha256(binary).hexdigest() == result["binary_sha256"]
+        # The original compiler embeds each trial's absolute workspace in
+        # R2_ROOT, R2_HOME, R2_WORKSPACE and the diary path macros.
+        assert b"/g08-opportunity/" + prefix.encode() + b"/workspace" in binary
 
         assessment_counts = None
         with tempfile.TemporaryDirectory() as tmp:
@@ -120,9 +124,7 @@ if __name__ == "__main__":
         assert all(len(line) == 64 and len(bytes.fromhex(line.decode())) == 32
                    for line in expected.splitlines())
     reports = {arm: verify_trial(inner, sha256, "results/" + arm) for arm in arms}
-    control = {reports[arm]["binary_sha256"] for arm in arms if arm.startswith("control")}
-    candidate = {reports[arm]["binary_sha256"] for arm in arms if arm.startswith("candidate")}
-    assert len(control) == len(candidate) == 1 and control != candidate
+    assert len({report["binary_sha256"] for report in reports.values()}) == len(arms)
     elapsed = {arm: sum(row["span_ns"] for row in reports[arm]["windows"]) for arm in arms}
     source_ns = {arm: sum(row["dispatch_by_lane"]["1/8"]["ns"] for row in reports[arm]["windows"])
                  for arm in arms}
