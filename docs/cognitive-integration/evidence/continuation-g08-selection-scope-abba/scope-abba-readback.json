@@ -1,0 +1,30 @@
+{
+  "binaries": {
+    "candidate-1": "4679056599ce1378a12fcf53fdcf3a7d74078e549a50350bcf8c49ce5fe8210f",
+    "candidate-2": "e2dc5e5db575362786a68a81ae768f718a499040380f77f51e022aaa551f908e",
+    "control-1": "006a85f90ec0fd39e783f94fe046a82441b2e00f3e531447b728bd9e10c83643",
+    "control-2": "06e103177eeabbf634c052d2b3c9606fc2da63e8a90425039dfd1453a8ce0a33"
+  },
+  "events": [
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "first_to_fifth_offer_ns": {
+    "candidate-1": 59220449200,
+    "candidate-2": 58190916557,
+    "control-1": 58776031223,
+    "control-2": 58247014785
+  },
+  "operation": "detached control/candidate/candidate/control",
+  "raw_sha256": "ed463eb4486473014c38906a7e51be574d752fd58a12871a68ac446df80c7a25",
+  "source_dispatch_ns": {
+    "candidate-1": 4836127589,
+    "candidate-2": 4746497121,
+    "control-1": 4791349657,
+    "control-2": 4755152950
+  },
+  "verified_scope_values": 24
+}
