@@ -21,7 +21,9 @@ def metrics(stamps):
 
 def inspect(folder, scenario, source):
     receipt = json.loads((folder / "original-matrix.json").read_text())
-    exact = json.loads((folder / "matrix-readback.json").read_text())
+    artifact = receipt["id"]
+    assert type(artifact) is int and artifact > 0
+    exact = json.loads((folder / f"{artifact}-readback.json").read_text())
     assert receipt["source"] == source and receipt["scenario"] == scenario + "-review"
     assert receipt["inner"] == exact["inner"] and receipt["exit"] == exact["exit"]
     orig = (folder / "raw" / f'{receipt["id"]}.zip').read_bytes()

@@ -46,6 +46,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$work/$name.zip"
             printf '%s  %s\n' "${digest#sha256:}" "$work/$name.zip" | sha256sum --strict -c
             python3 -B - "$work/$name.zip" "$work/$name" <<'PY'
+          import json
           import sys
           import zipfile
           from pathlib import Path, PurePosixPath
@@ -53,7 +54,11 @@ jobs:
           with zipfile.ZipFile(sys.argv[1]) as archive:
               assert archive.testzip() is None
               members = archive.namelist()
-              assert {"original-matrix.json", "matrix-readback.json"}.issubset(members)
+              assert "original-matrix.json" in members
+              receipt = json.loads(archive.read("original-matrix.json"))
+              artifact = receipt["id"]
+              assert type(artifact) is int and artifact > 0
+              assert {f"{artifact}-readback.json", f"raw/{artifact}.zip"}.issubset(members)
               assert len(set(members)) == len(members)
               for member in members:
                   name = PurePosixPath(member)
