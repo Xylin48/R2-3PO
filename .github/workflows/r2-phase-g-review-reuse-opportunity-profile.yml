@@ -1,0 +1,94 @@
+name: Measure G08 worker eligibility and actual tick spacing on the stopped deferred cut
+on:
+  push:
+    branches: [phase-g/verify-g08-review-reuse-opportunity-profile]
+    paths: [.github/workflows/r2-phase-g-review-reuse-opportunity-profile.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install original native build dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 install -y --no-install-recommends build-essential libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Replay the exact stopped cut and attribute complete offer intervals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-opportunity"
+          mkdir -p "$out/source"
+          test "$(git rev-parse HEAD^)" = d2876e2f5d6feb5ed433daeda40c5acc193b11e6
+          git archive d2876e2f5d6feb5ed433daeda40c5acc193b11e6 '*.h' '*.c' holidays tests tools | tar -x -C "$out/source"
+          test "$(git hash-object "$out/source/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object "$out/source/tests/r2_ci_prepared_host_experiment.h")" = 116fe28231e68eeae4221abab255b868be2e8730
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18033033356/zip" > "$out/original.zip"
+          cp tests/r2_g08_opportunity_probe.py "$out/replay.py"
+          G08_EXPECT_SOURCE_ROOT="$out/source" PYTHONPATH="$out/source/tests" python3 -B "$out/replay.py" "$out/original.zip" "$out/trial"
+          python3 - "$out/trial" <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import sys
+
+          trial = Path(sys.argv[1])
+          result = json.loads((trial / "result.json").read_text())
+          log = (trial / "continued.log").read_text(errors="replace").splitlines()
+          def trace(prefix):
+              return [{key: int(val) for key, val in re.findall(r"(\w+)=(-?\d+)", line)}
+                      for line in log if line.startswith(prefix)]
+          ticks = trace("[G08 Host Tick Time]")
+          reasoning = trace("[G08 Reasoning Time]")
+          assert ticks and reasoning
+          assert all(t["begin"] < t["end"] for t in ticks)
+          assert all(a["end"] <= b["begin"] for a,b in zip(ticks,ticks[1:]))
+          assert sum(r["attempted"] for r in reasoning) == len(result["events"]) == 5
+          stamps = [result["observer_started_ns"] + n for n in result["request_elapsed_ns"]]
+          assert all(any(t["begin"] <= s <= t["end"] for t in ticks) for s in stamps)
+          samples = []
+          for start, end in zip(stamps, stamps[1:]):
+              inside = sum(max(0,min(t["end"],end)-max(t["begin"],start)) for t in ticks)
+              assert 0 < inside <= end-start
+              reasoning_window = [r for r in reasoning if start <= r["begin"] < end]
+              samples.append({"span_ns":end-start, "inside_host_tick_ns":inside, "between_host_ticks_ns":end-start-inside,
+                              "optional_calls":len(reasoning_window),
+                              "no_selected_thread":sum(r["thread"] == 0 for r in reasoning_window),
+                              "model_not_due":sum(r["due"] == 0 for r in reasoning_window),
+                              "selected_result_counts":{str(k):sum(r["selected"] == k for r in reasoning_window)
+                                                        for k in sorted({r["selected"] for r in reasoning_window})}})
+          report = {"events":result["events"], "clock":"shared Linux CLOCK_MONOTONIC",
+                    "scope":"Detached instrumented replay. Between-tick time is elapsed, not attributed CPU wait or sleep.",
+                    "windows":samples}
+          print(json.dumps(report, sort_keys=True))
+          (trial / "opportunity-timing.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+          PY
+      - name: Preserve the detached native timing witness
+        if: always()
+        run: |
+          root="$RUNNER_TEMP/g08-opportunity"
+          if [[ -d "$root/trial" ]]; then
+            tar -cJf "$RUNNER_TEMP/g08-opportunity.tar.xz" -C "$root" trial
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-g08-detached-opportunity-profile
+          path: ${{ runner.temp }}/g08-opportunity.tar.xz
+          if-no-files-found: warn
