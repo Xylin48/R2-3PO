@@ -1,0 +1,70 @@
+{
+  "binaries": {
+    "candidate-1": "e4020281634f3581a2dd8395a30d528bd0b2fbfcdf72b30f07fc3071d8c05aa1"
+  },
+  "events": [
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "first_to_fifth_offer_ns": {
+    "candidate-1": 76106409732
+  },
+  "native_evidence_stages": [
+    {
+      "acked": 95180199,
+      "confirmed": 21738098,
+      "feedback_n": 34,
+      "feedback_ns": 30544087,
+      "n": 34,
+      "opened": 21946251,
+      "projected": 250473408,
+      "read": 21427671,
+      "registry": 20293437,
+      "written": 421051501
+    },
+    {
+      "acked": 79326130,
+      "confirmed": 21509681,
+      "feedback_n": 34,
+      "feedback_ns": 30307072,
+      "n": 34,
+      "opened": 21676830,
+      "projected": 221333609,
+      "read": 20153884,
+      "registry": 25672037,
+      "written": 315516375
+    },
+    {
+      "acked": 85284407,
+      "confirmed": 21671776,
+      "feedback_n": 34,
+      "feedback_ns": 31740563,
+      "n": 34,
+      "opened": 21928266,
+      "projected": 206621193,
+      "read": 27663997,
+      "registry": 21107044,
+      "written": 265363217
+    },
+    {
+      "acked": 96737502,
+      "confirmed": 24896985,
+      "feedback_n": 34,
+      "feedback_ns": 30581311,
+      "n": 34,
+      "opened": 21400050,
+      "projected": 184684307,
+      "read": 20195273,
+      "registry": 21027536,
+      "written": 320154192
+    }
+  ],
+  "operation": "detached native evidence observation profile",
+  "raw_sha256": "a5d1af1af14f89e7d9e711e2b1083c284b820d3094d1292eab4543da69364cc4",
+  "source_dispatch_ns": {
+    "candidate-1": 5683865889
+  }
+}
