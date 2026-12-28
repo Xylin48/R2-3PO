@@ -355,7 +355,12 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
         if (x<0 || y<0) {rc=SQLITE_ERROR;break;}
         if (!x || !y || nowa.status!=R2_CI_RESOLVED || nowb.status!=R2_CI_RESOLVED) {row->status=3;continue;}
         if (!r2_ci_revision_matches(&a,&nowa) || !r2_ci_revision_matches(&b,&nowb)) {row->status=2;continue;}
-        if (registry && (r2_ci_registry_dependency_tx(db,&nowa)!=R2_CI_RESOLVED || r2_ci_registry_dependency_tx(db,&nowb)!=R2_CI_RESOLVED)) {row->status=3;continue;}
+        /* Both exact revision rows were read from this same guarded
+         * read snapshot. Still authenticate each dependency's owner. */
+        if(registry && (r2_ci_registry_dependency_read_tx(db,&nowa,NULL,read_snapshot?&nowa:NULL)!=R2_CI_RESOLVED ||
+            r2_ci_registry_dependency_read_tx(db,&nowb,NULL,read_snapshot?&nowb:NULL)!=R2_CI_RESOLVED)) {
+            row->status=3;continue;
+        }
         row->status=1;
         size_t i=0;while(i<n && roots[i]!=rootid)i++;
         if(i==n) roots[n++]=rootid;
