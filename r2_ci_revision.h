@@ -90,12 +90,15 @@ static inline int r2_ci_revision_init(sqlite3 *db)
     return r2_ci_finish(db,ok);
 }
 
-static inline int r2_ci_revision_read_tx(sqlite3 *db,const R2EvidenceKey *key,R2CIRevision *out)
+static inline int r2_ci_revision_read_prepare(sqlite3 *db,sqlite3_stmt **st)
+{
+    return sqlite3_prepare_v2(db,"SELECT observation,revision,status,known,format,digest FROM main.ci_source_revision WHERE generation=?1 AND owner=?2 AND native_id=?3;",-1,st,NULL);
+}
+
+static inline int r2_ci_revision_read_statement(sqlite3_stmt *st,const R2EvidenceKey *key,R2CIRevision *out)
 {
     *out=(R2CIRevision){0};
-    sqlite3_stmt *st=NULL;
-    int rc=sqlite3_prepare_v2(db,"SELECT observation,revision,status,known,format,digest FROM main.ci_source_revision WHERE generation=?1 AND owner=?2 AND native_id=?3;",-1,&st,NULL);
-    if (rc==SQLITE_OK) rc=r2_ci_bind_key(st,key);
+    int rc=r2_ci_bind_key(st,key);
     if (rc==SQLITE_OK) rc=sqlite3_step(st);
     int found=rc==SQLITE_ROW;
     R2CIRevision v={.key=*key};
@@ -117,8 +120,21 @@ static inline int r2_ci_revision_read_tx(sqlite3 *db,const R2EvidenceKey *key,R2
         } else if (sqlite3_column_type(st,5)!=SQLITE_NULL) ok=0;
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
-    if (sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if (rc!=SQLITE_DONE) return -1;
     if (found) *out=v;
+    return found;
+}
+
+static inline int r2_ci_revision_read_tx(sqlite3 *db,const R2EvidenceKey *key,R2CIRevision *out)
+{
+    *out=(R2CIRevision){0};
+    sqlite3_stmt *st=NULL;
+    int found=r2_ci_revision_read_prepare(db,&st)==SQLITE_OK?
+        r2_ci_revision_read_statement(st,key,out):-1;
+    if(sqlite3_finalize(st)!=SQLITE_OK) {
+        *out=(R2CIRevision){0};
+        return -1;
+    }
     return found;
 }
 
