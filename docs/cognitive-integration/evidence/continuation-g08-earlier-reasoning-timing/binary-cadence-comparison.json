@@ -1,0 +1,203 @@
+{
+  "results": {
+    "full": {
+      "archives": {
+        "earlier": 18003698225,
+        "latest": 18011299775,
+        "strict_earlier": 18004895572,
+        "strict_latest": 18012347709
+      },
+      "matrix_executables": {
+        "common-6": {
+          "earlier": "9604bd5f6eee3f9fe32e89625a4d4be8ec10da8c52e3f6589352e55c71b41c0f",
+          "latest": "9604bd5f6eee3f9fe32e89625a4d4be8ec10da8c52e3f6589352e55c71b41c0f",
+          "same": true
+        },
+        "one-file": {
+          "earlier": "4b4ee713a3059cd5754b42c5f254a94b6dae79c00dd48d48b9067d4657b9e467",
+          "latest": "4b4ee713a3059cd5754b42c5f254a94b6dae79c00dd48d48b9067d4657b9e467",
+          "same": true
+        },
+        "three-file": {
+          "earlier": "d8a164f9315c8862675f2a03c7ed99f8b50b84dab31f828c11ad2a2422e2a41c",
+          "latest": "d8a164f9315c8862675f2a03c7ed99f8b50b84dab31f828c11ad2a2422e2a41c",
+          "same": true
+        },
+        "four-file": {
+          "earlier": "4e73a33981de0aa3220f1dbd19b22c7704bbcae745639c3da5ed1016e27d4a79",
+          "latest": "23f65914dc90d448677523ed73e0a251667e858b449fb4543dbc54a399b32552",
+          "same": false
+        }
+      },
+      "strict_compilations": {
+        "compile-prepared-ordinary": {
+          "earlier": "a88c5e4688d42ea7d3a6109a1f6612a82f4f028841ec8fa1278e8f55d7e0fc6a",
+          "latest": "69af13c0ebb920409ed19eba000ac9eb8bd1535752c79fa4a610b196d8641062",
+          "same": false
+        },
+        "compile-prepared-san": {
+          "earlier": "1d00f011da814c66179af0d94298199efe146105aba78ce67ce6a49495f6bff2",
+          "latest": "a6d15554cd583f5778e1a1d6a6b02c98e6e28973c48c9493f84d8a1cda8d8ecd",
+          "same": false
+        },
+        "compile-single-ordinary": {
+          "earlier": "afdf05dfa3995b4c3a1d5b54741d9679cc9897bb8295da8c73d437c916dc67bf",
+          "latest": "afdf05dfa3995b4c3a1d5b54741d9679cc9897bb8295da8c73d437c916dc67bf",
+          "same": true
+        },
+        "compile-single-san": {
+          "earlier": "51126c258f9c7d8c39c82b00f521d78c28af0a2135ca06ee7f37e0ad8842160d",
+          "latest": "51126c258f9c7d8c39c82b00f521d78c28af0a2135ca06ee7f37e0ad8842160d",
+          "same": true
+        }
+      }
+    },
+    "deferred": {
+      "archives": {
+        "earlier": 18004823054,
+        "latest": 18013936659,
+        "strict_earlier": 18004626927,
+        "strict_latest": 18014585169
+      },
+      "matrix_executables": {
+        "common-6": {
+          "earlier": "9604bd5f6eee3f9fe32e89625a4d4be8ec10da8c52e3f6589352e55c71b41c0f",
+          "latest": "9604bd5f6eee3f9fe32e89625a4d4be8ec10da8c52e3f6589352e55c71b41c0f",
+          "same": true
+        },
+        "one-file": {
+          "earlier": "55a81eebc60feb80224fbd35e9afb785e61ff6e10c885ee55c7bd6b2e77792cc",
+          "latest": "55a81eebc60feb80224fbd35e9afb785e61ff6e10c885ee55c7bd6b2e77792cc",
+          "same": true
+        },
+        "three-file": {
+          "earlier": "be95726bf2a57912a293382abd5f9bba65b7cf153653bf36cff81db38342fbff",
+          "latest": "be95726bf2a57912a293382abd5f9bba65b7cf153653bf36cff81db38342fbff",
+          "same": true
+        },
+        "four-file": {
+          "earlier": "714341fec292fd8e31f4c23375250c1d4a82fc5b946bb92dc2dc6280fc3e473c",
+          "latest": "a853e20dd1dde64b963a38bc827b413ea4a7e2a7f6b4353f24a54f0b15976120",
+          "same": false
+        }
+      },
+      "strict_compilations": {
+        "compile-prepared-ordinary": {
+          "earlier": "b05d3635c4c13ee93f392ab4bfd296b21b3039e331873fad094cc51975d847f7",
+          "latest": "5b4e1e6be55c2ab367760ccce1071e0ea34d04b028adcc73808eb6895c19df8d",
+          "same": false
+        },
+        "compile-prepared-san": {
+          "earlier": "7bdb25f5ac39d3d20f4339048e5d13bb259da67ec335815a95162f4c69a5f47d",
+          "latest": "c61daf81a74119c1a4019a1f8128362ee6a05498ba0a3b28302a09413a3d3fa9",
+          "same": false
+        },
+        "compile-single-ordinary": {
+          "earlier": "afdf05dfa3995b4c3a1d5b54741d9679cc9897bb8295da8c73d437c916dc67bf",
+          "latest": "afdf05dfa3995b4c3a1d5b54741d9679cc9897bb8295da8c73d437c916dc67bf",
+          "same": true
+        },
+        "compile-single-san": {
+          "earlier": "51126c258f9c7d8c39c82b00f521d78c28af0a2135ca06ee7f37e0ad8842160d",
+          "latest": "51126c258f9c7d8c39c82b00f521d78c28af0a2135ca06ee7f37e0ad8842160d",
+          "same": true
+        }
+      }
+    }
+  },
+  "deferred_matched_stage_timing": {
+    "four-file": {
+      "initial_process/pass-1/assessment": {
+        "current_count": 16,
+        "median_gap_delta_ns": 3043459725,
+        "offer_span_delta_ns": 52666857032,
+        "previous_count": 16
+      },
+      "initial_process/pass-1/defer": {
+        "current_count": 1,
+        "offer_span_delta_ns": 0,
+        "previous_count": 1
+      },
+      "restart_process/pass-1/assessment": {
+        "current_count": 36,
+        "median_gap_delta_ns": 5032154000,
+        "offer_span_delta_ns": 168428208763,
+        "previous_count": 36
+      },
+      "restart_process/pass-1/retry": {
+        "current_count": 1,
+        "offer_span_delta_ns": 0,
+        "previous_count": 1
+      },
+      "restart_process/pass-2/assessment": {
+        "current_count": 12,
+        "median_gap_delta_ns": 5564173722.5,
+        "previous_count": 35
+      }
+    },
+    "one-file": {
+      "initial_process/pass-1/assessment": {
+        "current_count": 16,
+        "median_gap_delta_ns": 6899733854,
+        "offer_span_delta_ns": 103220661118,
+        "previous_count": 16
+      },
+      "initial_process/pass-1/defer": {
+        "current_count": 1,
+        "offer_span_delta_ns": 0,
+        "previous_count": 1
+      },
+      "restart_process/pass-1/assessment": {
+        "current_count": 36,
+        "median_gap_delta_ns": 221075204,
+        "offer_span_delta_ns": 18742594032,
+        "previous_count": 36
+      },
+      "restart_process/pass-1/retry": {
+        "current_count": 1,
+        "offer_span_delta_ns": 0,
+        "previous_count": 1
+      },
+      "restart_process/pass-2/assessment": {
+        "current_count": 53,
+        "median_gap_delta_ns": 1079333889.5,
+        "offer_span_delta_ns": 115040116026,
+        "previous_count": 53
+      },
+      "restart_process/pass-2/synthesis": {
+        "current_count": 6,
+        "median_gap_delta_ns": 4683981027,
+        "previous_count": 27
+      }
+    },
+    "three-file": {
+      "initial_process/pass-1/assessment": {
+        "current_count": 17,
+        "median_gap_delta_ns": 8713794348,
+        "previous_count": 16
+      },
+      "initial_process/pass-1/defer": {
+        "current_count": 1,
+        "offer_span_delta_ns": 0,
+        "previous_count": 1
+      },
+      "restart_process/pass-1/assessment": {
+        "current_count": 36,
+        "median_gap_delta_ns": 8513189530,
+        "offer_span_delta_ns": 344087197256,
+        "previous_count": 36
+      },
+      "restart_process/pass-1/retry": {
+        "current_count": 1,
+        "offer_span_delta_ns": 0,
+        "previous_count": 1
+      },
+      "restart_process/pass-2/assessment": {
+        "current_count": 10,
+        "median_gap_delta_ns": 14744522306.5,
+        "previous_count": 53
+      }
+    }
+  },
+  "observation": "The one-file and three-file executables are byte-identical across each original pair. Their deferred-run timing changed substantially in the authenticated transcripts. These executables provide a negative control for the prepared-only source changes. Different workers and realized workload timing preclude attributing a particular cause from these observations alone."
+}
