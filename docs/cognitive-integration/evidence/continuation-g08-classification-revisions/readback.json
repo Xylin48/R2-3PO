@@ -1,0 +1,30 @@
+{
+  "current": {
+    "artifact_id": 18088097460,
+    "candidate": "4cd57dda61736e9b9a6fb8526a0f8ff4b645ae3c",
+    "prepares": [
+      12728,
+      1720
+    ],
+    "queries": [
+      34744,
+      23736
+    ],
+    "review_pairs": 172,
+    "sha256": "7aa6f4ba0f34217c4d49b280a8329e5e019e55a703169b9b2058ab17af2debb7"
+  },
+  "prepared": {
+    "artifact_id": 18089310083,
+    "candidate": "aa05c11ff3537210f67fde091eee76a90286c173",
+    "prepares": [
+      23564,
+      12728
+    ],
+    "queries": [
+      34744,
+      34744
+    ],
+    "review_pairs": 172,
+    "sha256": "ce53bd8c27be71b29675162c476df208d1102151355e6f9cfcebfeea42680c71"
+  }
+}
