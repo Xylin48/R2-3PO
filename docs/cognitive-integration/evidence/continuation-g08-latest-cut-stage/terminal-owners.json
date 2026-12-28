@@ -1,0 +1,1739 @@
+{
+  "deferred": {
+    "artifact": 18013936659,
+    "independent_counts": {
+      "ci_concept_reasoning": 66,
+      "ci_extended_assessment": 64,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 1,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 0
+    },
+    "independent_projection": {
+      "ack_digest": "0f8e165696edc99ecbe9756be28eec517405cef6dd60b340ce3a83b472f35ea9",
+      "acknowledged": 6685,
+      "applied": 6685,
+      "applied_digest": "0f8e165696edc99ecbe9756be28eec517405cef6dd60b340ce3a83b472f35ea9",
+      "current_rows_verified": true,
+      "head": 6685
+    },
+    "inner": "d9016ccb504d053b469262f46648a5d06c9719919277cbc33c5aa3607ae0bb78",
+    "native_stopped_owners": {
+      "workspace/R2/r2_addictions.db": {},
+      "workspace/R2/r2_fridge.db": {},
+      "workspace/R2/r2_memory.db": {},
+      "workspace/R2/r2_reality.db": {},
+      "workspace/R2/r2_rewards.db": {},
+      "workspace/cognitive-prepared/episodic.db": {},
+      "workspace/cognitive-prepared/knowledge.db": {
+        "ci_extended_audit_epoch": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_delivery_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_delivery_proof_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_delivery_source_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_frame_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_manifest_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_result_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_stage_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_verify_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        }
+      },
+      "workspace/cognitive-queue.db": {},
+      "workspace/cognitive-workspace.db": {
+        "ci_extended_assessment": {
+          "original_integer_bounds": {},
+          "rows": 64
+        },
+        "ci_extended_audit_cursor": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_audit_epoch": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_decision_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_deferral_seal_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_deferred_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_frame_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_gap": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_gap_cursor_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_gap_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_manifest_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_progress_cache_v1": {
+          "original_integer_bounds": {
+            "epoch": [
+              55,
+              55,
+              1
+            ]
+          },
+          "rows": 1
+        },
+        "ci_extended_progress_rebuild_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_rank_cursor_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_retry_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_review_edge_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_root_cursor_v1": {
+          "original_integer_bounds": {
+            "epoch": [
+              1,
+              64,
+              2
+            ]
+          },
+          "rows": 2
+        },
+        "ci_extended_root_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 2
+        },
+        "ci_extended_session": {
+          "original_integer_bounds": {
+            "epoch": [
+              213,
+              213,
+              2
+            ]
+          },
+          "rows": 2
+        },
+        "ci_extended_stage_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_synthesis": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_verify_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "selected_review_rows": {
+          "assessment": [
+            [
+              1,
+              2,
+              52,
+              1,
+              52,
+              2,
+              54
+            ],
+            [
+              1,
+              56,
+              12,
+              1,
+              12,
+              56,
+              67
+            ]
+          ],
+          "defer": [
+            [
+              1,
+              0,
+              1,
+              18,
+              17
+            ]
+          ],
+          "progress": [
+            [
+              1,
+              55,
+              54,
+              0,
+              1,
+              17,
+              53
+            ]
+          ],
+          "rank": [
+            [
+              1,
+              12,
+              12
+            ]
+          ],
+          "retry": [
+            [
+              1,
+              0,
+              55,
+              54,
+              2,
+              52,
+              1
+            ]
+          ],
+          "roots": [
+            [
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            [
+              1,
+              2,
+              64,
+              12,
+              12
+            ]
+          ],
+          "sessions": [
+            [
+              1,
+              2,
+              53
+            ],
+            [
+              1,
+              56,
+              53
+            ]
+          ]
+        }
+      }
+    },
+    "original_scheduler_logs": {
+      "phase-0.log": {
+        "first": [
+          {
+            "line": 1,
+            "text": "[R2 Life Log] Initialized: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 7,
+            "text": "[R2 DIARY] Database: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 8,
+            "text": "[R2 DIARY] Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 9,
+            "text": "[R2 DIARY] Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 14,
+            "text": "Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 15,
+            "text": "Memory DB: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 16,
+            "text": "Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 52,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          }
+        ],
+        "last": [
+          {
+            "line": 1,
+            "text": "[R2 Life Log] Initialized: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 7,
+            "text": "[R2 DIARY] Database: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 8,
+            "text": "[R2 DIARY] Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 9,
+            "text": "[R2 DIARY] Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 14,
+            "text": "Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 15,
+            "text": "Memory DB: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 16,
+            "text": "Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 52,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 77,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 106,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 2 committed."
+          },
+          {
+            "line": 110,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 3 committed."
+          },
+          {
+            "line": 114,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 4 committed."
+          },
+          {
+            "line": 118,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 5 committed."
+          },
+          {
+            "line": 122,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 6 committed."
+          },
+          {
+            "line": 126,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 7 committed."
+          },
+          {
+            "line": 130,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 8 committed."
+          },
+          {
+            "line": 134,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 9 committed."
+          },
+          {
+            "line": 138,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 10 committed."
+          },
+          {
+            "line": 142,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 11 committed."
+          },
+          {
+            "line": 146,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 12 committed."
+          },
+          {
+            "line": 150,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 13 committed."
+          },
+          {
+            "line": 154,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 14 committed."
+          },
+          {
+            "line": 158,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 15 committed."
+          },
+          {
+            "line": 162,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 16 committed."
+          },
+          {
+            "line": 166,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 17 committed."
+          },
+          {
+            "line": 170,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 18 committed."
+          },
+          {
+            "line": 171,
+            "text": "[R2 Prepared Scheduler] units=783 progress=674 blocked=0 yielded=0 optional=20 model_attempts=19 work_ms=57967 foreground_reads=2 foreground_offers=2 recent=4 recent_offers=4 slices=670 fast_slices=630 foreground_skips=0"
+          },
+          {
+            "line": 172,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=0 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 173,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=1 attempts=21 progress=21 blocked=0 yielded=0"
+          },
+          {
+            "line": 174,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=2 attempts=19 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 175,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=3 attempts=19 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 176,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=4 attempts=18 progress=18 blocked=0 yielded=0"
+          },
+          {
+            "line": 177,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=5 attempts=18 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 178,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=6 attempts=18 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 179,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=7 attempts=31 progress=18 blocked=0 yielded=0"
+          },
+          {
+            "line": 180,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=8 attempts=595 progress=595 blocked=0 yielded=0"
+          },
+          {
+            "line": 181,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=9 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 182,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=10 attempts=4 progress=4 blocked=0 yielded=0"
+          },
+          {
+            "line": 183,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=11 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 184,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=12 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 185,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=13 attempts=7 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 186,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=14 attempts=6 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 187,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=15 attempts=6 progress=6 blocked=0 yielded=0"
+          },
+          {
+            "line": 188,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=16 attempts=6 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 189,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=17 attempts=6 progress=3 blocked=0 yielded=0"
+          },
+          {
+            "line": 190,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=18 attempts=6 progress=6 blocked=0 yielded=0"
+          },
+          {
+            "line": 191,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=19 attempts=3 progress=3 blocked=0 yielded=0"
+          },
+          {
+            "line": 192,
+            "text": "[R2 Scheduler Optional] layout=four-file lane=formation visits=669 consumed=3 preparation_progress=1 model_attempts=2 accepted=2"
+          },
+          {
+            "line": 193,
+            "text": "[R2 Scheduler Formation Capacity] layout=four-file context_deferrals=0"
+          },
+          {
+            "line": 194,
+            "text": "[R2 Scheduler Optional] layout=four-file lane=reasoning visits=669 consumed=17 preparation_progress=0 model_attempts=17 accepted=17"
+          },
+          {
+            "line": 195,
+            "text": "[R2 Scheduler Probes] layout=four-file recent_idle=15 gap_idle=5 resume_empty=0 projection_idle=1515 reasoning_projection_idle=17 knowledge_fallback=3 extended_fallback=3 discovery_fallback=0"
+          }
+        ],
+        "matched": 51,
+        "total": 201
+      },
+      "phase-1.log": {
+        "first": [
+          {
+            "line": 1,
+            "text": "[R2 Life Log] Initialized: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 7,
+            "text": "[R2 DIARY] Database: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 8,
+            "text": "[R2 DIARY] Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 9,
+            "text": "[R2 DIARY] Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 14,
+            "text": "Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 15,
+            "text": "Memory DB: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 16,
+            "text": "Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 52,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          }
+        ],
+        "last": [
+          {
+            "line": 1,
+            "text": "[R2 Life Log] Initialized: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 7,
+            "text": "[R2 DIARY] Database: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 8,
+            "text": "[R2 DIARY] Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 9,
+            "text": "[R2 DIARY] Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 14,
+            "text": "Workspace: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace"
+          },
+          {
+            "line": 15,
+            "text": "Memory DB: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2/r2_memory.db"
+          },
+          {
+            "line": 16,
+            "text": "Diary: /home/runner/work/_temp/matched/run/deferred-review/four-file/workspace/R2_Diary"
+          },
+          {
+            "line": 52,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 77,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 102,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 131,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 156,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 181,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 206,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 231,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 256,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 281,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 312,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 339,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 365,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 391,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 417,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 443,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 469,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 499,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 525,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 551,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 577,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 603,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 629,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 655,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 685,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 711,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 737,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 763,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 789,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 815,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 841,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 871,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 937,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 19 committed."
+          },
+          {
+            "line": 1005,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 20 committed."
+          },
+          {
+            "line": 1009,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 21 committed."
+          },
+          {
+            "line": 1013,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 22 committed."
+          },
+          {
+            "line": 1017,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 23 committed."
+          },
+          {
+            "line": 1021,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 24 committed."
+          },
+          {
+            "line": 1025,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 25 committed."
+          },
+          {
+            "line": 1029,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 26 committed."
+          },
+          {
+            "line": 1033,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 27 committed."
+          },
+          {
+            "line": 1037,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 28 committed."
+          },
+          {
+            "line": 1041,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 29 committed."
+          },
+          {
+            "line": 1045,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 30 committed."
+          },
+          {
+            "line": 1049,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 31 committed."
+          },
+          {
+            "line": 1053,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 32 committed."
+          },
+          {
+            "line": 1057,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 33 committed."
+          },
+          {
+            "line": 1061,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 34 committed."
+          },
+          {
+            "line": 1065,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 35 committed."
+          },
+          {
+            "line": 1069,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 36 committed."
+          },
+          {
+            "line": 1073,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 37 committed."
+          },
+          {
+            "line": 1077,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 38 committed."
+          },
+          {
+            "line": 1081,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 39 committed."
+          },
+          {
+            "line": 1085,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 40 committed."
+          },
+          {
+            "line": 1089,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 41 committed."
+          },
+          {
+            "line": 1093,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 42 committed."
+          },
+          {
+            "line": 1097,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 43 committed."
+          },
+          {
+            "line": 1101,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 44 committed."
+          },
+          {
+            "line": 1105,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 45 committed."
+          },
+          {
+            "line": 1109,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 46 committed."
+          },
+          {
+            "line": 1113,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 47 committed."
+          },
+          {
+            "line": 1117,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 48 committed."
+          },
+          {
+            "line": 1121,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 49 committed."
+          },
+          {
+            "line": 1125,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 50 committed."
+          },
+          {
+            "line": 1129,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 51 committed."
+          },
+          {
+            "line": 1133,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 52 committed."
+          },
+          {
+            "line": 1137,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 53 committed."
+          },
+          {
+            "line": 1141,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 54 committed."
+          },
+          {
+            "line": 1145,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 55 committed."
+          },
+          {
+            "line": 1149,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 56 committed."
+          },
+          {
+            "line": 1153,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 57 committed."
+          },
+          {
+            "line": 1157,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 58 committed."
+          },
+          {
+            "line": 1161,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 59 committed."
+          },
+          {
+            "line": 1165,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 60 committed."
+          },
+          {
+            "line": 1169,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 61 committed."
+          },
+          {
+            "line": 1173,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 62 committed."
+          },
+          {
+            "line": 1177,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 63 committed."
+          },
+          {
+            "line": 1181,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 64 committed."
+          },
+          {
+            "line": 1185,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 65 committed."
+          },
+          {
+            "line": 1189,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 66 committed."
+          },
+          {
+            "line": 1196,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 67 committed."
+          }
+        ],
+        "matched": 88,
+        "total": 1202
+      }
+    },
+    "zip": "58b39dbfc016c8c03d7c5ea9b5efb73da0b191a5a51c26a416eac65138df5cee"
+  },
+  "full": {
+    "artifact": 18011299775,
+    "independent_counts": {
+      "ci_concept_reasoning": 80,
+      "ci_extended_assessment": 53,
+      "ci_extended_decision_v1": 0,
+      "ci_extended_deferred_v1": 0,
+      "ci_extended_delivery_source_v1": 0,
+      "ci_extended_result_v1": 0,
+      "ci_extended_synthesis": 27
+    },
+    "independent_projection": {
+      "ack_digest": "fdf306d6da7563a0dc7d6f0e2be5173bd2f2251d65c11092f721a8435b9700cf",
+      "acknowledged": 9395,
+      "applied": 9395,
+      "applied_digest": "fdf306d6da7563a0dc7d6f0e2be5173bd2f2251d65c11092f721a8435b9700cf",
+      "current_rows_verified": true,
+      "head": 9395
+    },
+    "inner": "5bf8932d21113df33331e3ef48a0ce4b780884a9ad9346dfee99fd652e5b481e",
+    "native_stopped_owners": {
+      "workspace/R2/r2_addictions.db": {},
+      "workspace/R2/r2_fridge.db": {},
+      "workspace/R2/r2_memory.db": {},
+      "workspace/R2/r2_reality.db": {},
+      "workspace/R2/r2_rewards.db": {},
+      "workspace/cognitive-prepared/episodic.db": {},
+      "workspace/cognitive-prepared/knowledge.db": {
+        "ci_extended_audit_epoch": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_delivery_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_delivery_proof_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_delivery_source_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_frame_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_manifest_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_result_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_stage_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_verify_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        }
+      },
+      "workspace/cognitive-queue.db": {},
+      "workspace/cognitive-workspace.db": {
+        "ci_extended_assessment": {
+          "original_integer_bounds": {},
+          "rows": 53
+        },
+        "ci_extended_audit_cursor": {
+          "original_integer_bounds": {
+            "identity_epoch": [
+              0,
+              0,
+              1
+            ],
+            "index_epoch": [
+              155,
+              155,
+              1
+            ],
+            "work_epoch": [
+              81,
+              81,
+              1
+            ]
+          },
+          "rows": 1
+        },
+        "ci_extended_audit_epoch": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_decision_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_deferral_seal_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_deferred_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_frame_v1": {
+          "original_integer_bounds": {
+            "position": [
+              1,
+              80,
+              80
+            ]
+          },
+          "rows": 80
+        },
+        "ci_extended_gap": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_gap_cursor_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_gap_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_manifest_v1": {
+          "original_integer_bounds": {
+            "position": [
+              80,
+              80,
+              1
+            ]
+          },
+          "rows": 1
+        },
+        "ci_extended_progress_cache_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_progress_rebuild_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_rank_cursor_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_retry_v1": {
+          "original_integer_bounds": {},
+          "rows": 0
+        },
+        "ci_extended_review_edge_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_root_cursor_v1": {
+          "original_integer_bounds": {
+            "epoch": [
+              53,
+              53,
+              1
+            ]
+          },
+          "rows": 1
+        },
+        "ci_extended_root_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_session": {
+          "original_integer_bounds": {
+            "epoch": [
+              213,
+              213,
+              1
+            ]
+          },
+          "rows": 1
+        },
+        "ci_extended_stage_epoch_v1": {
+          "original_integer_bounds": {},
+          "rows": 1
+        },
+        "ci_extended_synthesis": {
+          "original_integer_bounds": {},
+          "rows": 27
+        },
+        "ci_extended_verify_v1": {
+          "original_integer_bounds": {
+            "position": [
+              77,
+              77,
+              1
+            ]
+          },
+          "rows": 1
+        },
+        "selected_review_rows": {
+          "assessment": [
+            [
+              1,
+              2,
+              53,
+              1,
+              53,
+              2,
+              54
+            ]
+          ],
+          "defer": [],
+          "progress": [],
+          "rank": [
+            [
+              1,
+              53,
+              53
+            ]
+          ],
+          "retry": [],
+          "roots": [
+            [
+              1,
+              2,
+              53,
+              53,
+              53
+            ]
+          ],
+          "sessions": [
+            [
+              1,
+              2,
+              53
+            ]
+          ]
+        }
+      }
+    },
+    "original_scheduler_logs": {
+      "phase-0.log": {
+        "first": [
+          {
+            "line": 52,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 77,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 99,
+            "text": "[R2 Prepared Scheduler] units=9 progress=6 blocked=0 yielded=0 optional=1 model_attempts=1 work_ms=206 foreground_reads=2 foreground_offers=2 recent=1 recent_offers=1 slices=4 fast_slices=4 foreground_skips=0"
+          },
+          {
+            "line": 100,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=0 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 101,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=1 attempts=2 progress=2 blocked=0 yielded=0"
+          },
+          {
+            "line": 102,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=2 attempts=1 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 103,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=3 attempts=1 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 104,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=4 attempts=1 progress=1 blocked=0 yielded=0"
+          }
+        ],
+        "last": [
+          {
+            "line": 52,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=16 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 77,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 99,
+            "text": "[R2 Prepared Scheduler] units=9 progress=6 blocked=0 yielded=0 optional=1 model_attempts=1 work_ms=206 foreground_reads=2 foreground_offers=2 recent=1 recent_offers=1 slices=4 fast_slices=4 foreground_skips=0"
+          },
+          {
+            "line": 100,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=0 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 101,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=1 attempts=2 progress=2 blocked=0 yielded=0"
+          },
+          {
+            "line": 102,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=2 attempts=1 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 103,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=3 attempts=1 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 104,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=4 attempts=1 progress=1 blocked=0 yielded=0"
+          },
+          {
+            "line": 105,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=5 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 106,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=6 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 107,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=7 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 108,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=8 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 109,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=9 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 110,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=10 attempts=1 progress=1 blocked=0 yielded=0"
+          },
+          {
+            "line": 111,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=11 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 112,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=12 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 113,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=13 attempts=1 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 114,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=14 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 115,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=15 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 116,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=16 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 117,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=17 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 118,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=18 attempts=0 progress=0 blocked=0 yielded=0"
+          },
+          {
+            "line": 119,
+            "text": "[R2 Scheduler Lane] layout=four-file lane=19 attempts=2 progress=2 blocked=0 yielded=0"
+          },
+          {
+            "line": 120,
+            "text": "[R2 Scheduler Optional] layout=four-file lane=formation visits=4 consumed=1 preparation_progress=0 model_attempts=1 accepted=1"
+          },
+          {
+            "line": 121,
+            "text": "[R2 Scheduler Formation Capacity] layout=four-file context_deferrals=0"
+          },
+          {
+            "line": 122,
+            "text": "[R2 Scheduler Optional] layout=four-file lane=reasoning visits=3 consumed=0 preparation_progress=0 model_attempts=0 accepted=0"
+          },
+          {
+            "line": 123,
+            "text": "[R2 Scheduler Probes] layout=four-file recent_idle=0 gap_idle=1 resume_empty=0 projection_idle=10 reasoning_projection_idle=0 knowledge_fallback=0 extended_fallback=0 discovery_fallback=0"
+          }
+        ],
+        "matched": 27,
+        "total": 129
+      },
+      "phase-1.log": {
+        "first": [
+          {
+            "line": 52,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 77,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=13 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 106,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 131,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 156,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=14 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 181,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 206,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 231,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=15 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          }
+        ],
+        "last": [
+          {
+            "line": 365,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 391,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 417,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 447,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 473,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 499,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 525,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 551,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 577,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 603,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 629,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 659,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 685,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 711,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 737,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 763,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 789,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 815,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 841,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 871,
+            "text": "[R2 Cognitive] Foreground relation lookup cues=17 rc=0 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+          },
+          {
+            "line": 913,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 2 committed."
+          },
+          {
+            "line": 937,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 3 committed."
+          },
+          {
+            "line": 969,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 4 committed."
+          },
+          {
+            "line": 981,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 5 committed."
+          },
+          {
+            "line": 1005,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 6 committed."
+          },
+          {
+            "line": 1017,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 7 committed."
+          },
+          {
+            "line": 1029,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 8 committed."
+          },
+          {
+            "line": 1033,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 9 committed."
+          },
+          {
+            "line": 1037,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 10 committed."
+          },
+          {
+            "line": 1041,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 11 committed."
+          },
+          {
+            "line": 1045,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 12 committed."
+          },
+          {
+            "line": 1049,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 13 committed."
+          },
+          {
+            "line": 1053,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 14 committed."
+          },
+          {
+            "line": 1057,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 15 committed."
+          },
+          {
+            "line": 1061,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 16 committed."
+          },
+          {
+            "line": 1065,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 17 committed."
+          },
+          {
+            "line": 1069,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 18 committed."
+          },
+          {
+            "line": 1073,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 19 committed."
+          },
+          {
+            "line": 1077,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 20 committed."
+          },
+          {
+            "line": 1081,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 21 committed."
+          },
+          {
+            "line": 1085,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 22 committed."
+          },
+          {
+            "line": 1089,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 23 committed."
+          },
+          {
+            "line": 1093,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 24 committed."
+          },
+          {
+            "line": 1097,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 25 committed."
+          },
+          {
+            "line": 1101,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 26 committed."
+          },
+          {
+            "line": 1105,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 27 committed."
+          },
+          {
+            "line": 1109,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 28 committed."
+          },
+          {
+            "line": 1113,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 29 committed."
+          },
+          {
+            "line": 1117,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 30 committed."
+          },
+          {
+            "line": 1121,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 31 committed."
+          },
+          {
+            "line": 1125,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 32 committed."
+          },
+          {
+            "line": 1129,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 33 committed."
+          },
+          {
+            "line": 1133,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 34 committed."
+          },
+          {
+            "line": 1137,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 35 committed."
+          },
+          {
+            "line": 1141,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 36 committed."
+          },
+          {
+            "line": 1145,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 37 committed."
+          },
+          {
+            "line": 1149,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 38 committed."
+          },
+          {
+            "line": 1153,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 39 committed."
+          },
+          {
+            "line": 1157,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 40 committed."
+          },
+          {
+            "line": 1161,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 41 committed."
+          },
+          {
+            "line": 1165,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 42 committed."
+          },
+          {
+            "line": 1169,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 43 committed."
+          },
+          {
+            "line": 1173,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 44 committed."
+          },
+          {
+            "line": 1177,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 45 committed."
+          },
+          {
+            "line": 1181,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 46 committed."
+          },
+          {
+            "line": 1185,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 47 committed."
+          },
+          {
+            "line": 1189,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 48 committed."
+          },
+          {
+            "line": 1193,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 49 committed."
+          },
+          {
+            "line": 1197,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 50 committed."
+          },
+          {
+            "line": 1201,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 51 committed."
+          },
+          {
+            "line": 1205,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 52 committed."
+          },
+          {
+            "line": 1209,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 53 committed."
+          },
+          {
+            "line": 1213,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 54 committed."
+          },
+          {
+            "line": 1217,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 55 committed."
+          },
+          {
+            "line": 1221,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 56 committed."
+          },
+          {
+            "line": 1225,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 57 committed."
+          },
+          {
+            "line": 1229,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 58 committed."
+          },
+          {
+            "line": 1233,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 59 committed."
+          },
+          {
+            "line": 1237,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 60 committed."
+          },
+          {
+            "line": 1241,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 61 committed."
+          },
+          {
+            "line": 1245,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 62 committed."
+          },
+          {
+            "line": 1249,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 63 committed."
+          },
+          {
+            "line": 1253,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 64 committed."
+          },
+          {
+            "line": 1257,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 65 committed."
+          },
+          {
+            "line": 1261,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 66 committed."
+          },
+          {
+            "line": 1265,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 67 committed."
+          },
+          {
+            "line": 1269,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 68 committed."
+          },
+          {
+            "line": 1273,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 69 committed."
+          },
+          {
+            "line": 1277,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 70 committed."
+          },
+          {
+            "line": 1281,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 71 committed."
+          },
+          {
+            "line": 1285,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 72 committed."
+          },
+          {
+            "line": 1289,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 73 committed."
+          },
+          {
+            "line": 1293,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 74 committed."
+          },
+          {
+            "line": 1297,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 75 committed."
+          },
+          {
+            "line": 1301,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 76 committed."
+          },
+          {
+            "line": 1305,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 77 committed."
+          },
+          {
+            "line": 1309,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 78 committed."
+          },
+          {
+            "line": 1313,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 79 committed."
+          },
+          {
+            "line": 1317,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 80 committed."
+          },
+          {
+            "line": 1321,
+            "text": "[R2 Cognitive] Concept thread 1 checkpoint 81 committed."
+          }
+        ],
+        "matched": 112,
+        "total": 1324
+      }
+    },
+    "zip": "563b0c9a39670732a50dbb17f307e910715e74af78f7127cbd17203128d40104"
+  }
+}
