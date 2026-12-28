@@ -1,0 +1,76 @@
+name: Verify and retain exact G08 postdecision progress samples
+on:
+  push:
+    branches: [phase-g/evidence-g08-postdecision-owner-profile]
+    paths: [.github/workflows/r2-phase-g-postdecision-profile-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            docs/cognitive-integration/evidence/continuation-g08-latest-full-stopped-restart
+      - name: Recalculate retained milestone times from the exact sampled workspace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-postdecision-owner-profile
+          target=docs/cognitive-integration/evidence/continuation-g08-postdecision-owner-profile
+          mkdir -p "$target"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18025068219/zip" > "$target/postdecision-profile.zip"
+          printf '%s  %s\n' ad33ef19aebf284dca65303754ca0a98b857fd7d795aa7670bd338f4ec28c6e7 "$target/postdecision-profile.zip" | sha256sum --strict -c
+          python3 -B - "$target" <<'PY'
+          import hashlib
+          import io
+          import json
+          from pathlib import Path
+          import sys
+          import tarfile
+          import zipfile
+
+          target = Path(sys.argv[1])
+          with zipfile.ZipFile(target / "postdecision-profile.zip") as archive:
+              assert archive.testzip() is None and archive.namelist() == ["replay.tgz"]
+              raw = archive.read("replay.tgz")
+          with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+              rows = json.load(archive.extractfile("continuation/progress.json"))
+              endpoint = json.load(archive.extractfile("continuation/result.json"))
+              start = json.load(archive.extractfile("continuation/start.json"))
+          assert start["original_artifact"] == 18011299775 and start["native_rows"] == 4230 and start["sanitizer"]
+          assert rows and all(x["elapsed_seconds"] < y["elapsed_seconds"] for x,y in zip(rows,rows[1:]))
+          assert all(row["counts"] == [53, 27, 0] for row in rows)
+          assert endpoint["status"] == [2, 1, 53] and endpoint["native_unchanged"]
+          assert endpoint["matched_responses"] == {"assessment": 0, "synthesis": 0, "adoption": 1}
+          assert endpoint["initial_stage"]["verify"] == [[77, 0]] and endpoint["final_stage"]["verify"] == [[80, 1]]
+          checks = {
+              "pending_decision": lambda row: row["status"][0] == 1,
+              "knowledge_copy_first": lambda row: bool(row["knowledge"]["manifest"]),
+              "knowledge_copy_sealed": lambda row: row["knowledge"]["manifest"] == [[80, 1]],
+              "knowledge_verify_complete": lambda row: row["knowledge"]["verification"] == [[80, 1]],
+              "first_source_receipt": lambda row: row["status"][2] > 0,
+              "final_result_ack": lambda row: row["status"] == [2, 1, 53],
+          }
+          elapsed = {key: next(row["elapsed_seconds"] for row in rows if match(row)) for key, match in checks.items()}
+          assert elapsed == endpoint["first_observed_milestones_seconds"]
+          gaps = {f"{a}_to_{b}":elapsed[b]-elapsed[a] for a,b in (
+              ("pending_decision", "knowledge_copy_first"),
+              ("knowledge_copy_first", "knowledge_copy_sealed"),
+              ("knowledge_copy_sealed", "knowledge_verify_complete"),
+              ("knowledge_verify_complete", "final_result_ack"))}
+          report = {"original_artifact": 18011299775, "profile_artifact": 18025068219,
+                    "inner_sha256": hashlib.sha256(raw).hexdigest(), "samples": len(rows),
+                    "first_observed_seconds":elapsed, "elapsed_gaps_seconds": gaps,
+                    "scope": "Read-only sampled milestone times on the detached original stopped workspace."}
+          print(json.dumps(report, sort_keys=True))
+          (target / "verified-timing.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+          PY
+          git add --sparse -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain exact G08 postdecision owner timing and native replay'
+          git push origin "HEAD:$GITHUB_REF"
