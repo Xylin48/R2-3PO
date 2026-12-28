@@ -26,15 +26,9 @@ jobs:
           wanted_head=da316b2bef46be0f9da2962de240d2cba860b5b6
           api="repos/$GITHUB_REPOSITORY/actions"
           [[ "$(gh api "$api/runs/$run" --jq .head_sha)" == "$wanted_head" ]]
-          for attempt in {1..24}; do
-            gh api "$api/runs/$run/artifacts" > "$RUNNER_TEMP/g08-artifacts.json"
-            found=$(jq -c '.artifacts | map(select(.name == "exact-g08-detached-combined-guarded-read-writer" and (.expired | not))) | .[]' "$RUNNER_TEMP/g08-artifacts.json")
-            [[ -z "$found" ]] || break
-            sleep 15
-          done
-          [[ -n "$found" ]]
-          id=$(jq -er .id <<< "$found")
-          digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | sub("^sha256:"; "")' <<< "$found")
+          id=18089751418
+          digest=3cccb7e9981f498b71a022461e4d14d5510792a4b669310eb103d14ad09b8508
+          [[ "$(gh api "$api/artifacts/$id" --jq .digest)" == "sha256:$digest" ]]
           gh api "$api/artifacts/$id/zip" > "$evidence/combined-timing.zip"
           python3 -B tests/r2_g08_combined_guarded_read_writer_readback.py "$evidence/combined-timing.zip" "$digest" > "$evidence/combined-timing-readback.json"
           jq -ne --argjson id "$id" --arg sha "$digest" --arg source 46eae71a4760a7daeb4e247af809fb5140ec6532 '{artifact_id:$id, sha256:$sha, source:$source}' > "$evidence/combined-timing-identity.json"
