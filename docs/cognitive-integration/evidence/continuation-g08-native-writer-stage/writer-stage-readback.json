@@ -1,0 +1,82 @@
+{
+  "binaries": {
+    "candidate-1": "d778e964945d1d7ed86b06b4d8fb2bd8de4ff82801a23eaac938af5a3868b75e"
+  },
+  "events": [
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "first_to_fifth_offer_ns": {
+    "candidate-1": 79989213027
+  },
+  "operation": "detached native evidence observation profile",
+  "raw_sha256": "e59fe85ed04d85c592c026c3a290f3a7a53e9ab1dfd263dda784d46922058721",
+  "source_dispatch_ns": {
+    "candidate-1": 6511124497
+  },
+  "source_writer_stages": [
+    {
+      "authenticated": 25499362,
+      "bounded": 34,
+      "commit": 34593123,
+      "end": 2120669,
+      "local_only": 0,
+      "n": 34,
+      "next_cut": 25219720,
+      "previewed": 71336905,
+      "reserved": 972562,
+      "reusable": 34,
+      "staged": 117480983,
+      "trace_uncertain": 0,
+      "validated": 212079
+    },
+    {
+      "authenticated": 28773725,
+      "bounded": 34,
+      "commit": 33450555,
+      "end": 2206575,
+      "local_only": 0,
+      "n": 34,
+      "next_cut": 25978308,
+      "previewed": 77864203,
+      "reserved": 957880,
+      "reusable": 34,
+      "staged": 111067793,
+      "trace_uncertain": 0,
+      "validated": 212709
+    },
+    {
+      "authenticated": 25893840,
+      "bounded": 34,
+      "commit": 34469841,
+      "end": 2080348,
+      "local_only": 0,
+      "n": 34,
+      "next_cut": 30459470,
+      "previewed": 78079799,
+      "reserved": 955404,
+      "reusable": 34,
+      "staged": 115829361,
+      "trace_uncertain": 0,
+      "validated": 230626
+    },
+    {
+      "authenticated": 26717312,
+      "bounded": 34,
+      "commit": 35396601,
+      "end": 2295564,
+      "local_only": 0,
+      "n": 34,
+      "next_cut": 35376587,
+      "previewed": 74518798,
+      "reserved": 983542,
+      "reusable": 34,
+      "staged": 117111738,
+      "trace_uncertain": 0,
+      "validated": 217887
+    }
+  ]
+}
