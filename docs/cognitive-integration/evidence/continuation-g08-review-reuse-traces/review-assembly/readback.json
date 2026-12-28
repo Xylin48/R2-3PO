@@ -1,0 +1,26 @@
+{
+  "fixture_mode": "ordinary detached source snapshot",
+  "reference_review_header": "1229172761568ed7455caee4f43d94c6083c5a9f",
+  "candidate": {
+    "sha": "2cc06bbc5179b241864c60e529f7ee4ad0393d9c",
+    "blob": "fdf5c5b45b6dfef0a389c431deda1ca4b4d36f04",
+    "parent_sha": "b93feaec8388b5968313f0445c341b0082a188ec"
+  },
+  "observed_reviews_equal": 172,
+  "fixture_visits": 176,
+  "owner_sql_reads": [
+    23048,
+    11868
+  ],
+  "first_by_journal": {
+    "DELETE": [
+      134,
+      69
+    ],
+    "WAL": [
+      134,
+      69
+    ]
+  },
+  "pending_exact_leak_enabled_run": 52281017105
+}
