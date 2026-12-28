@@ -60,12 +60,11 @@ static inline R2CIPreparedReasonInputStatus r2_ci_prepared_reasoning_preflight(
     *out=(R2CIConceptContinuation){0};
     if(!quota || thread<=0 || version<=0 || !r2_ci_prepared_aux_connections(p))
         return R2_CI_PREPARED_REASON_INPUT_ERROR;
-    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
-    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return r2_ci_prepared_reason_input_status(cut);
     R2CIPreparedReasoningPreflight c={.p=p,.quota=quota,.thread=thread,.version=version};
-    int n=r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
+    int n=r2_ci_prepared_read_classified(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
         r2_ci_prepared_reasoning_preflight_read,&c);
     if(n==-2 || c.cleanup) return R2_CI_PREPARED_REASON_INPUT_RECOVERY_REQUIRED;
+    if(n==R2_CI_PREPARED_READ_PENDING) return R2_CI_PREPARED_REASON_INPUT_PENDING;
     if(n<0) return R2_CI_PREPARED_REASON_INPUT_ERROR;
     if(n!=1) return R2_CI_PREPARED_REASON_INPUT_RETRY;
     *out=c.continuation;return R2_CI_PREPARED_REASON_INPUT_READY;
