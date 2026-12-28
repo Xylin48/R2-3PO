@@ -279,9 +279,24 @@ static int r2_prepared_host_formation_tick(R2PreparedHostExperiment *h,uint64_t 
     int used=r2_prepared_host_formation_tick_impl(h,now);
     return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_FORMATION],used);
 }
+static uint64_t r2_g08_monotonic_ns(void)
+{
+    struct timespec t={0};
+    if(clock_gettime(CLOCK_MONOTONIC,&t)) return 0;
+    return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;
+}
+
 static int r2_prepared_host_reasoning_tick(R2PreparedHostExperiment *h,uint64_t now)
 {
+    const R2CIConceptSelection *selection=&h->scheduler.core.recurrent.selection;
+    const uint64_t begin=r2_g08_monotonic_ns();
+    const int64_t thread=selection->thread;
+    const int selected=selection->result,due=r2_prepared_host_model_due(h,now);
+    const uint64_t attempts=h->model_attempts;
     int used=r2_prepared_host_reasoning_tick_impl(h,now);
+    fprintf(stderr,"[G08 Reasoning Time] begin=%" PRIu64 " end=%" PRIu64
+        " thread=%" PRId64 " selected=%d due=%d used=%d attempted=%d\n",
+        begin,r2_g08_monotonic_ns(),thread,selected,due,used,h->model_attempts!=attempts);
     return r2_ci_optional_observe(&h->scheduler.observation.optional[R2_CI_OPTIONAL_REASONING],used);
 }
 
@@ -323,7 +338,7 @@ static void r2_prepared_host_cancel_source_burst_locked(R2PreparedHostExperiment
     h->source_burst_interrupted=0;
 }
 
-static unsigned r2_layout_host_tick(uint64_t now)
+static unsigned r2_layout_host_tick_profiled(uint64_t now)
 {
     R2PreparedHostExperiment *h=&prepared_host;
     if(!atomic_load(&cognitive_context_ready)) {
@@ -458,6 +473,15 @@ static unsigned r2_layout_host_tick(uint64_t now)
         reasoning->preparation_progress!=before_preparation,advanced,
         interrupted || r2_cognitive_scheduler_yield(NULL));
     h->fast_slices+=pause<R2_CI_IDLE_PAUSE_MS;
+    return pause;
+}
+
+static unsigned r2_layout_host_tick(uint64_t now)
+{
+    const uint64_t begin=r2_g08_monotonic_ns();
+    const unsigned pause=r2_layout_host_tick_profiled(now);
+    fprintf(stderr,"[G08 Host Tick Time] begin=%" PRIu64 " end=%" PRIu64 " pause_ms=%u\n",
+        begin,r2_g08_monotonic_ns(),pause);
     return pause;
 }
 
