@@ -1,0 +1,114 @@
+name: Read exact G08 stopped audit and manifest stages in every layout
+on:
+  push:
+    branches: [phase-g/evidence-g08-current-terminal-all-layouts]
+    paths: [.github/workflows/r2-phase-g-current-terminal-all-layouts.yml]
+permissions:
+  contents: read
+jobs:
+  stopped-stages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: a0026ba9dd5e34f567fc2b5af5ab551818f4bd44
+          sparse-checkout: |
+            docs/cognitive-integration/evidence/continuation-g08-current-review-matrices/raw
+          persist-credentials: false
+      - name: Authenticate original archive and read disposable SQLite copies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a0026ba9dd5e34f567fc2b5af5ab551818f4bd44
+          mkdir -p "$RUNNER_TEMP/terminal-stages"
+          python3 -B - "$RUNNER_TEMP/terminal-stages/stages.json" <<'PY'
+          import hashlib, io, json, sqlite3, sys, tarfile, tempfile, zipfile
+          from pathlib import Path
+          from contextlib import closing, ExitStack
+          root = Path("docs/cognitive-integration/evidence/continuation-g08-current-review-matrices/raw")
+          cases = {
+              "full": (18089263691, "f17421fedee292872ea2c801b16ad1fa68956f221b7c6b9032f349b509564744", "2857b20839ed90bf440887ec4ab979d84611ce69"),
+              "deferred": (18089848456, "2f1acfbec5573571c8c2e960585e0494d5a2adc6b785dad4afec460cbbd74a7d", "74421d40875e619d2bc7b9fe3fd69a2c94dddb9d"),
+          }
+          layouts = {
+              "one-file": ("cognitive-single/roles.db", "cognitive-single/roles.db", "r2w_", "r2i_"),
+              "three-file": ("cognitive-workspace.db", "cognitive-index.db", "", ""),
+              "four-file": ("cognitive-workspace.db", "cognitive-prepared/knowledge.db", "", ""),
+          }
+          def stages(db, prefix):
+              assert prefix in ("", "r2w_", "r2i_")
+              return {
+                  "manifest": db.execute(f"SELECT hex(id),position,seal IS NOT NULL FROM {prefix}ci_extended_manifest_v1 ORDER BY id").fetchall(),
+                  "verified": db.execute(f"SELECT hex(manifest),position,verified FROM {prefix}ci_extended_verify_v1 ORDER BY manifest").fetchall(),
+                  "frame_counts": db.execute(f"SELECT hex(manifest),kind,count(*),min(position),max(position) FROM {prefix}ci_extended_frame_v1 GROUP BY manifest,kind ORDER BY manifest,kind").fetchall(),
+              }
+          def scalar(db, sql, params=()):
+              rows = db.execute(sql, params).fetchall()
+              assert len(rows) <= 1
+              return rows[0][0] if rows else 0
+          result = {}
+          for scenario, (artifact, sha, source) in cases.items():
+              folder = root / f"original-{scenario}-review-san-independent-readback"
+              receipt = json.loads((folder / "original-matrix.json").read_text())
+              report = json.loads((folder / f"{artifact}-readback.json").read_text())
+              original = (folder / "raw" / f"{artifact}.zip").read_bytes()
+              assert len(original) == receipt["size"] and hashlib.sha256(original).hexdigest() == receipt["sha"] == sha
+              assert receipt["id"] == artifact and receipt["source"] == source
+              with zipfile.ZipFile(io.BytesIO(original)) as z:
+                  assert z.testzip() is None and z.namelist() == ["matched.tar.xz"]
+                  inner = z.read("matched.tar.xz")
+              assert hashlib.sha256(inner).hexdigest() == receipt["inner"] == report["inner"]
+              output = {"artifact": artifact, "source": source, "sha256": sha, "layouts": {}}
+              with tarfile.open(fileobj=io.BytesIO(inner)) as tar:
+                  assert tar.extractfile("revision").read().decode().strip() == source
+                  assert int(tar.extractfile("exit-status").read()) == report["exit"]
+                  names = tar.getnames()
+                  assert len(names) == len(set(names))
+                  for layout, (work_name, index_name, wp, ip) in layouts.items():
+                      with tempfile.TemporaryDirectory(prefix="g08-stopped-cut-") as area, ExitStack() as stack:
+                          prefix = f"matched/run/{scenario}-review/{layout}/workspace/"
+                          dbs = {}
+                          recovered = {}
+                          for role in dict.fromkeys((work_name, index_name)):
+                              base = prefix + role
+                              assert base in names
+                              members = [tar.getmember(base + ext) for ext in ("", "-wal", "-shm", "-journal") if base + ext in names]
+                              assert all(m.isfile() for m in members)
+                              tar.extractall(area, members=members, filter="data")
+                              db = stack.enter_context(closing(sqlite3.connect(Path(area) / base)))
+                              assert db.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+                              assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+                              db.execute("PRAGMA query_only=ON")
+                              db.execute("BEGIN")
+                              dbs[role] = db
+                              recovered[role] = [m.name.removeprefix(base) or "main" for m in members]
+                          work, index = dbs[work_name], dbs[index_name]
+                          counts = {
+                              table: scalar(work, f"SELECT count(*) FROM {table}")
+                              for table in ("ci_extended_assessment", "ci_extended_synthesis", "ci_extended_decision_v1")
+                          }
+                          for table, count in counts.items():
+                              assert count == report["layouts"][layout]["counts"][table]
+                          sessions = work.execute("SELECT thread,start_version,candidate,epoch,total,hex(seed) FROM ci_extended_session ORDER BY thread,start_version").fetchall()
+                          cursors = []
+                          for row in work.execute("SELECT thread,hex(seed),hex(synthesis),work_epoch,index_epoch,identity_epoch,work_schema,index_schema,catalog_after,visited,assessed,through_count,hex(progress) FROM ci_extended_audit_cursor ORDER BY thread"):
+                              thread = row[0]
+                              candidate_ids = {s[2] for s in sessions if s[0] == thread}
+                              actual_work = scalar(work, f"SELECT serial FROM {wp}ci_extended_audit_epoch WHERE scope=?", (thread,))
+                              actual_identity = scalar(index, f"SELECT serial FROM {ip}ci_extended_audit_epoch WHERE scope=0")
+                              actual_index = {str(c): scalar(index, f"SELECT serial FROM {ip}ci_extended_audit_epoch WHERE scope=?", (c,)) for c in sorted(candidate_ids)}
+                              cursors.append({"persisted": row, "actual_work_epoch": actual_work, "actual_index_epochs": actual_index, "actual_identity_epoch": actual_identity,
+                                              "actual_work_schema": scalar(work, "PRAGMA schema_version"), "actual_index_schema": scalar(index, "PRAGMA schema_version")})
+                          output["layouts"][layout] = {"counts": counts, "sessions": sessions, "audit_cursor_columns": ["thread","seed","synthesis","work_epoch","index_epoch","identity_epoch","work_schema","index_schema","catalog_after","visited","assessed","through_count","progress"],
+                                                       "audit_cursors": cursors, "workspace_stage": stages(work, wp), "knowledge_stage": stages(index, ip), "archived_members": recovered}
+              result[scenario] = output
+          Path(sys.argv[1]).write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+          print(json.dumps(result, sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-g08-stopped-stages-all-layouts
+          path: ${{ runner.temp }}/terminal-stages/
+          if-no-files-found: error
