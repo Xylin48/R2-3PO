@@ -1,6 +1,6 @@
 #ifndef R2_CI_PREPARED_READ_H
 #define R2_CI_PREPARED_READ_H
-#include "r2_ci_prepared_delivery.h"
+#include "r2_ci_prepared_open.h"
 
 /* Current-cut readers own a source writer reservation and a knowledge
  * read snapshot. The trusted callback may read only that snapshot; no
@@ -27,8 +27,11 @@ static inline int r2_ci_prepared_knowledge_read_bound(sqlite3 *db,const void *co
         sqlite3_total_changes64(cut->source)==cut->source_changes &&
         sqlite3_total_changes64(db)==cut->knowledge_changes;
 }
+enum { R2_CI_PREPARED_READ_PENDING=2 };
+
 static inline int r2_ci_prepared_read_current_mode(sqlite3 *source,sqlite3 *knowledge,
-    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeRead read,R2CIPreparedKnowledgeScopedRead scoped,void *context)
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeRead read,R2CIPreparedKnowledgeScopedRead scoped,
+    void *context,int classify_open)
 {
     if(!m || (!read==!scoped) || !r2_ci_prepared_delivery_connections(source,knowledge)) {
         r2_ci_prepared_cut_proof_clear(proof);return -1;
@@ -40,8 +43,16 @@ static inline int r2_ci_prepared_read_current_mode(sqlite3 *source,sqlite3 *know
     }
     R2CIPreparedCursor before={0};R2CIPreparedReadGuard guard={0};
     int source_guard=0,knowledge_guard=0,cleanup=0,status=-1;
-    if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
-        r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before) ||
+    if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    if(classify_open) {
+        R2CIPreparedOpenState open=r2_ci_prepared_open_state_owned_tx(source,knowledge,m,0,proof);
+        if(open==R2_CI_PREPARED_OPEN_PENDING || open==R2_CI_PREPARED_OPEN_REPLAY) {
+            status=R2_CI_PREPARED_READ_PENDING;
+            goto done;
+        }
+        if(open!=R2_CI_PREPARED_OPEN_CURRENT) goto done;
+    }
+    if(r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before) ||
         sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&guard)!=SQLITE_OK) goto done;
     source_guard=1;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_read_authorize,&guard)!=SQLITE_OK) goto done;
@@ -69,10 +80,16 @@ done:
 }
 static inline int r2_ci_prepared_read_current_proof(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeRead read,void *context)
-{return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,read,NULL,context);}
+{return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,read,NULL,context,0);}
 static inline int r2_ci_prepared_read_current_scoped(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeScopedRead read,void *context)
-{return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,NULL,read,context);}
+{return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,NULL,read,context,0);}
+/* Owners that need the restart state can classify and read under one
+ * reservation. Pending/replay returns without invoking the callback. */
+static inline int r2_ci_prepared_read_classified(sqlite3 *source,sqlite3 *knowledge,
+    const R2CIPreparedManifest *m,R2CIPreparedCutProof *proof,R2CIPreparedKnowledgeScopedRead read,void *context)
+{return r2_ci_prepared_read_current_mode(source,knowledge,m,proof,NULL,read,context,1);}
+
 static inline int r2_ci_prepared_read_current(sqlite3 *source,sqlite3 *knowledge,
     const R2CIPreparedManifest *m,R2CIPreparedKnowledgeRead read,void *context)
 {return r2_ci_prepared_read_current_proof(source,knowledge,m,NULL,read,context);}

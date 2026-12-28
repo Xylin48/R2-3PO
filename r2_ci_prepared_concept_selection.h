@@ -82,18 +82,26 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_begin(R2CIPrepa
     *out=(R2CIConceptSelection){0};
     if(!quota || thread<=0 || version<=0 || !r2_ci_prepared_aux_connections(p)) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CONCEPT_YIELDED;
-    R2CIPreparedConceptStatus status=r2_ci_prepared_concept_cut(p);
-    if(status!=R2_CI_PREPARED_CONCEPT_PROGRESS) return status;
     sqlite3 *source=p->episodic,*index=p->knowledge,*work=p->work;
-    if(sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL)!=SQLITE_OK) return R2_CI_PREPARED_CONCEPT_ERROR;
-    status=R2_CI_PREPARED_CONCEPT_ERROR;
+    int reserved=sqlite3_exec(source,"BEGIN IMMEDIATE;",NULL,NULL,NULL);
+    if(reserved!=SQLITE_OK) {
+        if(!r2_ci_prepared_reservation_blocked(source,index,reserved))
+            r2_ci_prepared_cut_proof_clear(&p->cut_proof);
+        return r2_ci_prepared_aux_connections(p)?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
+    }
+    R2CIPreparedConceptStatus status=R2_CI_PREPARED_CONCEPT_ERROR;
     R2CIPreparedCursor before={0},after={0};R2CIPreparedAuxBinding initial={0},checked={0};
     R2CIPreparedAuxIntegrityProof proof_next={0};
     R2CIPreparedExtendedBuildGuard kg={0},wg={.work=1};
     R2CIConceptSelection selected={0};R2CIPreparedReadGuard sg={0};int si=0,ki=0,wi=0,cleanup=0;
     int work_attempted=0,unchanged_cut=0;
-    if(r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
-        sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK ||
+    if(sqlite3_exec(index,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
+    R2CIPreparedOpenState open=r2_ci_prepared_open_state_owned_tx(source,index,&p->manifest,0,&p->cut_proof);
+    if(open==R2_CI_PREPARED_OPEN_PENDING || open==R2_CI_PREPARED_OPEN_REPLAY) {
+        status=R2_CI_PREPARED_CONCEPT_PENDING;
+        goto done;
+    }
+    if(open!=R2_CI_PREPARED_OPEN_CURRENT || r2_ci_prepared_aux_source_tx(source,&p->manifest) ||
         r2_ci_prepared_current_proof_tx(source,index,&p->manifest,&p->cut_proof,&before) ||
         r2_ci_prepared_workspace_reserve_current(p,&work_attempted,&unchanged_cut)!=SQLITE_OK ||
         r2_ci_prepared_workspace_write_begin_tx(p,quota,&initial)) goto done;
@@ -270,11 +278,10 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_check(R2CIPrepa
     if(out) *out=(R2CIConceptReview){0};
     if(!quota || !s || !r2_ci_prepared_concept_bound(p,&s->refresh) ||
         (finish && (!out || s->refresh.next!=s->refresh.sources.count))) return R2_CI_PREPARED_CONCEPT_ERROR;
-    R2CIPreparedConceptStatus cut=r2_ci_prepared_concept_cut(p);
-    if(cut!=R2_CI_PREPARED_CONCEPT_PROGRESS) return cut;
     R2CIPreparedSelectionCheck c={.p=p,.quota=quota,.selection=s,.status=R2_CI_PREPARED_CONCEPT_ERROR,.finish=finish};
-    int n=r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_selection_check_read,&c);
+    int n=r2_ci_prepared_read_classified(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_selection_check_read,&c);
     if(n==-2 || c.cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
+    if(n==R2_CI_PREPARED_READ_PENDING) return R2_CI_PREPARED_CONCEPT_PENDING;
     if(n<0) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(!n && finish) *out=c.review;
     return c.status;
