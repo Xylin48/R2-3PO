@@ -2,6 +2,24 @@
 
 2026-12-28 New York.
 
+## G08 exact 77-frame restart is proven and postdecision intervals are measured
+
+Exact detached full-review run 52234058517/job 161528207997 reopened the original full deadline workspace from artifact 18011299775 under its exact source `64adc3a056ea87445b81c02b06b4899c7a3501bf`. It advanced workspace verify position from 77/80 to 80/80, offered adoption once at 20.740653898 seconds after the observer began, and reached [2,1,53] after 75.211 sampled process seconds. Native rows 4230 unchanged, canonical projection head/ack/applied 10186, nine integrity/FK checks. Artifact 18025492543 outer SHA-256 `a87e47321f546edf2c60f1c2bec8abd3a4c95d098970ef7f391eb6316790123d`, inner `2502946780f6a095f355aebcfe952cb4b2582e580e6e0db746e3f2b4ae95cb16`. Independent 52234686276/job 161530201003 preserved the raw artifact and exact proof at `2ad3828cf57e4e654a4f7d6d637d35746ff7756b`. All 80 source/knowledge frames matched the original workspace bytes; the 53 result receipts independently matched native IDs 19–71, exact generation, revision and digest. Decision receipt 81, manifest `6b1f323d01dd54964e65cd012304878c86e65ba2ca28c81c481fed5ce7383c74`, seal `d51aaf63ece0463c516a46cd70df075ab96a9f8295738fef14046eddf9c08b57`, delivery epoch 53. This is detached restart evidence; original concurrent deadlines remain open.
+
+A separate read-only stage sample from the same exact stopped snapshot used the same source and original detached fixture, with additional durable knowledge-owner polling. Initial profiling run 52234913841 stopped at a shallow ancestral checkout check, before using any native fixture. Corrected wrapper `74935c8303db0c6c2927b4e4cb2da9c72cc87b89`, run 52235108863/job 161531532463, reached the same [2,1,53] terminal state, independent adoption at 29.174135394 seconds and native 4230 unchanged, canonical head 10177. Artifact 18025068219 outer SHA-256 `ad33ef19aebf284dca65303754ca0a98b857fd7d795aa7670bd338f4ec28c6e7`. Independent profile reader 52235736909/job 161533517482 retained the exact ZIP and recomputed 45 samples at `9fac977cf7e68e7520efe1ff797b1ba59225ccd7`, inner `f0935a27e6e8cde0341580c2a08e9d0dbcff570c319d1ffeb8a0080778ab8658`. First observed process milestones in seconds: pending 31.498, copy starts 33.509, sealed 63.683, verification complete and first receipt 91.849, final result/ACK 115.997. Interval 30.174 copy, 28.167 verification, 24.148 later delivery. These are elapsed stage windows, not SQLite transaction time. The two detached runs used separately assigned hosts and different observation scope; do not infer the reason for the different elapsed endpoints.
+
+Compared all earlier and newer strict build and actual archived executable SHA-256 digests. One-file, three-file and common executable bytes match across each full/deferred pair, while four-file prepared executables differ. The verified chronology nevertheless shows large deferred timing variation in the unchanged builds. Evidence `a3fbadb80a1c1a23d4470267e2dde2e7090188d7` on `phase-g/evidence-g08-earlier-reasoning-timing`. This narrows attribution but does not identify a particular hosting or scheduling cause.
+
+Both local exact scoped writer runs passed 176/176 reasoning fixture visits. All 170 matched save attempts kept the same outcomes, with 3242 to 3076 source reservations. That includes 162 successful saves and four commit-denial attempts each saving one reservation, plus two bad quotes and two stale refusals with unchanged reservation counts. Both sides passed 58/58 open/busy cases and 30/30 history. Raw logs retained at `d97dc59624d0c61f729ed04091661be8661fa785`. Hosted exact leak check 52234286001/job 161528925357 was still executing at 01:00 New York. Candidate `4e75c08f8cd2ceb7e6750c816a44880661d7dd07` remains isolated.
+
+Original combined full 52232942060 and deferred 52233193464 and strict reader 52233302008 were active at 01:00 New York. Read and retain the exact original terminal outputs before selecting a new native attempt. G08-A3/A4/A5 still open, original 40/42 individual, 36/42 matched, formal 9/11. No source promotion, real-model execution or acceptance threshold change.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-28 New York.
+
 ## December 28 G08 continuation — original cutoff, combined qualification, write isolation
 
 The previous original full 52197268357/job 161410551365 and deferred 52197269896/job 161410556087 both exited 1. Independent exact reader 52197376097/jobs 161410899326 and 161410899688 authenticated the native matrices, strict compilation artifacts and passive worker receipts. Raw and verified originals were preserved by job 161435973751 in `04906bfe1b4b61bb634bdf87d2998c3be21f2bcd`. Formal remains 9/11, scripted 40/42 and matched 36/42. G08-A3/A4/A5 remain open. Preserve earlier earned one/three-file cases and all failures.
