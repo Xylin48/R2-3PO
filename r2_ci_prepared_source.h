@@ -151,14 +151,15 @@ static inline int r2_ci_prepared_canonical_schema_exact_tx(sqlite3 *db)
         "CHECK((known=1 AND typeof(digest)='blob' AND length(digest)=32) OR (known<>1 AND digest IS NULL)),"
         "CHECK((status<>1 OR known=1) AND (status<>2 OR known=2)),PRIMARY KEY(generation,owner,native_id))"
     };
-    for(size_t i=0;i<3;i++) {
-        sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?;",-1,&st,NULL);
-        if(rc==SQLITE_OK) rc=sqlite3_bind_text(st,1,r2_ci_prepared_tables[i],-1,SQLITE_STATIC);
+    sqlite3_stmt *st=NULL;
+    int ok=sqlite3_prepare_v2(db,"SELECT sql FROM main.sqlite_schema WHERE type='table' AND name=?;",-1,&st,NULL)==SQLITE_OK;
+    for(size_t i=0;ok && i<sizeof(sql)/sizeof(sql[0]);i++) {
+        int rc=sqlite3_bind_text(st,1,r2_ci_prepared_tables[i],-1,SQLITE_STATIC);
         if(rc==SQLITE_OK) rc=sqlite3_step(st);
-        int ok=rc==SQLITE_ROW && r2_ci_prepared_text(st,0,sql[i]) && sqlite3_step(st)==SQLITE_DONE;
-        if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return 0;
+        ok=rc==SQLITE_ROW && r2_ci_prepared_text(st,0,sql[i]) && sqlite3_step(st)==SQLITE_DONE;
+        if(sqlite3_reset(st)!=SQLITE_OK) ok=0;
     }
-    return 1;
+    return sqlite3_finalize(st)==SQLITE_OK && ok;
 }
 static inline void r2_ci_prepared_source_witness_begin(R2CIPreparedSourceWriter *w)
 {
