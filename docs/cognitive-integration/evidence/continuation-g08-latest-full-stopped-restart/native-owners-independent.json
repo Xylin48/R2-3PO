@@ -1,0 +1,33 @@
+{
+  "leak": {
+    "native_rows": 4230,
+    "old_assessments_preserved": 53,
+    "assessment_count": 53,
+    "synthesis_count": 27,
+    "status": [
+      2,
+      1,
+      53
+    ],
+    "projection": {
+      "acknowledged": 10186,
+      "applied": 10186,
+      "head": 10186,
+      "ack_digest": "e174286f68c13d06ecda16d216de40e8f48d4ac0d0b11c6de231262dc98576f8",
+      "applied_digest": "e174286f68c13d06ecda16d216de40e8f48d4ac0d0b11c6de231262dc98576f8",
+      "current_rows_verified": true
+    },
+    "integrity_and_fk_count": 9,
+    "terminal_proof": {
+      "receipt": 81,
+      "manifest": "6b1f323d01dd54964e65cd012304878c86e65ba2ca28c81c481fed5ce7383c74",
+      "seal": "d51aaf63ece0463c516a46cd70df075ab96a9f8295738fef14046eddf9c08b57",
+      "sources": 53,
+      "delivery_epoch": 53,
+      "source_first": 19,
+      "source_last": 71
+    },
+    "frames_exact": 80,
+    "adoption_request_elapsed_ns": 20740653898
+  }
+}
