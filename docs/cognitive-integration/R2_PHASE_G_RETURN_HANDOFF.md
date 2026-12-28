@@ -2,6 +2,22 @@
 
 2026-12-27 New York.
 
+## Hosted G08 plan fixture verified. Original matrices and independent readers active
+
+The separate plan scope `6d79d21c56dee2978823cc03bc6535c7625e3286` reproduced 176/176 original reasoning visits per arm, 56/56 opening and 30/30 history per arm, and 172 matched inputs with reservations 3544 to 3200 under leak-enabled ASan and UBSan. Exact run 52200059673/job 161419553048, raw artifact 18013370273, ZIP SHA-256 `7044a5a0604ad96f902eb3f890c1d9b5438778cf649c0d381c25f88a836137a9`. Terminal log and artifact metadata agree. The optional detached local ASan/UBSan reasoning comparison also completed 176/176 on both ordinary source scopes with leak checks disabled due the workspace sandbox. The local source copies carry an older scheduler header, so use the hosted exact pinned sources for scheduler identity and qualification.
+
+The independently measured plan and discovery changes were combined on isolated source `d339c1ba55d5b15e751a91dde57f77f1f04838c2`, branch `phase-g/experiment-g08-reasoning-plan-and-discovery`. Its exact leak-enabled scheduler and native reasoning fixtures started in run 52201781030/job 161425017954, wrapper `d32cb89b7aff0decb1c5dac57432bc4c8b20bde2`. It does not replace either running original matrix. A local broad smoke attempt deliberately stopped at its header identity guard. The hosted workflow materializes the pinned repository archive.
+
+Original full 52197268357/job 161410551365 and deferred 52197269896/job 161410556087 were still running at 20:26 New York. Existing independent artifact reader 52197376097 is waiting. Added digest-bound chronological readback 52202074458/job 161425950398, wrapper `a3ebea29d91065eae2b185407e814618119577a0`, on `phase-g/evidence-g08-earlier-reasoning-timing`. It reads the exact original ZIP receipts from the existing independent reader jobs, compares all layouts and stages against the prior authenticated chronology at `b5130a47b77e14ffdd16d69280107fdc04d13a1d`, and emits duration deltas only for identical offer counts. The original controls were not changed. It reports passive pressure over whole observed worker windows. The parser passed the stopped-before-offers and corrupt-archive checks. Wait for terminal native evidence before claiming credit or choosing a fresh original attempt.
+
+G08-A3/A4/A5 remain open. Original scripted 40/42, matched 36/42, formal 9/11. Preserve the unchanged development book and exact historical evidence.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-27 New York.
+
 ## Additional G08 reasoning plan reservation and preserved exact original runs
 
 A separate plan-only source `6d79d21c56dee2978823cc03bc6535c7625e3286` on `phase-g/experiment-g08-reasoning-plan-one-cut`, based on the original full qualification source `64adc3a056ea87445b81c02b06b4899c7a3501bf`, changes only `r2_ci_prepared_reasoning_input.h`, blob `bc9913b24bc211c36da2a509618653e454792dba`. Both the pre-collection and post-collection plans classify readiness under their respective existing guarded source reservation. The native collection is still outside both guarded reads, final revalidation remains separate, and pending/replay publishes no input. Candidate excludes the separate discovery change.
