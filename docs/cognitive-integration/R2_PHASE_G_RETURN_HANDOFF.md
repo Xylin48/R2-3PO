@@ -2,6 +2,20 @@
 
 2026-12-27 New York.
 
+## Additional G08 reasoning plan reservation and preserved exact original runs
+
+A separate plan-only source `6d79d21c56dee2978823cc03bc6535c7625e3286` on `phase-g/experiment-g08-reasoning-plan-one-cut`, based on the original full qualification source `64adc3a056ea87445b81c02b06b4899c7a3501bf`, changes only `r2_ci_prepared_reasoning_input.h`, blob `bc9913b24bc211c36da2a509618653e454792dba`. Both the pre-collection and post-collection plans classify readiness under their respective existing guarded source reservation. The native collection is still outside both guarded reads, final revalidation remains separate, and pending/replay publishes no input. Candidate excludes the separate discovery change.
+
+Exact original detached reasoning fixture passed 176/176 on both sides. Compared all 172 input builds, with identical thread versions and source counts. Reservations 3544 control to 3200 candidate. Among those, 118 builds went from 25 to 23, and 54 from 11 to 9. Exact first pending, first replay and nonzero pending in DELETE and WAL returned unchanged pending results with empty plan output. Both extended prepared-open fixtures passed 56/56 and 30/30 history. Records and raw matched observations at `72b659127562db09b09ae3231c740fd01c2fa7c4`. Hosted leak-enabled verification started in run 52200059673/job 161419553048, wrapper `0311af718fb2bd5e9fec95d79992a44975970ae9`; authenticate its terminal artifact before claiming leak verification for this new scope.
+
+At 20:13 New York, original full 52197268357/job 161410551365 and deferred 52197269896/job 161410556087 were both in the pinned original runtime step. The independent reader 52197376097 continued waiting. The earlier lawfully staged G08 criteria and time bounds are unchanged. Read the original artifacts and the passive measurements, then decide on the separately tested discovery/plan candidates only if needed. No G08 or formal credit from these scope-specific measurements. Keep the permanent information book and existing evidence intact.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-27 New York.
+
 ## Exact G08 stopped-workspace probe verified
 
 Replacement run 52198390970/job 161414224775 on wrapper `2f1b07a374740ccc6a406f60829df4bebee79950` completed both stopped four-file workspace comparisons and the original reasoning fixture 176/176 under ASan, UBSan and leak detection. Exact output archive 18010084810, ZIP SHA-256 `287ed37d648b9985b1314e07d8182d75446999be36ec417b4f594588b9c4d65d`. Independently pinned original inputs were full archive 18003698225 and deferred 18004823054. Each trial verified the native snapshot (4230 rows), current projection (7173 full, 8722 deferred), logical workspace and per-database integrity/FK before counting. In both ABBA comparisons, each arm returned 112 READY and 16 RETRY per trial. Reservations 256 control to 128 candidate. Full probe means 1354.461 to 1235.600 ms (-8.78%). Deferred probe means 1401.272 to 1387.098 ms (-1.01%) with overlapping observations. These are stopped-workspace preflight probes. Use only exact original timed evidence for deadline and gate acceptance.
