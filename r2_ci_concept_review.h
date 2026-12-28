@@ -49,19 +49,24 @@ typedef struct {
     R2EvidenceOwner owner;
     R2CIRegistryOwner value;
     int result;
+    sqlite3_stmt *revision_read;
 } R2CIConceptReviewOwner;
 
 static inline int r2_ci_concept_hash_source_from_snapshot(sqlite3 *db,EVP_MD_CTX *ctx,
     const R2EvidenceKey *key,R2CIConceptReviewOwner *previous)
 {
     R2CIRevision r={0};R2CIRegistryOwner owner={0};
-    int found=r2_ci_revision_read_tx(db,key,&r),o;
+    int found,o;
+    found=previous?r2_ci_revision_read_again(previous->revision_read,key,&r):
+        r2_ci_revision_read_tx(db,key,&r);
     if(previous && previous->result>=0 && previous->owner==key->owner) {
         owner=previous->value;
         o=previous->result;
     } else {
         o=r2_ci_registry_read_tx(db,key->owner,&owner);
-        if(previous && o>=0) *previous=(R2CIConceptReviewOwner){.owner=key->owner,.value=owner,.result=o};
+        if(previous && o>=0) {
+            previous->owner=key->owner;previous->value=owner;previous->result=o;
+        }
     }
     if(found<0 || o<0) return 0;
     return r2_ci_concept_hash_bytes(ctx,key->generation.bytes,16) &&
@@ -100,7 +105,8 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();
     if(!ctx) return -1;
     const char domain[]="R2-CI-concept-review-v1";
-    int ok=EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
+    int ok=(!observed || r2_ci_revision_read_prepare(db,&owner.revision_read)==SQLITE_OK) &&
+        EVP_DigestInit_ex(ctx,EVP_sha256(),NULL)==1 &&
         r2_ci_concept_hash_bytes(ctx,domain,sizeof(domain)-1) &&
         r2_ci_concept_hash_bytes(ctx,v.target.bytes,16) &&
         r2_ci_concept_hash_bytes(ctx,v.journal.bytes,16) &&
@@ -261,7 +267,7 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
     unsigned int bytes=0;
     if(ok) ok=EVP_DigestFinal_ex(ctx,v.digest,&bytes)==1 && bytes==R2_CI_DIGEST_BYTES;
     EVP_MD_CTX_free(ctx);
-    if(!ok) return -1;
+    if(sqlite3_finalize(owner.revision_read)!=SQLITE_OK || !ok) return -1;
     *out=v;return 1;
 }
 static inline int r2_ci_concept_review_using_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out,

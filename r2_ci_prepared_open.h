@@ -95,15 +95,19 @@ static inline int r2_ci_prepared_aux_snapshot(sqlite3 *db,const R2CIPreparedMani
 }
 /* Authenticate the open state inside the caller's source reservation and
  * knowledge snapshot. A pending prefix permits recovery only. */
-static inline R2CIPreparedOpenState r2_ci_prepared_open_state_owned_tx(sqlite3 *source,sqlite3 *target,
-    const R2CIPreparedManifest *m,int full_history,R2CIPreparedCutProof *proof)
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state_owned_using_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,int full_history,R2CIPreparedCutProof *proof,int *authenticated_current)
 {
+    if(authenticated_current) *authenticated_current=0;
     R2CIPreparedOpenState state=R2_CI_PREPARED_OPEN_INVALID;
     R2CIPreparedCursor a={0},b={0};R2CIPreparedGroup g={0};int64_t head=0;
     R2CIPreparedCutProof sampled={0};
     int retained_pending=0;
     if(!full_history && r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,0,&a)) {
-        if(proof->fk_checked) {state=R2_CI_PREPARED_OPEN_CURRENT;goto done;}
+        if(proof->fk_checked) {
+            if(authenticated_current) *authenticated_current=1;
+            state=R2_CI_PREPARED_OPEN_CURRENT;goto done;
+        }
         /* An unchanged authenticated canonical cut may lack only FK
            evidence (for example, an earlier cold current-cut reader).
            Establish the missing invariant independently in these
@@ -111,7 +115,9 @@ static inline R2CIPreparedOpenState r2_ci_prepared_open_state_owned_tx(sqlite3 *
            A changed/unsupported witness still takes the full path. */
         if(!r2_ci_prepared_fk_clean(source) || !r2_ci_prepared_fk_clean(target)) goto done;
         if(r2_ci_prepared_cut_proof_hit_tx(source,target,m,proof,0,&a)) {
-            proof->fk_checked=1;state=R2_CI_PREPARED_OPEN_CURRENT;goto done;
+            proof->fk_checked=1;
+            if(authenticated_current) *authenticated_current=1;
+            state=R2_CI_PREPARED_OPEN_CURRENT;goto done;
         }
     }
     if(!full_history && r2_ci_prepared_cut_phase_hit_tx(source,target,m,proof,1)) {
@@ -177,6 +183,10 @@ done:
         r2_ci_prepared_cut_proof_clear(proof);
     return state;
 }
+static inline R2CIPreparedOpenState r2_ci_prepared_open_state_owned_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,int full_history,R2CIPreparedCutProof *proof)
+{return r2_ci_prepared_open_state_owned_using_tx(source,target,m,full_history,proof,NULL);}
+
 /* Validate the legal restart states without applying, repairing or ACKing
  * anything. In a pending prefix the final current-cut check is deferred
  * until all pending groups have been delivered. */

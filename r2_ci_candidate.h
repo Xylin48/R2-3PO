@@ -326,6 +326,8 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
     if (rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,v.history_through);
    int64_t roots[R2_CI_CANDIDATE_LIMIT]={0};unsigned masks[R2_CI_CANDIDATE_LIMIT]={0};size_t n=0;
     R2CICandidateReviewedRow rows[R2_CI_CANDIDATE_LIMIT]={0};
+    sqlite3_stmt *revision=NULL;
+    const int read_snapshot=sqlite3_txn_state(db,"main")==SQLITE_TXN_READ;
     if (rc==SQLITE_OK) while ((rc=sqlite3_step(st))==SQLITE_ROW) {
         if (v.records>=R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
         R2CIRevision a={.status=R2_CI_RESOLVED,.known=R2_CI_REV_PRESENT},b=a;
@@ -344,18 +346,28 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
         memcpy(a.digest,ad,32);memcpy(b.digest,bd,32);
         R2CICandidateReviewedRow *row=&rows[v.records++];
         *row=(R2CICandidateReviewedRow){.evidence=a.key,.root=rootid,.ev_revision=a.revision,.root_revision=b.revision};
-        R2CIRevision nowa={0},nowb={0};int x=r2_ci_revision_read_tx(db,&a.key,&nowa),y=r2_ci_revision_read_tx(db,&b.key,&nowb);
+        if(read_snapshot && !revision && r2_ci_revision_read_prepare(db,&revision)!=SQLITE_OK) {
+            rc=SQLITE_ERROR;break;
+        }
+        R2CIRevision nowa={0},nowb={0};
+        const int x=revision?r2_ci_revision_read_again(revision,&a.key,&nowa):r2_ci_revision_read_tx(db,&a.key,&nowa);
+        const int y=revision?r2_ci_revision_read_again(revision,&b.key,&nowb):r2_ci_revision_read_tx(db,&b.key,&nowb);
         if (x<0 || y<0) {rc=SQLITE_ERROR;break;}
         if (!x || !y || nowa.status!=R2_CI_RESOLVED || nowb.status!=R2_CI_RESOLVED) {row->status=3;continue;}
         if (!r2_ci_revision_matches(&a,&nowa) || !r2_ci_revision_matches(&b,&nowb)) {row->status=2;continue;}
-        if (registry && (r2_ci_registry_dependency_tx(db,&nowa)!=R2_CI_RESOLVED || r2_ci_registry_dependency_tx(db,&nowb)!=R2_CI_RESOLVED)) {row->status=3;continue;}
+        /* Both exact revision rows were read from this same guarded
+         * read snapshot. Still authenticate each dependency's owner. */
+        if(registry && (r2_ci_registry_dependency_read_tx(db,&nowa,NULL,read_snapshot?&nowa:NULL)!=R2_CI_RESOLVED ||
+            r2_ci_registry_dependency_read_tx(db,&nowb,NULL,read_snapshot?&nowb:NULL)!=R2_CI_RESOLVED)) {
+            row->status=3;continue;
+        }
         row->status=1;
         size_t i=0;while(i<n && roots[i]!=rootid)i++;
         if(i==n) roots[n++]=rootid;
         masks[i]|=polarity==1?1u:2u;
     }
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;
-    if (!ok) return -1;
+    if(sqlite3_finalize(revision)!=SQLITE_OK || !ok) return -1;
     for(size_t i=0;i<v.records;i++) {
         /* Keep the legacy observed-only API's original stale counts. */
         if(registry && r2_ci_candidate_historical(&rows[i],rows,v.records)) v.historical++;

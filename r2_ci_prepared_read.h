@@ -43,16 +43,23 @@ static inline int r2_ci_prepared_read_current_mode(sqlite3 *source,sqlite3 *know
     }
     R2CIPreparedCursor before={0};R2CIPreparedReadGuard guard={0};
     int source_guard=0,knowledge_guard=0,cleanup=0,status=-1;
+    int authenticated_current=0;
     if(sqlite3_exec(knowledge,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) goto done;
     if(classify_open) {
-        R2CIPreparedOpenState open=r2_ci_prepared_open_state_owned_tx(source,knowledge,m,0,proof);
+        R2CIPreparedOpenState open=r2_ci_prepared_open_state_owned_using_tx(source,knowledge,m,0,proof,&authenticated_current);
         if(open==R2_CI_PREPARED_OPEN_PENDING || open==R2_CI_PREPARED_OPEN_REPLAY) {
             status=R2_CI_PREPARED_READ_PENDING;
             goto done;
         }
         if(open!=R2_CI_PREPARED_OPEN_CURRENT) goto done;
     }
-    if(r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before) ||
+    /* A matching current proof was already checked within these same
+     * snapshots during classification. A cold classification still
+     * takes the original current-proof path before invoking the reader. */
+#ifdef R2_TEST_PREPARED_LAYOUT
+    if(r2_ci_foreground_cut_witness) authenticated_current=0;
+#endif
+    if((!authenticated_current && r2_ci_prepared_current_proof_tx(source,knowledge,m,proof,&before)) ||
         sqlite3_set_authorizer(source,r2_ci_prepared_read_authorize,&guard)!=SQLITE_OK) goto done;
     source_guard=1;
     if(sqlite3_set_authorizer(knowledge,r2_ci_prepared_read_authorize,&guard)!=SQLITE_OK) goto done;
