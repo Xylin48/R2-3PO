@@ -1,0 +1,78 @@
+name: Verify scoped G08 reasoning workspace saves across one source reservation
+on:
+  push:
+    branches: [phase-g/verify-g08-scoped-reason-save-one-cut]
+    paths: [.github/workflows/r2-phase-g-scoped-reason-save-verification.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 3
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install original native fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Check original saves, refusals and restart boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g08-save"
+          mkdir -p "$out/control" "$out/candidate" "$out/retained"
+          for pair in 'control=d339c1ba55d5b15e751a91dde57f77f1f04838c2' 'candidate=4e75c08f8cd2ceb7e6750c816a44880661d7dd07'; do
+            arm="${pair%%=*}"
+            rev="${pair#*=}"
+            test "$(git rev-parse "$rev^{commit}")" = "$rev"
+            git archive "$rev" '*.h' tests tools | tar -x -C "$out/$arm"
+          done
+          test "$(git hash-object "$out/control/r2_ci_prepared_reasoning_work.h")" = 36321da8b3a4a08293cfc7e340ddee598e7d2d61
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_reasoning_work.h")" = 421e084c959f45ae306b5999581f4a6562934022
+          test "$(git hash-object "$out/candidate/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          cc -std=c11 -O1 -Wall -Wextra -Werror -I"$out/control" "$out/control/tests/cognitive_extended_semantic_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$out/seed"
+          flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          for arm in control candidate; do
+            snap="$out/$arm"
+            cc "${flags[@]}" -I"$snap" tests/r2_g08_verify_reason_save_trace.c -lsqlite3 -lcrypto -ljson-c -o "$out/trace-$arm"
+            cc "${flags[@]}" -I"$snap" tests/r2_g08_verify_reason_save_boundaries.c -lsqlite3 -lcrypto -ljson-c -o "$out/boundaries-$arm"
+            PYTHONPATH="$snap/tests" python3 -B tests/r2_g08_verify_reason_save_boundaries.py "$out/boundaries-$arm" | tee "$out/retained/$arm-boundaries.log"
+            R2_SAVE_TRACE="$out/retained/$arm.tsv" python3 -B "$snap/tests/r2_cognitive_prepared_reasoning_runtime.py" "$out/trace-$arm" --seed-builder "$out/seed" | tee "$out/retained/$arm-reasoning.log"
+          done
+          diff -u "$out/retained/control-boundaries.log" "$out/retained/candidate-boundaries.log"
+          diff -u "$out/retained/control-reasoning.log" "$out/retained/candidate-reasoning.log"
+          python3 - "$out/retained" <<'PY' | tee "$out/retained/comparison.log"
+          import sys
+          from collections import Counter
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          def load(arm):
+              return [(mode, int(status), int(count)) for mode, status, count in
+                      (line.split() for line in (root / f"{arm}.tsv").read_text().splitlines())]
+
+          control, candidate = load("control"), load("candidate")
+          assert len(control) == len(candidate) and control
+          counts = Counter()
+          for (mode, old_status, old_count), (new_mode, new_status, new_count) in zip(control, candidate):
+              assert (mode, old_status) == (new_mode, new_status)
+              assert old_count - new_count == int(mode in ("normal", "deny"))
+              counts[mode] += 1
+          assert counts.keys() == {"normal", "deny", "bad-quote", "stale"}
+          print(f"{len(control)} matched saves; reservations {sum(x[2] for x in control)} -> {sum(x[2] for x in candidate)}; {dict(counts)}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-scoped-reason-save-leak
+          path: ${{ runner.temp }}/g08-save/retained/
+          if-no-files-found: error
