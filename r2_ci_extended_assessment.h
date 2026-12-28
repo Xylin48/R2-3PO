@@ -429,8 +429,9 @@ static inline int r2_ci_extended_attention_mode(sqlite3 *work,sqlite3 *index,int
 /* The shared-file selection owner supplies an already validated
  * transaction. Read the ledger and canonical catalog in one snapshot;
  * a cold aggregate rebuild may write only within that owned unit. */
-static inline int r2_ci_extended_attention_owned_tx(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
-    const R2CIConceptReview *review,int publish_cache,R2CIIndexBinding layout,const void *expected,
+static inline int r2_ci_extended_attention_using_tx(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,int publish_cache,int review_observed_here,
+    R2CIIndexBinding layout,const void *expected,
     R2CIExtendedAttention *out)
 {
     if(!out) return -1;
@@ -443,7 +444,14 @@ static inline int r2_ci_extended_attention_owned_tx(sqlite3 *work,sqlite3 *index
         thread,version,review,&a.progress);
     if(n!=1) return n;
     R2CIInventoryState current={0};
-    n=r2_ci_inventory_observed_tx(index,review->candidate,&current);
+    /* A complete inventory from the review assembled in this same
+     * read snapshot is the catalog observation. Any writable layout or
+     * caller with an earlier review must read the catalog again. */
+    if(review_observed_here && !publish_cache && sqlite3_txn_state(index,"main")==SQLITE_TXN_READ) {
+        current=review->inventory;
+    } else {
+        n=r2_ci_inventory_observed_tx(index,review->candidate,&current);
+    }
     /* The extended plan already exists. An invalidated catalog is a
        retry, not permission to silently fall back to a nonextended plan. */
     if(n==0 || (n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)))
@@ -456,6 +464,11 @@ static inline int r2_ci_extended_attention_owned_tx(sqlite3 *work,sqlite3 *index
     if(n==1) *out=a;
     return n;
 }
+
+static inline int r2_ci_extended_attention_owned_tx(sqlite3 *work,sqlite3 *index,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,int publish_cache,R2CIIndexBinding layout,const void *expected,
+    R2CIExtendedAttention *out)
+{return r2_ci_extended_attention_using_tx(work,index,thread,version,review,publish_cache,0,layout,expected,out);}
 
 static inline int r2_ci_extended_attention_shared_tx(sqlite3 *db,int64_t thread,int64_t version,
     const R2CIConceptReview *review,int publish_cache,R2CIIndexBinding layout,const void *expected,
