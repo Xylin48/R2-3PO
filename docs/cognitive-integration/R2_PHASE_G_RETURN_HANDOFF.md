@@ -2,6 +2,20 @@
 
 2026-12-28 New York.
 
+## Current G08 paired writer and forthcoming original artifact comparison
+
+Hosted exact leak-enabled ASan/UBSan verification 52234286001/job 161528925357 completed the isolated scoped writer `4e75c08f8cd2ceb7e6750c816a44880661d7dd07` against exact combined control `d339c1ba55d5b15e751a91dde57f77f1f04838c2`. Both ran 176/176 original reasoning visits, 58/58 original plus blocked/pending open cases and 30/30 history. Across all 170 matched saves, reservations 3242 to 3076, exact successful, commit-denial, malformed quote and stale results. Artifact 18026007106 ZIP SHA-256 `ab1257b056917c2961a6e160a8b9dd5cbfcfb097cb7a7b24bbee0da10073ef0c`. Exact terminal receipt and tested optional per-thread worker sampler and analyzer retained at `d4805f4ac602e07c45d92f1716f614f273c3ee65`. Its labeled synthetic process check observed all three threads with 36 matched consecutive intervals. Neither current original experiment uses the new sampler or scoped writer.
+
+Both original timed matrices with combined plan/discovery 52232942060/job 161524692683 and 52233193464/job 161525477445 remained in their pinned native work at 01:07 New York. Independent original reader 52233302008/jobs 161525829529 and 161525830774 continues waiting. New digest-bound follow-up reader 52236756289 on wrapper `48c86f2c04065c2be7f1738ab286de09532cdc73`, branch `phase-g/evidence-g08-plan-discovery-timing`, waits for the same independent artifacts. It compares latest all-layout offer timing and preserved executable digests against the authenticated earlier chronology, and extracts actual stopped workspace/knowledge manifest and verification cursors from copied private databases. The terminal cursor reader passed a sealed-80/verified-77 synthetic fixture with an empty knowledge stage. It may corroborate timings and identify the stopped owner; require original native acceptance evidence separately.
+
+Preserve formal 9/11, current original scripted 40/42, matched 36/42 until artifacts earn new credit. G08-A3/A4/A5 remain open; paired real-model review is separate. Reconcile the active originals before selecting any additional matrix. No production source promotion, no change to original acceptance controls, and exact permanent book stays `26bf4de198326f798e39031d491e1e9ea0bde857`.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-28 New York.
+
 ## G08 exact 77-frame restart is proven and postdecision intervals are measured
 
 Exact detached full-review run 52234058517/job 161528207997 reopened the original full deadline workspace from artifact 18011299775 under its exact source `64adc3a056ea87445b81c02b06b4899c7a3501bf`. It advanced workspace verify position from 77/80 to 80/80, offered adoption once at 20.740653898 seconds after the observer began, and reached [2,1,53] after 75.211 sampled process seconds. Native rows 4230 unchanged, canonical projection head/ack/applied 10186, nine integrity/FK checks. Artifact 18025492543 outer SHA-256 `a87e47321f546edf2c60f1c2bec8abd3a4c95d098970ef7f391eb6316790123d`, inner `2502946780f6a095f355aebcfe952cb4b2582e580e6e0db746e3f2b4ae95cb16`. Independent 52234686276/job 161530201003 preserved the raw artifact and exact proof at `2ad3828cf57e4e654a4f7d6d637d35746ff7756b`. All 80 source/knowledge frames matched the original workspace bytes; the 53 result receipts independently matched native IDs 19–71, exact generation, revision and digest. Decision receipt 81, manifest `6b1f323d01dd54964e65cd012304878c86e65ba2ca28c81c481fed5ce7383c74`, seal `d51aaf63ece0463c516a46cd70df075ab96a9f8295738fef14046eddf9c08b57`, delivery epoch 53. This is detached restart evidence; original concurrent deadlines remain open.
