@@ -125,6 +125,19 @@ static inline int r2_ci_revision_read_statement(sqlite3_stmt *st,const R2Evidenc
     return found;
 }
 
+/* The statement belongs to the caller's current snapshot and is
+ * re-bound for every exact key. No result is retained between visits. */
+static inline int r2_ci_revision_read_again(sqlite3_stmt *st,const R2EvidenceKey *key,R2CIRevision *out)
+{
+    const int found=r2_ci_revision_read_statement(st,key,out);
+    const int reset=sqlite3_reset(st),clear=sqlite3_clear_bindings(st);
+    if(reset!=SQLITE_OK || clear!=SQLITE_OK) {
+        *out=(R2CIRevision){0};
+        return -1;
+    }
+    return found;
+}
+
 static inline int r2_ci_revision_read_tx(sqlite3 *db,const R2EvidenceKey *key,R2CIRevision *out)
 {
     *out=(R2CIRevision){0};

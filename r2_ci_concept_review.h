@@ -57,14 +57,8 @@ static inline int r2_ci_concept_hash_source_from_snapshot(sqlite3 *db,EVP_MD_CTX
 {
     R2CIRevision r={0};R2CIRegistryOwner owner={0};
     int found,o;
-    if(previous) {
-        found=r2_ci_revision_read_statement(previous->revision_read,key,&r);
-        const int reset=sqlite3_reset(previous->revision_read);
-        const int clear=sqlite3_clear_bindings(previous->revision_read);
-        if(reset!=SQLITE_OK || clear!=SQLITE_OK) return 0;
-    } else {
-        found=r2_ci_revision_read_tx(db,key,&r);
-    }
+    found=previous?r2_ci_revision_read_again(previous->revision_read,key,&r):
+        r2_ci_revision_read_tx(db,key,&r);
     if(previous && previous->result>=0 && previous->owner==key->owner) {
         owner=previous->value;
         o=previous->result;
