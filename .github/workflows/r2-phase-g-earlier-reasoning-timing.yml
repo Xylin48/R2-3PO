@@ -71,6 +71,6 @@ jobs:
           mkdir -p "$target"
           python3 -B tests/r2_g08_reasoning_qualification_timing.py "$original" "$work" "$target/review-offers.json"
           jq -c 'map_values({source,original_artifact,original_exit,same_stage_time_deltas})' "$target/review-offers.json"
-          git add -f -- "$target/review-offers.json"
+          git add --sparse -f -- "$target/review-offers.json"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain independent G08 qualification timeline differences'
           git push origin "HEAD:$GITHUB_REF"
