@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/g08-opportunity"
           mkdir -p "$out/candidate"
-          test "$(git rev-parse HEAD^)" = 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d
+          test "$(git rev-parse HEAD^^)" = 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d
           git archive 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d '*.h' '*.c' holidays tests tools | tar -x -C "$out/candidate"
           git show de94ae31c839066c1f63f3c50cbd9957f0dacd97:tests/r2_ci_prepared_host_experiment.h > "$out/host-profile.h"
           test "$(git hash-object "$out/host-profile.h")" = 2f2be3cc5d39783295564f0a174aa598da727c74

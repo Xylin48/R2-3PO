@@ -32,7 +32,7 @@ for anchor, stage in (
     ("    R2CIPreparedGroup group=", "read"),
     ("    status=R2_CI_PREPARED_EVIDENCE_RECOVERY_REQUIRED;\n    R2CIPreparedDeliveryResult publication=", "written"),
 ):
-    body = replace_once(body, anchor, f"    const uint64_t {stage}=r2_g08_native_stage_clock();\n" + anchor)
+    body = replace_once(body, anchor, f"    const uint64_t {stage}_at=r2_g08_native_stage_clock();\n" + anchor)
 old = """    if((publication!=R2_CI_PREPARED_DELIVERY_APPLIED && publication!=R2_CI_PREPARED_DELIVERY_REPLAY) ||
         !r2_ci_prepared_group_equal(&group,&projected) ||
         r2_ci_prepared_ack_next_proof(source,target,m,proof,&acked)!=R2_CI_PREPARED_DELIVERY_ACKED ||
@@ -48,7 +48,7 @@ new = r"""    if((publication!=R2_CI_PREPARED_DELIVERY_APPLIED && publication!=R
     fprintf(stderr,"[G08 Evidence Stage] begin=%" PRIu64 " opened=%" PRIu64 " registry=%" PRIu64
         " read=%" PRIu64 " written=%" PRIu64 " projected=%" PRIu64 " acked=%" PRIu64
         " confirmed=%" PRIu64 " owner=%d native_id=%" PRId64 "\n",
-        begin,opened,registry,read,written,projected_at,acked_at,confirmed_at,(int)key->owner,key->id);"""
+        begin_at,opened_at,registry_at,read_at,written_at,projected_at,acked_at,confirmed_at,(int)key->owner,key->id);"""
 body = replace_once(body, old, new)
 name.write_text(text[:start] + clock + body + text[end:])
 
