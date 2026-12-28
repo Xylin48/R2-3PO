@@ -1,0 +1,110 @@
+name: Independently read exact G08 matched deferred replays
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-review-reuse-matched]
+    paths: [.github/workflows/r2-phase-g-read-deferred-review-reuse-matched.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            tests
+            tools
+      - name: Verify original native source, replays and model transport
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 7d0e62ccdf79d28068b3c18565f71d25ba2207ee
+          test "$GITHUB_REF" = refs/heads/phase-g/evidence-g08-deferred-review-reuse-matched
+          dest="$PWD/docs/cognitive-integration/evidence/continuation-g08-deferred-review-reuse-matched"
+          mkdir -p "$dest"
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18033033356/zip" > original.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18044733113/zip" > "$dest/matched.zip"
+          printf '%s  %s\n' ac7173652269176c9d81a360c6e7695ee547d5e3e8d3ef9411689da178293c26 original.zip \
+             6925ec3819957b13fbd70179c8424f07330e40df07c7663a7469568080f241b5 "$dest/matched.zip" | sha256sum --strict -c
+          python3 -B - "$dest" <<'PY'
+          from contextlib import closing
+          import hashlib
+          import io
+          import json
+          from pathlib import Path
+          import sqlite3
+          import statistics
+          import sys
+          import tarfile
+          import zipfile
+
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_host_review import verified_choices
+          from r2_cognitive_layout_fixture import projection_receipt
+          from r2_cognitive_mixed_extended import semantic_path
+
+          dest = Path(sys.argv[1])
+          def untar(path, name):
+              with zipfile.ZipFile(path) as z:
+                  assert z.testzip() is None and z.namelist() == [name]
+                  return tarfile.open(fileobj=io.BytesIO(z.read(name)))
+          root = Path.cwd()
+          member = "matched/run/deferred-review/four-file/workspace"
+          with untar(root/"original.zip", "matched.tar.xz") as source:
+              assert source.extractfile("revision").read().strip() == b"7d0e62ccdf79d28068b3c18565f71d25ba2207ee"
+              assert source.extractfile("exit-status").read().strip() == b"1"
+              base = json.load(source.extractfile("matched/run/common-6/common.json"))["bootstrap"]["native_base"]
+              entries = [item for item in source.getmembers() if item.name.startswith(member + "/")]
+              assert entries
+              source.extractall(root/"original", members=entries, filter="data")
+          original = root/"original"/member
+          for journal in original.rglob("*.db-journal"):
+              with closing(sqlite3.connect(journal.with_name(journal.name[:-8]))) as db:
+                  assert db.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+          native = native_snapshot(original)
+          projection = projection_receipt(original, require_current=True, verify_current_rows=True)
+          assert len(native[0]) == 4230 and projection["head"] == 9081
+          with untar(dest/"matched.zip", "g08-reuse-matched.tar.xz") as replay:
+              replay.extractall(root/"matched", filter="data")
+          report = {}
+          replay_root = root/"matched/trials"
+          expected = json.loads((replay_root/"comparison.json").read_text())
+          for arm in ("1-control", "2-reuse", "3-reuse", "4-control"):
+              trial = replay_root/arm
+              workspace = trial/"workspace"
+              receipt = json.loads((trial/"result.json").read_text())
+              assert receipt == expected[arm] and receipt["initial_projection"] == projection
+              assert native_snapshot(workspace) == native
+              assert receipt["binary_sha256"] == hashlib.sha256((trial/"r2-offline-conversation").read_bytes()).hexdigest()
+              with closing(sqlite3.connect(semantic_path(workspace, "workspace", "four-file").as_uri()+"?mode=ro", uri=True)) as db:
+                  rows = db.execute("SELECT count(*) FROM ci_extended_assessment GROUP BY start_version ORDER BY start_version").fetchall()
+                  assert rows == [(52,), (43,)]
+                  assert db.execute("SELECT count(*) FROM ci_extended_deferred_v1").fetchall() == [(1,)]
+              with closing(sqlite3.connect(semantic_path(workspace, "knowledge", "four-file").as_uri()+"?mode=ro", uri=True)) as db:
+                  ((candidate,),) = db.execute("SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL").fetchall()
+              trace = json.loads((trial/"model-transcript.json").read_text())
+              observed = [(stage["next_native_event"], record["request_elapsed_ns"])
+                          for record, _, stage, answer in verified_choices(trace["records"], candidate, base, defer=True)
+                          if "extended_review" in answer and stage["review_pass"] == 2]
+              assert [event for event, _ in observed] == [57,58,59,60,61] == receipt["events"]
+              assert [stamp for _, stamp in observed] == receipt["request_elapsed_ns"]
+              report[arm] = observed[-1][1] - observed[0][1]
+              assert report[arm] == receipt["offer_span_ns"]
+          payload = {"scope": "Matched native stopped-cut replay without concurrent foreground writes.",
+                     "original_archive":18033033356, "replay_archive":18044733113, "native_rows":4230,
+                     "initial_projection": projection, "events":[57,58,59,60,61],"offer_span_ns":report,
+                     "average_control_ns":statistics.mean([report["1-control"],report["4-control"]]),
+                     "average_reuse_ns":statistics.mean([report["2-reuse"],report["3-reuse"]])}
+          (dest/"readback.json").write_text(json.dumps(payload, indent=2, sort_keys=True)+"\n")
+          print(json.dumps(payload, sort_keys=True))
+          PY
+          git -C "$GITHUB_WORKSPACE" add --sparse -f -- "$dest"
+          git -C "$GITHUB_WORKSPACE" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain independently matched deferred G08 native replays'
+          git -C "$GITHUB_WORKSPACE" push origin "HEAD:$GITHUB_REF"
