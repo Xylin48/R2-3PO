@@ -2,6 +2,18 @@
 
 2026-12-28 New York.
 
+## Exact G08 review-assembly verification complete
+
+Review-assembly commit `2cc06bbc5179b241864c60e529f7ee4ad0393d9c` reproduced 176/176 original native reasoning fixture visits under leak-enabled ASan/UBSan, including 172 equal canonical review comparisons within the same guarded read transactions. The native fixture count of registry owner queries was 23048 to 11868. Exact verifier 52281017105/job 161681061990, raw trace 18045331222 ZIP SHA-256 `3d7cda0a075b35fcf15d0d248900997696bb1565333d219b483f673ed460462f`. Independent reader 52282246237/job 161685126011 authenticated the exact raw ZIP and reconstructed those counts. Raw and readback retained in `a2f66fcd1b44daedf803f4a7aef0720f8604514d` on `phase-g/evidence-g08-review-assembly-owner`. The deferred alternate `20fbce79977ad85c9d2b20c4ce56fb07292fcb72` on `phase-g/experiment-g08-deferred-review-assembly-owner` changes only the same exact verified header on the deferred candidate. Neither assembly candidate is in the active timed originals.
+
+At 06:13 New York, review reuse original full 52280394142/job 161678980853 and deferred 52280397182/job 161678991980 were still executing. Independent reader 52280484110 and chronology reader 52280531205 were active. Matched stopped deferred comparator 52281895835/job 161683956463 was executing its native step on wrapper `b40fd90e5b05d41737ef79d97e3ba4eeb7c5f71b`, with no complete comparative evidence yet. Reuse live executions and continue attaching the original native evidence to the actual criteria before deciding on a new qualification branch. Formal 9/11 inherited and unchanged, scripted 40/42 individual and 36/42 matched. No production promotion or A5 paired real-model credit.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-28 New York.
+
 ## Current G08 review-assembly experiment and corrected matched diagnostic
 
 Separate exact experimental review assembly commit `2cc06bbc5179b241864c60e529f7ee4ad0393d9c` changes only `r2_ci_concept_review.h` (blob `fdf5c5b45b6dfef0a389c431deda1ca4b4d36f04`). Adjacent same-owner references share the registry observation only while building one projected review in a guarded read snapshot. Each exact revision is still read and the canonical input sequence to the review digest remains identical. The other original caller API continues its existing non-reused reads. Local detached original reasoning fixture passed 176/176, comparing 172 canonical review results against the exact old review body inside the same snapshot. Registry queries in those paired review invocations fell 23048 to 11868. The initial two DELETE/WAL protected checks each went 134 to 69. Retained diagnostic traces and ordinary fixture at `62f355c47efc84dfd4e7c89ba9754bb00d473eaf`. Exact leak-enabled comparison 52281017105/job 161681061990, wrapper `f959f6164bc8f55ccb9f13bd5fbd63ebed76f26d`, verifies byte-exact reference body and unchanged canonical results. Keep this extra experiment isolated from the two already-running original qualification candidates.
