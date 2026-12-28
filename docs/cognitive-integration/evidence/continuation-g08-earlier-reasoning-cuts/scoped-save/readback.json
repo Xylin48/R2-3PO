@@ -1,0 +1,20 @@
+{
+  "control": "d339c1ba55d5b15e751a91dde57f77f1f04838c2",
+  "candidate": "4e75c08f8cd2ceb7e6750c816a44880661d7dd07",
+  "scope": "Detached ordinary local save and restart checks; use hosted source-pinned verification for leak evidence.",
+  "fixture_passed_each": 176,
+  "open_and_busy_checks_each": 58,
+  "history_checks_each": 30,
+  "matched_attempts": 170,
+  "matched_by_mode": {
+    "normal": 162,
+    "deny": 4,
+    "bad-quote": 2,
+    "stale": 2
+  },
+  "source_reservations": {
+    "control": 3242,
+    "candidate": 3076
+  },
+  "continuing_exact_hosted_run": 52234286001
+}
