@@ -1,0 +1,29 @@
+{
+  "average_control_ns": 76900351947,
+  "average_reuse_ns": 76025230563.5,
+  "events": [
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "initial_projection": {
+    "ack_digest": "5b7340a8a829bc32835bde0577732772a093f81d4839c946e502d1f1c8dc70a9",
+    "acknowledged": 9081,
+    "applied": 9081,
+    "applied_digest": "5b7340a8a829bc32835bde0577732772a093f81d4839c946e502d1f1c8dc70a9",
+    "current_rows_verified": true,
+    "head": 9081
+  },
+  "native_rows": 4230,
+  "offer_span_ns": {
+    "1-control": 77005910414,
+    "2-reuse": 75973826774,
+    "3-reuse": 76076634353,
+    "4-control": 76794793480
+  },
+  "original_archive": 18033033356,
+  "replay_archive": 18044733113,
+  "scope": "Matched native stopped-cut replay without concurrent foreground writes."
+}
