@@ -3531,3 +3531,14 @@ G08-A3/A4/A5 remain open, paired real-model review still outstanding and no phys
 - Earlier authentic stopped preflight ABBA verification 52196177103/job 161407066666 was still on its second of three checkouts at 19:53. If it terminates before execution, a one-checkout recovery draft `2f1b07a374740ccc6a406f60829df4bebee79950` prepares exact control/candidate source subsets without duplicating the active run. This work is detached and cannot satisfy original deadlines.
 
 G08-A3/A4/A5 remain open. Current original scripted 40/42, matched 36/42 and formal 9/11. No physical R2 or real-model launch. Preserve prior G08 failures, frozen shared G11 baseline and exact permanent book. Continue G08 only unless creator redirects.
+
+
+## G08 stopped-workspace retry and separate discovery qualification
+
+The original preflight comparison 52196177103/job 161407066666 was cancelled at the second checkout. The native comparison step never started and no evidence artifact exists from that attempt. Its replacement 52198390970/job 161414224775 uses the single sparse checkout wrapper `2f1b07a374740ccc6a406f60829df4bebee79950` on `phase-g/verify-g08-reasoning-preflight-source-archive`. It materialized both exact source subsets and completed compilation and the native stopped-workspace comparison. The leak-enabled reasoning fixture was still executing. Read the terminal artifact rather than inferring the comparison result from the step status.
+
+Separate discovery scope 52198096087/job 161413278908 completed all six leak-enabled DELETE/WAL boundaries (selected, bounded empty, foreground yield). Each matched outcome used two control reservations and one candidate reservation. The original detached scheduler finished 8 cases, 6826 visits and foreground yields. Artifact 18011206988, ZIP SHA-256 `cc96ad743b45e79e14aa25aedf944828d5952daaa58e2efb5ee879e53166c27d`. Scope `c72fb08b4d187f2148668ff0953d6537e39cc72f` is still separate from both active originals.
+
+Use exact original runs 52197268357 and 52197269896 plus reader 52197376097 before counting anything or running another original matrix. G08-A3/A4/A5 remain open. Prior counts and the permanent book are preserved.
+
+The separate discovery candidate and its exact control also passed the first pending, first replay and nonzero pending cases in both journal modes, with the same untouched scan and empty output and fault. The fixture verified identical logical state for all roles and released locks. Their extended open suites each passed 56/56 plus 30/30 history cases.
