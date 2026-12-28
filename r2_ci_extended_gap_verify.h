@@ -40,18 +40,44 @@ static inline int r2_ci_extended_gap_epoch(sqlite3 *work,int64_t thread,int64_t 
     return sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE?0:-1;
 }
 
+typedef struct {
+    R2CIStageNames names;
+    int64_t candidate_audit,global_audit,work_schema,index_schema;
+} R2CIExtendedScopeInputs;
+
+/* Read once for related scopes in the same pair of owner snapshots. */
+static inline int r2_ci_extended_scope_inputs(sqlite3 *work,sqlite3 *index,R2CIStageNames names,
+    int64_t candidate,R2CIExtendedScopeInputs *out)
+{
+    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
+    *out=(R2CIExtendedScopeInputs){.names=names};
+    if(r2_ci_audit_epoch_named(index,names,candidate,&out->candidate_audit) ||
+        r2_ci_audit_epoch_named(index,names,0,&out->global_audit) ||
+        r2_ci_scalar(work,"PRAGMA main.schema_version;",&out->work_schema) ||
+        r2_ci_scalar(index,"PRAGMA main.schema_version;",&out->index_schema)) return -1;
+    return 0;
+}
+
+static inline int r2_ci_extended_gap_scope_using(const R2CIExtendedScopeInputs *inputs,
+    const unsigned char *placement,const R2CIExtendedProgress *p,unsigned char out[32])
+{
+    const R2CIExtendedSession *s=&p->session;
+    int64_t fields[]={s->thread,s->candidate,s->epoch,p->gap_fence,
+        inputs->candidate_audit,inputs->global_audit,inputs->work_schema,inputs->index_schema};
+    unsigned char base[32];
+    if(r2_ci_extended_gap_hash(inputs->names==R2_CI_STAGE_NAMES_LEGACY?
+        "R2-CI-gap-catalog-v2":"R2-CI-gap-catalog-v2-shared",s->review,s->inventory,fields,
+        sizeof(fields)/sizeof(fields[0]),base)) return -1;
+    if(!placement) {memcpy(out,base,32);return 0;}
+    return r2_ci_extended_gap_hash("R2-CI-prepared-gap-scope-v1",base,placement,NULL,0,out);
+}
+
 static inline int r2_ci_extended_gap_scope_named(sqlite3 *work,sqlite3 *index,R2CIStageNames names,
     const R2CIExtendedProgress *p,unsigned char out[32])
 {
-    if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_INDEX) return -1;
-    const R2CIExtendedSession *s=&p->session;
-    int64_t fields[]={s->thread,s->candidate,s->epoch,p->gap_fence,0,0,0,0};
-    if(r2_ci_audit_epoch_named(index,names,s->candidate,&fields[4]) ||
-        r2_ci_audit_epoch_named(index,names,0,&fields[5]) ||
-        r2_ci_scalar(work,"PRAGMA main.schema_version;",&fields[6]) ||
-        r2_ci_scalar(index,"PRAGMA main.schema_version;",&fields[7])) return -1;
-    return r2_ci_extended_gap_hash(names==R2_CI_STAGE_NAMES_LEGACY?"R2-CI-gap-catalog-v2":"R2-CI-gap-catalog-v2-shared",s->review,s->inventory,fields,
-        sizeof(fields)/sizeof(fields[0]),out);
+    R2CIExtendedScopeInputs inputs;
+    if(r2_ci_extended_scope_inputs(work,index,names,p->session.candidate,&inputs)) return -1;
+    return r2_ci_extended_gap_scope_using(&inputs,NULL,p,out);
 }
 
 static inline int r2_ci_extended_gap_scope(sqlite3 *work,sqlite3 *index,
@@ -230,11 +256,11 @@ static inline int r2_ci_extended_gap_work_current(sqlite3 *work,int64_t thread,c
 static inline int r2_ci_extended_gap_scope_owned(sqlite3 *work,sqlite3 *index,
     const unsigned char *placement,const R2CIExtendedProgress *p,unsigned char out[32])
 {
-    unsigned char base[32];
+    R2CIExtendedScopeInputs inputs;
     if(!work || !index || (work==index?placement!=NULL:placement==NULL) ||
-        r2_ci_extended_gap_scope_named(work,index,work==index?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY,p,base)) return -1;
-    if(!placement) {memcpy(out,base,32);return 0;}
-    return r2_ci_extended_gap_hash("R2-CI-prepared-gap-scope-v1",base,placement,NULL,0,out);
+        r2_ci_extended_scope_inputs(work,index,work==index?R2_CI_STAGE_NAMES_INDEX:R2_CI_STAGE_NAMES_LEGACY,
+            p->session.candidate,&inputs)) return -1;
+    return r2_ci_extended_gap_scope_using(&inputs,placement,p,out);
 }
 
 static inline int r2_ci_extended_gap_verify_owned_tx(sqlite3 *work,sqlite3 *index,
