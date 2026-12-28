@@ -45,10 +45,24 @@ static inline int r2_ci_concept_hash_columns(EVP_MD_CTX *ctx,sqlite3_stmt *st,in
     }
     return 1;
 }
-static inline int r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2EvidenceKey *key)
+typedef struct {
+    R2EvidenceOwner owner;
+    R2CIRegistryOwner value;
+    int result;
+} R2CIConceptReviewOwner;
+
+static inline int r2_ci_concept_hash_source_from_snapshot(sqlite3 *db,EVP_MD_CTX *ctx,
+    const R2EvidenceKey *key,R2CIConceptReviewOwner *previous)
 {
     R2CIRevision r={0};R2CIRegistryOwner owner={0};
-    int found=r2_ci_revision_read_tx(db,key,&r),o=r2_ci_registry_read_tx(db,key->owner,&owner);
+    int found=r2_ci_revision_read_tx(db,key,&r),o;
+    if(previous && previous->result>=0 && previous->owner==key->owner) {
+        owner=previous->value;
+        o=previous->result;
+    } else {
+        o=r2_ci_registry_read_tx(db,key->owner,&owner);
+        if(previous && o>=0) *previous=(R2CIConceptReviewOwner){.owner=key->owner,.value=owner,.result=o};
+    }
     if(found<0 || o<0) return 0;
     return r2_ci_concept_hash_bytes(ctx,key->generation.bytes,16) &&
         r2_ci_digest_u64(ctx,key->owner) && r2_ci_digest_u64(ctx,(uint64_t)key->id) &&
@@ -58,6 +72,9 @@ static inline int r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2
         r2_ci_digest_u64(ctx,r.known) && r2_ci_digest_u64(ctx,(uint64_t)r.revision) &&
         r2_ci_concept_hash_bytes(ctx,r.digest,sizeof(r.digest));
 }
+
+static inline int r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2EvidenceKey *key)
+{return r2_ci_concept_hash_source_from_snapshot(db,ctx,key,NULL);}
 
 /* 1 found, 0 absent, -1 invalid. The bounded active classification
  * window participates, including stale and contradictory rows. Its latest
@@ -76,6 +93,10 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
     R2CIIndexTokens tokens={0};
     if(r2_ci_index_tokens_tx(db,layout,expected,projected,&tokens)) return -1;
     v.target=tokens.target;v.journal=tokens.journal;
+    /* Registry rows belong to this read snapshot. Revision rows and
+     * the canonical digest input sequence are checked per source. */
+    R2CIConceptReviewOwner owner={.result=-1};
+    R2CIConceptReviewOwner *observed=projected && sqlite3_txn_state(db,"main")==SQLITE_TXN_READ?&owner:NULL;
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();
     if(!ctx) return -1;
     const char domain[]="R2-CI-concept-review-v1";
@@ -95,7 +116,7 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
         sqlite3_column_bytes(st,0)>0 && sqlite3_column_bytes(st,0)<=1024 &&
         sqlite3_column_bytes(st,1)>0 && sqlite3_column_bytes(st,1)<=2048 &&
         r2_ci_concept_hash_columns(ctx,st,0,2) &&
-        r2_ci_concept_hash_source(db,ctx,&a) && r2_ci_concept_hash_source(db,ctx,&b))
+        r2_ci_concept_hash_source_from_snapshot(db,ctx,&a,observed) && r2_ci_concept_hash_source_from_snapshot(db,ctx,&b,observed))
         rc=sqlite3_step(st);
     else rc=SQLITE_ERROR;
     ok=sqlite3_finalize(st)==SQLITE_OK && rc==SQLITE_DONE;st=NULL;
@@ -112,7 +133,7 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
         if(++n>R2_CI_CANDIDATE_LIMIT || sqlite3_column_type(st,0)!=SQLITE_INTEGER || id<=prev ||
             r2_ci_relation_key(st,7,&a) || r2_ci_relation_key(st,10,&b) ||
             !r2_ci_concept_hash_columns(ctx,st,0,7) ||
-            !r2_ci_concept_hash_source(db,ctx,&a) || !r2_ci_concept_hash_source(db,ctx,&b)) {
+            !r2_ci_concept_hash_source_from_snapshot(db,ctx,&a,observed) || !r2_ci_concept_hash_source_from_snapshot(db,ctx,&b,observed)) {
             rc=SQLITE_ERROR;break;
         }
         prev=id;
@@ -154,7 +175,7 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
         const char tag[]="comparison-window-v1";
         ok=r2_ci_concept_hash_bytes(ctx,tag,sizeof(tag)-1) && r2_ci_digest_u64(ctx,v.comparisons);
         for(size_t i=0;ok && i<v.comparisons;i++)
-            ok=r2_ci_digest_u64(ctx,(uint64_t)cues[i].id) && r2_ci_concept_hash_source(db,ctx,&cues[i].key);
+            ok=r2_ci_digest_u64(ctx,(uint64_t)cues[i].id) && r2_ci_concept_hash_source_from_snapshot(db,ctx,&cues[i].key,observed);
     }
     /* Coverage changes may wake a waiting thought even if the latest
        eight cue identities did not change. No suffix for the complete
@@ -208,8 +229,8 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
                         r2_ci_concept_hash_bytes(ctx,a->digest,32) &&
                         r2_ci_digest_u64(ctx,(uint64_t)b->revision) &&
                         r2_ci_concept_hash_bytes(ctx,b->digest,32) &&
-                        r2_ci_concept_hash_source(db,ctx,&a->key) &&
-                        r2_ci_concept_hash_source(db,ctx,&b->key);
+                        r2_ci_concept_hash_source_from_snapshot(db,ctx,&a->key,observed) &&
+                        r2_ci_concept_hash_source_from_snapshot(db,ctx,&b->key,observed);
                 }
             }
         }
