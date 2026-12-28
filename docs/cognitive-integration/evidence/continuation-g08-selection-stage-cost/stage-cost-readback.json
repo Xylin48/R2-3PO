@@ -1,0 +1,199 @@
+{
+  "binaries": {
+    "candidate-1": "d441ff1102f351767f4e676afd0ff069dfaefbead700623fbfe32aecfa589d85",
+    "candidate-2": "35fccc706f80dc53676299ea2e0aeb02332d620c789efa7b65fbe05c7ee6dbec",
+    "control-1": "642bef6d1721e73696256a7743fe566ccd9cb2ddf756bbaaaacb7237f1bfe845",
+    "control-2": "62535c7d1810baafe75f1e0da0f87d31c59ae7fded136c09c214ce656b92a3fc"
+  },
+  "events": [
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "first_to_fifth_offer_ns": {
+    "candidate-1": 76244749570,
+    "candidate-2": 75987587762,
+    "control-1": 77432311823,
+    "control-2": 77808217972
+  },
+  "operation": "detached control/candidate/candidate/control",
+  "raw_sha256": "b199143479978575202b59e386595fb1749bd729108dc778edf86903e044c249",
+  "selection_stages": {
+    "candidate-1": [
+      {
+        "attention_ns": 163553410,
+        "checkpoint_ns": 46840408,
+        "cursor_ns": 6395015,
+        "n": 34,
+        "native_ns": 718357373,
+        "post_ns": 381503359,
+        "pre_ns": 407227111,
+        "review_ns": 430472996
+      },
+      {
+        "attention_ns": 158246053,
+        "checkpoint_ns": 50773056,
+        "cursor_ns": 6468378,
+        "n": 34,
+        "native_ns": 715936732,
+        "post_ns": 397285134,
+        "pre_ns": 395973554,
+        "review_ns": 440533669
+      },
+      {
+        "attention_ns": 156443520,
+        "checkpoint_ns": 47460064,
+        "cursor_ns": 6467531,
+        "n": 34,
+        "native_ns": 711925814,
+        "post_ns": 394454788,
+        "pre_ns": 409479313,
+        "review_ns": 437548095
+      },
+      {
+        "attention_ns": 159477192,
+        "checkpoint_ns": 47915033,
+        "cursor_ns": 6377054,
+        "n": 34,
+        "native_ns": 732002211,
+        "post_ns": 401616681,
+        "pre_ns": 409874361,
+        "review_ns": 453621770
+      }
+    ],
+    "candidate-2": [
+      {
+        "attention_ns": 163053150,
+        "checkpoint_ns": 45828050,
+        "cursor_ns": 6472027,
+        "n": 34,
+        "native_ns": 708182227,
+        "post_ns": 385306903,
+        "pre_ns": 397869858,
+        "review_ns": 426054228
+      },
+      {
+        "attention_ns": 158862312,
+        "checkpoint_ns": 48551968,
+        "cursor_ns": 6404624,
+        "n": 34,
+        "native_ns": 714416484,
+        "post_ns": 386908698,
+        "pre_ns": 398258595,
+        "review_ns": 431322889
+      },
+      {
+        "attention_ns": 159788271,
+        "checkpoint_ns": 53524388,
+        "cursor_ns": 8568655,
+        "n": 34,
+        "native_ns": 703749695,
+        "post_ns": 397594047,
+        "pre_ns": 405501587,
+        "review_ns": 433028017
+      },
+      {
+        "attention_ns": 173026637,
+        "checkpoint_ns": 46854022,
+        "cursor_ns": 9424532,
+        "n": 34,
+        "native_ns": 724709824,
+        "post_ns": 388714291,
+        "pre_ns": 410799201,
+        "review_ns": 428296666
+      }
+    ],
+    "control-1": [
+      {
+        "attention_ns": 188501448,
+        "checkpoint_ns": 46735763,
+        "cursor_ns": 8739798,
+        "n": 34,
+        "native_ns": 729964625,
+        "post_ns": 409193264,
+        "pre_ns": 425154334,
+        "review_ns": 452401640
+      },
+      {
+        "attention_ns": 192076238,
+        "checkpoint_ns": 46709567,
+        "cursor_ns": 8950797,
+        "n": 34,
+        "native_ns": 721510541,
+        "post_ns": 423282375,
+        "pre_ns": 418320626,
+        "review_ns": 448060531
+      },
+      {
+        "attention_ns": 192996204,
+        "checkpoint_ns": 46976474,
+        "cursor_ns": 12109048,
+        "n": 34,
+        "native_ns": 711580125,
+        "post_ns": 415338743,
+        "pre_ns": 436866308,
+        "review_ns": 461518089
+      },
+      {
+        "attention_ns": 194848275,
+        "checkpoint_ns": 47417200,
+        "cursor_ns": 8932250,
+        "n": 34,
+        "native_ns": 735553751,
+        "post_ns": 423060138,
+        "pre_ns": 450887721,
+        "review_ns": 461351841
+      }
+    ],
+    "control-2": [
+      {
+        "attention_ns": 193097809,
+        "checkpoint_ns": 48303855,
+        "cursor_ns": 8787054,
+        "n": 34,
+        "native_ns": 700459401,
+        "post_ns": 423016265,
+        "pre_ns": 430811237,
+        "review_ns": 454162923
+      },
+      {
+        "attention_ns": 190294005,
+        "checkpoint_ns": 46436195,
+        "cursor_ns": 8800523,
+        "n": 34,
+        "native_ns": 727799592,
+        "post_ns": 405677280,
+        "pre_ns": 418454174,
+        "review_ns": 442151336
+      },
+      {
+        "attention_ns": 193161797,
+        "checkpoint_ns": 49615543,
+        "cursor_ns": 11875118,
+        "n": 34,
+        "native_ns": 724870065,
+        "post_ns": 422209056,
+        "pre_ns": 432756224,
+        "review_ns": 456717903
+      },
+      {
+        "attention_ns": 196299077,
+        "checkpoint_ns": 50797665,
+        "cursor_ns": 9132903,
+        "n": 34,
+        "native_ns": 745811684,
+        "post_ns": 426775647,
+        "pre_ns": 449544150,
+        "review_ns": 456988248
+      }
+    ]
+  },
+  "source_dispatch_ns": {
+    "candidate-1": 6188256931,
+    "candidate-2": 6140977729,
+    "control-1": 6412631816,
+    "control-2": 6425755566
+  }
+}
