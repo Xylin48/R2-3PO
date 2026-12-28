@@ -2,6 +2,22 @@
 
 2026-12-28 New York.
 
+## Same-worker G08 deferred review measurement and opportunity profile
+
+Same-worker stopped deferred replay 52281895835/job 161683956463 completed control/reuse/reuse/control on the identical original scoped-save native cut. Native scan, projection head/ack/applied 9081, same 4230 native rows, and exactly fixture requests for events 57–61 were verified independently from the archived databases and actual transport transcripts. ZIP 18044733113 SHA-256 `6925ec3819957b13fbd70179c8424f07330e40df07c7663a7469568080f241b5`; exact raw and independent report at `23a86fc5f3f81be50a0d4daea33ec43cbc7fc079` by reader 52283988679. Scope compares the guarded review reuse pair already in the active original runs, excluding the newer standalone review-assembly change. Exact elapsed first-to-fifth offer spans: control 77.006 and 76.795 seconds, reuse 75.974 and 76.077 seconds. Arithmetic mean 76.900 to 76.025 seconds, about 1.14% on this detached workload. The native full original deadline and surrounding foreground writer remain a separate qualification requirement.
+
+Independent scheduler log report `98a49a0d207841e72f74ab090813c5c300bd320c` from run 52284122900 read the same archived four native logs. All had five reasoning model attempts, no blocked or yielded scheduler slices, about 430 host slices, and 62 formation preparation progress units. Native process shutdown scheduler work_ms was 21632/21649 control vs 20910/20910 reuse. First three offer gaps were about 22 seconds each and the fourth about 10 seconds. The shutdown totals cannot assign nonwork time to a particular causal relationship. Their similar spacing motivated exact per-window measurement of host tick duration and optional reasoning eligibility.
+
+Isolated host instrumentation `d2876e2f5d6feb5ed433daeda40c5acc193b11e6` only changes the fixture host logger, with locked selection observation, monotonic start/end ticks, requested pause and reasoning eligibility. It leaves native scheduler policy, original runtime/model cadence and all source qualification branches as previously verified. Diagnostic stopped replay 52284500121, wrapper `ac7f8e01252be04ee302562ad084d6ad864fef3a`, runs one exact instrumented source copy and clips the host ticks into each interval between the five authentic assessments. Use measured active work and between-tick intervals before making further pacing changes. This is detached timing diagnosis, with no original deadline or acceptance credit.
+
+Original timed review reuse full 52280394142 and deferred 52280397182, exact archive reader 52280484110 and chronology 52280531205 remain the awaited original evidence. Formal count remains inherited 9/11, individual scripted 40/42, matched 36/42. No production promotion, test control or deadline change, or paired real-model review credit.
+
+---
+
+# R2-3PO Phase G return handoff
+
+2026-12-28 New York.
+
 ## Exact G08 review-assembly verification complete
 
 Review-assembly commit `2cc06bbc5179b241864c60e529f7ee4ad0393d9c` reproduced 176/176 original native reasoning fixture visits under leak-enabled ASan/UBSan, including 172 equal canonical review comparisons within the same guarded read transactions. The native fixture count of registry owner queries was 23048 to 11868. Exact verifier 52281017105/job 161681061990, raw trace 18045331222 ZIP SHA-256 `3d7cda0a075b35fcf15d0d248900997696bb1565333d219b483f673ed460462f`. Independent reader 52282246237/job 161685126011 authenticated the exact raw ZIP and reconstructed those counts. Raw and readback retained in `a2f66fcd1b44daedf803f4a7aef0720f8604514d` on `phase-g/evidence-g08-review-assembly-owner`. The deferred alternate `20fbce79977ad85c9d2b20c4ce56fb07292fcb72` on `phase-g/experiment-g08-deferred-review-assembly-owner` changes only the same exact verified header on the deferred candidate. Neither assembly candidate is in the active timed originals.
