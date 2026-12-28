@@ -1,0 +1,53 @@
+name: Verify combined G08 reasoning plan and discovery scopes
+on:
+  push:
+    branches: [phase-g/verify-g08-reasoning-plan-and-discovery]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          sparse-checkout: |
+            tests
+            tools
+          persist-credentials: false
+      - name: Install native fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Verify combined source and original detached fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          rev=d339c1ba55d5b15e751a91dde57f77f1f04838c2
+          test "$(git rev-parse HEAD^)" = "$rev"
+          out="$RUNNER_TEMP/g08-plan-discovery"
+          mkdir -p "$out/src" "$out/retained"
+          git archive "$rev" '*.h' tests tools | tar -x -C "$out/src"
+          src="$out/src"
+          test "$(git hash-object "$src/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object "$src/r2_ci_prepared_read.h")" = 20e50f9e75061b4987f3ce17b03baedb3742e601
+          test "$(git hash-object "$src/r2_ci_prepared_concept_selection.h")" = 997e282b4de4494380160738ea2caecd2c89d56a
+          test "$(git hash-object "$src/r2_ci_prepared_reasoning_input.h")" = bc9913b24bc211c36da2a509618653e454792dba
+          test "$(git hash-object "$src/r2_ci_prepared_concept_discovery.h")" = 899c6b70d632de55ac391df58373b7aa8b3624d6
+          printf '%s\n' "$rev" > "$out/retained/revision"
+          cc -std=c11 -O1 -Wall -Wextra -Werror -I"$src" "$src/tests/cognitive_extended_semantic_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$out/seed"
+          flags=(-std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -no-pie)
+          for suite in scheduler reasoning; do
+            cc "${flags[@]}" -I"$src" "$src/tests/cognitive_prepared_${suite}_runtime.c" -lsqlite3 -lcrypto -ljson-c -o "$out/$suite"
+            python3 -B "$src/tests/r2_cognitive_prepared_${suite}_runtime.py" "$out/$suite" --seed-builder "$out/seed" | tee "$out/retained/$suite.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guarded-combined-plan-discovery-leak
+          path: ${{ runner.temp }}/g08-plan-discovery/retained/
+          if-no-files-found: error
