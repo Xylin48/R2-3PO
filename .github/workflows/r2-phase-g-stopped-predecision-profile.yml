@@ -1,0 +1,71 @@
+name: G08 paired stopped predecision owner profiling
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-stopped-predecision-profile]
+    paths: [.github/workflows/r2-phase-g-stopped-predecision-profile.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: full
+            layout: one
+            artifact: 18089263691
+            digest: f17421fedee292872ea2c801b16ad1fa68956f221b7c6b9032f349b509564744
+            control: 2857b20839ed90bf440887ec4ab979d84611ce69
+            candidate: dade9058d36043a0610a5001ffe8927212f93d73
+          - scenario: deferred
+            layout: one
+            artifact: 18089848456
+            digest: 2f1acfbec5573571c8c2e960585e0494d5a2adc6b785dad4afec460cbbd74a7d
+            control: 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d
+            candidate: 46eae71a4760a7daeb4e247af809fb5140ec6532
+          - scenario: deferred
+            layout: three
+            artifact: 18089848456
+            digest: 2f1acfbec5573571c8c2e960585e0494d5a2adc6b785dad4afec460cbbd74a7d
+            control: 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d
+            candidate: 46eae71a4760a7daeb4e247af809fb5140ec6532
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original compile dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Run actual predecision owners against identical detached cuts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCENARIO: ${{ matrix.scenario }}
+          LAYOUT: ${{ matrix.layout }}
+          ARTIFACT: ${{ matrix.artifact }}
+          DIGEST: ${{ matrix.digest }}
+          CONTROL: ${{ matrix.control }}
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/predecision"
+          mkdir -p "$root"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT" > "$root/original-artifact.json"
+          jq -e --arg digest "sha256:$DIGEST" '.digest == $digest and .expired == false' "$root/original-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$root/original.zip"
+          printf '%s  %s\n' "$DIGEST" "$root/original.zip" | sha256sum --strict -c
+          python3 -B tests/g08_stopped_predecision_profile.py "$SCENARIO" "$LAYOUT" "$ARTIFACT" "$DIGEST" "$CONTROL" "$CANDIDATE" "$root/original.zip" "$PWD/tests/g08_stopped_predecision_profile.c" "$root/evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-predecision-${{ matrix.scenario }}-${{ matrix.layout }}
+          path: |
+            ${{ runner.temp }}/predecision/original-artifact.json
+            ${{ runner.temp }}/predecision/evidence/*.tsv
+            ${{ runner.temp }}/predecision/evidence/*.stderr
+            ${{ runner.temp }}/predecision/evidence/*.json
+          if-no-files-found: error
