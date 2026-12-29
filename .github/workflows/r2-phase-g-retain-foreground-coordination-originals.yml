@@ -1,0 +1,52 @@
+name: Retain exact ordinary and sanitizer qualification archives
+on:
+  push:
+    branches: [phase-g/evidence-g08-foreground-coordination-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-retain-foreground-coordination-originals.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - name: Preserve verified matrix, strict compiler, worker and independent receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest=docs/cognitive-integration/evidence/continuation-g08-foreground-coordination/original-archives
+          mkdir -p "$dest"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18126431953" > "$dest/18126431953-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18126431953/zip" > "$dest/18126431953.zip"
+          printf '%s  %s\n' 7f5a99b29afb69cf8dd7b4d7bf6c57da33b5c381401c756a851bb719d9155f14 "$dest/18126431953.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18126168580" > "$dest/18126168580-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18126168580/zip" > "$dest/18126168580.zip"
+          printf '%s  %s\n' 3e08db800fba0519fed09d131fed91dd250ae215ff35e25f4a259272ca64deb0 "$dest/18126168580.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125909351" > "$dest/18125909351-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125909351/zip" > "$dest/18125909351.zip"
+          printf '%s  %s\n' e24b061a84f42b6b23dca06ba9ce474345cecaf335e3cfbd49de998219731818 "$dest/18125909351.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125909346" > "$dest/18125909346-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125909346/zip" > "$dest/18125909346.zip"
+          printf '%s  %s\n' 350c0f10ccb9c89887395364d43ef7f6a839736defc2f9a655c2a74da64bbde4 "$dest/18125909346.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125344164" > "$dest/18125344164-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125344164/zip" > "$dest/18125344164.zip"
+          printf '%s  %s\n' 9e19d9478bc1069ea655691e9f21e3ad16cd3a5d9e2dfff6316d53127602423f "$dest/18125344164.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125059483" > "$dest/18125059483-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125059483/zip" > "$dest/18125059483.zip"
+          printf '%s  %s\n' d0dfb4e98522a0367803df952985d0fae0eb0cbca86f7deec40217120aba5030 "$dest/18125059483.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18127060616" > "$dest/18127060616-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18127060616/zip" > "$dest/18127060616.zip"
+          printf '%s  %s\n' 56b240cf3270a82d13542e0207e806fe616fff15ef4ca3695ffed2ef0b9c24bf "$dest/18127060616.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125983364" > "$dest/18125983364-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18125983364/zip" > "$dest/18125983364.zip"
+          printf '%s  %s\n' 4abb1f3e18a6a8b3eeee9a9177488ad5132c46ab8432f4980437485752827807 "$dest/18125983364.zip" | sha256sum -c -
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$dest"
+          git commit -m "Retain exact verified foreground coordination qualification archives"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
