@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Install original host build dependencies
         run: |
@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = dade9058d36043a0610a5001ffe8927212f93d73
+          test "$(git rev-parse HEAD~2)" = dade9058d36043a0610a5001ffe8927212f93d73
           test "$(git hash-object r2_ci_prepared_turn_context.h)" = 5c4920cbdaf548732e19c7348f20df51100c9a64
           test "$(git hash-object r2_ci_prepared_cut.h)" = bc9138e439aa93f10222406314ee0d07c4783f41
           test "$(git hash-object r2_ci_prepared_read.h)" = 23ec9cda706c08fe8b117f18bf1a5782bfb71fd6
@@ -38,6 +38,7 @@ jobs:
           test "$(git hash-object tests/r2_offline_conversation_integration.py)" = 573b60017c189766d02812fe9a9e03e7901b44dd
           test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
           test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = 2c9716a00e1a4225752f2f3882031f19d403d41f
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 4c0799ff6127e6dcc13dee595ae0e75f13bb8b7c
           mkdir -p "$RUNNER_TEMP/cut-replay"
           cp -a . "$RUNNER_TEMP/cut-source"
           cd "$RUNNER_TEMP/cut-source"
@@ -160,8 +161,6 @@ jobs:
               fprintf(f,"%lld %lld %lld %lld\\n",(long long)job->id,
                   (long long)job->input.key.id,(long long)group->first,(long long)group->last);
               fclose(f);
-              const struct timespec pause={.tv_sec=0,.tv_nsec=20000000};
-              for(int i=0;i<2250 && access(release,F_OK);i++) nanosleep(&pause,NULL);
           }
           #endif""")
           anchor = "            (long long)job->id,(long long)group.last,(int)ack);\n#endif"
@@ -170,6 +169,25 @@ jobs:
                   sqlite3_get_autocommit(p->knowledge) && sqlite3_get_autocommit(p->queue))
                   r2_ci_g08_controlled_gate(job,&group);
           #endif""")
+
+          path = "tests/r2_ci_prepared_host_experiment.h"
+          anchor = "static unsigned r2_layout_host_tick(uint64_t now)"
+          replace(path, anchor, """/* A controlled test barrier after the scheduler releases its host lock.
+           * The foreground enters through the exact original host lock and read. */
+          static void r2_ci_g08_wait_for_controlled_foreground(void)
+          {
+              const char *held=getenv("R2_G08_DIAGNOSTIC_HELD");
+              const char *release=getenv("R2_G08_DIAGNOSTIC_RELEASE");
+              if(!held || !release || access(held,F_OK) || !access(release,F_OK)) return;
+              const struct timespec pause={.tv_sec=0,.tv_nsec=20000000};
+              for(int i=0;i<2250 && access(release,F_OK);i++) nanosleep(&pause,NULL);
+          }
+
+          """ + anchor)
+          anchor = "        pthread_mutex_unlock(&prepared_host_lock);\n        h->steps++;"
+          replace(path, anchor, """        pthread_mutex_unlock(&prepared_host_lock);
+                  r2_ci_g08_wait_for_controlled_foreground();
+                  h->steps++;""")
           PY
           git diff --check
           git diff > "$RUNNER_TEMP/cut-replay/instrumentation.diff"
