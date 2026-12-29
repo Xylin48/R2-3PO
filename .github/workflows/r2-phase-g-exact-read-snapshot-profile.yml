@@ -1,0 +1,52 @@
+name: G08 exact stopped review validation profile
+on:
+  push:
+    branches: [phase-g/verify-g08-exact-read-snapshot-reuse]
+    paths: [.github/workflows/r2-phase-g-exact-read-snapshot-profile.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [one-file, three-file, four-file]
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original native fixture dependencies
+        run: sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Compare actual original review and refresh validation owners
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/snapshot-profile"
+          mkdir -p "$root"
+          control=46eae71a4760a7daeb4e247af809fb5140ec6532
+          candidate=c9a76b802aa4d5fb18db7469afc3e141d47b0f7a
+          diff -u <(printf '%s\n' r2_ci_candidate.h r2_ci_concept_refresh.h r2_ci_concept_review.h) <(git diff --name-only "$control" "$candidate")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18099864416" > "$root/original-artifact.json"
+          jq -e '.digest == "sha256:3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a" and .workflow_run.id == 52408060123 and .expired == false' "$root/original-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18099864416/zip" > "$root/original.zip"
+          printf '%s  %s\n' 3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a "$root/original.zip" | sha256sum --strict -c
+          python3 -B tests/g08_exact_snapshot_profile.py "$LAYOUT" "$control" "$candidate" "$root/original.zip" "$PWD/tests/g08_exact_snapshot_profile.c" "$root/result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-snapshot-profile-${{ matrix.layout }}
+          path: |
+            ${{ runner.temp }}/snapshot-profile/original-artifact.json
+            ${{ runner.temp }}/snapshot-profile/result/*.tsv
+            ${{ runner.temp }}/snapshot-profile/result/*.stderr
+            ${{ runner.temp }}/snapshot-profile/result/*.json
+          if-no-files-found: error
