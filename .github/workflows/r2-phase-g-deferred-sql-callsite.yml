@@ -1,0 +1,288 @@
+name: Attribute deferred host SQLite time to original call sites
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-sql-callsite-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-deferred-sql-callsite.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      R2_G08_EARLY_DEFERRED_TRACE: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 46eae71a4760a7daeb4e247af809fb5140ec6532
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Install the original host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Instrument and exercise the original four-file workload through event 43
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 46eae71a4760a7daeb4e247af809fb5140ec6532
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = 2c9716a00e1a4225752f2f3882031f19d403d41f
+          test "$(git hash-object tests/r2_ci_prepared_host_experiment.h)" = 4c0799ff6127e6dcc13dee595ae0e75f13bb8b7c
+          test "$(git hash-object r2_ci_prepared_source.h)" = cee144adb1a4e2f4a86bb5a0caa2880b838bc25a
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/2f2be3cc5d39783295564f0a174aa598da727c74" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/host-profile.h"
+          test "$(git hash-object "$RUNNER_TEMP/host-profile.h")" = 2f2be3cc5d39783295564f0a174aa598da727c74
+          cp "$RUNNER_TEMP/host-profile.h" tests/r2_ci_prepared_host_experiment.h
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/666f0e169913bc6c5fa4e632b81aa1122cd3fc96" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/r2_g08_instrument_writer.py"
+          test "$(git hash-object "$RUNNER_TEMP/r2_g08_instrument_writer.py")" = 666f0e169913bc6c5fa4e632b81aa1122cd3fc96
+          python3 -B "$RUNNER_TEMP/r2_g08_instrument_writer.py" .
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/6010c9d8d30a0330b8da1e6ecaa27888caf82ad5" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/r2_g08_instrument_native_evidence.py"
+          test "$(git hash-object "$RUNNER_TEMP/r2_g08_instrument_native_evidence.py")" = 6010c9d8d30a0330b8da1e6ecaa27888caf82ad5
+          python3 -B "$RUNNER_TEMP/r2_g08_instrument_native_evidence.py" .
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/8f07c525b25d56b99874cb3e05d1b0bd082d2410" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/r2_g08_instrument_selection.py"
+          test "$(git hash-object "$RUNNER_TEMP/r2_g08_instrument_selection.py")" = 8f07c525b25d56b99874cb3e05d1b0bd082d2410
+          python3 -B "$RUNNER_TEMP/r2_g08_instrument_selection.py" r2_ci_prepared_concept_selection.h
+          python3 -B - <<'PY'
+          from pathlib import Path
+
+          p=Path("r2.c")
+          s=p.read_text()
+          start="        if (waited_ms == R2_CI_IDLE_PAUSE_MS)\n            sleep(1);"
+          end="""            (void)nanosleep(&pause, NULL);
+                  }
+          #else
+                  sleep(1);
+          #endif
+                  if (shutting_down) break;"""
+          assert s.count(start)==s.count(end)==1
+          s=s.replace(start,"""#ifdef R2_TEST_PREPARED_LAYOUT
+                  const uint64_t g08_sleep_start=r2_g08_monotonic_ns();
+          #endif
+          """+start)
+          s=s.replace(end,"""            (void)nanosleep(&pause, NULL);
+                  }
+          #ifdef R2_TEST_PREPARED_LAYOUT
+                  fprintf(stderr,"[G08 Scheduler Sleep] begin=%" PRIu64 " end=%" PRIu64 " requested_ms=%u\\n",
+                      g08_sleep_start,r2_g08_monotonic_ns(),waited_ms);
+          #endif
+          #else
+                  sleep(1);
+          #endif
+                  if (shutting_down) break;""")
+          p.write_text(s)
+          p=Path("tests/r2_ci_prepared_host_experiment.h")
+          s=p.read_text()
+          anchor="        const uint64_t dispatch_begin=r2_g08_monotonic_ns();"
+          assert s.count(anchor)==1
+          s=s.replace(anchor,"""        const R2CIPreparedScheduler *scheduler=&h->scheduler;
+                  const R2CIPreparedSourceState *source=&scheduler->core.source;
+                  const int recent_debt=scheduler->core.recurrent.recent_queue_work;
+                  const unsigned source_credit=h->source_left;
+                  const int source_due=scheduler->host_source_due,burst_due=scheduler->host_burst_due;
+                  const int64_t recent_remaining=source->recent.through-source->recent.after;
+          """+anchor)
+          a='" after_next=%zu after_total=%zu after_result=%d\\n",'
+          b='after_next,after_total,after_result);'
+          assert s.count(a)==s.count(b)==1
+          s=s.replace(a,'" after_next=%zu after_total=%zu after_result=%d debt=%d recent_left=%" PRId64\\n'
+              '            " source_due=%d source_credit=%u burst_due=%d\\n",'.replace('PRId64\\n','PRId64\n'))
+          s=s.replace(b,'after_next,after_total,after_result,recent_debt,recent_remaining,source_due,source_credit,burst_due);')
+          p.write_text(s)
+          PY
+          python3 -B - <<'PY'
+          from pathlib import Path
+          p=Path("tests/r2_ci_prepared_host_experiment.h")
+          s=p.read_text()
+          anchor="    h->attempted=1;h->last_attempt=now;h->model_attempts++;metric->model_attempts++;\n    char *answer=r2_model_generate(R2_CI_FORMATION_SYSTEM,data,predict);"
+          assert s.count(anchor)==1
+          s=s.replace(anchor,"""    const R2CIConceptSelection *selected=&h->scheduler.core.recurrent.selection;
+              struct timespec observed={0};
+              if(!clock_gettime(CLOCK_MONOTONIC,&observed))
+                  fprintf(stderr,"[G08 Formation Overlap] ns=%" PRIu64 " offer=%" PRId64
+                      " thread=%" PRId64 " version=%" PRId64 " selection_result=%d refresh=%zu/%zu\\n",
+                      (uint64_t)observed.tv_sec*UINT64_C(1000000000)+(uint64_t)observed.tv_nsec,
+                      in.offer.id,selected->thread,selected->version,(int)selected->result,
+                      selected->refresh.next,selected->refresh.sources.count);
+          """+anchor)
+          p.write_text(s)
+          p=Path("tests/r2_cognitive_mixed_extended.py")
+          s=p.read_text()
+          anchor="""                    await_condition(process, log_path, completed, timeout=args.wait_seconds,
+                                              poll_interval=0.5)"""
+          assert s.count(anchor)==1
+          s=s.replace(anchor,"""                    if os.environ.get("R2_G08_EARLY_DEFERRED_TRACE") == "1":
+                                  def observed_boundary():
+                                      with observer.lock:
+                                          for item in reversed(observer.records):
+                                              if item["phase"] != "restart_process" or item["response"] is None or item["stage"] != "concept_reasoning":
+                                                  continue
+                                              try:
+                                                  offer = json.loads(item["request"]["messages"][-1]["content"])["extended_semantic_review"]
+                                              except (KeyError, TypeError, ValueError):
+                                                  continue
+                                              if offer.get("review_pass")==1 and offer.get("next_native_event")==43:
+                                                  (base/"scoped-clock.json").write_text(json.dumps({"started_ns":observer.started_ns,
+                                                      "final_ordinal":item["ordinal"],"event":43}))
+                                                  return True
+                                          return False
+                                  await_condition(process,log_path,observed_boundary,timeout=args.wait_seconds,poll_interval=.5)
+                                  stop_trial(process)
+                                  raise SystemExit("G08 early deferred diagnostic boundary reached")
+          """+anchor)
+          p.write_text(s)
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/a9efce1989ba535090923de8bff5f1c07ddd2619" -H "Accept: application/vnd.github.raw+json" > g08_sql_timing.h
+          test "$(git hash-object g08_sql_timing.h)" = a9efce1989ba535090923de8bff5f1c07ddd2619
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/b28933e22730076eea44ab6ba4fda0940ecbbad5" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/g08-sql-patch.py"
+          test "$(git hash-object "$RUNNER_TEMP/g08-sql-patch.py")" = b28933e22730076eea44ab6ba4fda0940ecbbad5
+          python3 -B "$RUNNER_TEMP/g08-sql-patch.py"
+          lscpu --json > "$RUNNER_TEMP/g08-lscpu.json"
+          PYTHONPATH="$PWD/tests" python3 -B - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          from types import SimpleNamespace
+          import r2_offline_conversation_integration as fixture
+          import r2_cognitive_mixed_adoption_matrix as m
+          root=Path(os.environ["RUNNER_TEMP"])/"deferred-early"
+          root.mkdir()
+          server,thread=fixture.serve()
+          try:
+              url=f"http://127.0.0.1:{server.server_port}"
+              common=m.prepare_common(root/"common-6",url,6,True)
+              trial=root/"deferred-review"/"four-file"
+              trial.parent.mkdir()
+              args=SimpleNamespace(boundary=6,installed_native=True,correct_before_publication=False,
+                   feedback_revision=True,source_fault=None,defer_review=True,crowd_recall=True,
+                   history=4096,turns=32,interval=.5,wait_seconds=900)
+              try:
+                  m.run_trial(trial,common,"four-file",url,args,True)
+              except SystemExit as e:
+                  assert str(e)=="G08 early deferred diagnostic boundary reached" and not getattr(e,"__notes__",None)
+              else:
+                  raise AssertionError("the requested early boundary was not intercepted")
+          finally:
+              server.shutdown()
+              server.server_close()
+              thread.join(5)
+          journal=json.loads((trial/"scoped-clock.json").read_text())
+          model=json.loads((trial/"model-transcript.json").read_text())["records"]
+          k=[]
+          for record in model:
+              if record["stage"]!="concept_reasoning" or record["phase"]!="restart_process":
+                  continue
+              try:
+                  extended=json.loads(record["request"]["messages"][-1]["content"])["extended_semantic_review"]
+              except (TypeError,ValueError,KeyError):
+                  continue
+              event=extended.get("next_native_event")
+              if extended.get("review_pass")==1 and event in range(36,44):
+                  k.append((event,journal["started_ns"]+record["request_elapsed_ns"]))
+          assert [a for a,b in k]==list(range(36,44)),k
+          lines=(trial/"phase-1.log").read_text().splitlines()
+          assert "[R2-3PO shut down.]" in lines
+          pattern=re.compile(r"^\[G08 Formation Overlap\] ns=(\d+) offer=(\d+) thread=(\d+) version=(\d+) selection_result=(-?\d+) refresh=(\d+)/(\d+)$")
+          observed=[list(map(int,m.groups())) for line in lines if (m:=pattern.match(line))]
+          result=[]
+          for (event,a),(next_event,b) in zip(k,k[1:]):
+              holds=[{"offset_ms":(row[0]-a)/1e6,"offer":row[1],"thread":row[2],"version":row[3],
+                      "selection_result":row[4],"refresh":row[5:]} for row in observed if a<row[0]<b]
+              result.append({"from":event,"to":next_event,"elapsed_s":(b-a)/1e9,"formation":holds})
+          from collections import defaultdict,Counter
+
+          def fields(prefix):
+              return [{key:int(value) for key,value in re.findall(r"(\w+)=(-?\d+)",line)}
+                      for line in lines if line.startswith(prefix)]
+          events={
+              "tick":fields("[G08 Host Tick Time]"),
+              "sleep":fields("[G08 Scheduler Sleep]"),
+              "dispatch":fields("[G08 Native Dispatch]"),
+              "visit":fields("[G08 Selection Visit]"),
+              "evidence":fields("[G08 Evidence Stage]"),
+              "writer":fields("[G08 Writer Stage]"),
+          }
+          assert all(events.values())
+          def duration(a,b):
+              return round(max(0,b-a)/1e6,3)
+          def inside(items,a,b):
+              return [r for r in items if a<=r["begin"]<b]
+          def elapsed(items,a,b):
+              return duration(0,sum(max(0,min(r["end"],b)-max(r["begin"],a)) for r in items))
+          for row,((event,a),(following,b)) in zip(result,zip(k,k[1:])):
+              ds=inside(events["dispatch"],a,b)
+              syn=[r for r in ds if r["outer"]==1 and r["recurrent"]==8]
+              moves=[r for r in syn if r["before_thread"]==r["after_thread"] and
+                     r["before_version"]==r["after_version"] and r["after_next"]==r["before_next"]+1]
+              lane=defaultdict(lambda:{"n":0,"work_ms":0,"recent_debt":0,"recent_left":0,"source_credit":0})
+              for r in ds:
+                  group=lane[f"{r['outer']}/{r['recurrent']}"]
+                  group["n"]+=1
+                  group["work_ms"]+=duration(r["begin"],r["end"])
+                  group["recent_debt"]+=bool(r["debt"])
+                  group["recent_left"]+=r["recent_left"]>0
+                  group["source_credit"]+=r["source_credit"]>0
+              per_source=[r for r in events["evidence"] if r["begin"]>=a and
+                          any(s["begin"]<=r["begin"] and r["confirmed"]<=s["end"] for s in syn)]
+              labels=("begin","opened","registry","read","written","projected","acked","confirmed")
+              stages={y:duration(0,sum(r[y]-r[x] for r in per_source)) for x,y in zip(labels,labels[1:])}
+              paired=inside(events["sleep"],a,b)
+              actual_sleep=elapsed(events["sleep"],a,b)
+              actual_ticks=elapsed(events["tick"],a,b)
+              assert actual_sleep+actual_ticks<=duration(a,b)+.01
+              row.update({"tick_ms":actual_ticks,"sleep_ms":actual_sleep,
+                  "between_ticks_outside_actual_sleep_ms":round(duration(a,b)-actual_sleep-actual_ticks,3),
+                  "sleep_requested":dict(Counter(x["requested_ms"] for x in paired if x["end"]<=b)),
+                  "lanes":dict(lane),"source_moves":len(moves),"source_cursor_max":max(x["after_next"] for x in moves),
+                  "source_move_debt":sum(bool(x["debt"]) or x["recent_left"]>0 for x in moves),
+                  "source_move_credit":sum(bool(x["source_due"] or x["burst_due"]) for x in moves),
+                  "source_move_ms":round(sum(duration(x["begin"],x["end"]) for x in moves),3),
+                  "source_evidence_count":len(per_source),"source_evidence_stages_ms":stages})
+          report={"source":"46eae71a4760a7daeb4e247af809fb5140ec6532",
+                  "scope":"actual four-file deferred early workload, original cadence, intentionally stopped after event 43",
+                  "windows":result,"all_formation_observations":len(observed),"host_shutdown":True}
+          assert lines.count("[G08 SQL Timing Done] dropped=0")==1
+          by_phase={}
+          stats_pattern=re.compile(r"^\[G08 SQL Timing\] bucket=(\d+) scope=(\d+) op=(\d+) line=(\d+) calls=(\d+) ns=(\d+) file=(.+)$")
+          sql=[]
+          for line in lines:
+              match=stats_pattern.match(line)
+              if match:
+                  bucket,scope,op,lineno,calls,ns=map(int,match.groups()[:6])
+                  sql.append((bucket,scope,op,Path(match.group(7)).name,lineno,calls,ns))
+          assert len(sql)>100
+          for label,start,end in (("early",k[0][1],k[2][1]),("steady",k[2][1],k[-1][1])):
+              included={b for b in range(start//2_000_000_000,end//2_000_000_000)
+                        if start<=b*2_000_000_000 and (b+1)*2_000_000_000<=end}
+              totals=defaultdict(lambda:[0,0])
+              scopes=defaultdict(lambda:[0,0])
+              for bucket,scope,op,file,lineno,calls,ns in sql:
+                  if bucket in included:
+                      for target,key in ((totals,(scope,op,file,lineno)),(scopes,(scope,op))):
+                          target[key][0]+=calls
+                          target[key][1]+=ns
+              assert included and totals
+              by_phase[label]={"buckets":[min(included),max(included)],"seconds":2*len(included),
+                  "scopes":[[scope,op,calls,ns] for (scope,op),(calls,ns) in sorted(scopes.items())],
+                  "largest":[[*key,*values] for key,values in sorted(totals.items(),key=lambda pair:-pair[1][1])[:30]]}
+          report["sqlite_callsite_timing"]=by_phase
+          (root/"sqlite-ranking.json").write_text(json.dumps(by_phase,indent=2,sort_keys=True)+"\n")
+          (root/"overlap-result.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-deferred-sql-callsite
+          path: |
+            ${{ runner.temp }}/g08-lscpu.json
+            ${{ runner.temp }}/deferred-early/sqlite-ranking.json
+            ${{ runner.temp }}/deferred-early/overlap-result.json
+            ${{ runner.temp }}/deferred-early/deferred-review/four-file/phase-0.log
+            ${{ runner.temp }}/deferred-early/deferred-review/four-file/phase-1.log
+            ${{ runner.temp }}/deferred-early/deferred-review/four-file/model-transcript.json
+            ${{ runner.temp }}/deferred-early/deferred-review/four-file/deferred-before-restart.json
+            ${{ runner.temp }}/deferred-early/deferred-review/four-file/scoped-clock.json
