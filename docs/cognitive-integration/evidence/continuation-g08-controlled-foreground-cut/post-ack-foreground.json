@@ -1,0 +1,60 @@
+{
+  "run": 52470950476,
+  "job": 162322218335,
+  "artifact": 18122953377,
+  "digest": "sha256:bb6dd7c30d6443f6b884f04f6ae59c467263c261f10ea54d32c7d032895fdfa0",
+  "source_wrapper": "e153aa95cc2dc7b0edc077e277a8cb8d7ab1aa17",
+  "result": {
+    "archive": 18108316124,
+    "binary": {
+      "sanitizer": true,
+      "sha256": "45a3429cd1cb7d4e53e0ac11de43cc16a6cef443bd6bcc3ca19e25484480ed70"
+    },
+    "exit": 0,
+    "initial_projection": {
+      "ack_digest": "0f4eb1bf16fb561840acb85fd01d3de0db6bc175b6f00bff577a447b9bc4cbf7",
+      "acknowledged": 11713,
+      "applied": 11713,
+      "applied_digest": "0f4eb1bf16fb561840acb85fd01d3de0db6bc175b6f00bff577a447b9bc4cbf7",
+      "current_rows_verified": true,
+      "head": 11713
+    },
+    "native_rows": 4232,
+    "recall": {
+      "candidate": 1,
+      "cue": 71,
+      "event": 4301,
+      "native_visible_ms": 303.1089760000043,
+      "position": 13,
+      "result": 1,
+      "topic_timing": {
+        "late": 7,
+        "native_ms": 215,
+        "observed": 19,
+        "relation_lookup_observation": {
+          "adoption": 1,
+          "candidate": 1,
+          "cue": 71,
+          "cues": 19,
+          "extended": 1,
+          "position": 13,
+          "rc": 1,
+          "sources": 3,
+          "state": 1,
+          "verified": 3
+        },
+        "relation_ms": 24,
+        "rendered": 1,
+        "rows": 30
+      },
+      "verified_sources": 3
+    },
+    "scope": "post-ACK restart of the corrected controlled copy",
+    "trace": [
+      "[G08 Cut] phase=before-native-read rc=0 roles=1 ack=11713 applied=11713 head=11713 selected=11713",
+      "[G08 Cut] phase=native-read rc=1",
+      "[G08 Cut] phase=after-native-read rc=0 roles=1 ack=11713 applied=11713 head=11713 selected=11713",
+      "[R2 Cognitive] Foreground relation lookup cues=19 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=3/3 cue=71 position=13."
+    ]
+  }
+}
