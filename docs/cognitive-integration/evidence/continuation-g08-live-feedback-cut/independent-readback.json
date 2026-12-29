@@ -1,0 +1,279 @@
+{
+  "adjacent_owner_events": [
+    {
+      "after": [
+        [
+          328,
+          "[G08 Source] job=518 owner=2 native=467 episode=518 first=10166 last=10166 write=1"
+        ],
+        [
+          329,
+          "[G08 Queue ACK] job=518 last=10166 status=1"
+        ],
+        [
+          330,
+          "[G08 Projection] first=10166 last=10166 status=1"
+        ],
+        [
+          331,
+          "[G08 Projection] first=10166 last=10166 status=3"
+        ],
+        [
+          332,
+          "[G08 Source] job=519 owner=2 native=468 episode=519 first=10175 last=10175 write=1"
+        ],
+        [
+          333,
+          "[G08 Queue ACK] job=519 last=10175 status=1"
+        ],
+        [
+          334,
+          "[G08 Projection] first=10175 last=10175 status=1"
+        ],
+        [
+          335,
+          "[G08 Projection] first=10175 last=10175 status=3"
+        ]
+      ],
+      "before": [
+        [
+          285,
+          "[G08 Queue ACK] job=515 last=10108 status=1"
+        ],
+        [
+          286,
+          "[G08 Projection] first=10108 last=10108 status=3"
+        ],
+        [
+          287,
+          "[G08 Source] job=516 owner=2 native=465 episode=516 first=10125 last=10125 write=1"
+        ],
+        [
+          288,
+          "[G08 Queue ACK] job=516 last=10125 status=1"
+        ],
+        [
+          289,
+          "[G08 Projection] first=10125 last=10125 status=3"
+        ],
+        [
+          290,
+          "[G08 Source] job=517 owner=2 native=466 episode=517 first=10142 last=10142 write=1"
+        ],
+        [
+          291,
+          "[G08 Queue ACK] job=517 last=10142 status=1"
+        ],
+        [
+          292,
+          "[G08 Projection] first=10142 last=10142 status=3"
+        ]
+      ],
+      "relation_line": 303
+    },
+    {
+      "after": [
+        [
+          370,
+          "[G08 Source] job=521 owner=2 native=469 episode=521 first=10268 last=10268 write=1"
+        ],
+        [
+          371,
+          "[G08 Queue ACK] job=521 last=10268 status=1"
+        ],
+        [
+          372,
+          "[G08 Projection] first=10268 last=10268 status=1"
+        ],
+        [
+          373,
+          "[G08 Projection] first=10268 last=10268 status=3"
+        ],
+        [
+          374,
+          "[G08 Source] job=522 owner=2 native=470 episode=522 first=10279 last=10279 write=1"
+        ],
+        [
+          375,
+          "[G08 Queue ACK] job=522 last=10279 status=1"
+        ],
+        [
+          376,
+          "[G08 Projection] first=10279 last=10279 status=1"
+        ],
+        [
+          377,
+          "[G08 Projection] first=10279 last=10279 status=3"
+        ]
+      ],
+      "before": [
+        [
+          328,
+          "[G08 Source] job=518 owner=2 native=467 episode=518 first=10166 last=10166 write=1"
+        ],
+        [
+          329,
+          "[G08 Queue ACK] job=518 last=10166 status=1"
+        ],
+        [
+          330,
+          "[G08 Projection] first=10166 last=10166 status=1"
+        ],
+        [
+          331,
+          "[G08 Projection] first=10166 last=10166 status=3"
+        ],
+        [
+          332,
+          "[G08 Source] job=519 owner=2 native=468 episode=519 first=10175 last=10175 write=1"
+        ],
+        [
+          333,
+          "[G08 Queue ACK] job=519 last=10175 status=1"
+        ],
+        [
+          334,
+          "[G08 Projection] first=10175 last=10175 status=1"
+        ],
+        [
+          335,
+          "[G08 Projection] first=10175 last=10175 status=3"
+        ]
+      ],
+      "relation_line": 350
+    }
+  ],
+  "artifact": 18105633609,
+  "binary": {
+    "sanitizer": true,
+    "sha256": "78046167f0519e16d044d9b94fe9103e2b8ed1c6d5e2aadd365406ec1707065b"
+  },
+  "disputed_recall": {
+    "candidate": 1,
+    "event": 4286,
+    "native_visible_ms": 237.30176800017944,
+    "result": 1
+  },
+  "feedback": {
+    "anchor": 19,
+    "cue": 1,
+    "event": 4285,
+    "offer": 36,
+    "reasoning_receipt": 82,
+    "slot": 1,
+    "source_revision": 1
+  },
+  "final_cursors": {
+    "ack_digest": "77a4f97c987cc9f4e699e9737c656fac73c59816a6199305211bed7d8366555e",
+    "acknowledged": 10292,
+    "applied": 10292,
+    "applied_digest": "77a4f97c987cc9f4e699e9737c656fac73c59816a6199305211bed7d8366555e",
+    "head": 10292
+  },
+  "final_native_rows": 4232,
+  "final_persisted_decision": [
+    2,
+    1,
+    53
+  ],
+  "foreground": [
+    [
+      303,
+      "[R2 Cognitive] Foreground relation lookup cues=21 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=4/4 cue=71 position=17."
+    ],
+    [
+      350,
+      "[R2 Cognitive] Foreground relation lookup cues=16 rc=1 candidate=1 adoption=1 state=3 extended=1 fresh=4/4 cue=4285 position=1."
+    ]
+  ],
+  "foreground_cuts": [
+    [
+      300,
+      "[G08 Cut] phase=before-native-read rc=0 roles=1 ack=10154 applied=10154 head=10154 selected=10154"
+    ],
+    [
+      301,
+      "[G08 Cut] phase=native-read rc=1"
+    ],
+    [
+      302,
+      "[G08 Cut] phase=after-native-read rc=0 roles=1 ack=10154 applied=10154 head=10154 selected=10154"
+    ],
+    [
+      347,
+      "[G08 Cut] phase=before-native-read rc=0 roles=1 ack=10265 applied=10265 head=10265 selected=10265"
+    ],
+    [
+      348,
+      "[G08 Cut] phase=native-read rc=1"
+    ],
+    [
+      349,
+      "[G08 Cut] phase=after-native-read rc=0 roles=1 ack=10265 applied=10265 head=10265 selected=10265"
+    ]
+  ],
+  "initial_recall": {
+    "candidate": 1,
+    "cue": 71,
+    "event": 4285,
+    "native_visible_ms": 237.62156800012235,
+    "position": 17,
+    "result": 1,
+    "topic_timing": {
+      "late": 9,
+      "native_ms": 148,
+      "observed": 21,
+      "relation_lookup_observation": {
+        "adoption": 1,
+        "candidate": 1,
+        "cue": 71,
+        "cues": 21,
+        "extended": 1,
+        "position": 17,
+        "rc": 1,
+        "sources": 4,
+        "state": 1,
+        "verified": 4
+      },
+      "relation_ms": 14,
+      "rendered": 1,
+      "rows": 33
+    },
+    "verified_sources": 4
+  },
+  "inner_sha256": "e6cc36ec54bf835f988c36e246f14f5bb3ab7c53ce06875a12cdd79fedd49ba2",
+  "job": 162187101823,
+  "model_requests": {
+    "disputed_foreground": 8,
+    "initial_foreground": 2,
+    "total": 11
+  },
+  "native_integrity": {
+    "episodic": "integrity and foreign keys passed",
+    "knowledge": "integrity and foreign keys passed",
+    "queue": "integrity and foreign keys passed",
+    "workspace": "integrity and foreign keys passed"
+  },
+  "outer_sha256": "0c93616dc60f511e10855c570a260e91701f6c0f4c1cf363aff5ea62ed486b2a",
+  "owner_event_count": 264,
+  "run": 52430092661,
+  "scope": "Natural detached replay with an isolated instrumented sanitizer host",
+  "start": {
+    "artifact": 17884157383,
+    "assessment": 53,
+    "candidate": 1,
+    "native_rows": 4230,
+    "projection": {
+      "ack_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+      "acknowledged": 9334,
+      "applied": 9334,
+      "applied_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+      "current_rows_verified": true,
+      "head": 9334
+    },
+    "scope": "detached original-host diagnostic with natural scheduling",
+    "sealed_frames": 80,
+    "synthesis": 27,
+    "verified_frames": 63
+  }
+}
