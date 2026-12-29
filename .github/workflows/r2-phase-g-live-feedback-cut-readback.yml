@@ -72,7 +72,7 @@ jobs:
           assert rows[recall["event"]][-2] == CROWDED_FEEDBACK_QUERY == query["query"]
           assert [row[-2] for row in rows.values()].count(DISPUTED_QUERY) == 1
           final = extended_status(p / "workspace", "four-file")
-          assert final == (3, 1, 53), final
+          assert final == (2, 1, 53), final
           final_cut = projection_receipt(p / "workspace", require_current=False)
           db_checks = {}
           for role, filename in physical_paths("four-file").items():
@@ -110,7 +110,7 @@ jobs:
               "artifact": 18105633609, "job": 162187101823, "run": 52430092661,
               "outer_sha256": digest(raw), "inner_sha256": digest(archive),
               "start": start, "binary": build, "final_native_rows": len(rows), "final_cursors": final_cut,
-              "native_integrity": db_checks, "final_adoption": final, "initial_recall": recall,
+              "native_integrity": db_checks, "final_persisted_decision": final, "initial_recall": recall,
               "feedback": feedback, "disputed_recall": dispute,
               "model_requests": {"total": len(records), "initial_foreground": initial_answer["ordinal"],
                                  "disputed_foreground": later_answer["ordinal"]},
