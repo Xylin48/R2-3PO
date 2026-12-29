@@ -50,6 +50,9 @@ typedef struct {
     R2CIRegistryOwner value;
     int result;
     sqlite3_stmt *revision_read;
+    R2EvidenceKey last_key;
+    R2CIRevision last_revision;
+    int last_found,has_last;
 } R2CIConceptReviewOwner;
 
 static inline int r2_ci_concept_hash_source_from_snapshot(sqlite3 *db,EVP_MD_CTX *ctx,
@@ -57,8 +60,19 @@ static inline int r2_ci_concept_hash_source_from_snapshot(sqlite3 *db,EVP_MD_CTX
 {
     R2CIRevision r={0};R2CIRegistryOwner owner={0};
     int found,o;
-    found=previous?r2_ci_revision_read_again(previous->revision_read,key,&r):
-        r2_ci_revision_read_tx(db,key,&r);
+    /* Direct lineage can hash the same canonical source more than once.
+     * Hash every occurrence in its original order, but borrow the exact
+     * observed row only inside this function's pinned read transaction. */
+    if(previous && previous->has_last && r2_evidence_key_equal(&previous->last_key,key)) {
+        r=previous->last_revision;found=previous->last_found;
+    } else {
+        found=previous?r2_ci_revision_read_again(previous->revision_read,key,&r):
+            r2_ci_revision_read_tx(db,key,&r);
+        if(previous && found>=0) {
+            previous->last_key=*key;previous->last_revision=r;
+            previous->last_found=found;previous->has_last=1;
+        }
+    }
     if(previous && previous->result>=0 && previous->owner==key->owner) {
         owner=previous->value;
         o=previous->result;
@@ -98,10 +112,11 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
     R2CIIndexTokens tokens={0};
     if(r2_ci_index_tokens_tx(db,layout,expected,projected,&tokens)) return -1;
     v.target=tokens.target;v.journal=tokens.journal;
-    /* Registry rows belong to this read snapshot. Revision rows and
-     * the canonical digest input sequence are checked per source. */
+    /* Both projected and co-located/legacy readers can borrow rows
+     * from their own stable main read snapshot. Role/token authentication
+     * above is unchanged; write transactions keep fresh per-use reads. */
     R2CIConceptReviewOwner owner={.result=-1};
-    R2CIConceptReviewOwner *observed=projected && sqlite3_txn_state(db,"main")==SQLITE_TXN_READ?&owner:NULL;
+    R2CIConceptReviewOwner *observed=sqlite3_txn_state(db,"main")==SQLITE_TXN_READ?&owner:NULL;
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();
     if(!ctx) return -1;
     const char domain[]="R2-CI-concept-review-v1";
