@@ -1,0 +1,90 @@
+name: Inspect the two exact controlled G08 archives without repository checkout
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-controlled-foreground-cut-2026-12-28]
+    paths: [.github/workflows/r2-phase-g-controlled-cut-archive-inspect.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify and inspect the stopped native copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18107900821/zip" > 18107900821.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18108316124/zip" > 18108316124.zip
+          python3 -B - <<'PY' | tee exact-controlled-readback.json
+          import hashlib, io, json, sqlite3, tarfile, zipfile
+          from contextlib import closing
+          from pathlib import Path
+
+          def digest(b):
+              return hashlib.sha256(b).hexdigest()
+
+          def inspect(identifier, expected):
+              raw = Path(f"{identifier}.zip").read_bytes()
+              assert digest(raw) == expected[0]
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  assert z.testzip() is None and z.namelist() == ["cut-replay.tgz"]
+                  archive = z.read("cut-replay.tgz")
+              assert digest(archive) == expected[1]
+              root = Path(str(identifier)).resolve()
+              with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as z:
+                  z.extractall(root, filter="data")
+              c = root / "continuation"
+              def saved(name):
+                  path = c / (name + ".json")
+                  return json.loads(path.read_text()) if path.exists() else None
+              output = {"archive": identifier, "outer_sha256": expected[0], "inner_sha256": expected[1],
+                        "exit": (root / "replay.exit").read_text().strip(), "start": saved("start"),
+                        "pending": saved("controlled-pending"), "refusal": saved("controlled-refusal"),
+                        "recovered": saved("controlled-recovered"), "host_exit": saved("host-exit")}
+              pending = output["pending"]
+              if pending is None:
+                  output["error"] = (root / "replay.stderr").read_text().splitlines()[:8]
+                  return output
+              first, last = pending["group"]
+              lines = (c / "continued.log").read_text().splitlines()
+              output["phase_lines"] = [(i+1,l) for i,l in enumerate(lines) if
+                  any(p in l for p in ("[G08 Cut]", "Foreground relation lookup", f"first={first} last={last}", f"last={last} status="))]
+              output["error"] = (root / "replay.stderr").read_text().splitlines()[:8]
+              split = c / "workspace" / "cognitive-prepared"
+              def read(name, sql, values=()):
+                  with closing(sqlite3.connect((split/name).as_uri()+"?mode=ro",uri=True)) as db:
+                      assert db.execute("PRAGMA quick_check(1)").fetchall() == [("ok",)]
+                      return db.execute(sql,values).fetchall()
+              expected_row = read("episodic.db","SELECT last, hex(digest) FROM r2_ci_projection_group_v1 WHERE first = ?",(first,))
+              actual = read("knowledge.db","SELECT last, hex(digest) FROM r2_ci_projection_group_receipt_v1 WHERE first = ?",(first,))
+              assert len(expected_row) == 1 and expected_row[0][0] == last
+              assert not actual or expected_row == actual
+              output["source_group"] = expected_row
+              output["target_receipt"] = actual
+              output["source_ack"] = read("episodic.db","SELECT * FROM r2_ci_projection_group_ack_v1")[0][-2]
+              if output["refusal"]:
+                  r = saved("model-transcript")["records"][output["refusal"]["foreground_ordinal"]]
+                  assert r["stage"] == "foreground_answer" and r["response"] is not None
+                  marker = r["request"]["messages"][-1]["content"]
+                  assert len(marker) == 152
+                  assert not any("Extended adoption receipt in index=" in m["content"]
+                                 for m in r["request"]["messages"] if m["role"] == "system")
+                  output["foreground_answer_received_without_adoption"] = True
+              return output
+
+          p = {
+              18107900821: ("aeb78c2ae8967af1949efd6e56c8481ddfa31f0babcbeb161df060e55a4873f4",
+                            "3a457510047ea4ab83e8e7b7b9154e665c0f82908703828bf61200f5844c5951"),
+              18108316124: ("de7bbcf98408b4f2dc0f891cb2955d06af5136a74180e0873f3dd581cb0ae7d7",
+                            "ec31610044c1aa86be28ef7848aefa6c1199df1147e295f59ba3145d877385ec"),
+          }
+          print(json.dumps({i: inspect(i, h) for i,h in p.items()}, sort_keys=True, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-controlled-readback
+          path: ${{ runner.temp }}/exact-controlled-readback.json
