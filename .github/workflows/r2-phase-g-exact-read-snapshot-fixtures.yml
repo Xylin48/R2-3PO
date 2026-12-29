@@ -1,0 +1,90 @@
+name: G08 exact read snapshot reuse original fixture comparison
+on:
+  push:
+    branches: [phase-g/verify-g08-exact-read-snapshot-reuse]
+    paths: [.github/workflows/r2-phase-g-exact-read-snapshot-fixtures.yml]
+permissions:
+  contents: read
+jobs:
+  original-fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ordinary, san]
+        arm: [control, candidate]
+    env:
+      MODE: ${{ matrix.mode }}
+      ARM: ${{ matrix.arm }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original dependencies
+        run: sudo apt-get install -y libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Execute exact original owner fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/snapshot-fixtures"
+          mkdir -p "$out/src" "$out/evidence"
+          control=46eae71a4760a7daeb4e247af809fb5140ec6532
+          candidate=c9a76b802aa4d5fb18db7469afc3e141d47b0f7a
+          test "$(git rev-parse HEAD^)" = "$candidate"
+          diff -u <(printf '%s\n' r2_ci_candidate.h r2_ci_concept_refresh.h r2_ci_concept_review.h) <(git diff --name-only "$control" "$candidate")
+          git diff "$control" "$candidate" > "$out/evidence/source.diff"
+          if [[ "$ARM" == control ]]; then ref="$control"; else ref="$candidate"; fi
+          printf '%s\n' "$ref" > "$out/evidence/revision"
+          git archive "$ref" '*.h' tests tools | tar -x -C "$out/src"
+          test "$(git hash-object "$out/src/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          for file in r2_ci_candidate.h r2_ci_concept_refresh.h r2_ci_concept_review.h; do
+            git hash-object "$out/src/$file" >> "$out/evidence/header-blobs"
+          done
+          if [[ "$ARM" == candidate ]]; then
+            test "$(git hash-object "$out/src/r2_ci_candidate.h")" = 27d3a470e55f113238f9315cde183637a7f87ad7
+            test "$(git hash-object "$out/src/r2_ci_concept_review.h")" = 3c8d29273d846253d4c5a68ad09702686fc19d9e
+            test "$(git hash-object "$out/src/r2_ci_concept_refresh.h")" = 51712615c7acb0f8160001c005956b820ac58c73
+          fi
+          flags=(-std=c11 -O1 -Wall -Wextra -Werror)
+          if [[ "$MODE" == san ]]; then flags+=(-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie); fi
+          printf '%s\n' "${flags[@]}" > "$out/evidence/compile-flags"
+          cd "$out/src"
+          failures=0
+          for name in cognitive_candidate_runtime cognitive_candidate_history_runtime cognitive_concept_continuation_runtime cognitive_registry_runtime cognitive_cumulative_review_runtime cognitive_reasoning_runtime; do
+            if cc "${flags[@]}" -I . "tests/$name.c" -lsqlite3 -lcrypto -ljson-c -lpthread -lm -o "$out/$name" > "$out/evidence/$name.compile.log" 2>&1; then
+              sha256sum "$out/$name" >> "$out/evidence/binaries"
+              set +e
+              "$out/$name" > "$out/evidence/$name.log" 2>&1
+              rc=$?
+              set -e
+              printf '%s\n' "$rc" > "$out/evidence/$name.exit"
+              cat "$out/evidence/$name.log"
+              if [[ "$rc" != 0 ]]; then failures=$((failures+1)); fi
+            else
+              cat "$out/evidence/$name.compile.log"
+              failures=$((failures+1))
+              continue
+            fi
+          done
+          cc -std=c11 -O1 -Wall -Wextra -Werror -I . tests/cognitive_extended_semantic_runtime.c -lsqlite3 -lcrypto -ljson-c -o "$out/seed"
+          cc "${flags[@]}" -I . tests/cognitive_prepared_reasoning_runtime.c -lsqlite3 -lcrypto -ljson-c -o "$out/prepared"
+          sha256sum "$out/seed" "$out/prepared" >> "$out/evidence/binaries"
+          set +e
+          python3 -B tests/r2_cognitive_prepared_reasoning_runtime.py "$out/prepared" --seed-builder "$out/seed" > "$out/evidence/prepared.log" 2>&1
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > "$out/evidence/prepared.exit"
+          cat "$out/evidence/prepared.log"
+          test "$rc" = 0
+          grep -F '176/176 visits passed' "$out/evidence/prepared.log"
+          test "$failures" = 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snapshot-owner-fixtures-${{ matrix.arm }}-${{ matrix.mode }}
+          path: ${{ runner.temp }}/snapshot-fixtures/evidence/
+          if-no-files-found: error
