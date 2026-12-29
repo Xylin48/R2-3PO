@@ -1,0 +1,204 @@
+{
+  "readback_workflow": {
+    "run": 52470468663,
+    "job": 162320639209,
+    "artifact": 18124215016,
+    "digest": "856e2b3472bfb8a94a20efc790118157d0c52a7a52d195833bd3efddd7de03c8"
+  },
+  "archives": {
+    "18107900821": {
+      "archive": 18107900821,
+      "error": [
+        "Traceback (most recent call last):",
+        "  File \"/home/runner/work/_temp/cut-replay/replay.py\", line 124, in <module>",
+        "    await_condition(child, log, recorded, timeout=35, poll_interval=.05)",
+        "  File \"/home/runner/work/_temp/cut-source/tests/r2_cognitive_compatibility.py\", line 172, in await_condition",
+        "    raise AssertionError(f\"Runtime condition failed (exit={process.poll()}):\\n\"",
+        "AssertionError: Runtime condition failed (exit=None):",
+        "ACK] job=457 last=9566 status=1",
+        "[G08 Projection] first=9566 last=9566 status=3"
+      ],
+      "exit": "1",
+      "host_exit": {
+        "returncode": 0
+      },
+      "inner_sha256": "3a457510047ea4ab83e8e7b7b9154e665c0f82908703828bf61200f5844c5951",
+      "outer_sha256": "aeb78c2ae8967af1949efd6e56c8481ddfa31f0babcbeb161df060e55a4873f4",
+      "pending": {
+        "group": [
+          10138,
+          10138
+        ],
+        "job": 515,
+        "native": 464,
+        "owner": 2,
+        "pending": {
+          "ack_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "acknowledged": 10137,
+          "applied": 10137,
+          "applied_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "head": 10138
+        }
+      },
+      "phase_lines": [
+        [
+          282,
+          "[G08 Source] job=515 owner=2 native=464 episode=515 first=10138 last=10138 write=1"
+        ],
+        [
+          283,
+          "[G08 Queue ACK] job=515 last=10138 status=1"
+        ],
+        [
+          291,
+          "[G08 Cut] phase=before-native-read rc=-1 roles=1 ack=10137 applied=10137 head=10138 selected=0"
+        ],
+        [
+          292,
+          "[R2 Cognitive] Foreground relation lookup cues=21 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+        ]
+      ],
+      "recovered": null,
+      "refusal": null,
+      "source_ack": 10137,
+      "source_group": [
+        [
+          10138,
+          "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+        ]
+      ],
+      "start": {
+        "artifact": 17884157383,
+        "assessment": 53,
+        "candidate": 1,
+        "native_rows": 4230,
+        "projection": {
+          "ack_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+          "acknowledged": 9334,
+          "applied": 9334,
+          "applied_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+          "current_rows_verified": true,
+          "head": 9334
+        },
+        "scope": "controlled post-ACK gate before independent publication",
+        "sealed_frames": 80,
+        "synthesis": 27,
+        "verified_frames": 63
+      },
+      "target_receipt": []
+    },
+    "18108316124": {
+      "archive": 18108316124,
+      "error": [
+        "Traceback (most recent call last):",
+        "  File \"/home/runner/work/_temp/cut-replay/replay.py\", line 144, in <module>",
+        "    await_condition(child, log, delivered_cut, timeout=180, poll_interval=.05)",
+        "  File \"/home/runner/work/_temp/cut-source/tests/r2_cognitive_compatibility.py\", line 172, in await_condition",
+        "    raise AssertionError(f\"Runtime condition failed (exit={process.poll()}):\\n\"",
+        "AssertionError: Runtime condition failed (exit=None):",
+        "ction] first=9904 last=9904 status=3",
+        "[G08 Source] job=498 owner=2 native=447 episode=498 first=9913 last=9913 write=1"
+      ],
+      "exit": "1",
+      "foreground_answer_received_without_adoption": true,
+      "host_exit": {
+        "returncode": 0
+      },
+      "inner_sha256": "ec31610044c1aa86be28ef7848aefa6c1199df1147e295f59ba3145d877385ec",
+      "outer_sha256": "de7bbcf98408b4f2dc0f891cb2955d06af5136a74180e0873f3dd581cb0ae7d7",
+      "pending": {
+        "group": [
+          10138,
+          10138
+        ],
+        "job": 515,
+        "native": 464,
+        "owner": 2,
+        "pending": {
+          "ack_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "acknowledged": 10137,
+          "applied": 10137,
+          "applied_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "head": 10138
+        }
+      },
+      "phase_lines": [
+        [
+          282,
+          "[G08 Source] job=515 owner=2 native=464 episode=515 first=10138 last=10138 write=1"
+        ],
+        [
+          283,
+          "[G08 Queue ACK] job=515 last=10138 status=1"
+        ],
+        [
+          291,
+          "[G08 Cut] phase=before-native-read rc=-1 roles=1 ack=10137 applied=10137 head=10138 selected=0"
+        ],
+        [
+          292,
+          "[R2 Cognitive] Foreground relation lookup cues=21 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+        ],
+        [
+          311,
+          "[G08 Projection] first=10138 last=10138 status=3"
+        ]
+      ],
+      "recovered": null,
+      "refusal": {
+        "cut_witness": [
+          "[G08 Cut] phase=before-native-read rc=-1 roles=1 ack=10137 applied=10137 head=10138 selected=0"
+        ],
+        "foreground_ordinal": 2,
+        "group": [
+          10138,
+          10138
+        ],
+        "job": 515,
+        "native": 464,
+        "owner": 2,
+        "pending": {
+          "ack_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "acknowledged": 10137,
+          "applied": 10137,
+          "applied_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "head": 10138
+        },
+        "refusal": [
+          "[R2 Cognitive] Foreground relation lookup cues=21 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+        ]
+      },
+      "source_ack": 11713,
+      "source_group": [
+        [
+          10138,
+          "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+        ]
+      ],
+      "start": {
+        "artifact": 17884157383,
+        "assessment": 53,
+        "candidate": 1,
+        "native_rows": 4230,
+        "projection": {
+          "ack_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+          "acknowledged": 9334,
+          "applied": 9334,
+          "applied_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+          "current_rows_verified": true,
+          "head": 9334
+        },
+        "scope": "controlled post-ACK gate before independent publication",
+        "sealed_frames": 80,
+        "synthesis": 27,
+        "verified_frames": 63
+      },
+      "target_receipt": [
+        [
+          10138,
+          "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+        ]
+      ]
+    }
+  }
+}
