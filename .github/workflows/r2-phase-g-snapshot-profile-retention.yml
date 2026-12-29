@@ -1,0 +1,75 @@
+name: Retain G08 exact stopped validation profile
+on:
+  push:
+    branches: [phase-g/evidence-g08-exact-snapshot-profile]
+    paths: [.github/workflows/r2-phase-g-snapshot-profile-retention.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Independent archive and per-arm readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=docs/cognitive-integration/evidence/continuation-g08-exact-snapshot-profile
+          mkdir -p "$target"
+          while read -r id digest layout; do
+            mkdir -p "$target/$layout"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$target/$layout/artifact.json"
+            jq -e --arg digest "sha256:$digest" '.digest==$digest and .workflow_run.id==52421423007 and .expired==false' "$target/$layout/artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$target/$layout/$id.zip"
+            printf '%s  %s\n' "$digest" "$target/$layout/$id.zip" | sha256sum --strict -c
+            unzip -t "$target/$layout/$id.zip" >/dev/null
+          done <<'RECEIPTS'
+          18102103111 f6469a8d09f6c2cb8fa99dc039c731624d3aa3e1746b94ea5e2fe21e1a31d69a one-file
+          18102043027 4eb8c25f788aa902240edd2130476f6d9994094e15777ab46d89211b6a1b7c30 three-file
+          18100654987 ec4f99a4f63371602a2e3d9ba880bf158c352668a469a282ae888a98ddc96d16 four-file
+          RECEIPTS
+          python3 -B - "$target" <<'PY'
+          import json,sys,zipfile,hashlib,statistics
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          results={}
+          for d in sorted(root.iterdir()):
+              if not d.is_dir():continue
+              zp,=d.glob("*.zip")
+              with zipfile.ZipFile(zp) as z:
+                  names={Path(n).name:n for n in z.namelist() if not n.endswith("/")}
+                  report=json.loads(z.read(names["report.json"]))
+                  assert report["layout"]==d.name and report["candidate"]==1
+                  assert report["original_outer"]=="3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a"
+                  assert report["revisions"]=={"control":"46eae71a4760a7daeb4e247af809fb5140ec6532","candidate":"c9a76b802aa4d5fb18db7469afc3e141d47b0f7a"}
+                  assert [(a["label"],a["profile"]) for a in report["arms"]]==[("control",0),("candidate",0),("candidate",0),("control",0),("control",1),("candidate",1)]
+                  canonical=None
+                  for i,a in enumerate(report["arms"]):
+                      lines=z.read(names[f"arm-{i}.tsv"]).decode().splitlines()
+                      assert not z.read(names[f"arm-{i}.stderr"])
+                      sem=[l for l in lines if not l.startswith("metric\t")]
+                      assert "negative\tgeneration,digest,observation" in sem
+                      assert hashlib.sha256("\n".join(sem).encode()).hexdigest()==a["semantic_sha256"]
+                      if canonical is None:canonical=sem
+                      assert sem==canonical
+                      for l in lines:
+                          if l.startswith("metric\t"):
+                              _,group,it,ns,calls,vm,sqlns=l.split("\t")
+                              assert a["metrics"][("review","finish")[int(group)]]=={"iterations":int(it),"ns":int(ns),"sql_calls":int(calls),"vm_steps":int(vm),"sql_ns":int(sqlns)}
+                  results[d.name]={}
+                  for k in ("review","finish"):
+                      ctl=statistics.mean(a["metrics"][k]["ns"] for a in report["arms"] if a["label"]=="control" and not a["profile"])
+                      cand=statistics.mean(a["metrics"][k]["ns"] for a in report["arms"] if a["label"]=="candidate" and not a["profile"])
+                      results[d.name][k]={"control_ns":ctl,"candidate_ns":cand,"reduction_percent":100*(ctl-cand)/ctl,"control_sql_calls":report["arms"][4]["metrics"][k]["sql_calls"],"candidate_sql_calls":report["arms"][5]["metrics"][k]["sql_calls"]}
+                  (d/"report.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+          assert len(results)==3
+          (root/"independent-readback.json").write_text(json.dumps(results,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(results,sort_keys=True))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f -- "$target"
+          git commit -m "Retain and independently read back all three exact validation profiles"
+          git push origin "HEAD:$GITHUB_REF"
