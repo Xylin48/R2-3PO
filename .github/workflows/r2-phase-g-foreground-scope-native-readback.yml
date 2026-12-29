@@ -1,0 +1,79 @@
+name: Independently verify scoped G08 foreground native receipts
+on:
+  push:
+    branches: [phase-g/evidence-g08-foreground-coordination-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-foreground-scope-native-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect the native role databases and original request in all four archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_SCOPE_ARTIFACTS: '[{"id":18123524725,"arm":"sanitized","sha":"77d5bc54b90dce37e23d8df87fe7994f22f2af97b9cee8197151d4b058e0d718","size":2380534},{"id":18123432892,"arm":"timeout","sha":"2dcf16295767599594c68d300b8b78dcae2420dd293ac7b0e3ef1219ffbff1c8","size":2373773},{"id":18122938743,"arm":"ordinary","sha":"1e6da2be76aeaddf9d9748cd6d035ae1925a29b513d1e436614eddcd170fb742","size":1235644},{"id":18124667966,"arm":"ack-replay","sha":"92a3a446e88b1481233263cb5fc0b6f6e37a7d09831598cfeb099cb41e0c77c8","size":2364545}]'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18123524725/zip" > "18123524725.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18123432892/zip" > "18123432892.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18122938743/zip" > "18122938743.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18124667966/zip" > "18124667966.zip"
+          python3 -B - <<'PY' | tee scoped-native-readback.json
+          import hashlib,io,json,os,sqlite3,tarfile,zipfile
+          from contextlib import closing
+          from pathlib import Path
+
+          cases=json.loads(os.environ["R2_SCOPE_ARTIFACTS"])
+          q="Copperplate amberwheel spindlecase filterbasket reported preferences?"
+          reply="I received your message and can respond in this conversation."
+          report={}
+          for case in cases:
+              raw=Path(str(case["id"])+".zip").read_bytes()
+              assert len(raw)==case["size"] and hashlib.sha256(raw).hexdigest()==case["sha"]
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  assert z.testzip() is None and z.namelist()==["g08-projection.tar.xz"]
+                  inner=z.read("g08-projection.tar.xz")
+              root=Path(case["arm"]).resolve()
+              with tarfile.open(fileobj=io.BytesIO(inner),mode="r:xz") as t:
+                  t.extractall(root,filter="data")
+              result=json.loads((root/"result.json").read_text())
+              assert result["arm"]==case["arm"] and result["native_before"]==4231 and result["native_after"]==4232
+              binary=root/"trial"/"r2-offline-conversation"
+              assert result["binary_sha256"]==hashlib.sha256(binary.read_bytes()).hexdigest()
+              work=root/"trial"/"workspace"
+              def check(path,query,params=()):
+                  with closing(sqlite3.connect((work/path).as_uri()+"?mode=ro",uri=True)) as db:
+                      assert db.execute("PRAGMA integrity_check").fetchall()==[("ok",)]
+                      assert not db.execute("PRAGMA foreign_key_check").fetchall()
+                      return db.execute(query,params).fetchall()
+              for db in ("cognitive-workspace.db","cognitive-queue.db"):
+                  check(db,"SELECT 1")
+              native=check("R2/r2_memory.db","SELECT c.event_id,c.assistant_text FROM r2_log_conversations c JOIN r2_log_events e ON e.id=c.event_id WHERE c.user_text=?",(q,))
+              assert len(native)==1 and native[0][1]==reply
+              source,knowledge=("cognitive-prepared/episodic.db","cognitive-prepared/knowledge.db")
+              group=check(source,"SELECT first,last,hex(digest) FROM r2_ci_projection_group_v1 WHERE first=10138")
+              target=check(knowledge,"SELECT first,last,hex(digest) FROM r2_ci_projection_group_receipt_v1 WHERE first=10138")
+              (ack,)=check(source,"SELECT * FROM r2_ci_projection_group_ack_v1")
+              assert result["after"]["acknowledged"]==ack[-2]
+              assert len(group)==1
+              negative=case["arm"]=="timeout"
+              assert (not target and ack[-2]==10137) if negative else target==group and ack[-2]>=10138
+              records=json.loads((root/"model-transcript.json").read_text())["records"]
+              (answer,)=[r for r in records if r["stage"]=="foreground_answer" and r["request"]["messages"][-1]["content"]==q]
+              assert answer["response"] is not None
+              present=any("Extended adoption receipt in index=" in m["content"] for m in answer["request"]["messages"] if m["role"]=="system")
+              assert present != negative
+              report[case["arm"]]={"artifact":case["id"],"archive_sha256":case["sha"],
+                  "inner_sha256":hashlib.sha256(inner).hexdigest(),"binary_sha256":result["binary_sha256"],
+                  "native_event":native[0][0],"ack":ack[-2],"group":group[0],"target":target,
+                  "adoption_in_actual_request":present,"trace":result["trace"]}
+          print(json.dumps(report,sort_keys=True,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g08-foreground-coordination-scoped-native-readback
+          path: ${{ runner.temp }}/scoped-native-readback.json
