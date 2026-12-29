@@ -295,12 +295,15 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_with_review_
         result=R2_CI_CONCEPT_REFRESH_RETRY;
     R2CIRegistryOwner owner={0};
     int owner_found=0;
+    sqlite3_stmt *revision=NULL;
+    const int read_snapshot=sqlite3_txn_state(index,"main")==SQLITE_TXN_READ;
     for(size_t i=0;result==R2_CI_CONCEPT_REFRESH_COMPLETE && i<r->next;i++) {
         const R2EvidenceKey *key=&r->sources.sources[i].key;
         const R2CIConceptObservation *old=&r->observations[i];
-        /* Consecutive sources can share an owner row within this
-         * projected snapshot. Check each selected revision separately. */
-        if(!projected || !owner_found || owner.owner!=key->owner) {
+        /* Consecutive sources can share an owner row within a stable
+         * read snapshot, independent of physical layout. Preserve the
+         * existing projected path. Check each selected revision separately. */
+        if((!projected && !read_snapshot) || !owner_found || owner.owner!=key->owner) {
             owner_found=r2_ci_registry_read_tx(index,key->owner,&owner);
             if(owner_found<0) {result=R2_CI_CONCEPT_REFRESH_ERROR;break;}
         }
@@ -309,11 +312,16 @@ static inline R2CIConceptRefreshResult r2_ci_concept_refresh_finish_with_review_
             result=R2_CI_CONCEPT_REFRESH_RETRY;break;
         }
         if(old->exact_observation) {
-            R2CIRevision now={0};int n=r2_ci_revision_read_tx(index,key,&now);
+            if(read_snapshot && !revision && r2_ci_revision_read_prepare(index,&revision)!=SQLITE_OK) {
+                result=R2_CI_CONCEPT_REFRESH_ERROR;break;
+            }
+            R2CIRevision now={0};
+            int n=revision?r2_ci_revision_read_again(revision,key,&now):r2_ci_revision_read_tx(index,key,&now);
             if(n<0) result=R2_CI_CONCEPT_REFRESH_ERROR;
             else if(!n || !r2_ci_concept_observation_same(&old->receipt,&now)) result=R2_CI_CONCEPT_REFRESH_RETRY;
         }
     }
+    if(sqlite3_finalize(revision)!=SQLITE_OK) result=R2_CI_CONCEPT_REFRESH_ERROR;
     if(result!=R2_CI_CONCEPT_REFRESH_ERROR && !r2_ci_concept_refresh_owned_bound_tx(index,&b,projected))
         return R2_CI_CONCEPT_REFRESH_ERROR;
     if(result==R2_CI_CONCEPT_REFRESH_COMPLETE) *out=v;
