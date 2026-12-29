@@ -94,7 +94,7 @@ jobs:
           assert not any(re.search(r"ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:", line) for line in logs)
           located = [(i+1, line) for i, line in enumerate(logs) if "Foreground relation lookup" in line and i >= query["log_line"]]
           assert len(located) == 2, located
-          assert "state=2 extended=1" in located[0][1] and "state=3 extended=1" in located[1][1], located
+          assert "rc=1 " in located[0][1] and "state=1 extended=1" in located[0][1] and "state=3 extended=1" in located[1][1], located
           cuts = [(i+1, line) for i, line in enumerate(logs) if "[G08 Cut]" in line and i >= query["log_line"]]
           assert cuts
           events = [(i+1, line) for i, line in enumerate(logs)
