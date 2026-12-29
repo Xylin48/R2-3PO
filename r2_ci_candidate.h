@@ -328,6 +328,10 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
     R2CICandidateReviewedRow rows[R2_CI_CANDIDATE_LIMIT]={0};
     sqlite3_stmt *revision=NULL;
     const int read_snapshot=sqlite3_txn_state(db,"main")==SQLITE_TXN_READ;
+    /* Both permitted lineage owners are fixed by the validated evidence
+     * key below. These rows live only in this one read transaction. */
+    R2CIRegistryOwner observed_owners[2]={0};
+    int observed_found[2]={0};
     if (rc==SQLITE_OK) while ((rc=sqlite3_step(st))==SQLITE_ROW) {
         if (v.records>=R2_CI_CANDIDATE_LIMIT) {rc=SQLITE_ERROR;break;}
         R2CIRevision a={.status=R2_CI_RESOLVED,.known=R2_CI_REV_PRESENT},b=a;
@@ -351,15 +355,35 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
         }
         R2CIRevision nowa={0},nowb={0};
         const int x=revision?r2_ci_revision_read_again(revision,&a.key,&nowa):r2_ci_revision_read_tx(db,&a.key,&nowa);
-        const int y=revision?r2_ci_revision_read_again(revision,&b.key,&nowb):r2_ci_revision_read_tx(db,&b.key,&nowb);
+        int y;
+        /* A direct classification names the same exact revision row
+         * twice. Keep both persisted receipt comparisons; only read the
+         * identical current key once within the pinned read snapshot. */
+        if(read_snapshot && r2_evidence_key_equal(&a.key,&b.key)) {nowb=nowa;y=x;}
+        else y=revision?r2_ci_revision_read_again(revision,&b.key,&nowb):r2_ci_revision_read_tx(db,&b.key,&nowb);
         if (x<0 || y<0) {rc=SQLITE_ERROR;break;}
         if (!x || !y || nowa.status!=R2_CI_RESOLVED || nowb.status!=R2_CI_RESOLVED) {row->status=3;continue;}
         if (!r2_ci_revision_matches(&a,&nowa) || !r2_ci_revision_matches(&b,&nowb)) {row->status=2;continue;}
         /* Both exact revision rows were read from this same guarded
          * read snapshot. Still authenticate each dependency's owner. */
-        if(registry && (r2_ci_registry_dependency_read_tx(db,&nowa,NULL,read_snapshot?&nowa:NULL)!=R2_CI_RESOLVED ||
-            r2_ci_registry_dependency_read_tx(db,&nowb,NULL,read_snapshot?&nowb:NULL)!=R2_CI_RESOLVED)) {
-            row->status=3;continue;
+        if(registry) {
+            const R2CIRevision *deps[]={&nowa,&nowb};
+            int available=1;
+            for(size_t j=0;available && j<2;j++) {
+                const R2CIRegistryOwner *borrowed=NULL;
+                if(read_snapshot) {
+                    size_t slot=deps[j]->key.owner==R2_EVIDENCE_LIFE_LOG?0u:1u;
+                    if(!observed_found[slot]) {
+                        int found=r2_ci_registry_read_tx(db,deps[j]->key.owner,&observed_owners[slot]);
+                        if(found!=1) {available=0;break;}
+                        observed_found[slot]=1;
+                    }
+                    borrowed=&observed_owners[slot];
+                }
+                available=r2_ci_registry_dependency_read_tx(db,deps[j],borrowed,
+                    read_snapshot?deps[j]:NULL)==R2_CI_RESOLVED;
+            }
+            if(!available) {row->status=3;continue;}
         }
         row->status=1;
         size_t i=0;while(i<n && roots[i]!=rootid)i++;
