@@ -1,0 +1,223 @@
+{
+  "wrapper": "4451d1fff2e0f0f905d059377c8c047c97823e22",
+  "run": 52476282741,
+  "job": 162339703520,
+  "d": {
+    "all_formation_observations": 26,
+    "host_shutdown": true,
+    "scope": "actual four-file deferred early workload, original cadence, intentionally stopped after event 39",
+    "source": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+    "windows": [
+      {
+        "elapsed_s": 29.246524189,
+        "formation": [
+          {
+            "offer": 13,
+            "offset_ms": 4004.286283,
+            "refresh": [
+              4,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 19
+          },
+          {
+            "offer": 14,
+            "offset_ms": 8273.012083,
+            "refresh": [
+              10,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 19
+          },
+          {
+            "offer": 15,
+            "offset_ms": 12376.745748,
+            "refresh": [
+              15,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 19
+          },
+          {
+            "offer": 16,
+            "offset_ms": 16495.75572,
+            "refresh": [
+              20,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 19
+          },
+          {
+            "offer": 17,
+            "offset_ms": 20800.642454,
+            "refresh": [
+              26,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 19
+          },
+          {
+            "offer": 18,
+            "offset_ms": 24830.355791,
+            "refresh": [
+              30,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 19
+          }
+        ],
+        "from": 36,
+        "to": 37
+      },
+      {
+        "elapsed_s": 33.079430294,
+        "formation": [
+          {
+            "offer": 19,
+            "offset_ms": 4019.152248,
+            "refresh": [
+              4,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 20
+          },
+          {
+            "offer": 20,
+            "offset_ms": 8461.639662,
+            "refresh": [
+              10,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 20
+          },
+          {
+            "offer": 21,
+            "offset_ms": 12629.240809,
+            "refresh": [
+              14,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 20
+          },
+          {
+            "offer": 22,
+            "offset_ms": 16685.326302,
+            "refresh": [
+              20,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 20
+          },
+          {
+            "offer": 23,
+            "offset_ms": 20782.616172,
+            "refresh": [
+              24,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 20
+          },
+          {
+            "offer": 24,
+            "offset_ms": 24828.727036,
+            "refresh": [
+              29,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 20
+          },
+          {
+            "offer": 25,
+            "offset_ms": 28892.064819,
+            "refresh": [
+              34,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 20
+          }
+        ],
+        "from": 37,
+        "to": 38
+      },
+      {
+        "elapsed_s": 21.117222834,
+        "formation": [
+          {
+            "offer": 26,
+            "offset_ms": 3980.329637,
+            "refresh": [
+              4,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 21
+          },
+          {
+            "offer": 27,
+            "offset_ms": 8178.369108,
+            "refresh": [
+              9,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 21
+          },
+          {
+            "offer": 28,
+            "offset_ms": 12542.91171,
+            "refresh": [
+              14,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 21
+          },
+          {
+            "offer": 29,
+            "offset_ms": 16986.196477,
+            "refresh": [
+              20,
+              35
+            ],
+            "selection_result": 0,
+            "thread": 1,
+            "version": 21
+          }
+        ],
+        "from": 38,
+        "to": 39
+      }
+    ]
+  },
+  "a": 18126271381,
+  "digest": "sha256:a5bf4943dbec4c1afa1045d27a9c65eb41ab2b4dc378f8fd7bf8d21f057b5fd4"
+}
