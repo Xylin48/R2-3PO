@@ -1,0 +1,77 @@
+name: Independently verify the two original full-review qualification archives
+on:
+  push:
+    branches: [phase-g/qualification-g08-foreground-projection-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-foreground-coordination-independent-readback.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ordinary, san]
+    env:
+      MODE: ${{ matrix.mode }}
+      QUALIFICATION_RUN: "52472423284"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ad958fd6a3ee357a5d64808784c8cd1d164a752c
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Authenticate exact original archives and run the original receipt verifier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source="$(git rev-parse HEAD)"
+          test "$source" = ad958fd6a3ee357a5d64808784c8cd1d164a752c
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = 2c9716a00e1a4225752f2f3882031f19d403d41f
+          fixture="$PWD/tests:$PWD/tools"
+          cd "$RUNNER_TEMP"
+          mkdir -p raw
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/6510940cd7f79598139cc06935851252a42c3c07" -H "Accept: application/vnd.github.raw+json" > verify-matrix.py
+          test "$(git hash-object verify-matrix.py)" = 6510940cd7f79598139cc06935851252a42c3c07
+          while :; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/jobs" > jobs.json
+            job_status="$(jq -r --arg name "matched-review (full-review, $MODE)" '.jobs[] | select(.name == $name) | .status' jobs.json)"
+            if [[ "$job_status" = completed ]]; then break; fi
+            sleep 45
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QUALIFICATION_RUN/artifacts" > artifacts.json
+          jq -er --arg name "matched-full-review-$MODE" '.artifacts[] | select(.name == $name and .expired == false)' artifacts.json > artifact.json
+          id="$(jq -r .id artifact.json)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "raw/$id.zip"
+          python3 -B - "$source" <<'PY'
+          import json,sys,tarfile,zipfile
+          from pathlib import Path
+          meta=json.loads(Path("artifact.json").read_text())
+          with zipfile.ZipFile(f"raw/{meta['id']}.zip") as z, z.open("matched.tar.xz") as f:
+              status=None
+              with tarfile.open(fileobj=f,mode="r|xz") as archive:
+                  for item in archive:
+                      if item.name == "exit-status":
+                          status=int(archive.extractfile(item).read())
+                          break
+          assert status is not None
+          import os
+          info={"scenario":"full-review","id":meta["id"],"sha":meta["digest"].removeprefix("sha256:"),
+                "size":meta["size_in_bytes"],"source":sys.argv[1],"exit":status,"san":os.environ["MODE"]=="san"}
+          Path("metadata.json").write_text(json.dumps(info))
+          PY
+          PYTHONPATH="$fixture" python3 -B verify-matrix.py metadata.json
+          cat "$id-readback.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-original-full-coordination-readback-${{ matrix.mode }}
+          path: |
+            ${{ runner.temp }}/*-readback.json
+            ${{ runner.temp }}/metadata.json
+            ${{ runner.temp }}/jobs.json
+            ${{ runner.temp }}/artifact.json
