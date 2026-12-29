@@ -145,12 +145,16 @@ def main():
     path = semantic_path(workspace, "workspace", "four-file")
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("BEGIN")
-        rows = db.execute("SELECT * FROM ci_extended_assessment ORDER BY thread,start_version,root").fetchall()
+        rows = db.execute("SELECT * FROM ci_extended_assessment ORDER BY thread,start_version,ordinal").fetchall()
         def canonical(row):
             return [v.hex() if isinstance(v,bytes) else v for v in row]
         table_hash = digest(json.dumps([canonical(row) for row in rows],separators=(",",":")).encode())
+        semantic = [canonical(row) for row in db.execute(
+            "SELECT thread,start_version,ordinal,generation,native_id,revision,digest,kind,note "
+            "FROM ci_extended_assessment ORDER BY thread,start_version,ordinal")]
+        semantic_hash = digest(json.dumps(semantic,separators=(",",":")).encode())
     result = {"observer_started_ns": observer.started_ns, "events": events, "request_elapsed_ns": clocks, "offer_span_ns": clocks[-1] - clocks[0],
-              "assessment_rows_sha256":table_hash,"initial_counts":[52,46],"final_counts":[52,51],
+              "assessment_rows_sha256":table_hash,"assessment_semantic_sha256":semantic_hash,"initial_counts":[52,46],"final_counts":[52,51],
               "native_rows": len(initial_native[0]), "initial_projection": cut,
               "binary_sha256": digest(binary.read_bytes())}
     print(json.dumps(result, sort_keys=True), flush=True)
