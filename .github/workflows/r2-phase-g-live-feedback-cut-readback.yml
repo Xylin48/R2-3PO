@@ -1,0 +1,128 @@
+name: Read back the G08 foreground cut replay
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-live-feedback-cut-2026-12-28]
+    paths: [.github/workflows/r2-phase-g-live-feedback-cut-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate and independently read back retained native evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          evidence=docs/cognitive-integration/evidence/continuation-g08-live-feedback-cut
+          mkdir -p "$evidence"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18105633609" > "$evidence/artifact.json"
+          jq -e '.workflow_run.id == 52430092661 and .workflow_run.head_sha == "ab812b8100f30f5b3ee9583d2290ec95bd772ae4" and .digest == "sha256:0c93616dc60f511e10855c570a260e91701f6c0f4c1cf363aff5ea62ed486b2a"' "$evidence/artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18105633609/zip" > "$evidence/18105633609.zip"
+          printf '%s  %s\n' 0c93616dc60f511e10855c570a260e91701f6c0f4c1cf363aff5ea62ed486b2a "$evidence/18105633609.zip" | sha256sum -c -
+          cat > "$RUNNER_TEMP/readback.py" <<'PY'
+          import hashlib
+          import io
+          import json
+          import re
+          import sqlite3
+          import sys
+          import tarfile
+          import zipfile
+          from contextlib import closing
+          from pathlib import Path
+          
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_layout_fixture import projection_receipt, physical_paths
+          from r2_cognitive_mixed_extended import CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY, extended_status
+          
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+          
+          raw = Path(sys.argv[1]).read_bytes()
+          assert len(raw) == 3788653
+          assert digest(raw) == "0c93616dc60f511e10855c570a260e91701f6c0f4c1cf363aff5ea62ed486b2a"
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert z.testzip() is None and z.namelist() == ["cut-replay.tgz"]
+              archive = z.read("cut-replay.tgz")
+          assert digest(archive) == "e6cc36ec54bf835f988c36e246f14f5bb3ab7c53ce06875a12cdd79fedd49ba2"
+          out = Path(sys.argv[2])
+          with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+              tar.extractall(out, filter="data")
+          p = out / "continuation"
+          def read(name):
+              return json.loads((p / (name + ".json")).read_text())
+          
+          assert (out / "replay.exit").read_text().strip() == "0"
+          assert not (out / "replay.stderr").read_text().strip()
+          assert read("host-exit") == {"returncode": 0}
+          start, build = read("start"), read("build")
+          assert (start["native_rows"], start["projection"]["head"], start["assessment"], start["synthesis"],
+                  start["sealed_frames"], start["verified_frames"]) == (4230, 9334, 53, 27, 80, 63)
+          assert start["artifact"] == 17884157383 and build["sanitizer"]
+          binaries = [item for item in p.iterdir() if item.is_file() and item.open("rb").read(4) == b"\x7fELF"]
+          assert len(binaries) == 1 and digest(binaries[0].read_bytes()) == build["sha256"]
+          recall, feedback, dispute = read("recall"), read("feedback"), read("disputed")
+          query = read("feedback-start")
+          rows, generation = native_snapshot(p / "workspace")
+          assert len(rows) == 4232
+          assert rows[recall["event"]][-2] == CROWDED_FEEDBACK_QUERY == query["query"]
+          assert [row[-2] for row in rows.values()].count(DISPUTED_QUERY) == 1
+          final = extended_status(p / "workspace", "four-file")
+          assert final == (3, 1, 53), final
+          final_cut = projection_receipt(p / "workspace", require_current=False)
+          db_checks = {}
+          for role, filename in physical_paths("four-file").items():
+              uri = (p / "workspace" / filename).resolve().as_uri() + "?mode=ro"
+              with closing(sqlite3.connect(uri, uri=True)) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], role
+                  assert db.execute("PRAGMA foreign_key_check").fetchall() == [], role
+              db_checks[role] = "integrity and foreign keys passed"
+          records = read("model-transcript")["records"]
+          def foreground(marker):
+              return [r for r in records if r["request"].get("messages", [{}])[-1].get("content") == marker
+                      and r["stage"] == "foreground_answer"]
+          assert len(foreground(CROWDED_FEEDBACK_QUERY)) == len(foreground(DISPUTED_QUERY)) == 1
+          initial_answer = foreground(CROWDED_FEEDBACK_QUERY)[0]
+          later_answer = foreground(DISPUTED_QUERY)[0]
+          assert initial_answer["ordinal"] < later_answer["ordinal"]
+          assert initial_answer["response"] is not None and later_answer["response"] is not None
+          logs = (p / "continued.log").read_text(errors="replace").splitlines()
+          assert not any(re.search(r"ERROR: (AddressSanitizer|LeakSanitizer)|runtime error:", line) for line in logs)
+          located = [(i+1, line) for i, line in enumerate(logs) if "Foreground relation lookup" in line and i >= query["log_line"]]
+          assert len(located) == 2, located
+          assert "state=2 extended=1" in located[0][1] and "state=3 extended=1" in located[1][1], located
+          cuts = [(i+1, line) for i, line in enumerate(logs) if "[G08 Cut]" in line and i >= query["log_line"]]
+          assert cuts
+          events = [(i+1, line) for i, line in enumerate(logs)
+                    if "[G08 Source]" in line or "[G08 Queue ACK]" in line or "[G08 Projection]" in line]
+          assert events
+          nearest = []
+          for line, _ in located:
+              before = [item for item in events if item[0] < line]
+              after = [item for item in events if item[0] > line]
+              nearest.append({"relation_line": line, "before": before[-8:], "after": after[:8]})
+          report = {
+              "scope": "Natural detached replay with an isolated instrumented sanitizer host",
+              "artifact": 18105633609, "job": 162187101823, "run": 52430092661,
+              "outer_sha256": digest(raw), "inner_sha256": digest(archive),
+              "start": start, "binary": build, "final_native_rows": len(rows), "final_cursors": final_cut,
+              "native_integrity": db_checks, "final_adoption": final, "initial_recall": recall,
+              "feedback": feedback, "disputed_recall": dispute,
+              "model_requests": {"total": len(records), "initial_foreground": initial_answer["ordinal"],
+                                 "disputed_foreground": later_answer["ordinal"]},
+              "foreground": located, "foreground_cuts": cuts, "adjacent_owner_events": nearest,
+              "owner_event_count": len(events),
+          }
+          print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
+          
+          PY
+          PYTHONPATH="$PWD/tests" python3 -B "$RUNNER_TEMP/readback.py" "$evidence/18105633609.zip" "$RUNNER_TEMP/unpacked-replay" | tee "$evidence/independent-readback.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$evidence"
+          git commit -m "Retain and independently verify the G08 foreground replay"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
