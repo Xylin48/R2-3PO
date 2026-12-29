@@ -1,0 +1,110 @@
+name: Independently verify deferred classification comparison
+on:
+  push:
+    branches: [phase-g/evidence-g08-original-deferred-offer-cadence-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-deferred-classification-independent-readback.yml]
+permissions:
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate the archived fixtures and identical native cut samples
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/readback"
+          cd "$RUNNER_TEMP/readback"
+          fetch() {
+            local label="$1" id="$2" digest="$3" run="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$label.json"
+            jq -e --arg digest "sha256:$digest" --argjson run "$run" '.digest == $digest and .workflow_run.id == $run and .expired == false' "$label.json" > /dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$label.zip"
+            printf '%s  %s.zip\n' "$digest" "$label" | sha256sum --strict -c
+          }
+          fetch old 18123893445 ca3e5921ac07da06d5ca98e0984dcfba7c181dd9f0079e6e3199bce6895dbb3f 52472929719
+          fetch new 18192580118 d52f4974f311f0e9f4f7628d6b531b2e03ee752d5498e1be30ba7e88939a843c 52630294071
+          fetch candidate-ordinary 18191915515 8b2a5dc7290aa9c2e0959beb3a07a1509f0943febff7a5166986e2265f29335e 52630293990
+          fetch control-ordinary 18191176710 14c363b1673dd4f9a1af09aea18ba2c85861f6ba27f566c1407398062f41521e 52630293990
+          fetch control-san 18190921910 86fa1ec7bbee51115252fb51f27e6f6a08ba25a96b6fa958ea77955869ca33d8 52630293990
+          fetch candidate-san 18190832314 a7740e93d817ba8a3010b36ec3558ad9d3a3cfdeadd5708e0f786426e8792b19 52630293990
+          fetch early 18189333600 ed52fd0c2a2d55bed48fe6e14019a91a8790cb472662a70a1a6b88e14aa0d2b3 52627920427
+          fetch owners 18190252870 549101b606277d12dee6402af055775137f1d7dcbf98c5dbbe782ca576f86edc 52629134347
+          python3 -B - <<'PY'
+          import json
+          from pathlib import Path
+          from statistics import mean
+          from zipfile import ZipFile
+
+          names = ("candidate-ordinary", "candidate-san", "control-ordinary", "control-san")
+          fixtures = ("cognitive_candidate_runtime", "cognitive_candidate_history_runtime",
+                      "cognitive_concept_continuation_runtime", "cognitive_registry_runtime",
+                      "cognitive_cumulative_review_runtime", "cognitive_reasoning_runtime")
+          candidate = "5bce5555c2673fc7d5992da77ce224bfd21d8738"
+          control = "c9a76b802aa4d5fb18db7469afc3e141d47b0f7a"
+
+          def check_zip(label):
+              archive = ZipFile(label + ".zip")
+              assert archive.testzip() is None, label
+              assert len(archive.namelist()) == len(set(archive.namelist())), label
+              return archive
+
+          for name in names:
+              with check_zip(name) as z:
+                  assert z.read("revision").decode().strip() == (candidate if name.startswith("candidate") else control)
+                  assert z.read("prepared.exit").decode().strip() == "0"
+                  assert b"176/176 visits passed" in z.read("prepared.log")
+                  assert (b"-fsanitize=address,undefined" in z.read("compile-flags")) == name.endswith("-san")
+                  for fixture in fixtures:
+                      assert z.read(fixture + ".exit").decode().strip() == "0"
+                      assert b"fixture passed" in z.read(fixture + ".log")
+
+          def batch(label):
+              order = ("control-1","candidate-1","candidate-2","control-2")
+              with check_zip(label) as z:
+                  expected = json.loads(z.read("comparison.json"))
+                  rows = {n: json.loads(z.read(n + "/result.json")) for n in order}
+              def average(arm):
+                  return mean(rows[n]["offer_span_ns"] for n in order if n.startswith(arm))
+              means = {arm: average(arm) for arm in ("control","candidate")}
+              assert {n:r["offer_span_ns"] for n,r in rows.items()} == expected["samples_ns"]
+              assert means["control"] == expected["mean_control_ns"]
+              assert means["candidate"] == expected["mean_candidate_ns"]
+              return rows, means
+
+          old, old_mean = batch("old")
+          new, new_mean = batch("new")
+          first = new["control-1"]
+          assert first["events"] == list(range(65,70))
+          assert first["initial_counts"] == [52,46] and first["final_counts"] == [52,51]
+          assert first["native_rows"] == 4230
+          cut = first["initial_projection"]
+          assert cut["acknowledged"] == cut["applied"] == cut["head"] == 9646
+          assert cut["current_rows_verified"] and cut["ack_digest"] == cut["applied_digest"]
+          for key in ("events","initial_counts","final_counts","native_rows","initial_projection",
+                      "assessment_semantic_sha256","assessment_rows_sha256"):
+              assert all(row[key] == first[key] for row in (*old.values(),*new.values())), key
+          for arm in ("control-1","control-2"):
+              assert old[arm]["binary_sha256"] == new[arm]["binary_sha256"]
+
+          for label in ("early","owners"):
+              with check_zip(label):
+                  pass
+
+          result = {"source":candidate,"control":control,"fixtures":list(names),"old_control_ns":old_mean["control"],
+                    "new_control_ns":new_mean["control"],"new_candidate_ns":new_mean["candidate"],
+                    "control_run_delta_percent":100*(new_mean["control"]/old_mean["control"]-1),
+                    "candidate_improvement_percent":100*(1-new_mean["candidate"]/new_mean["control"]),
+                    "new":new,"old":old}
+          Path("independent-comparison.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-deferred-classification-independent-readback
+          path: |
+            ${{ runner.temp }}/readback/*.json
+          if-no-files-found: error
