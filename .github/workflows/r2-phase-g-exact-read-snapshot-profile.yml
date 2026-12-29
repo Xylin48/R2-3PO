@@ -1,4 +1,4 @@
-name: G08 exact stopped review validation profile
+name: G08 exact stopped review validation profile (byte receipt correction)
 on:
   push:
     branches: [phase-g/verify-g08-exact-read-snapshot-reuse]
