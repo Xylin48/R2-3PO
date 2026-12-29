@@ -1,0 +1,160 @@
+name: Verify the original foreground read after acknowledged G08 publication
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-controlled-foreground-cut-2026-12-28]
+    paths: [.github/workflows/r2-phase-g-controlled-cut-after-ack.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Recover the exact tested ELF, original fixture sources and native cut
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18108316124" | jq -e '.workflow_run.id == 52431869908 and .workflow_run.head_sha == "1221f34a9e6f3e1aec6005d5f6435c1143664a80"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18108316124/zip" > donor.zip
+          python3 -B - <<'PY'
+          import ast
+          import hashlib
+          import io
+          import json
+          import os
+          import subprocess
+          import tarfile
+          import zipfile
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+
+          source = "dade9058d36043a0610a5001ffe8927212f93d73"
+          fixture_dir = Path(os.environ["RUNNER_TEMP"]) / "pinned-fixture"
+          fixture_dir.mkdir()
+          needed = {"r2_offline_conversation_integration", "r2_cognitive_compatibility",
+                    "r2_cognitive_layout_fixture", "r2_cognitive_mixed_extended",
+                    "r2_cognitive_mixed_adoption_matrix", "r2_cognitive_mixed_workload",
+                    "r2_cognitive_model_observation"}
+          seen = set()
+
+          def retrieve(module):
+              endpoint = "repos/" + os.environ["GITHUB_REPOSITORY"] + "/contents/tests/" + module + ".py?ref=" + source
+              body = subprocess.check_output(["gh", "api", endpoint, "-H", "Accept: application/vnd.github.raw+json"])
+              (fixture_dir / (module + ".py")).write_bytes(body)
+              found = set()
+              for node in ast.walk(ast.parse(body)):
+                  if isinstance(node, ast.Import):
+                      found.update(n.name for n in node.names if n.name.startswith("r2_"))
+                  elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("r2_"):
+                      found.add(node.module)
+              return found
+
+          with ThreadPoolExecutor(max_workers=6) as workers:
+              while needed:
+                  batch = sorted(needed-seen)
+                  if not batch:
+                      break
+                  seen.update(batch)
+                  needed = set().union(*workers.map(retrieve,batch))-seen
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "cut-replay"
+          archive = Path("donor.zip").read_bytes()
+          assert hashlib.sha256(archive).hexdigest() == "de7bbcf98408b4f2dc0f891cb2955d06af5136a74180e0873f3dd581cb0ae7d7"
+          with zipfile.ZipFile(io.BytesIO(archive)) as z:
+              assert z.testzip() is None and z.namelist() == ["cut-replay.tgz"]
+              inner = z.read("cut-replay.tgz")
+          assert hashlib.sha256(inner).hexdigest() == "ec31610044c1aa86be28ef7848aefa6c1199df1147e295f59ba3145d877385ec"
+          with tarfile.open(fileobj=io.BytesIO(inner), mode="r:gz") as z:
+              root.mkdir()
+              members = [m for m in z.getmembers() if m.name.startswith("./continuation/")]
+              assert members
+              z.extractall(root,members=members,filter="data")
+          print(f"Pinned fixture modules: {len(seen)}")
+          PY
+          missing=$(ldd "$RUNNER_TEMP/cut-replay/continuation/r2-offline-conversation" | awk '/not found/ {print $1}')
+          if [[ -n "$missing" ]]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libsqlite3-0 libpulse0 libcurl4t64 libjson-c5 libssl3t64
+          fi
+      - name: Verify the actual original pressure query against the restored current cut
+        env:
+          R2_TEST_COGNITIVE: "1"
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          set -euo pipefail
+          PYTHONPATH="$RUNNER_TEMP/pinned-fixture" python3 -B - <<'PY' | tee "$RUNNER_TEMP/after-ack-result.json"
+          import hashlib
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+          from types import SimpleNamespace
+
+          import r2_offline_conversation_integration as fixture
+          from r2_cognitive_compatibility import await_condition, native_snapshot
+          from r2_cognitive_layout_fixture import activate_environment, projection_quiet, projection_receipt
+          from r2_cognitive_mixed_adoption_matrix import model_controls
+          from r2_cognitive_mixed_extended import APPLIED, PRESSURE_QUERY, verify_foreground_recall
+          from r2_cognitive_mixed_workload import stop_trial
+          from r2_cognitive_model_observation import ModelObservation
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "cut-replay" / "continuation"
+          binary, workspace = root / "r2-offline-conversation", root / "workspace"
+          log = Path(os.environ["RUNNER_TEMP"]) / "after-ack.log"
+          build = json.loads((root / "build.json").read_text())
+          assert build["sanitizer"] and hashlib.sha256(binary.read_bytes()).hexdigest() == build["sha256"]
+          initial = projection_receipt(workspace, verify_current_rows=True)
+          assert initial["acknowledged"] >= 10138 and initial["applied"] >= 10138
+          rows, _ = native_snapshot(workspace)
+          assert len(rows) == 4231 and all(r[-2] != PRESSURE_QUERY for r in rows.values())
+          observer = ModelObservation(fixture.CONVERSATION_OPENING)
+          observer.set_phase("restart_process")
+          server, thread = fixture.serve()
+          try:
+              env = fixture.runtime_environment(workspace, f"http://127.0.0.1:{server.server_port}", 8192)
+              activate_environment(env, "four-file")
+              with model_controls(SimpleNamespace(feedback_revision=True)):
+                  with fixture.LocalOllama.lock:
+                      fixture.LocalOllama.request_observer = observer
+                  with log.open("w") as output:
+                      child = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
+                                               stdout=output, stderr=subprocess.STDOUT, text=True)
+                      try:
+                          await_condition(child, log, lambda: "R2-3PO ONLINE" in log.read_text(), timeout=45)
+                          await_condition(child, log, lambda: projection_quiet(workspace), timeout=60, poll_interval=.05)
+                          data = verify_foreground_recall(child, log, workspace, APPLIED, True,
+                                                          query=PRESSURE_QUERY, layout="four-file")
+                          assert data is not None and data["candidate"] == 1
+                      finally:
+                          if child.poll() is None:
+                              stop_trial(child)
+                          if child.stdin is not None:
+                              child.stdin.close()
+                      assert child.returncode == 0
+              afterward, _ = native_snapshot(workspace)
+              assert len(afterward) == 4232 and afterward[data["event"]][-2] == PRESSURE_QUERY
+              lines = [l for l in log.read_text().splitlines()
+                       if "[G08 Cut]" in l or "Foreground relation lookup" in l]
+              assert len(lines) == 4 and "rc=1 candidate=1 adoption=1 state=1 extended=1" in lines[-1]
+              print(json.dumps({"scope":"post-ACK restart of the corrected controlled copy",
+                                "archive":18108316124,"binary":build,"initial_projection":initial,
+                                "recall":data,"native_rows":len(afterward),"trace":lines,"exit":child.returncode},
+                               sort_keys=True))
+          finally:
+              observer.retain(Path(os.environ["RUNNER_TEMP"]) / "after-ack-model-transcript.json")
+              server.shutdown()
+              server.server_close()
+              thread.join(5)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-controlled-cut-after-ack
+          path: |
+            ${{ runner.temp }}/after-ack-result.json
+            ${{ runner.temp }}/after-ack.log
+            ${{ runner.temp }}/after-ack-model-transcript.json
