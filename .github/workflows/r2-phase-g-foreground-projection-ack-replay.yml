@@ -1,0 +1,185 @@
+name: Verify foreground resume after target commit with source ACK still pending
+on:
+  push:
+    branches: [phase-g/experiment-g08-foreground-projection-coordination-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-foreground-projection-ack-replay.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  repro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arm: ack-replay
+            sanitizer: "1"
+    env:
+      R2_G08_ARM: ${{ matrix.arm }}
+      R2_TEST_SANITIZERS: ${{ matrix.sanitizer }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ad958fd6a3ee357a5d64808784c8cd1d164a752c
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Install the original offline host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Test the original foreground against an authenticated pending cut
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = ad958fd6a3ee357a5d64808784c8cd1d164a752c
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          mkdir -p "$RUNNER_TEMP/g08-projection"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18107900821" | jq -e '.workflow_run.id == 52431391340 and .workflow_run.head_sha == "0c76c1795502acf312ea084ea29dc70265d0e0d7"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18107900821/zip" > "$RUNNER_TEMP/g08-projection/stopped.zip"
+          python3 -B - <<'PY'
+          from pathlib import Path
+          p=Path("tests/r2_ci_prepared_host_experiment.h")
+          s=p.read_text()
+          section="            sqlite3_busy_timeout(p->episodic,2000);"
+          assert s.count(section)==1
+          s=s.replace(section,"""            fprintf(stderr,"[G08 Coordination] group=%lld published=%u acknowledged=%d\\n",
+                          (long long)request->group.last,completed-(unsigned)request->acknowledged,request->acknowledged);
+          """+section)
+          section="    pthread_mutex_lock(&prepared_host_lock);\n    while(!shutting_down && r2_prepared_host_before(&deadline))"
+          assert s.count(section)==1
+          s=s.replace(section,"""    if(getenv("R2_G08_WITHHOLD_PROJECTION") && !strcmp(getenv("R2_G08_WITHHOLD_PROJECTION"),"1")) {
+                  while(!shutting_down) {
+                      const struct timespec pause={.tv_nsec=10000000L};
+                      (void)nanosleep(&pause,NULL);
+                  }
+                  return;
+              }
+          """+section)
+          p.write_text(s)
+          PY
+          PYTHONPATH="$PWD/tests" python3 -B - <<'PY' | tee "$RUNNER_TEMP/g08-projection/stdout"
+          import hashlib
+          import io
+          import json
+          import os
+          import shutil
+          import sqlite3
+          from contextlib import closing
+          import subprocess
+          import tarfile
+          import zipfile
+          from pathlib import Path
+          from types import SimpleNamespace
+
+          import r2_offline_conversation_integration as fixture
+          from r2_cognitive_compatibility import await_condition, native_snapshot
+          from r2_cognitive_layout_fixture import activate_environment, load_manifest, projection_receipt
+          from r2_cognitive_projection_group_delivery_experiment import project_next
+          from r2_cognitive_mixed_adoption_matrix import model_controls
+          from r2_cognitive_mixed_extended import APPLIED, PRESSURE_QUERY, verify_foreground_recall
+          from r2_cognitive_mixed_workload import stop_trial
+          from r2_cognitive_model_observation import ModelObservation
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "g08-projection"
+          base = root / "trial"
+          base.mkdir()
+          raw = (root / "stopped.zip").read_bytes()
+          assert hashlib.sha256(raw).hexdigest() == "aeb78c2ae8967af1949efd6e56c8481ddfa31f0babcbeb161df060e55a4873f4"
+          with zipfile.ZipFile(io.BytesIO(raw)) as donor:
+              assert donor.testzip() is None and donor.namelist() == ["cut-replay.tgz"]
+              inner = donor.read("cut-replay.tgz")
+          assert hashlib.sha256(inner).hexdigest() == "3a457510047ea4ab83e8e7b7b9154e665c0f82908703828bf61200f5844c5951"
+          with tarfile.open(fileobj=io.BytesIO(inner),mode="r:gz") as donor:
+              prefix = "./continuation/workspace"
+              work = [m for m in donor.getmembers() if m.name == prefix or m.name.startswith(prefix + "/")]
+              assert work
+              donor.extractall(root/"archived",work,filter="data")
+          a = root/"archived"/"continuation"/"workspace"
+          cut = projection_receipt(a)
+          assert (cut["acknowledged"],cut["applied"],cut["head"]) == (10137,10137,10138)
+          prior, generation = native_snapshot(a)
+          assert not any(r[-2] == PRESSURE_QUERY for r in prior.values())
+          os.environ["R2_TEST_COGNITIVE"]="1"
+          binary = fixture.compile_core(base, accelerate_reflection=False, prepared_layout=True,
+                                        accelerate_cognitive_model=True)
+          workspace = base/"workspace"
+          shutil.copytree(a,workspace,dirs_exist_ok=True)
+          split = workspace/"cognitive-prepared"
+          with closing(sqlite3.connect(split/"episodic.db")) as source, closing(sqlite3.connect(split/"knowledge.db")) as target:
+              for db in (source,target):
+                  db.executescript("PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON; PRAGMA synchronous=FULL;")
+              group=project_next(source,target,load_manifest(split))
+              assert (group.first,group.last)==(10138,10138)
+          cut=projection_receipt(workspace)
+          assert (cut["acknowledged"],cut["applied"],cut["head"]) == (10137,10138,10138)
+          log = root/"host.log"
+          observer = ModelObservation(fixture.CONVERSATION_OPENING)
+          observer.set_phase("restart_process")
+          server, thread = fixture.serve()
+          result = None
+          try:
+              env = fixture.runtime_environment(workspace,f"http://127.0.0.1:{server.server_port}",8192)
+              activate_environment(env,"four-file")
+              timeout = os.environ["R2_G08_ARM"] == "timeout"
+              env["R2_G08_WITHHOLD_PROJECTION"] = str(int(timeout))
+              with model_controls(SimpleNamespace(feedback_revision=True)):
+                  with fixture.LocalOllama.lock:
+                      fixture.LocalOllama.request_observer = observer
+                  with log.open("w") as output:
+                      child = subprocess.Popen([str(binary)],cwd=workspace,env=env,stdin=subprocess.PIPE,
+                                               stdout=output,stderr=subprocess.STDOUT,text=True)
+                      try:
+                          await_condition(child,log,lambda: "R2-3PO ONLINE" in log.read_text(),poll_interval=.02)
+                          if timeout:
+                              child.stdin.write("talk " + PRESSURE_QUERY + "\n")
+                              child.stdin.flush()
+                              def saved():
+                                  rows,_=native_snapshot(workspace)
+                                  return [r[-1] for r in rows.values() if r[-2]==PRESSURE_QUERY] == [fixture.REPLY]
+                              await_condition(child,log,saved,timeout=45,poll_interval=.05)
+                              assert "rc=-1 candidate=0 adoption=0" in log.read_text()
+                              result = {"fail_closed": True}
+                          else:
+                              result=verify_foreground_recall(child,log,workspace,APPLIED,True,
+                                                               query=PRESSURE_QUERY,layout="four-file")
+                              assert result is not None
+                              assert "[G08 Coordination] group=10138 published=0 acknowledged=1" in log.read_text()
+                      finally:
+                          if child.poll() is None:
+                              stop_trial(child)
+                          if child.stdin is not None:
+                              child.stdin.close()
+                      assert child.returncode == 0
+          finally:
+              observer.retain(root/"model-transcript.json")
+              server.shutdown()
+              server.server_close()
+              thread.join(5)
+
+          after = projection_receipt(workspace,verify_current_rows=True)
+          assert (after["acknowledged"] >= 10138) == (not timeout)
+          native, g = native_snapshot(workspace)
+          assert g == generation and len(native) == len(prior)+1
+          assert all(native[k] == v for k,v in prior.items())
+          report={"arm":os.environ["R2_G08_ARM"],"sanitizers":os.environ["R2_TEST_SANITIZERS"],
+                  "binary_sha256":hashlib.sha256(binary.read_bytes()).hexdigest(),
+                  "initial":cut,"after":after,"result":result,"native_before":len(prior),"native_after":len(native),
+                  "trace":[l for l in log.read_text().splitlines() if
+                           "[G08 Coordination]" in l or "Foreground relation lookup" in l]}
+          (root/"result.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+          print(json.dumps(report,sort_keys=True))
+          PY
+      - name: Package foreground, native state, and model receipts
+        if: always()
+        run: |
+          tar --exclude=stopped.zip --exclude=archived -cJf "$RUNNER_TEMP/g08-projection.tar.xz" -C "$RUNNER_TEMP/g08-projection" .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-foreground-projection-${{ matrix.arm }}
+          path: ${{ runner.temp }}/g08-projection.tar.xz
