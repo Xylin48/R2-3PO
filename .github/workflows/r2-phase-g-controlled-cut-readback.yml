@@ -79,14 +79,13 @@ jobs:
                   roles = p / "workspace" / "cognitive-prepared"
                   stop = projection_receipt(p / "workspace", verify_current_rows=True)
                   from contextlib import closing
-                  import sqlite3
-                  from r2_cognitive_layout_fixture import load_manifest, read_group_tx
+                  from r2_cognitive_layout_fixture import load_manifest, projection_ro, read_group_tx
                   from r2_cognitive_projection_group_delivery_experiment import RECEIPT
-                  with closing(sqlite3.connect((roles / "episodic.db").as_uri() + "?mode=ro", uri=True)) as source:
+                  with closing(projection_ro(roles / "episodic.db")) as source:
                       source.execute("BEGIN")
                       group = read_group_tx(source, load_manifest(roles).binding, first-1)
                   assert (group.first, group.last) == (first,last)
-                  with closing(sqlite3.connect((roles / "knowledge.db").as_uri() + "?mode=ro", uri=True)) as target:
+                  with closing(projection_ro(roles / "knowledge.db")) as target:
                       receipts = target.execute(f"SELECT last,digest FROM {RECEIPT} WHERE first=?", (first,)).fetchall()
                   assert not receipts or receipts == [(last, group.digest)]
                   rows, _ = native_snapshot(p / "workspace")
