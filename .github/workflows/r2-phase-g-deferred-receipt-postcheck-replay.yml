@@ -1,0 +1,83 @@
+name: G08 same-worker deferred receipt snapshot comparison
+on:
+  push:
+    branches: [phase-g/experiment-g08-deferred-receipt-postcheck-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-deferred-receipt-postcheck-replay.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original native host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Replay the exact last five comparable deferred assessment offers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/snapshot-replay"
+          mkdir -p "$root/evidence" "$root/control" "$root/candidate"
+          control=c9a76b802aa4d5fb18db7469afc3e141d47b0f7a
+          candidate=2fa005678fad6a8c6f1b6f2e3b511db357e4a1c0
+          git archive "$control" '*.h' '*.c' holidays tests tools | tar -x -C "$root/control"
+          git archive "$candidate" '*.h' '*.c' holidays tests tools | tar -x -C "$root/candidate"
+          diff -u <(printf '%s\n' r2_ci_prepared_concept_refresh.h r2_ci_prepared_concept_selection.h) <(git diff --name-only "$control" "$candidate")
+          git diff "$control" "$candidate" > "$root/evidence/source.diff"
+          for arm in control candidate; do
+            test "$(git hash-object "$root/$arm/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+            test "$(git hash-object "$root/$arm/tests/r2_offline_conversation_integration.py")" = 573b60017c189766d02812fe9a9e03e7901b44dd
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18099864416" > "$root/evidence/original-artifact.json"
+          jq -e '.digest == "sha256:3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a" and .workflow_run.id == 52408060123 and .expired == false' "$root/evidence/original-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18099864416/zip" > "$root/original.zip"
+          printf '%s  %s\n' 3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a "$root/original.zip" | sha256sum --strict -c
+          git cat-file blob f231a6ead93e1f98e009995ed3f89cd58651ff68 > "$root/replay.py"
+          test "$(git hash-object "$root/replay.py")" = f231a6ead93e1f98e009995ed3f89cd58651ff68
+          for pair in control-1 candidate-1 candidate-2 control-2; do
+            arm="$root/${pair%-*}"
+            G08_EXPECT_SOURCE_ROOT="$arm" PYTHONPATH="$arm/tests" python3 -B "$root/replay.py" "$root/original.zip" "$root/$pair" | tee "$root/evidence/$pair.stdout"
+            mkdir "$root/evidence/$pair"
+            cp "$root/$pair/result.json" "$root/$pair/model-transcript.json" "$root/$pair/continued.log" "$root/evidence/$pair/"
+          done
+          python3 -B - "$root/evidence" <<'PY'
+          import json,sys,statistics
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          order=("control-1","candidate-1","candidate-2","control-2")
+          r={k:json.loads((root/k/"result.json").read_text()) for k in order}
+          first=r[order[0]]
+          for k,x in r.items():
+              assert x["native_rows"]==4230
+              assert x["initial_projection"]==first["initial_projection"]
+              assert x["events"]==first["events"]
+              assert x["assessment_semantic_sha256"]==first["assessment_semantic_sha256"]
+              assert x["assessment_rows_sha256"]==first["assessment_rows_sha256"]
+              assert x["initial_counts"]==[52,46] and x["final_counts"]==[52,51]
+          summary={"samples_ns":{k:x["offer_span_ns"] for k,x in r.items()},
+                   "mean_control_ns":statistics.mean(r[k]["offer_span_ns"] for k in ("control-1","control-2")),
+                   "mean_candidate_ns":statistics.mean(r[k]["offer_span_ns"] for k in ("candidate-1","candidate-2")),
+                   "events":first["events"],"assessment_semantic_sha256":first["assessment_semantic_sha256"],
+                   "native_rows":4230,"initial_projection":first["initial_projection"]}
+          (root/"comparison.json").write_text(json.dumps(summary,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(summary,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-paired-deferred-receipt-postcheck
+          path: ${{ runner.temp }}/snapshot-replay/evidence/
+          if-no-files-found: error
