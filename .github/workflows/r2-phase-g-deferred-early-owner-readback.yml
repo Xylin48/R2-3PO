@@ -1,0 +1,96 @@
+name: Independently reconcile early deferred owner costs from exact retained trace
+on:
+  push:
+    branches: [phase-g/evidence-g08-original-deferred-offer-cadence-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-deferred-early-owner-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify the archived clocks and partition work by the actual dispatch owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18189333600" | jq -e '.workflow_run.id == 52627920427 and .digest == "sha256:ed52fd0c2a2d55bed48fe6e14019a91a8790cb472662a70a1a6b88e14aa0d2b3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18189333600/zip" > profile.zip
+          python3 -B - <<'PY' | tee early-owner-costs.json
+          EXPECTED="ed52fd0c2a2d55bed48fe6e14019a91a8790cb472662a70a1a6b88e14aa0d2b3"
+          import hashlib,io,json,re,zipfile
+          from collections import Counter,defaultdict
+          from pathlib import Path
+
+          raw=Path("profile.zip").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()==EXPECTED
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert z.testzip() is None
+              def read(basename):
+                  (name,)=[x for x in z.namelist() if x.split("/")[-1]==basename]
+                  return z.read(name)
+              result=json.loads(read("overlap-result.json"))
+              clock=json.loads(read("scoped-clock.json"))
+              requests=json.loads(read("model-transcript.json"))["records"]
+              log=read("phase-1.log").decode().splitlines()
+
+          def extract(prefix):
+              return [{key:int(val) for key,val in re.findall(r"(\w+)=(-?\d+)",l)} for l in log if l.startswith(prefix)]
+          ticks=extract("[G08 Host Tick Time]")
+          ds=extract("[G08 Native Dispatch]")
+          sleeps=extract("[G08 Scheduler Sleep]")
+          writers=extract("[G08 Writer Stage]")
+          obs=extract("[G08 Evidence Stage]")
+          selection=extract("[G08 Selection Visit]")
+          assert all(b["begin"]>=a["end"] for a,b in zip(ds,ds[1:]))
+          assert all(b["begin"]>=a["end"] for a,b in zip(sleeps,sleeps[1:]))
+          edges={}
+          for r in requests:
+              if r["phase"]!="restart_process" or r["stage"]!="concept_reasoning":
+                  continue
+              payload=json.loads(r["request"]["messages"][-1]["content"])
+              view=payload.get("extended_semantic_review",{})
+              if view.get("review_pass")==1 and view.get("next_native_event") in range(36,44):
+                  event=view["next_native_event"]
+                  assert event not in edges
+                  edges[event]=clock["started_ns"]+r["request_elapsed_ns"]
+          assert sorted(edges)==list(range(36,44))
+
+          def sums(records,columns):
+              return {b:round(sum(r[b]-r[a] for r in records)/1e6,3) for a,b in zip(columns,columns[1:])}
+          def pct(ms,total):
+              return round(100*ms/total,4)
+          summary=[]
+          for w in result["windows"]:
+              a,b=edges[w["from"]],edges[w["to"]]
+              assert round((b-a)/1e9,8)==round(w["elapsed_s"],8)
+              next_dispatch=[d for d in ds if a<=d["begin"]<b]
+              assert all(d["end"]<=b for d in next_dispatch)
+              by_lane=defaultdict(list)
+              for d in next_dispatch:
+                  by_lane[f"{d['outer']}/{d['recurrent']}"].append(d)
+              out={}
+              for lane,rows in by_lane.items():
+                  def child(items,end):
+                      return [r for r in items if any(d["begin"]<=r["begin"]<=r[end]<=d["end"] for d in rows)]
+                  native=child(obs,"confirmed")
+                  tx=child(writers,"end")
+                  visits=child(selection,"end")
+                  out[lane]={"visits":len(rows),"outcomes":dict(Counter(d["status"] for d in rows)),
+                      "advance_ms":round(sum(d["end"]-d["begin"] for d in rows)/1e6,3),
+                      "confirmed_observations":len(native),"committed_writers":len(tx),"selected_source_visits":len(visits),
+                      "positive_groups":sum(t["first"]>0 for t in tx),
+                      "selection_timing_ms":sums(visits,("begin","checked","observed","end")),
+                      "native_timing_ms":sums(native,("begin","opened","registry","read","written","projected","acked","confirmed")),
+                      "writer_timing_ms":sums(tx,("begin","reserved","authenticated","staged","previewed","validated","next_cut","commit","end"))}
+              summary.append({"from":w["from"],"to":w["to"],"elapsed":w["elapsed_s"],"sleep_fraction_pct":pct(w["sleep_ms"],w["elapsed_s"]*1000),
+                  "source_move_debt":w["source_move_debt"],"source_move_credit":w["source_move_credit"],"lanes":out})
+          print(json.dumps({"profile_artifact":18189333600,"source":result["source"],"summary":summary},sort_keys=True,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g08-early-owner-measured-costs
+          path: ${{ runner.temp }}/early-owner-costs.json
