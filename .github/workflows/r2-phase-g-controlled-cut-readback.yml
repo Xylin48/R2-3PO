@@ -1,0 +1,128 @@
+name: Authenticate the controlled G08 proof and copied receipts
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-controlled-foreground-cut-2026-12-28]
+    paths: [.github/workflows/r2-phase-g-controlled-cut-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Preserve and inspect the two controlled-run archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_EVIDENCE_DIR: docs/cognitive-integration/evidence/continuation-g08-controlled-foreground-cut
+          R2_READBACK_PLAN: '[{"case":"pre-unlock","id":18107900821,"run":52431391340,"job":162191503280,"wrapper":"0c76c1795502acf312ea084ea29dc70265d0e0d7","outer":"aeb78c2ae8967af1949efd6e56c8481ddfa31f0babcbeb161df060e55a4873f4","inner":"3a457510047ea4ab83e8e7b7b9154e665c0f82908703828bf61200f5844c5951"},{"case":"post-unlock","id":18108316124,"run":52431869908,"job":162193124775,"wrapper":"1221f34a9e6f3e1aec6005d5f6435c1143664a80","outer":"de7bbcf98408b4f2dc0f891cb2955d06af5136a74180e0873f3dd581cb0ae7d7","inner":"ec31610044c1aa86be28ef7848aefa6c1199df1147e295f59ba3145d877385ec"}]'
+        run: |
+          set -euo pipefail
+          mkdir -p "$R2_EVIDENCE_DIR"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18107900821" > "$R2_EVIDENCE_DIR/18107900821.json"
+          jq -e '.workflow_run.id == 52431391340 and .workflow_run.head_sha == "0c76c1795502acf312ea084ea29dc70265d0e0d7" and .digest == "sha256:aeb78c2ae8967af1949efd6e56c8481ddfa31f0babcbeb161df060e55a4873f4"' "$R2_EVIDENCE_DIR/18107900821.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18107900821/zip" > "$R2_EVIDENCE_DIR/18107900821.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18108316124" > "$R2_EVIDENCE_DIR/18108316124.json"
+          jq -e '.workflow_run.id == 52431869908 and .workflow_run.head_sha == "1221f34a9e6f3e1aec6005d5f6435c1143664a80" and .digest == "sha256:de7bbcf98408b4f2dc0f891cb2955d06af5136a74180e0873f3dd581cb0ae7d7"' "$R2_EVIDENCE_DIR/18108316124.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18108316124/zip" > "$R2_EVIDENCE_DIR/18108316124.zip"
+          cat > "$RUNNER_TEMP/readback.py" <<'PY'
+          import hashlib
+          import io
+          import json
+          import os
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_layout_fixture import projection_receipt
+          from r2_cognitive_mixed_extended import CROWDED_FEEDBACK_QUERY, PRESSURE_QUERY
+
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+
+          plan = json.loads(os.environ["R2_READBACK_PLAN"])
+          root = Path(os.environ["RUNNER_TEMP"]) / "controlled-readback"
+          evidence = Path(os.environ["R2_EVIDENCE_DIR"])
+          result = {}
+
+          for target in plan:
+              case, artifact = target["case"], str(target["id"])
+              raw = (evidence / (artifact + ".zip")).read_bytes()
+              assert digest(raw) == target["outer"]
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  assert z.namelist() == ["cut-replay.tgz"] and z.testzip() is None
+                  archive = z.read("cut-replay.tgz")
+              assert digest(archive) == target["inner"]
+              extracted = root / case
+              with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+                  tar.extractall(extracted, filter="data")
+              p = extracted / "continuation"
+              def saved(name):
+                  return json.loads((p / (name + ".json")).read_text())
+              rc = int((extracted / "replay.exit").read_text())
+              log = (p / "continued.log").read_text(errors="replace").splitlines()
+              pending = saved("controlled-pending")
+              first, last = pending["group"]
+              matches = [(i+1, line) for i, line in enumerate(log) if any(
+                  key in line for key in ("[G08 Cut]", "Foreground relation lookup",
+                                           f"first={first} last={last}", f"last={last} status="))]
+              assert pending["cut"]["head"] == last
+              assert pending["cut"]["acknowledged"] == pending["cut"]["applied"] == first-1
+              proof = {"artifact": target["id"], "run": target["run"], "job": target["job"],
+                       "outer_sha256": target["outer"], "inner_sha256": target["inner"],
+                       "exit": rc, "pending": pending, "native_trace": matches}
+              if case == "post-unlock":
+                  fail_file = p / "controlled-refusal.json"
+                  recovered_file = p / "controlled-recovered.json"
+                  roles = p / "workspace" / "cognitive-prepared"
+                  stop = projection_receipt(p / "workspace", verify_current_rows=True)
+                  from contextlib import closing
+                  import sqlite3
+                  from r2_cognitive_layout_fixture import load_manifest, read_group_tx
+                  from r2_cognitive_projection_group_delivery_experiment import RECEIPT
+                  with closing(sqlite3.connect((roles / "episodic.db").as_uri() + "?mode=ro", uri=True)) as source:
+                      group = read_group_tx(source, load_manifest(roles).binding, first-1)
+                  assert (group.first, group.last) == (first,last)
+                  with closing(sqlite3.connect((roles / "knowledge.db").as_uri() + "?mode=ro", uri=True)) as target:
+                      receipts = target.execute(f"SELECT last,digest FROM {RECEIPT} WHERE first=?", (first,)).fetchall()
+                  assert not receipts or receipts == [(last, group.digest)]
+                  rows, _ = native_snapshot(p / "workspace")
+                  proof.update(final_native_rows=len(rows), final_projection=stop, group_digest=group.digest.hex(),
+                               group_receipt_verified=bool(receipts), group_acknowledged=stop["acknowledged"] >= last,
+                               stopped_host_exit=saved("host-exit"),
+                               diagnostic_stderr=(extracted / "replay.stderr").read_text().splitlines()[-8:])
+                  if fail_file.exists():
+                      failed = saved("controlled-refusal")
+                      refusal = [(i, line) for i, line in matches if "phase=before-native-read rc=-1 roles=1" in line
+                                 and f"ack={first-1} applied={first-1} head={last}" in line]
+                      missing = [(i, line) for i, line in matches if "Foreground relation lookup" in line
+                                 and "rc=-1 candidate=0 adoption=0" in line]
+                      assert len(refusal) == len(missing) == 1 and refusal[0][0] < missing[0][0]
+                      assert failed["refusal"] == [missing[0][1]] and failed["cut_witness"] == [refusal[0][1]]
+                      assert [row[-2] for row in rows.values()].count(CROWDED_FEEDBACK_QUERY) == 1
+                      transcript = saved("model-transcript")["records"]
+                      answer = transcript[failed["foreground_ordinal"]]
+                      assert answer["stage"] == "foreground_answer" and answer["response"] is not None
+                      assert answer["request"]["messages"][-1]["content"] == CROWDED_FEEDBACK_QUERY
+                      assert not any("Extended adoption receipt in index=" in m["content"]
+                                     for m in answer["request"]["messages"] if m["role"] == "system")
+                      proof["refusal"] = failed
+                  if recovered_file.exists():
+                      recovered = saved("controlled-recovered")
+                      assert rows[recovered["recall"]["event"]][-2] == PRESSURE_QUERY
+                      proof["recovered"] = recovered
+              else:
+                  assert rc != 0 and not (p / "controlled-refusal.json").exists()
+                  proof["scope"] = "Harness waited while holding original host mutex. Exclude from causal conclusions."
+              result[case] = proof
+
+          print(json.dumps(result, indent=2, sort_keys=True))
+          PY
+          PYTHONPATH="$PWD/tests" python3 -B "$RUNNER_TEMP/readback.py" | tee "$R2_EVIDENCE_DIR/independent-readback.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$R2_EVIDENCE_DIR"
+          git commit -m "Retain the G08 controlled foreground-refusal evidence and exact receipts"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
