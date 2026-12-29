@@ -250,11 +250,12 @@ typedef struct {
     const R2CIConceptSelection *selection;
     R2CIPreparedConceptStatus status;
     R2CIConceptReview review;
-    int finish,cleanup;
+    int finish,cleanup,visited;
 } R2CIPreparedSelectionCheck;
 static inline int r2_ci_prepared_selection_check_read(sqlite3 *index,void *context,const R2CIPreparedKnowledgeReadCut *cut)
 {
     R2CIPreparedSelectionCheck *c=context;R2CIPreparedConnections *p=c->p;
+    c->visited=1;
     R2CIPreparedAuxBinding binding={0};
     if(sqlite3_exec(p->work,"BEGIN;",NULL,NULL,NULL)!=SQLITE_OK) return -1;
     c->status=R2_CI_PREPARED_CONCEPT_ERROR;
@@ -302,10 +303,14 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_step(R2CIPrepar
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CONCEPT_YIELDED;
     R2CIPreparedConceptStatus rc=r2_ci_prepared_selection_check(p,quota,s,0,NULL);
     if(rc!=R2_CI_PREPARED_CONCEPT_PROGRESS) return rc;
-    rc=r2_ci_prepared_concept_step(p,&s->refresh,read,native,feedback,yield,yield_context);
+    R2CIPreparedSelectionCheck post={.p=p,.quota=quota,.selection=s,.status=R2_CI_PREPARED_CONCEPT_ERROR};
+    const int more=s->refresh.next+1<s->refresh.sources.count;
+    rc=r2_ci_prepared_concept_step_using(p,&s->refresh,read,native,feedback,yield,yield_context,
+        more?r2_ci_prepared_selection_check_read:NULL,&post);
+    if(post.cleanup) return R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED;
     if(rc!=R2_CI_PREPARED_CONCEPT_PROGRESS && rc!=R2_CI_PREPARED_CONCEPT_COMPLETE) return rc;
     if(rc==R2_CI_PREPARED_CONCEPT_PROGRESS)
-        return r2_ci_prepared_selection_check(p,quota,s,0,NULL);
+        return post.visited?post.status:r2_ci_prepared_selection_check(p,quota,s,0,NULL);
     R2CIConceptReview review={0};
     rc=r2_ci_prepared_selection_check(p,quota,s,1,&review);
     if(rc==R2_CI_PREPARED_CONCEPT_COMPLETE) {s->review=review;s->result=R2_CI_CONCEPT_REFRESH_COMPLETE;}

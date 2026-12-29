@@ -97,6 +97,8 @@ typedef struct {
     const R2CIPreparedManifest *manifest;
     const R2CIRevision *revision;
     int found;
+    R2CIPreparedKnowledgeScopedRead after_receipt;
+    void *after_context;
 } R2CIPreparedConceptReceipt;
 static inline int r2_ci_prepared_concept_receipt_read(sqlite3 *knowledge,void *context)
 {
@@ -106,11 +108,28 @@ static inline int r2_ci_prepared_concept_receipt_read(sqlite3 *knowledge,void *c
     c->found=r2_ci_receipt_tx(c->source,c->revision,&episode);
     return c->found<0 || (c->found==1 && episode<=0)?-1:0;
 }
-static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_feedback(R2CIPreparedConnections *p,const R2CIRevision *revision)
+/* For a receipt that already exists, subsequent validation can reuse
+ * this exact authenticated snapshot. Missing receipts retain the old
+ * independent admission and fresh post-admission check. */
+static inline int r2_ci_prepared_concept_receipt_scoped_read(sqlite3 *knowledge,void *context,
+    const R2CIPreparedKnowledgeReadCut *cut)
 {
-    R2CIPreparedConceptReceipt c={.source=p->episodic,.manifest=&p->manifest,.revision=revision};
-    int n=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,r2_ci_prepared_concept_receipt_read,&c);
-    if(n) return n==1?R2_CI_PREPARED_CONCEPT_RETRY:n==-2?R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:R2_CI_PREPARED_CONCEPT_ERROR;
+    R2CIPreparedConceptReceipt *c=context;
+    int rc=r2_ci_prepared_concept_receipt_read(knowledge,c);
+    return !rc && c->found?c->after_receipt(knowledge,c->after_context,cut):rc;
+}
+static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_feedback_using(R2CIPreparedConnections *p,
+    const R2CIRevision *revision,R2CIPreparedKnowledgeScopedRead after_receipt,void *context)
+{
+    R2CIPreparedConceptReceipt c={.source=p->episodic,.manifest=&p->manifest,.revision=revision,
+        .after_receipt=after_receipt,.after_context=context};
+    int n=after_receipt?
+        r2_ci_prepared_read_current_scoped(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
+            r2_ci_prepared_concept_receipt_scoped_read,&c):
+        r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
+            r2_ci_prepared_concept_receipt_read,&c);
+    if(n<0) return n==-2?R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:R2_CI_PREPARED_CONCEPT_ERROR;
+    if(n && !c.found) return R2_CI_PREPARED_CONCEPT_RETRY;
     if(c.found) return R2_CI_PREPARED_CONCEPT_PROGRESS;
     int64_t job=0;
     R2CIPreparedAckResult ack=r2_ci_prepared_turn_enqueue(p,revision,&job);
@@ -118,6 +137,9 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_feedback(R2CIPrep
     return ack==R2_CI_PREPARED_ACK_COMMITTED_RELEASE_FAILED || ack==R2_CI_PREPARED_ACK_CLEANUP_FAILED?
         R2_CI_PREPARED_CONCEPT_RECOVERY_REQUIRED:R2_CI_PREPARED_CONCEPT_ERROR;
 }
+static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_feedback(R2CIPreparedConnections *p,const R2CIRevision *revision)
+{return r2_ci_prepared_concept_feedback_using(p,revision,NULL,NULL);}
+
 static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_evidence_status(R2CIPreparedEvidenceStatus s)
 {
     switch(s) {
@@ -132,8 +154,9 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_evidence_status(R
  * original distinct resolution; neither is an infrastructure failure.
  * No payload survives a sweep visit. Optional historical turn feedback
  * uses the authoritative episode receipt before independent admission. */
-static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_step(R2CIPreparedConnections *p,
-    R2CIConceptRefresh *r,R2CISourceReader read,void *context,int feedback,int (*yield)(void *),void *yield_context)
+static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_step_using(R2CIPreparedConnections *p,
+    R2CIConceptRefresh *r,R2CISourceReader read,void *context,int feedback,int (*yield)(void *),void *yield_context,
+    R2CIPreparedKnowledgeScopedRead after_receipt,void *after_context)
 {
     if(!read || !r2_ci_prepared_concept_bound(p,r) || (feedback!=0 && feedback!=1)) return R2_CI_PREPARED_CONCEPT_ERROR;
     if(yield && yield(yield_context)) return R2_CI_PREPARED_CONCEPT_YIELDED;
@@ -147,13 +170,17 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_step(R2CIPrepared
     r2_evidence_scoped_release(&page);
     if(s!=R2_CI_PREPARED_CONCEPT_PROGRESS) return s;
     if(complete) {
-        s=r2_ci_prepared_concept_feedback(p,&v.revision);
+        s=r2_ci_prepared_concept_feedback_using(p,&v.revision,after_receipt,after_context);
         if(s!=R2_CI_PREPARED_CONCEPT_PROGRESS) return s;
     }
     R2CIConceptObservation observed={.owner=v.owner,.receipt=v.revision,.status=v.resolution,.exact_observation=v.has_revision};
     r->observations[r->next++]=observed;
     return r->next==r->sources.count?R2_CI_PREPARED_CONCEPT_COMPLETE:R2_CI_PREPARED_CONCEPT_PROGRESS;
 }
+static inline R2CIPreparedConceptStatus r2_ci_prepared_concept_step(R2CIPreparedConnections *p,
+    R2CIConceptRefresh *r,R2CISourceReader read,void *context,int feedback,int (*yield)(void *),void *yield_context)
+{return r2_ci_prepared_concept_step_using(p,r,read,context,feedback,yield,yield_context,NULL,NULL);}
+
 /* Native reread and exact revision comparison shared by both checked
  * payload entry points. This internal observation does not authenticate
  * the selection or review by itself; callers keep the page private until
