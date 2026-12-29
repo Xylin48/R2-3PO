@@ -1,0 +1,169 @@
+{
+  "original": 52408060123,
+  "outlier_readback": {
+    "run": 52475995832,
+    "job": 162338758316,
+    "d": {
+      "four-file": {
+        "foreground_requests": 32,
+        "last_foreground_request_s": 193.799481999,
+        "windows": [
+          {
+            "elapsed_s": 33.809443059,
+            "first_foreground_rel_s": null,
+            "from_event": 36,
+            "last_foreground_rel_s": null,
+            "longest_no_model_request_s": 4.640632608,
+            "samples_by_stage": {
+              "formation": 7
+            },
+            "to_event": 37
+          },
+          {
+            "elapsed_s": 48.269251448,
+            "first_foreground_rel_s": null,
+            "from_event": 37,
+            "last_foreground_rel_s": null,
+            "longest_no_model_request_s": 5.003243727,
+            "samples_by_stage": {
+              "formation": 10
+            },
+            "to_event": 38
+          }
+        ]
+      },
+      "one-file": {
+        "foreground_requests": 32,
+        "last_foreground_request_s": 172.634065387,
+        "windows": [
+          {
+            "elapsed_s": 37.536689266,
+            "first_foreground_rel_s": null,
+            "from_event": 36,
+            "last_foreground_rel_s": null,
+            "longest_no_model_request_s": 4.429514384,
+            "samples_by_stage": {
+              "formation": 8
+            },
+            "to_event": 37
+          },
+          {
+            "elapsed_s": 29.442121884,
+            "first_foreground_rel_s": null,
+            "from_event": 37,
+            "last_foreground_rel_s": null,
+            "longest_no_model_request_s": 4.442779379,
+            "samples_by_stage": {
+              "formation": 6
+            },
+            "to_event": 38
+          }
+        ]
+      },
+      "three-file": {
+        "foreground_requests": 32,
+        "last_foreground_request_s": 182.892506223,
+        "windows": [
+          {
+            "elapsed_s": 12.1101814,
+            "first_foreground_rel_s": null,
+            "from_event": 36,
+            "last_foreground_rel_s": null,
+            "longest_no_model_request_s": 4.072638031,
+            "samples_by_stage": {
+              "formation": 2
+            },
+            "to_event": 37
+          },
+          {
+            "elapsed_s": 8.123966153,
+            "first_foreground_rel_s": null,
+            "from_event": 37,
+            "last_foreground_rel_s": null,
+            "longest_no_model_request_s": 4.145376593,
+            "samples_by_stage": {
+              "formation": 1
+            },
+            "to_event": 38
+          }
+        ]
+      }
+    },
+    "artifact": 18124674271,
+    "digest": "sha256:86683f86af04253d0a23cb0bfe0d65df06f001ef28b011e9babdbd6815d3b11e"
+  },
+  "same_phase": {
+    "stats": {
+      "four-file": {
+        "initial_process/pass1/support": {
+          "n": 16,
+          "median_s": 9.518631249,
+          "max_s": 10.440178827
+        },
+        "initial_process/pass1/defer": {
+          "n": 1,
+          "median_s": null,
+          "max_s": null
+        },
+        "restart_process/pass1/support": {
+          "n": 36,
+          "median_s": 9.705426317,
+          "max_s": 48.269251448
+        },
+        "restart_process/pass2/support": {
+          "n": 46,
+          "median_s": 9.085827636,
+          "max_s": 15.09769044
+        },
+        "restart_gap_ms": 55884.521805
+      },
+      "one-file": {
+        "initial_process/pass1/support": {
+          "n": 16,
+          "median_s": 7.89702842,
+          "max_s": 16.989793988
+        },
+        "initial_process/pass1/defer": {
+          "n": 1,
+          "median_s": null,
+          "max_s": null
+        },
+        "restart_process/pass1/support": {
+          "n": 36,
+          "median_s": 7.951608133,
+          "max_s": 37.536689266
+        },
+        "restart_process/pass2/support": {
+          "n": 53,
+          "median_s": 6.8941866285,
+          "max_s": 11.155562125
+        },
+        "restart_gap_ms": 59296.102319
+      },
+      "three-file": {
+        "initial_process/pass1/support": {
+          "n": 16,
+          "median_s": 8.556647707,
+          "max_s": 15.250354847
+        },
+        "initial_process/pass1/defer": {
+          "n": 1,
+          "median_s": null,
+          "max_s": null
+        },
+        "restart_process/pass1/support": {
+          "n": 36,
+          "median_s": 8.144763666,
+          "max_s": 12.804713031
+        },
+        "restart_process/pass2/support": {
+          "n": 53,
+          "median_s": 7.1722090430000005,
+          "max_s": 11.05414093
+        },
+        "restart_gap_ms": 28002.773675
+      }
+    },
+    "blob": "72d510c5b3a149bd6a731c139ed63a2aaa8f9989"
+  }
+}
