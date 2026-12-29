@@ -1,0 +1,210 @@
+{
+  "candidate": "2fa005678fad6a8c6f1b6f2e3b511db357e4a1c0",
+  "control": "c9a76b802aa4d5fb18db7469afc3e141d47b0f7a",
+  "run": 52472929719,
+  "job": 162328696188,
+  "artifacts": [
+    {
+      "id": 18123893445,
+      "name": "g08-paired-deferred-receipt-postcheck",
+      "size_in_bytes": 29771,
+      "url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18123893445",
+      "archive_download_url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18123893445/zip",
+      "expired": false,
+      "created_at": "2026-12-29T07:35:42Z",
+      "expires_at": "2027-03-29T07:27:33Z",
+      "updated_at": "2026-12-29T07:35:42Z",
+      "digest": "sha256:ca3e5921ac07da06d5ca98e0984dcfba7c181dd9f0079e6e3199bce6895dbb3f",
+      "workflow_run": {
+        "id": 52472929719,
+        "repository_id": 1409897548,
+        "head_repository_id": 1409897548,
+        "head_branch": "phase-g/experiment-g08-deferred-receipt-postcheck-2026-12-29",
+        "head_sha": "de0a3aed6692e2e95e0025fe389770de3799a9a7"
+      }
+    }
+  ],
+  "change_percent": -0.3096528287494925,
+  "reason": "No material measured full-host gain on this stopped cut.",
+  "receipts": [
+    {
+      "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+      "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+      "binary_sha256": "c96a4241a1563610f866daed516bf6c60e41ae5ccc60a2ccc749a739472a50fd",
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "final_counts": [
+        52,
+        51
+      ],
+      "initial_counts": [
+        52,
+        46
+      ],
+      "initial_projection": {
+        "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "acknowledged": 9646,
+        "applied": 9646,
+        "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "current_rows_verified": true,
+        "head": 9646
+      },
+      "native_rows": 4230,
+      "observer_started_ns": 636140755561,
+      "offer_span_ns": 50107930318,
+      "request_elapsed_ns": [
+        16793796534,
+        31652784578,
+        46401750333,
+        60664521141,
+        66901726852
+      ]
+    },
+    {
+      "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+      "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+      "binary_sha256": "ecc89428ff4852781836b95c178902c8405486ecc41d482fd54689abf0d70bda",
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "final_counts": [
+        52,
+        51
+      ],
+      "initial_counts": [
+        52,
+        46
+      ],
+      "initial_projection": {
+        "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "acknowledged": 9646,
+        "applied": 9646,
+        "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "current_rows_verified": true,
+        "head": 9646
+      },
+      "native_rows": 4230,
+      "observer_started_ns": 739303997625,
+      "offer_span_ns": 50110262327,
+      "request_elapsed_ns": [
+        16751685764,
+        31453399034,
+        46141344508,
+        60504224730,
+        66861948091
+      ]
+    },
+    {
+      "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+      "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+      "binary_sha256": "b87c6bd99e9c9538c6183119ac1490efc4467e37d264667c4e330dc55896a2b2",
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "final_counts": [
+        52,
+        51
+      ],
+      "initial_counts": [
+        52,
+        46
+      ],
+      "initial_projection": {
+        "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "acknowledged": 9646,
+        "applied": 9646,
+        "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "current_rows_verified": true,
+        "head": 9646
+      },
+      "native_rows": 4230,
+      "observer_started_ns": 842269940313,
+      "offer_span_ns": 50264200745,
+      "request_elapsed_ns": [
+        16740965766,
+        31542348038,
+        46449342859,
+        60736720753,
+        67005166511
+      ]
+    },
+    {
+      "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+      "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+      "binary_sha256": "1733861f85255e0faf6c90227590e06b1805941de07ea1201f62219b93469430",
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "final_counts": [
+        52,
+        51
+      ],
+      "initial_counts": [
+        52,
+        46
+      ],
+      "initial_projection": {
+        "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "acknowledged": 9646,
+        "applied": 9646,
+        "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "current_rows_verified": true,
+        "head": 9646
+      },
+      "native_rows": 4230,
+      "observer_started_ns": 945588507722,
+      "offer_span_ns": 50578310547,
+      "request_elapsed_ns": [
+        16858801269,
+        31622664062,
+        46430334482,
+        60914106895,
+        67437111816
+      ]
+    },
+    {
+      "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69
+      ],
+      "initial_projection": {
+        "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "acknowledged": 9646,
+        "applied": 9646,
+        "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+        "current_rows_verified": true,
+        "head": 9646
+      },
+      "mean_candidate_ns": 50187231536,
+      "mean_control_ns": 50343120432.5,
+      "native_rows": 4230,
+      "samples_ns": {
+        "candidate-1": 50110262327,
+        "candidate-2": 50264200745,
+        "control-1": 50107930318,
+        "control-2": 50578310547
+      }
+    }
+  ]
+}
