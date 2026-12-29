@@ -83,6 +83,7 @@ jobs:
                   from r2_cognitive_layout_fixture import load_manifest, read_group_tx
                   from r2_cognitive_projection_group_delivery_experiment import RECEIPT
                   with closing(sqlite3.connect((roles / "episodic.db").as_uri() + "?mode=ro", uri=True)) as source:
+                      source.execute("BEGIN")
                       group = read_group_tx(source, load_manifest(roles).binding, first-1)
                   assert (group.first, group.last) == (first,last)
                   with closing(sqlite3.connect((roles / "knowledge.db").as_uri() + "?mode=ro", uri=True)) as target:
