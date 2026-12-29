@@ -1,0 +1,18 @@
+{
+  "source": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+  "profile": {
+    "wrapper": "b5fd75353b86260b0cd5a3a4d19d2ebf82702c3e",
+    "run": 52627920427,
+    "job": 162858667053,
+    "artifact": 18189333600,
+    "digest": "sha256:ed52fd0c2a2d55bed48fe6e14019a91a8790cb472662a70a1a6b88e14aa0d2b3"
+  },
+  "readback": {
+    "wrapper": "78a4e59b1b7ce9f2772a567223903a8a0e4711bd",
+    "run": 52629134347,
+    "job": 162862735614,
+    "artifact": 18190252870,
+    "digest": "sha256:549101b606277d12dee6402af055775137f1d7dcbf98c5dbbe782ca576f86edc"
+  },
+  "scope": "Four-file deferred source refresh and competing committed owners, original workload until a controlled stop after event 43. Timing diagnostic."
+}

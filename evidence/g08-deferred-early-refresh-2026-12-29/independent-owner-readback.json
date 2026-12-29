@@ -1,0 +1,2610 @@
+{
+  "profile_artifact": 18189333600,
+  "source": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+  "summary": [
+    {
+      "elapsed": 20.879894377,
+      "from": 36,
+      "lanes": {
+        "1/1": {
+          "advance_ms": 1020.666,
+          "committed_writers": 80,
+          "confirmed_observations": 40,
+          "native_timing_ms": {
+            "acked": 70.07,
+            "confirmed": 19.602,
+            "opened": 17.997,
+            "projected": 172.49,
+            "read": 20.092,
+            "registry": 21.986,
+            "written": 229.178
+          },
+          "outcomes": {
+            "1": 40
+          },
+          "positive_groups": 80,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 40,
+          "writer_timing_ms": {
+            "authenticated": 33.477,
+            "commit": 60.083,
+            "end": 3.318,
+            "next_cut": 34.541,
+            "previewed": 87.214,
+            "reserved": 1.47,
+            "staged": 151.098,
+            "validated": 0.361
+          }
+        },
+        "1/2": {
+          "advance_ms": 56.097,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 20
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/3": {
+          "advance_ms": 46.169,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 20
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/4": {
+          "advance_ms": 402.209,
+          "committed_writers": 38,
+          "confirmed_observations": 19,
+          "native_timing_ms": {
+            "acked": 37.031,
+            "confirmed": 9.364,
+            "opened": 10.848,
+            "projected": 74.108,
+            "read": 9.233,
+            "registry": 9.207,
+            "written": 102.028
+          },
+          "outcomes": {
+            "1": 19
+          },
+          "positive_groups": 19,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 19,
+          "writer_timing_ms": {
+            "authenticated": 16.258,
+            "commit": 26.984,
+            "end": 0.967,
+            "next_cut": 17.878,
+            "previewed": 25.161,
+            "reserved": 0.738,
+            "staged": 65.143,
+            "validated": 0.092
+          }
+        },
+        "1/5": {
+          "advance_ms": 51.368,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 20
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/6": {
+          "advance_ms": 40.29,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 20
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/7": {
+          "advance_ms": 27.734,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 19,
+            "1": 1
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/8": {
+          "advance_ms": 881.439,
+          "committed_writers": 35,
+          "confirmed_observations": 35,
+          "native_timing_ms": {
+            "acked": 67.14,
+            "confirmed": 16.966,
+            "opened": 17.289,
+            "projected": 143.028,
+            "read": 17.274,
+            "registry": 18.397,
+            "written": 209.584
+          },
+          "outcomes": {
+            "1": 35
+          },
+          "positive_groups": 35,
+          "selected_source_visits": 35,
+          "selection_timing_ms": {
+            "checked": 173.232,
+            "end": 176.642,
+            "observed": 512.52
+          },
+          "visits": 35,
+          "writer_timing_ms": {
+            "authenticated": 18.343,
+            "commit": 30.294,
+            "end": 1.5,
+            "next_cut": 24.093,
+            "previewed": 47.366,
+            "reserved": 0.633,
+            "staged": 86.829,
+            "validated": 0.169
+          }
+        },
+        "2/0": {
+          "advance_ms": 272.711,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "1": 73
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 73,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "4/0": {
+          "advance_ms": 372.27,
+          "committed_writers": 20,
+          "confirmed_observations": 20,
+          "native_timing_ms": {
+            "acked": 36.197,
+            "confirmed": 9.893,
+            "opened": 9.207,
+            "projected": 77.663,
+            "read": 11.82,
+            "registry": 12.163,
+            "written": 107.717
+          },
+          "outcomes": {
+            "1": 20
+          },
+          "positive_groups": 20,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 8.409,
+            "commit": 16.976,
+            "end": 0.911,
+            "next_cut": 8.824,
+            "previewed": 27.5,
+            "reserved": 0.365,
+            "staged": 44.405,
+            "validated": 0.096
+          }
+        },
+        "6/0": {
+          "advance_ms": 450.15,
+          "committed_writers": 14,
+          "confirmed_observations": 14,
+          "native_timing_ms": {
+            "acked": 25.638,
+            "confirmed": 6.683,
+            "opened": 5.928,
+            "projected": 58.144,
+            "read": 6.825,
+            "registry": 7.39,
+            "written": 78.824
+          },
+          "outcomes": {
+            "0": 22,
+            "1": 18
+          },
+          "positive_groups": 14,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 40,
+          "writer_timing_ms": {
+            "authenticated": 5.652,
+            "commit": 14.526,
+            "end": 0.582,
+            "next_cut": 5.955,
+            "previewed": 18.681,
+            "reserved": 0.254,
+            "staged": 32.95,
+            "validated": 0.064
+          }
+        }
+      },
+      "sleep_fraction_pct": 79.9955,
+      "source_move_credit": 17,
+      "source_move_debt": 35,
+      "to": 37
+    },
+    {
+      "elapsed": 16.770156101,
+      "from": 37,
+      "lanes": {
+        "1/1": {
+          "advance_ms": 652.577,
+          "committed_writers": 50,
+          "confirmed_observations": 25,
+          "native_timing_ms": {
+            "acked": 47.776,
+            "confirmed": 14.509,
+            "opened": 11.651,
+            "projected": 106.347,
+            "read": 12.888,
+            "registry": 14.066,
+            "written": 147.504
+          },
+          "outcomes": {
+            "1": 25
+          },
+          "positive_groups": 50,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 25,
+          "writer_timing_ms": {
+            "authenticated": 20.96,
+            "commit": 43.46,
+            "end": 2.133,
+            "next_cut": 21.488,
+            "previewed": 57.151,
+            "reserved": 0.884,
+            "staged": 89.713,
+            "validated": 0.226
+          }
+        },
+        "1/2": {
+          "advance_ms": 44.303,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 17
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 17,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/3": {
+          "advance_ms": 36.602,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 17
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 17,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/4": {
+          "advance_ms": 389.104,
+          "committed_writers": 36,
+          "confirmed_observations": 18,
+          "native_timing_ms": {
+            "acked": 36.084,
+            "confirmed": 8.988,
+            "opened": 11.176,
+            "projected": 76.344,
+            "read": 8.785,
+            "registry": 8.724,
+            "written": 96.4
+          },
+          "outcomes": {
+            "1": 18
+          },
+          "positive_groups": 18,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 18,
+          "writer_timing_ms": {
+            "authenticated": 15.674,
+            "commit": 27.077,
+            "end": 0.931,
+            "next_cut": 17.211,
+            "previewed": 21.933,
+            "reserved": 0.689,
+            "staged": 60.277,
+            "validated": 0.1
+          }
+        },
+        "1/5": {
+          "advance_ms": 59.023,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 17
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 17,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/6": {
+          "advance_ms": 32.251,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 17
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 17,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/7": {
+          "advance_ms": 21.354,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 16,
+            "1": 1
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 17,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/8": {
+          "advance_ms": 915.158,
+          "committed_writers": 35,
+          "confirmed_observations": 35,
+          "native_timing_ms": {
+            "acked": 63.372,
+            "confirmed": 17.074,
+            "opened": 17.2,
+            "projected": 165.166,
+            "read": 17.72,
+            "registry": 18.853,
+            "written": 206.209
+          },
+          "outcomes": {
+            "1": 35
+          },
+          "positive_groups": 35,
+          "selected_source_visits": 35,
+          "selection_timing_ms": {
+            "checked": 186.613,
+            "end": 175.87,
+            "observed": 529.241
+          },
+          "visits": 35,
+          "writer_timing_ms": {
+            "authenticated": 14.83,
+            "commit": 34.836,
+            "end": 1.503,
+            "next_cut": 15.679,
+            "previewed": 50.425,
+            "reserved": 0.664,
+            "staged": 87.62,
+            "validated": 0.196
+          }
+        },
+        "2/0": {
+          "advance_ms": 149.937,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "1": 40
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 40,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "4/0": {
+          "advance_ms": 157.956,
+          "committed_writers": 8,
+          "confirmed_observations": 8,
+          "native_timing_ms": {
+            "acked": 13.836,
+            "confirmed": 3.975,
+            "opened": 3.611,
+            "projected": 38.102,
+            "read": 3.917,
+            "registry": 3.917,
+            "written": 45.229
+          },
+          "outcomes": {
+            "1": 8
+          },
+          "positive_groups": 8,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 8,
+          "writer_timing_ms": {
+            "authenticated": 3.407,
+            "commit": 7.567,
+            "end": 0.375,
+            "next_cut": 3.549,
+            "previewed": 12.068,
+            "reserved": 0.151,
+            "staged": 17.99,
+            "validated": 0.038
+          }
+        },
+        "6/0": {
+          "advance_ms": 348.942,
+          "committed_writers": 10,
+          "confirmed_observations": 10,
+          "native_timing_ms": {
+            "acked": 18.135,
+            "confirmed": 4.997,
+            "opened": 4.437,
+            "projected": 47.286,
+            "read": 5.132,
+            "registry": 5.524,
+            "written": 57.345
+          },
+          "outcomes": {
+            "0": 19,
+            "1": 12
+          },
+          "positive_groups": 10,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 31,
+          "writer_timing_ms": {
+            "authenticated": 4.258,
+            "commit": 8.609,
+            "end": 0.444,
+            "next_cut": 4.455,
+            "previewed": 13.83,
+            "reserved": 0.182,
+            "staged": 25.42,
+            "validated": 0.047
+          }
+        }
+      },
+      "sleep_fraction_pct": 79.9756,
+      "source_move_credit": 27,
+      "source_move_debt": 15,
+      "to": 38
+    },
+    {
+      "elapsed": 8.514313313,
+      "from": 38,
+      "lanes": {
+        "1/1": {
+          "advance_ms": 136.86,
+          "committed_writers": 10,
+          "confirmed_observations": 5,
+          "native_timing_ms": {
+            "acked": 8.955,
+            "confirmed": 5.814,
+            "opened": 2.284,
+            "projected": 28.943,
+            "read": 2.545,
+            "registry": 2.835,
+            "written": 30.964
+          },
+          "outcomes": {
+            "1": 5
+          },
+          "positive_groups": 10,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 4.309,
+            "commit": 11.222,
+            "end": 0.427,
+            "next_cut": 4.348,
+            "previewed": 10.732,
+            "reserved": 0.197,
+            "staged": 17.491,
+            "validated": 0.046
+          }
+        },
+        "1/2": {
+          "advance_ms": 12.967,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 5
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/3": {
+          "advance_ms": 11.822,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 5
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/4": {
+          "advance_ms": 115.982,
+          "committed_writers": 10,
+          "confirmed_observations": 5,
+          "native_timing_ms": {
+            "acked": 9.261,
+            "confirmed": 2.687,
+            "opened": 2.38,
+            "projected": 23.267,
+            "read": 2.606,
+            "registry": 2.566,
+            "written": 29.757
+          },
+          "outcomes": {
+            "1": 5
+          },
+          "positive_groups": 5,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 8.092,
+            "commit": 7.13,
+            "end": 0.266,
+            "next_cut": 4.512,
+            "previewed": 6.176,
+            "reserved": 0.195,
+            "staged": 16.897,
+            "validated": 0.025
+          }
+        },
+        "1/5": {
+          "advance_ms": 26.958,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 5
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/6": {
+          "advance_ms": 8.521,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 5
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/7": {
+          "advance_ms": 18.494,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 5,
+            "1": 1
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 6,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/8": {
+          "advance_ms": 903.935,
+          "committed_writers": 35,
+          "confirmed_observations": 35,
+          "native_timing_ms": {
+            "acked": 63.465,
+            "confirmed": 16.88,
+            "opened": 17.276,
+            "projected": 158.898,
+            "read": 17.478,
+            "registry": 18.5,
+            "written": 206.642
+          },
+          "outcomes": {
+            "1": 35
+          },
+          "positive_groups": 35,
+          "selected_source_visits": 35,
+          "selection_timing_ms": {
+            "checked": 187.59,
+            "end": 169.79,
+            "observed": 521.804
+          },
+          "visits": 35,
+          "writer_timing_ms": {
+            "authenticated": 14.911,
+            "commit": 35.237,
+            "end": 1.498,
+            "next_cut": 17.899,
+            "previewed": 47.72,
+            "reserved": 0.64,
+            "staged": 88.213,
+            "validated": 0.172
+          }
+        },
+        "2/0": {
+          "advance_ms": 18.025,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "1": 6
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 6,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "6/0": {
+          "advance_ms": 106.666,
+          "committed_writers": 3,
+          "confirmed_observations": 3,
+          "native_timing_ms": {
+            "acked": 5.224,
+            "confirmed": 1.474,
+            "opened": 1.363,
+            "projected": 12.505,
+            "read": 1.656,
+            "registry": 1.69,
+            "written": 17.028
+          },
+          "outcomes": {
+            "0": 5,
+            "1": 4
+          },
+          "positive_groups": 3,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 9,
+          "writer_timing_ms": {
+            "authenticated": 1.237,
+            "commit": 2.806,
+            "end": 0.152,
+            "next_cut": 1.317,
+            "previewed": 4.265,
+            "reserved": 0.059,
+            "staged": 7.138,
+            "validated": 0.015
+          }
+        }
+      },
+      "sleep_fraction_pct": 80.0541,
+      "source_move_credit": 35,
+      "source_move_debt": 0,
+      "to": 39
+    },
+    {
+      "elapsed": 12.364461472,
+      "from": 39,
+      "lanes": {
+        "1/1": {
+          "advance_ms": 334.316,
+          "committed_writers": 24,
+          "confirmed_observations": 12,
+          "native_timing_ms": {
+            "acked": 23.799,
+            "confirmed": 5.927,
+            "opened": 5.782,
+            "projected": 56.393,
+            "read": 8.865,
+            "registry": 7.724,
+            "written": 78.818
+          },
+          "outcomes": {
+            "1": 12
+          },
+          "positive_groups": 24,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 10.868,
+            "commit": 28.784,
+            "end": 1.042,
+            "next_cut": 12.895,
+            "previewed": 25.657,
+            "reserved": 0.426,
+            "staged": 46.52,
+            "validated": 0.127
+          }
+        },
+        "1/2": {
+          "advance_ms": 40.486,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 12
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/3": {
+          "advance_ms": 28.897,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 12
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/4": {
+          "advance_ms": 259.75,
+          "committed_writers": 24,
+          "confirmed_observations": 12,
+          "native_timing_ms": {
+            "acked": 20.711,
+            "confirmed": 5.987,
+            "opened": 7.766,
+            "projected": 45.367,
+            "read": 9.337,
+            "registry": 5.916,
+            "written": 65.569
+          },
+          "outcomes": {
+            "1": 12
+          },
+          "positive_groups": 12,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 10.681,
+            "commit": 20.307,
+            "end": 0.646,
+            "next_cut": 10.297,
+            "previewed": 14.757,
+            "reserved": 0.476,
+            "staged": 41.711,
+            "validated": 0.062
+          }
+        },
+        "1/5": {
+          "advance_ms": 53.457,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 12
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/6": {
+          "advance_ms": 22.43,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 12
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/7": {
+          "advance_ms": 20.293,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 12,
+            "1": 1
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 13,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/8": {
+          "advance_ms": 910.605,
+          "committed_writers": 34,
+          "confirmed_observations": 34,
+          "native_timing_ms": {
+            "acked": 62.742,
+            "confirmed": 16.961,
+            "opened": 22.98,
+            "projected": 146.481,
+            "read": 19.662,
+            "registry": 19.11,
+            "written": 203.52
+          },
+          "outcomes": {
+            "1": 34
+          },
+          "positive_groups": 34,
+          "selected_source_visits": 34,
+          "selection_timing_ms": {
+            "checked": 193.329,
+            "end": 176.315,
+            "observed": 514.356
+          },
+          "visits": 34,
+          "writer_timing_ms": {
+            "authenticated": 14.774,
+            "commit": 35.878,
+            "end": 1.475,
+            "next_cut": 15.383,
+            "previewed": 53.382,
+            "reserved": 0.643,
+            "staged": 81.445,
+            "validated": 0.169
+          }
+        },
+        "2/0": {
+          "advance_ms": 46.254,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "1": 13
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 13,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "6/0": {
+          "advance_ms": 250.957,
+          "committed_writers": 7,
+          "confirmed_observations": 7,
+          "native_timing_ms": {
+            "acked": 14.628,
+            "confirmed": 3.407,
+            "opened": 3.06,
+            "projected": 28.041,
+            "read": 3.889,
+            "registry": 4.529,
+            "written": 42.3
+          },
+          "outcomes": {
+            "0": 13,
+            "1": 9
+          },
+          "positive_groups": 7,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 22,
+          "writer_timing_ms": {
+            "authenticated": 3.076,
+            "commit": 6.223,
+            "end": 0.293,
+            "next_cut": 3.005,
+            "previewed": 9.735,
+            "reserved": 0.128,
+            "staged": 19.723,
+            "validated": 0.034
+          }
+        }
+      },
+      "sleep_fraction_pct": 79.957,
+      "source_move_credit": 34,
+      "source_move_debt": 0,
+      "to": 40
+    },
+    {
+      "elapsed": 16.627989586,
+      "from": 40,
+      "lanes": {
+        "1/1": {
+          "advance_ms": 515.473,
+          "committed_writers": 38,
+          "confirmed_observations": 19,
+          "native_timing_ms": {
+            "acked": 44.723,
+            "confirmed": 12.304,
+            "opened": 9.105,
+            "projected": 82.699,
+            "read": 10.357,
+            "registry": 11.386,
+            "written": 116.2
+          },
+          "outcomes": {
+            "1": 19
+          },
+          "positive_groups": 38,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 19,
+          "writer_timing_ms": {
+            "authenticated": 16.66,
+            "commit": 33.136,
+            "end": 1.672,
+            "next_cut": 19.506,
+            "previewed": 44.742,
+            "reserved": 0.714,
+            "staged": 72.951,
+            "validated": 0.178
+          }
+        },
+        "1/2": {
+          "advance_ms": 47.051,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 19
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 19,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/3": {
+          "advance_ms": 43.395,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 19
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 19,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/4": {
+          "advance_ms": 435.987,
+          "committed_writers": 38,
+          "confirmed_observations": 19,
+          "native_timing_ms": {
+            "acked": 38.592,
+            "confirmed": 9.786,
+            "opened": 10.858,
+            "projected": 85.152,
+            "read": 10.008,
+            "registry": 9.904,
+            "written": 115.203
+          },
+          "outcomes": {
+            "1": 19
+          },
+          "positive_groups": 19,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 19,
+          "writer_timing_ms": {
+            "authenticated": 20.359,
+            "commit": 31.365,
+            "end": 1.082,
+            "next_cut": 16.795,
+            "previewed": 27.139,
+            "reserved": 0.746,
+            "staged": 67.63,
+            "validated": 0.099
+          }
+        },
+        "1/5": {
+          "advance_ms": 86.466,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 19
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 19,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/6": {
+          "advance_ms": 39.2,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 19
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 19,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/7": {
+          "advance_ms": 24.251,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 19,
+            "1": 1
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/8": {
+          "advance_ms": 968.936,
+          "committed_writers": 34,
+          "confirmed_observations": 34,
+          "native_timing_ms": {
+            "acked": 70.918,
+            "confirmed": 17.521,
+            "opened": 17.974,
+            "projected": 173.896,
+            "read": 18.566,
+            "registry": 20.15,
+            "written": 213.818
+          },
+          "outcomes": {
+            "1": 34
+          },
+          "positive_groups": 34,
+          "selected_source_visits": 34,
+          "selection_timing_ms": {
+            "checked": 192.29,
+            "end": 193.142,
+            "observed": 556.26
+          },
+          "visits": 34,
+          "writer_timing_ms": {
+            "authenticated": 15.439,
+            "commit": 32.879,
+            "end": 1.558,
+            "next_cut": 15.779,
+            "previewed": 54.281,
+            "reserved": 0.661,
+            "staged": 92.632,
+            "validated": 0.192
+          }
+        },
+        "2/0": {
+          "advance_ms": 57.683,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "1": 20
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "6/0": {
+          "advance_ms": 425.254,
+          "committed_writers": 11,
+          "confirmed_observations": 11,
+          "native_timing_ms": {
+            "acked": 21.924,
+            "confirmed": 5.448,
+            "opened": 4.784,
+            "projected": 50.602,
+            "read": 5.805,
+            "registry": 6.363,
+            "written": 113.052
+          },
+          "outcomes": {
+            "0": 19,
+            "1": 14
+          },
+          "positive_groups": 11,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 33,
+          "writer_timing_ms": {
+            "authenticated": 8.458,
+            "commit": 55.608,
+            "end": 0.506,
+            "next_cut": 4.911,
+            "previewed": 16.108,
+            "reserved": 0.206,
+            "staged": 27.07,
+            "validated": 0.055
+          }
+        }
+      },
+      "sleep_fraction_pct": 79.863,
+      "source_move_credit": 34,
+      "source_move_debt": 0,
+      "to": 41
+    },
+    {
+      "elapsed": 12.293772525,
+      "from": 41,
+      "lanes": {
+        "1/1": {
+          "advance_ms": 341.076,
+          "committed_writers": 22,
+          "confirmed_observations": 11,
+          "native_timing_ms": {
+            "acked": 18.764,
+            "confirmed": 8.074,
+            "opened": 5.315,
+            "projected": 54.194,
+            "read": 6.146,
+            "registry": 6.705,
+            "written": 65.352
+          },
+          "outcomes": {
+            "1": 11
+          },
+          "positive_groups": 22,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 11,
+          "writer_timing_ms": {
+            "authenticated": 9.461,
+            "commit": 16.165,
+            "end": 0.952,
+            "next_cut": 9.741,
+            "previewed": 26.711,
+            "reserved": 0.399,
+            "staged": 40.068,
+            "validated": 0.11
+          }
+        },
+        "1/2": {
+          "advance_ms": 27.339,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 11
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 11,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/3": {
+          "advance_ms": 25.272,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 11
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 11,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/4": {
+          "advance_ms": 244.229,
+          "committed_writers": 22,
+          "confirmed_observations": 11,
+          "native_timing_ms": {
+            "acked": 18.944,
+            "confirmed": 5.552,
+            "opened": 5.19,
+            "projected": 42.154,
+            "read": 5.871,
+            "registry": 5.873,
+            "written": 65.589
+          },
+          "outcomes": {
+            "1": 11
+          },
+          "positive_groups": 11,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 11,
+          "writer_timing_ms": {
+            "authenticated": 15.7,
+            "commit": 16.196,
+            "end": 0.588,
+            "next_cut": 9.297,
+            "previewed": 17.21,
+            "reserved": 0.432,
+            "staged": 36.929,
+            "validated": 0.057
+          }
+        },
+        "1/5": {
+          "advance_ms": 44.461,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 11
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 11,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/6": {
+          "advance_ms": 22.932,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 11
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 11,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/7": {
+          "advance_ms": 24.284,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 11,
+            "1": 1
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/8": {
+          "advance_ms": 955.478,
+          "committed_writers": 34,
+          "confirmed_observations": 34,
+          "native_timing_ms": {
+            "acked": 73.181,
+            "confirmed": 16.957,
+            "opened": 19.09,
+            "projected": 150.356,
+            "read": 18.054,
+            "registry": 19.447,
+            "written": 229.423
+          },
+          "outcomes": {
+            "1": 34
+          },
+          "positive_groups": 34,
+          "selected_source_visits": 34,
+          "selection_timing_ms": {
+            "checked": 191.076,
+            "end": 185.463,
+            "observed": 552.939
+          },
+          "visits": 34,
+          "writer_timing_ms": {
+            "authenticated": 14.799,
+            "commit": 53.346,
+            "end": 1.549,
+            "next_cut": 17.641,
+            "previewed": 53.032,
+            "reserved": 0.641,
+            "staged": 87.842,
+            "validated": 0.17
+          }
+        },
+        "2/0": {
+          "advance_ms": 34.68,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "1": 12
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 12,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "6/0": {
+          "advance_ms": 230.748,
+          "committed_writers": 7,
+          "confirmed_observations": 7,
+          "native_timing_ms": {
+            "acked": 13.494,
+            "confirmed": 3.41,
+            "opened": 3.159,
+            "projected": 28.309,
+            "read": 3.822,
+            "registry": 4.058,
+            "written": 46.145
+          },
+          "outcomes": {
+            "0": 12,
+            "1": 8
+          },
+          "positive_groups": 7,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 20,
+          "writer_timing_ms": {
+            "authenticated": 3.115,
+            "commit": 6.183,
+            "end": 0.304,
+            "next_cut": 3.04,
+            "previewed": 15.912,
+            "reserved": 0.135,
+            "staged": 17.331,
+            "validated": 0.034
+          }
+        }
+      },
+      "sleep_fraction_pct": 79.8645,
+      "source_move_credit": 34,
+      "source_move_debt": 0,
+      "to": 42
+    },
+    {
+      "elapsed": 8.425592453,
+      "from": 42,
+      "lanes": {
+        "1/1": {
+          "advance_ms": 109.227,
+          "committed_writers": 8,
+          "confirmed_observations": 4,
+          "native_timing_ms": {
+            "acked": 6.985,
+            "confirmed": 2.028,
+            "opened": 2.017,
+            "projected": 19.2,
+            "read": 2.196,
+            "registry": 2.327,
+            "written": 26.302
+          },
+          "outcomes": {
+            "1": 4
+          },
+          "positive_groups": 8,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 4,
+          "writer_timing_ms": {
+            "authenticated": 3.626,
+            "commit": 6.099,
+            "end": 0.353,
+            "next_cut": 3.677,
+            "previewed": 8.876,
+            "reserved": 0.171,
+            "staged": 17.698,
+            "validated": 0.038
+          }
+        },
+        "1/2": {
+          "advance_ms": 17.152,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 4
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 4,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/3": {
+          "advance_ms": 12.804,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 4
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 4,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/4": {
+          "advance_ms": 94.343,
+          "committed_writers": 8,
+          "confirmed_observations": 4,
+          "native_timing_ms": {
+            "acked": 7.389,
+            "confirmed": 2.132,
+            "opened": 1.805,
+            "projected": 16.028,
+            "read": 2.101,
+            "registry": 2.041,
+            "written": 23.927
+          },
+          "outcomes": {
+            "1": 4
+          },
+          "positive_groups": 4,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 4,
+          "writer_timing_ms": {
+            "authenticated": 7.004,
+            "commit": 8.241,
+            "end": 0.237,
+            "next_cut": 3.527,
+            "previewed": 5.068,
+            "reserved": 0.169,
+            "staged": 17.628,
+            "validated": 0.021
+          }
+        },
+        "1/5": {
+          "advance_ms": 14.687,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 4
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 4,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/6": {
+          "advance_ms": 7.248,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 4
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 4,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/7": {
+          "advance_ms": 18.221,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "0": 4,
+            "1": 1
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "1/8": {
+          "advance_ms": 914.656,
+          "committed_writers": 34,
+          "confirmed_observations": 34,
+          "native_timing_ms": {
+            "acked": 64.314,
+            "confirmed": 17.099,
+            "opened": 21.101,
+            "projected": 153.421,
+            "read": 18.032,
+            "registry": 22.868,
+            "written": 205.756
+          },
+          "outcomes": {
+            "1": 34
+          },
+          "positive_groups": 34,
+          "selected_source_visits": 34,
+          "selection_timing_ms": {
+            "checked": 184.092,
+            "end": 179.069,
+            "observed": 525.655
+          },
+          "visits": 34,
+          "writer_timing_ms": {
+            "authenticated": 14.829,
+            "commit": 30.326,
+            "end": 1.53,
+            "next_cut": 18.319,
+            "previewed": 53.028,
+            "reserved": 0.636,
+            "staged": 86.529,
+            "validated": 0.185
+          }
+        },
+        "2/0": {
+          "advance_ms": 15.667,
+          "committed_writers": 0,
+          "confirmed_observations": 0,
+          "native_timing_ms": {
+            "acked": 0,
+            "confirmed": 0,
+            "opened": 0,
+            "projected": 0,
+            "read": 0,
+            "registry": 0,
+            "written": 0
+          },
+          "outcomes": {
+            "1": 5
+          },
+          "positive_groups": 0,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 5,
+          "writer_timing_ms": {
+            "authenticated": 0,
+            "commit": 0,
+            "end": 0,
+            "next_cut": 0,
+            "previewed": 0,
+            "reserved": 0,
+            "staged": 0,
+            "validated": 0
+          }
+        },
+        "6/0": {
+          "advance_ms": 91.188,
+          "committed_writers": 2,
+          "confirmed_observations": 2,
+          "native_timing_ms": {
+            "acked": 3.632,
+            "confirmed": 1.066,
+            "opened": 0.854,
+            "projected": 9.495,
+            "read": 1.04,
+            "registry": 1.171,
+            "written": 11.233
+          },
+          "outcomes": {
+            "0": 4,
+            "1": 3
+          },
+          "positive_groups": 2,
+          "selected_source_visits": 0,
+          "selection_timing_ms": {
+            "checked": 0,
+            "end": 0,
+            "observed": 0
+          },
+          "visits": 7,
+          "writer_timing_ms": {
+            "authenticated": 0.834,
+            "commit": 1.77,
+            "end": 0.086,
+            "next_cut": 0.876,
+            "previewed": 2.862,
+            "reserved": 0.036,
+            "staged": 4.738,
+            "validated": 0.01
+          }
+        }
+      },
+      "sleep_fraction_pct": 79.7561,
+      "source_move_credit": 34,
+      "source_move_debt": 0,
+      "to": 43
+    }
+  ]
+}
