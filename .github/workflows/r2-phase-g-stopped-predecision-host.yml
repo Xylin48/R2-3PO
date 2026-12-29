@@ -1,0 +1,89 @@
+name: G08 actual host stopped-cut predecision pacing
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-stopped-predecision-profile]
+    paths: [.github/workflows/r2-phase-g-stopped-predecision-host.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  host-pacing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: full
+            layout: one-file
+            stage: build
+            artifact: 18089263691
+            digest: f17421fedee292872ea2c801b16ad1fa68956f221b7c6b9032f349b509564744
+            donor: 2857b20839ed90bf440887ec4ab979d84611ce69
+            source: dade9058d36043a0610a5001ffe8927212f93d73
+          - scenario: deferred
+            layout: one-file
+            stage: audit
+            artifact: 18089848456
+            digest: 2f1acfbec5573571c8c2e960585e0494d5a2adc6b785dad4afec460cbbd74a7d
+            donor: 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d
+            source: 46eae71a4760a7daeb4e247af809fb5140ec6532
+          - scenario: deferred
+            layout: three-file
+            stage: verify
+            artifact: 18089848456
+            digest: 2f1acfbec5573571c8c2e960585e0494d5a2adc6b785dad4afec460cbbd74a7d
+            donor: 74421d40875e619d2bc7b9fe3fd69a2c94dddb9d
+            source: 46eae71a4760a7daeb4e247af809fb5140ec6532
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Run the original host with passive timestamps on a disposable cut
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCENARIO: ${{ matrix.scenario }}
+          LAYOUT: ${{ matrix.layout }}
+          STAGE: ${{ matrix.stage }}
+          ARTIFACT: ${{ matrix.artifact }}
+          DIGEST: ${{ matrix.digest }}
+          DONOR: ${{ matrix.donor }}
+          SOURCE: ${{ matrix.source }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/host-pacing"
+          mkdir -p "$root"
+          git worktree add --detach "$root/source" "$SOURCE"
+          test "$(git -C "$root/source" rev-parse HEAD)" = "$SOURCE"
+          test "$(git -C "$root/source" hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git -C "$root/source" hash-object tests/r2_offline_conversation_integration.py)" = 573b60017c189766d02812fe9a9e03e7901b44dd
+          python3 -B tests/g08_instrument_predecision_host.py "$root/source"
+          git -C "$root/source" diff > "$root/instrumentation.diff"
+          test -s "$root/instrumentation.diff"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT" > "$root/original-artifact.json"
+          jq -e --arg d "sha256:$DIGEST" '.digest == $d and .expired == false' "$root/original-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$root/original.zip"
+          printf '%s  %s\n' "$DIGEST" "$root/original.zip" | sha256sum --strict -c
+          cp tests/g08_stopped_predecision_host.py "$root/replay.py"
+          G08_EXPECT_SOURCE_ROOT="$root/source" PYTHONPATH="$root/source/tests" python3 -B "$root/replay.py" "$SCENARIO" "$LAYOUT" "$STAGE" "$DIGEST" "$DONOR" "$SOURCE" "$root/original.zip" "$root/result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-host-pacing-${{ matrix.scenario }}-${{ matrix.layout }}
+          path: |
+            ${{ runner.temp }}/host-pacing/original-artifact.json
+            ${{ runner.temp }}/host-pacing/instrumentation.diff
+            ${{ runner.temp }}/host-pacing/result/continued.log
+            ${{ runner.temp }}/host-pacing/result/model-transcript.json
+            ${{ runner.temp }}/host-pacing/result/result.json
+          if-no-files-found: warn
