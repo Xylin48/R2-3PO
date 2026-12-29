@@ -1,0 +1,84 @@
+name: G08 snapshot reuse and publication evidence retention
+on:
+  push:
+    branches: [phase-g/evidence-g08-snapshot-reuse-and-publication-owner]
+    paths: [.github/workflows/r2-phase-g-snapshot-reuse-retention.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Retain independently authenticated archives and readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=docs/cognitive-integration/evidence/continuation-g08-snapshot-reuse-and-publication-owner
+          mkdir -p "$target"
+          while read -r run id digest scope; do
+            mkdir -p "$target/$scope"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$target/$scope/artifact.json"
+            jq -e --arg digest "sha256:$digest" --argjson run "$run" '.digest==$digest and .workflow_run.id==$run and .expired==false' "$target/$scope/artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$target/$scope/$id.zip"
+            printf '%s  %s\n' "$digest" "$target/$scope/$id.zip" | sha256sum --strict -c
+            unzip -t "$target/$scope/$id.zip" >/dev/null
+          done <<'RECEIPTS'
+          52419674971 18101802333 5eb6c0f1530a06f9a6ab2352eb9106b7c7743065815fb6fdb24f6ee437d713fb control-ordinary
+          52419674971 18100998830 46161faf28837f8751fabc51f32861a60c371182b89ee6a30a57ba331377622a candidate-ordinary
+          52419674971 18102961143 ff376f3f838e3ccaf6c1cda2bbe0b3c1ffccc914b3cdac4f2fecccb7c86f19ee control-san
+          52419674971 18100269949 efac73f25a016b1f674aaa94c8e87cb328a0d744df6478e880644473bc4686a6 candidate-san
+          52419895452 18101263856 5021cd08e7b5cd89fc462242f1033ab3d872b5fb23379d02aa76dd7169aa6419 paired-host
+          52420698667 18101739254 d78bf069589bd80444bc795044465174df37d4ec5bcee1a0d15e376c7ccf05ff full-publication-owner
+          52420436414 18103191085 4c35a332d05efa395a45fe85e7ce7e01553b1466613c300233c0182e0d27d23a failed-profile-initial-1
+          52420436414 18102209201 938416cf955e087b93773a5c8be1d0bf4c5d3d670ca02d5f0e980b2dc2b9a17f failed-profile-initial-2
+          52420436414 18102124297 0181479498fc33d67e619c98244d5acf2b5ce825aa47cdd4600373e884419cb1 failed-profile-initial-3
+          52420789385 18102871921 993f20ba4483007e4ab6bfd5cde680d05f8b784288a8ea398c8f7adb4ba03c8d failed-profile-one
+          52420789385 18102428994 e92171430ba3a3cf3a0db7c85b82160fd7639cbf92949a7a133874cfb94c3ca3 failed-profile-three
+          52420789385 18101093845 15ea451190c6de7fe94a18eabaa4ed78382cca279b0018b6c0ebc8dcaf4369f7 failed-profile-four
+          RECEIPTS
+          python3 -B - "$target" <<'PY'
+          import sys,json,zipfile,statistics
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          receipt={}
+          for d in sorted(root.iterdir()):
+              if not d.is_dir(): continue
+              zpath,=d.glob("*.zip")
+              with zipfile.ZipFile(zpath) as z:
+                  names=z.namelist()
+                  receipt[d.name]={"archive":zpath.name,"members":names}
+                  if d.name in ("control-ordinary","candidate-ordinary","control-san","candidate-san"):
+                      exits={n:int(z.read(n)) for n in names if n.endswith(".exit")}
+                      assert len(exits)==7 and set(exits.values())=={0},exits
+                      assert b"176/176 visits passed" in z.read("prepared.log")
+                      expected="c9a76b802aa4d5fb18db7469afc3e141d47b0f7a" if d.name.startswith("candidate") else "46eae71a4760a7daeb4e247af809fb5140ec6532"
+                      assert z.read("revision").decode().strip()==expected
+                      receipt[d.name]["exits"]=exits
+                      receipt[d.name]["revision"]=expected
+                  elif d.name=="paired-host":
+                      arms={a:json.loads(z.read(a+"/result.json")) for a in ("control-1","candidate-1","candidate-2","control-2")}
+                      assert all(x["native_rows"]==4230 and x["initial_counts"]==[52,46] and x["final_counts"]==[52,51] and x["events"]==[65,66,67,68,69] for x in arms.values())
+                      assert len({x["assessment_rows_sha256"] for x in arms.values()})==1
+                      assert len({x["assessment_semantic_sha256"] for x in arms.values()})==1
+                      assert all(x["initial_projection"]==arms["control-1"]["initial_projection"] for x in arms.values())
+                      c=statistics.mean(arms[a]["offer_span_ns"] for a in ("control-1","control-2"))
+                      n=statistics.mean(arms[a]["offer_span_ns"] for a in ("candidate-1","candidate-2"))
+                      receipt[d.name]["mean_control_ns"]=c
+                      receipt[d.name]["mean_candidate_ns"]=n
+                      receipt[d.name]["reduction_percent"]=100*(c-n)/c
+                      receipt[d.name]["arms"]=arms
+                  elif d.name=="full-publication-owner":
+                      for name in names:
+                          if name.endswith(".json"):
+                              (d/Path(name).name).write_bytes(z.read(name))
+          (root/"independent-readback.json").write_text(json.dumps(receipt,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(receipt,sort_keys=True))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f -- "$target"
+          git commit -m "Retain exact G08 snapshot comparison and historical publication attribution"
+          git push origin "HEAD:$GITHUB_REF"
