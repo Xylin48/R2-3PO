@@ -1,0 +1,65 @@
+name: Read back the original deferred restart stalls against actual foreground traffic
+on:
+  push:
+    branches: [phase-g/evidence-g08-original-deferred-offer-cadence-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-deferred-restart-outlier-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Reconcile original request clocks in the two longest late first-pass gaps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_OUTLIER_CUTS: '{"four-file":[[36,227354921039],[37,261164364098],[38,309433615546]],"one-file":[[36,210114666866],[37,247651356132],[38,277093478016]],"three-file":[[36,189299167942],[37,201409349342],[38,209533315495]]}'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18099864416/zip" > exact.zip
+          python3 -B - <<'PY' | tee deferred-outliers.json
+          import hashlib,io,json,os,statistics,tarfile,zipfile
+          from pathlib import Path
+          from collections import Counter
+          targets=json.loads(os.environ["R2_OUTLIER_CUTS"])
+          raw=Path("exact.zip").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=="3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a"
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert z.testzip() is None and z.namelist()==["matched.tar.xz"]
+              inner=z.read("matched.tar.xz")
+          assert hashlib.sha256(inner).hexdigest()=="aff79ac893c83559d35c6ca3efddd457f2900194991f9f2122d087e44d58cd6c"
+          result={}
+          with tarfile.open(fileobj=io.BytesIO(inner),mode="r:xz") as t:
+              for layout,bounds in targets.items():
+                  prefix=f"matched/run/deferred-review/{layout}/"
+                  records=json.load(t.extractfile(prefix+"model-transcript.json"))["records"]
+                  records=[r for r in records if r["phase"]=="restart_process"]
+                  assert [e for e,_ in bounds]==[36,37,38]
+                  by_clock={r["request_elapsed_ns"]:r for r in records}
+                  for event,instant in bounds:
+                      request=by_clock[instant]
+                      assert request["stage"]=="concept_reasoning"
+                      body=json.loads(request["request"]["messages"][-1]["content"])
+                      assert body["extended_semantic_review"]["next_native_event"]==event
+                  series=[]
+                  for (from_event,a),(to_event,b) in zip(bounds,bounds[1:]):
+                      observed=[r for r in records if a < r["request_elapsed_ns"] < b]
+                      spans=Counter(r["stage"] for r in observed)
+                      foregrounds=[r["request_elapsed_ns"] for r in observed if r["stage"]=="foreground_answer"]
+                      clock=[a]+[r["request_elapsed_ns"] for r in observed]+[b]
+                      series.append({"from_event":from_event,"to_event":to_event,"elapsed_s":(b-a)/1e9,
+                                     "samples_by_stage":dict(spans),
+                                     "longest_no_model_request_s":max(y-x for x,y in zip(clock,clock[1:]))/1e9,
+                                     "first_foreground_rel_s":(foregrounds[0]-a)/1e9 if foregrounds else None,
+                                     "last_foreground_rel_s":(foregrounds[-1]-a)/1e9 if foregrounds else None})
+                  fore=[r["request_elapsed_ns"] for r in records if r["stage"]=="foreground_answer"]
+                  result[layout]={"windows":series,"foreground_requests":len(fore),
+                                  "last_foreground_request_s":fore[-1]/1e9}
+          print(json.dumps(result,sort_keys=True,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g08-original-deferred-stall-readback
+          path: ${{ runner.temp }}/deferred-outliers.json
