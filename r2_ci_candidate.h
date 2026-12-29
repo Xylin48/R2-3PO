@@ -294,12 +294,40 @@ static inline int r2_ci_candidate_window_tx(sqlite3 *db,int64_t candidate,
     *before=older;*through=first;return 0;
 }
 
+/* One call's authenticated main read snapshot only. The observed row
+ * may be shared by the classification and fingerprint calculations,
+ * while each persisted receipt still gets its own comparisons. */
+typedef struct {
+    sqlite3 *db;
+    size_t count;
+    struct {R2EvidenceKey key;R2CIRevision value;int found;} rows[2*R2_CI_CANDIDATE_LIMIT];
+} R2CICandidateRevisionRead;
+
+static inline int r2_ci_candidate_revision_read_tx(sqlite3 *db,sqlite3_stmt *st,
+    R2CICandidateRevisionRead *observed,const R2EvidenceKey *key,R2CIRevision *out)
+{
+    if(observed && (observed->db!=db || sqlite3_txn_state(db,"main")!=SQLITE_TXN_READ)) return -1;
+    if(observed) for(size_t i=0;i<observed->count;i++) {
+        if(!r2_evidence_key_equal(&observed->rows[i].key,key)) continue;
+        *out=observed->rows[i].value;return observed->rows[i].found;
+    }
+    int found=st?r2_ci_revision_read_again(st,key,out):r2_ci_revision_read_tx(db,key,out);
+    if(observed && found>=0 && observed->count<sizeof(observed->rows)/sizeof(observed->rows[0])) {
+        size_t at=observed->count++;
+        observed->rows[at].key=*key;
+        observed->rows[at].value=*out;
+        observed->rows[at].found=found;
+    }
+    return found;
+}
+
 /* Compare persisted classifications to latest OBSERVED receipts. No
  * confidence estimate, fresh source assertion or automatic promotion.
  * All original rows remain in the index and review fingerprint.
  * Historical rows are not current corroboration, and an unresolved
  * old revision remains stale/unavailable until explicitly reconsidered. */
-static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int registry,R2CICandidateReview *out)
+static inline int r2_ci_candidate_review_observed_tx(sqlite3 *db,int64_t candidate,int registry,
+    R2CICandidateReview *out,R2CICandidateRevisionRead *observed)
 {
     if (!out) return -1;
     *out=(R2CICandidateReview){0};
@@ -354,13 +382,13 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
             rc=SQLITE_ERROR;break;
         }
         R2CIRevision nowa={0},nowb={0};
-        const int x=revision?r2_ci_revision_read_again(revision,&a.key,&nowa):r2_ci_revision_read_tx(db,&a.key,&nowa);
+        const int x=r2_ci_candidate_revision_read_tx(db,revision,observed,&a.key,&nowa);
         int y;
         /* A direct classification names the same exact revision row
          * twice. Keep both persisted receipt comparisons; only read the
          * identical current key once within the pinned read snapshot. */
         if(read_snapshot && r2_evidence_key_equal(&a.key,&b.key)) {nowb=nowa;y=x;}
-        else y=revision?r2_ci_revision_read_again(revision,&b.key,&nowb):r2_ci_revision_read_tx(db,&b.key,&nowb);
+        else y=r2_ci_candidate_revision_read_tx(db,revision,observed,&b.key,&nowb);
         if (x<0 || y<0) {rc=SQLITE_ERROR;break;}
         if (!x || !y || nowa.status!=R2_CI_RESOLVED || nowb.status!=R2_CI_RESOLVED) {row->status=3;continue;}
         if (!r2_ci_revision_matches(&a,&nowa) || !r2_ci_revision_matches(&b,&nowb)) {row->status=2;continue;}
@@ -407,6 +435,9 @@ static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int re
     }
     *out=v;return 1;
 }
+
+static inline int r2_ci_candidate_review_tx(sqlite3 *db,int64_t candidate,int registry,R2CICandidateReview *out)
+{return r2_ci_candidate_review_observed_tx(db,candidate,registry,out,NULL);}
 
 /* Preserve the original observed-record-only review for small histories.
  * For extended histories return a bounded window with explicit coverage.

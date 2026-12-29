@@ -50,6 +50,7 @@ typedef struct {
     R2CIRegistryOwner value;
     int result;
     sqlite3_stmt *revision_read;
+    R2CICandidateRevisionRead *classification;
     R2EvidenceKey last_key;
     R2CIRevision last_revision;
     int last_found,has_last;
@@ -66,7 +67,7 @@ static inline int r2_ci_concept_hash_source_from_snapshot(sqlite3 *db,EVP_MD_CTX
     if(previous && previous->has_last && r2_evidence_key_equal(&previous->last_key,key)) {
         r=previous->last_revision;found=previous->last_found;
     } else {
-        found=previous?r2_ci_revision_read_again(previous->revision_read,key,&r):
+        found=previous?r2_ci_candidate_revision_read_tx(db,previous->revision_read,previous->classification,key,&r):
             r2_ci_revision_read_tx(db,key,&r);
         if(previous && found>=0) {
             previous->last_key=*key;previous->last_revision=r;
@@ -100,22 +101,28 @@ static inline int r2_ci_concept_hash_source(sqlite3 *db,EVP_MD_CTX *ctx,const R2
  * observed source and canonical root revisions are part of the receipt.
  * This does not assert that the original endpoints were pinned when the
  * candidate was first created. It pins the particular review being saved. */
-static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out,
-    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
+static inline int r2_ci_concept_review_owned_mode_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out,
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,
+    R2CICandidateRevisionRead *revisions)
 {
     if(!out) return -1;
     *out=(R2CIConceptReview){0};
     if(!db || candidate<=0 || sqlite3_get_autocommit(db)) return -1;
     R2CIConceptReview v={.candidate=candidate};
-    int found=r2_ci_meta_review_using_tx(db,candidate,&v.review,layout,expected);
-    if(found!=1) return found;
     R2CIIndexTokens tokens={0};
-    if(r2_ci_index_tokens_tx(db,layout,expected,projected,&tokens)) return -1;
+    R2CICandidateRevisionRead *borrowed=revisions && sqlite3_txn_state(db,"main")==SQLITE_TXN_READ?revisions:NULL;
+    /* The caller's read-only guard forbids releasing or replacing this
+     * snapshot. Check its binding and tokens before collecting rows, so
+     * no caller callback runs between collecting and borrowing them. */
+    if(borrowed && r2_ci_index_tokens_tx(db,layout,expected,projected,&tokens)) return -1;
+    int found=r2_ci_meta_review_observed_tx(db,candidate,&v.review,layout,expected,borrowed);
+    if(found!=1) return found;
+    if(!borrowed && r2_ci_index_tokens_tx(db,layout,expected,projected,&tokens)) return -1;
     v.target=tokens.target;v.journal=tokens.journal;
     /* Both projected and co-located/legacy readers can borrow rows
      * from their own stable main read snapshot. Role/token authentication
      * above is unchanged; write transactions keep fresh per-use reads. */
-    R2CIConceptReviewOwner owner={.result=-1};
+    R2CIConceptReviewOwner owner={.result=-1,.classification=borrowed};
     R2CIConceptReviewOwner *observed=sqlite3_txn_state(db,"main")==SQLITE_TXN_READ?&owner:NULL;
     EVP_MD_CTX *ctx=EVP_MD_CTX_new();
     if(!ctx) return -1;
@@ -285,6 +292,10 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
     if(sqlite3_finalize(owner.revision_read)!=SQLITE_OK || !ok) return -1;
     *out=v;return 1;
 }
+static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out,
+    R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
+{return r2_ci_concept_review_owned_mode_tx(db,candidate,out,layout,expected,projected,NULL);}
+
 static inline int r2_ci_concept_review_using_tx(sqlite3 *db,int64_t candidate,R2CIConceptReview *out,
     R2CIIndexBinding layout,const void *expected)
 {return r2_ci_concept_review_owned_tx(db,candidate,out,layout,expected,NULL);}

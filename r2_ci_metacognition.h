@@ -68,14 +68,14 @@ static inline R2CIResolution r2_ci_meta_endpoint_tx(sqlite3 *db,const R2Evidence
     return r2_ci_registry_dependency_tx(db,&r);
 }
 /* Shared transaction-owned review for one coherent registry snapshot. */
-static inline int r2_ci_meta_review_using_tx(sqlite3 *db,int64_t candidate,R2CIMetaReview *out,
-    R2CIIndexBinding layout,const void *expected)
+static inline int r2_ci_meta_review_observed_tx(sqlite3 *db,int64_t candidate,R2CIMetaReview *out,
+    R2CIIndexBinding layout,const void *expected,R2CICandidateRevisionRead *observed)
 {
     if(!out) return -1;
     *out=(R2CIMetaReview){0};
     if(!db || candidate<=0 || sqlite3_get_autocommit(db) ||
         (layout?!layout(db,expected):!r2_ci_schema_ready(db))) return -1;
-    R2CIMetaReview v={0};int found=r2_ci_candidate_review_tx(db,candidate,1,&v.evidence);
+    R2CIMetaReview v={0};int found=r2_ci_candidate_review_observed_tx(db,candidate,1,&v.evidence,observed);
     if(found<=0) return found;
     sqlite3_stmt *st=NULL;int rc=sqlite3_prepare_v2(db,"SELECT a.generation,a.owner,a.native_id,b.generation,b.owner,b.native_id FROM main.ci_candidate c LEFT JOIN main.ci_ref a ON a.id=c.subject LEFT JOIN main.ci_ref b ON b.id=c.object WHERE c.id=?1;",-1,&st,NULL);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,candidate);
@@ -104,6 +104,10 @@ static inline int r2_ci_meta_review_using_tx(sqlite3 *db,int64_t candidate,R2CIM
     else if(!v.incomplete && v.evidence.contradicting) v.state=R2_CI_META_CONTRADICTION_ONLY;
     *out=v;return 1;
 }
+static inline int r2_ci_meta_review_using_tx(sqlite3 *db,int64_t candidate,R2CIMetaReview *out,
+    R2CIIndexBinding layout,const void *expected)
+{return r2_ci_meta_review_observed_tx(db,candidate,out,layout,expected,NULL);}
+
 static inline int r2_ci_meta_review_tx(sqlite3 *db,int64_t candidate,R2CIMetaReview *out)
 {return r2_ci_meta_review_using_tx(db,candidate,out,NULL,NULL);}
 

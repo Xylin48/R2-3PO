@@ -156,6 +156,14 @@ typedef struct {
 } R2CIPreparedSelectionSnapshot;
 /* A successful witness belongs only to the caller's existing transactions.
  * It is not a cache and may not survive release of either snapshot. */
+static inline int r2_ci_prepared_selection_review_tx(sqlite3 *index,int64_t candidate,
+    R2CIConceptReview *out,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *tokens)
+{
+    if(layout!=r2_ci_prepared_knowledge_read_bound)
+        return r2_ci_concept_review_owned_tx(index,candidate,out,layout,expected,tokens);
+    R2CICandidateRevisionRead revisions={.db=index};
+    return r2_ci_concept_review_owned_mode_tx(index,candidate,out,layout,expected,tokens,&revisions);
+}
 static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_snapshot_using_tx(R2CIPreparedConnections *p,
     const R2CIConceptSelection *s,R2CIIndexBinding layout,const void *expected,R2CIPreparedSelectionSnapshot *snapshot)
 {
@@ -181,8 +189,7 @@ static inline R2CIPreparedConceptStatus r2_ci_prepared_selection_snapshot_using_
         memcmp(rotation,s->refresh.sources.rotation_after,sizeof(rotation)) ||
         comparison!=s->refresh.sources.comparison_after) return R2_CI_PREPARED_CONCEPT_RETRY;
     R2CIIndexTokens tokens=r2_ci_prepared_concept_tokens(&p->manifest);
-    n=r2_ci_concept_review_owned_tx(index,v.saved.candidate,&v.current,
-        layout,expected,&tokens);
+    n=r2_ci_prepared_selection_review_tx(index,v.saved.candidate,&v.current,layout,expected,&tokens);
     if(n!=1) return n<0?R2_CI_PREPARED_CONCEPT_ERROR:R2_CI_PREPARED_CONCEPT_ABSENT;
     R2CIExtendedAttention attention={0};
     n=r2_ci_extended_attention_using_tx(work,index,s->thread,s->version,&v.current,0,1,
