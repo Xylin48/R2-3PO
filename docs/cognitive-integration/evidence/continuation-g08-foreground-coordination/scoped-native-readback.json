@@ -1,0 +1,100 @@
+{
+  "run": 52473574593,
+  "artifact": 18125425169,
+  "sha256": "sha256:3d6f798eb3f97f7a32cedacec7b469ca179cab6f4f2718932150e1dabeebee1f",
+  "verified": {
+    "ack-replay": {
+      "ack": 10154,
+      "adoption_in_actual_request": true,
+      "archive_sha256": "92a3a446e88b1481233263cb5fc0b6f6e37a7d09831598cfeb099cb41e0c77c8",
+      "artifact": 18124667966,
+      "binary_sha256": "8ba4f0789f0e0083bcdb7ede4782f7f54bbced4ccfddf9e4ff48ebd1aa2fb88a",
+      "group": [
+        10138,
+        10138,
+        "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+      ],
+      "inner_sha256": "c97958e577468768c47d4fa013344ca00428ca4c0d4878c81abd0fb7438d783e",
+      "native_event": 4301,
+      "target": [
+        [
+          10138,
+          10138,
+          "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+        ]
+      ],
+      "trace": [
+        "[G08 Coordination] group=10138 published=0 acknowledged=1",
+        "[R2 Cognitive] Foreground relation lookup cues=19 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=3/3 cue=71 position=13."
+      ]
+    },
+    "ordinary": {
+      "ack": 10158,
+      "adoption_in_actual_request": true,
+      "archive_sha256": "1e6da2be76aeaddf9d9748cd6d035ae1925a29b513d1e436614eddcd170fb742",
+      "artifact": 18122938743,
+      "binary_sha256": "90f951cfdabf3158c33bab7584cc29f20919242448273ff786730534f3a540e7",
+      "group": [
+        10138,
+        10138,
+        "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+      ],
+      "inner_sha256": "749464533919857688d9a02402ad419cdaadfb1c507dbbbbc12b711ae4885e6d",
+      "native_event": 4301,
+      "target": [
+        [
+          10138,
+          10138,
+          "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+        ]
+      ],
+      "trace": [
+        "[G08 Coordination] group=10138 published=1 acknowledged=1",
+        "[R2 Cognitive] Foreground relation lookup cues=19 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=3/3 cue=71 position=13."
+      ]
+    },
+    "sanitized": {
+      "ack": 10154,
+      "adoption_in_actual_request": true,
+      "archive_sha256": "77d5bc54b90dce37e23d8df87fe7994f22f2af97b9cee8197151d4b058e0d718",
+      "artifact": 18123524725,
+      "binary_sha256": "8ba4f0789f0e0083bcdb7ede4782f7f54bbced4ccfddf9e4ff48ebd1aa2fb88a",
+      "group": [
+        10138,
+        10138,
+        "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+      ],
+      "inner_sha256": "bb184083d0b1c35a919cd58fa876f5b839fb4d54c4a4301f666bdc961873fe62",
+      "native_event": 4301,
+      "target": [
+        [
+          10138,
+          10138,
+          "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+        ]
+      ],
+      "trace": [
+        "[G08 Coordination] group=10138 published=1 acknowledged=1",
+        "[R2 Cognitive] Foreground relation lookup cues=19 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=3/3 cue=71 position=13."
+      ]
+    },
+    "timeout": {
+      "ack": 10137,
+      "adoption_in_actual_request": false,
+      "archive_sha256": "2dcf16295767599594c68d300b8b78dcae2420dd293ac7b0e3ef1219ffbff1c8",
+      "artifact": 18123432892,
+      "binary_sha256": "8ba4f0789f0e0083bcdb7ede4782f7f54bbced4ccfddf9e4ff48ebd1aa2fb88a",
+      "group": [
+        10138,
+        10138,
+        "986B8D007F4FA6BB2B73AD9E3162C4AFD76F859545057ACE4F8215BE24692712"
+      ],
+      "inner_sha256": "12843df7de5750806f9ff7b621933f8b1b5471ee7a9b6e009b138ec37ca1b78a",
+      "native_event": 4301,
+      "target": [],
+      "trace": [
+        "[R2 Cognitive] Foreground relation lookup cues=19 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+      ]
+    }
+  }
+}
