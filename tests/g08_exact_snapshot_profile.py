@@ -47,7 +47,7 @@ def main():
     seed=out/"seed"
     with tarfile.open(fileobj=io.BytesIO(inner)) as t:
         assert t.extractfile("revision").read().decode().strip()==control
-        assert t.extractfile("exit-status").read().strip()=="1"
+        assert t.extractfile("exit-status").read().strip()==b"1"
         names=set(t.getnames())
         for base in bases:
             assert prefix+base in names
