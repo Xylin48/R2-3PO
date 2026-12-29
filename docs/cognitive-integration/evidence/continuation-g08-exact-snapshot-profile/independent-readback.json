@@ -1,0 +1,50 @@
+{
+  "four-file": {
+    "finish": {
+      "candidate_ns": 143272089.5,
+      "candidate_sql_calls": 7840,
+      "control_ns": 206737121.5,
+      "control_sql_calls": 12920,
+      "reduction_percent": 30.69842103804275
+    },
+    "review": {
+      "candidate_ns": 129662368.5,
+      "candidate_sql_calls": 6280,
+      "control_ns": 175297491,
+      "control_sql_calls": 11360,
+      "reduction_percent": 26.03295816709664
+    }
+  },
+  "one-file": {
+    "finish": {
+      "candidate_ns": 340582807.5,
+      "candidate_sql_calls": 10760,
+      "control_ns": 462672676,
+      "control_sql_calls": 19760,
+      "reduction_percent": 26.387957368807317
+    },
+    "review": {
+      "candidate_ns": 244586291.5,
+      "candidate_sql_calls": 7760,
+      "control_ns": 349939531.5,
+      "control_sql_calls": 15440,
+      "reduction_percent": 30.10612706384103
+    }
+  },
+  "three-file": {
+    "finish": {
+      "candidate_ns": 71492301,
+      "candidate_sql_calls": 8800,
+      "control_ns": 157796440.5,
+      "control_sql_calls": 17800,
+      "reduction_percent": 54.693337331649126
+    },
+    "review": {
+      "candidate_ns": 69869435.5,
+      "candidate_sql_calls": 6840,
+      "control_ns": 133868301,
+      "control_sql_calls": 14520,
+      "reduction_percent": 47.80733379144029
+    }
+  }
+}
