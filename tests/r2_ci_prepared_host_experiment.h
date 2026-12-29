@@ -14,7 +14,14 @@
  * serialize only an individual owner operation; no model call runs while
  * this mutex or any derived SQLite transaction is held. */
 typedef struct {
+    R2CIPreparedGroup group;
+    struct timespec deadline;
+    int waiting,acknowledged;
+} R2PreparedForegroundProjection;
+
+typedef struct {
     R2CIPreparedConnections placement;
+    R2PreparedForegroundProjection foreground_projection;
     R2CIPreparedScheduler scheduler;
     R2SQLiteProfile profiles[4];
     int reasoning,attempted,formation_first,maintenance_due;
@@ -30,6 +37,47 @@ typedef struct {
 } R2PreparedHostExperiment;
 static R2PreparedHostExperiment prepared_host;
 static pthread_mutex_t prepared_host_lock=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t prepared_projection_changed=PTHREAD_COND_INITIALIZER;
+
+static int r2_prepared_host_deadline(struct timespec *deadline,unsigned ms)
+{
+    if(clock_gettime(CLOCK_MONOTONIC,deadline)) return -1;
+    deadline->tv_sec+=ms/1000;
+    deadline->tv_nsec+=(long)(ms%1000)*1000000L;
+    if(deadline->tv_nsec>=1000000000L) {
+        deadline->tv_sec++;deadline->tv_nsec-=1000000000L;
+    }
+    return 0;
+}
+
+static int r2_prepared_host_before(const struct timespec *deadline)
+{
+    struct timespec now;
+    return !clock_gettime(CLOCK_MONOTONIC,&now) &&
+        (now.tv_sec<deadline->tv_sec ||
+            (now.tv_sec==deadline->tv_sec && now.tv_nsec<deadline->tv_nsec));
+}
+
+/* Foreground may wait for the one authenticated tail group already
+ * committed by the scheduler. The condition releases the host lock;
+ * neither foreground snapshots nor native evidence survive the wait. */
+static int r2_prepared_host_await_projection_locked(R2PreparedHostExperiment *h)
+{
+    R2PreparedForegroundProjection *request=&h->foreground_projection;
+    const R2CIPreparedCutProof *proof=&h->placement.cut_proof;
+    if(request->waiting || !proof->valid || !proof->phase ||
+        proof->pending.first<=0 || proof->pending.last!=proof->head) return 0;
+    struct timespec deadline;
+    if(r2_prepared_host_deadline(&deadline,R2_CI_TURN_SLICE_MS)) return 0;
+    *request=(R2PreparedForegroundProjection){.group=proof->pending,.deadline=deadline,.waiting=1};
+    pthread_cond_broadcast(&prepared_projection_changed);
+    while(request->waiting && !shutting_down) {
+        if(pthread_cond_clockwait(&prepared_projection_changed,&prepared_host_lock,CLOCK_MONOTONIC,&deadline)) break;
+    }
+    const int acknowledged=request->acknowledged && !shutting_down;
+    *request=(R2PreparedForegroundProjection){0};
+    return acknowledged;
+}
 
 static int r2_prepared_host_ready_locked(void)
 {
@@ -47,8 +95,14 @@ static int r2_layout_host_context(const R2EvidenceGeneration *generation,
     int rc=-1;
     if(!shutting_down && r2_prepared_host_ready_locked()) {
         prepared_host.foreground_reads++;
-        rc=r2_ci_prepared_turn_context(&prepared_host.placement,generation,ids,count,cues,
-            r2_ci_owner_reader,NULL,out);
+        rc=r2_ci_prepared_turn_context_mode(&prepared_host.placement,generation,ids,count,cues,
+            r2_ci_owner_reader,NULL,out,1);
+        if(rc==R2_CI_PREPARED_READ_PENDING) {
+            rc=-1;
+            if(r2_prepared_host_await_projection_locked(&prepared_host) && r2_prepared_host_ready_locked())
+                rc=r2_ci_prepared_turn_context(&prepared_host.placement,generation,ids,count,cues,
+                    r2_ci_owner_reader,NULL,out);
+        }
     }
     pthread_mutex_unlock(&prepared_host_lock);
     return rc;
@@ -321,6 +375,75 @@ static void r2_prepared_host_cancel_source_burst_locked(R2PreparedHostExperiment
     h->source_left=0;
     h->scheduler.host_burst_due=0;
     h->source_burst_interrupted=0;
+}
+
+/* Scheduler thread only. During its ordinary pause it may service a
+ * foreground read dependency without dispatching discovery, native I/O
+ * or inference. Publication and source ACK keep their separate commits.
+ * An expired request, unrelated debt or ambiguous result fails closed. */
+static void r2_prepared_host_finish_projection_locked(R2PreparedHostExperiment *h)
+{
+    R2PreparedForegroundProjection *request=&h->foreground_projection;
+    R2CIPreparedConnections *p=&h->placement;
+    uint64_t started=r2_log_elapsed_ms();
+    if(!shutting_down && r2_prepared_host_ready_locked() &&
+        r2_prepared_host_before(&request->deadline)) {
+        const R2CIPreparedCutProof *proof=&p->cut_proof;
+        if(proof->valid && proof->phase && proof->head==request->group.last &&
+            r2_ci_prepared_group_equal(&proof->pending,&request->group)) {
+            /* Do not inherit the ordinary two-second SQLite busy wait
+             * while serving a foreground dependency. */
+            sqlite3_busy_timeout(p->episodic,0);
+            sqlite3_busy_timeout(p->knowledge,0);
+            unsigned units=0,completed=0;
+            int replay=proof->phase==2;
+            if(!replay && r2_prepared_host_before(&request->deadline)) {
+                R2CIPreparedGroup applied={0};
+                R2CIPreparedDeliveryResult result=r2_ci_prepared_project_next_proof(
+                    p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&applied);
+                ++units;
+                replay=(result==R2_CI_PREPARED_DELIVERY_APPLIED || result==R2_CI_PREPARED_DELIVERY_REPLAY) &&
+                    r2_ci_prepared_group_equal(&applied,&request->group);
+                completed+=replay;
+            }
+            if(replay && !shutting_down && r2_prepared_host_before(&request->deadline)) {
+                R2CIPreparedGroup ack={0};
+                R2CIPreparedDeliveryResult result=r2_ci_prepared_ack_next_proof(
+                    p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&ack);
+                ++units;
+                request->acknowledged=result==R2_CI_PREPARED_DELIVERY_ACKED &&
+                    r2_ci_prepared_group_equal(&ack,&request->group);
+                completed+=request->acknowledged;
+            }
+            sqlite3_busy_timeout(p->episodic,2000);
+            sqlite3_busy_timeout(p->knowledge,2000);
+            h->steps+=units;h->progress+=completed;h->blocked+=units-completed;
+            for(unsigned unit=0;unit<units;unit++)
+                r2_ci_lane_metrics_record(&h->dispatch,R2_CI_METRIC_PROJECTION,unit<completed,unit>=completed,0);
+        }
+    }
+    uint64_t ended=r2_log_elapsed_ms();
+    if(ended>=started) h->work_ms+=ended-started;
+    request->waiting=0;
+    pthread_cond_broadcast(&prepared_projection_changed);
+}
+
+static void r2_layout_host_pause(unsigned ms)
+{
+    struct timespec deadline;
+    if(r2_prepared_host_deadline(&deadline,ms)) {
+        const struct timespec pause={.tv_sec=ms/1000,.tv_nsec=(long)(ms%1000)*1000000L};
+        (void)nanosleep(&pause,NULL);
+        return;
+    }
+    pthread_mutex_lock(&prepared_host_lock);
+    while(!shutting_down && r2_prepared_host_before(&deadline)) {
+        if(prepared_host.foreground_projection.waiting)
+            r2_prepared_host_finish_projection_locked(&prepared_host);
+        else if(pthread_cond_clockwait(&prepared_projection_changed,&prepared_host_lock,
+            CLOCK_MONOTONIC,&deadline)) break;
+    }
+    pthread_mutex_unlock(&prepared_host_lock);
 }
 
 static unsigned r2_layout_host_tick(uint64_t now)

@@ -18777,6 +18777,9 @@ static void *post_turn_scheduler(void *opaque)
 #ifdef R2_ENABLE_COGNITIVE_INTEGRATION
         const unsigned waited_ms = cognitive_pause_ms;
         cognitive_pause_ms = R2_CI_IDLE_PAUSE_MS;
+#ifdef R2_TEST_PREPARED_LAYOUT
+        r2_layout_host_pause(waited_ms);
+#else
         if (waited_ms == R2_CI_IDLE_PAUSE_MS)
             sleep(1);
         else {
@@ -18784,6 +18787,7 @@ static void *post_turn_scheduler(void *opaque)
                 .tv_nsec = (long)(waited_ms % 1000) * 1000000L };
             (void)nanosleep(&pause, NULL);
         }
+#endif
 #else
         sleep(1);
 #endif
