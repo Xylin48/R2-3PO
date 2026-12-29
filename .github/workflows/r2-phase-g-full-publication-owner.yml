@@ -1,0 +1,113 @@
+name: G08 exact full failed foreground publication ownership
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-full-publication-owner]
+    paths: [.github/workflows/r2-phase-g-full-publication-owner.yml]
+permissions:
+  contents: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            docs/cognitive-integration/evidence/continuation-g08-predecision-pacing-and-full-cut
+          persist-credentials: false
+      - name: Authenticate exact source episode and queue publication ownership
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/publication-owner"
+          mkdir -p "$out"
+          archive=docs/cognitive-integration/evidence/continuation-g08-predecision-pacing-and-full-cut/18100360154.zip
+          printf '%s  %s\n' f9795258a72b2e633b0ef57ca06a78bc1b692a955fd9d90a8a54e5f81d47a46d "$archive" | sha256sum --strict -c
+          python3 -B - "$archive" "$out" <<'PY'
+          import hashlib,io,json,re,sqlite3,sys,tarfile,zipfile
+          from pathlib import Path,PurePosixPath
+          from contextlib import closing
+          archive,out=map(Path,sys.argv[1:])
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None and z.namelist()==["matched.tar.xz"]
+              raw=z.read("matched.tar.xz")
+          assert hashlib.sha256(raw).hexdigest()=="5751b06056bebd873b311812727f67d4993dac4a0e3e1433dcc7fc57b3f47fbc"
+          prefix="matched/run/full-review/four-file/"
+          workspace=out/"workspace"
+          with tarfile.open(fileobj=io.BytesIO(raw)) as t:
+              assert t.extractfile("revision").read().strip()==b"dade9058d36043a0610a5001ffe8927212f93d73"
+              assert t.extractfile("exit-status").read().strip()==b"1"
+              for m in t.getmembers():
+                  if not m.isfile() or not m.name.startswith(prefix+"workspace/"):
+                      continue
+                  rel=PurePosixPath(m.name[len(prefix+"workspace/"):])
+                  assert not rel.is_absolute() and ".." not in rel.parts
+                  if not str(rel).endswith((".db",".db-wal",".db-shm",".db-journal")):
+                      continue
+                  p=workspace/str(rel)
+                  p.parent.mkdir(parents=True,exist_ok=True)
+                  p.write_bytes(t.extractfile(m).read())
+              logs=t.extractfile(prefix+"phase-1.log").read().decode(errors="replace").splitlines()
+              transcript=json.load(t.extractfile(prefix+"model-transcript.json"))
+          def serial(rows):
+              return [[v.hex() if isinstance(v,bytes) else v for v in row] for row in rows]
+          def read(db):
+              conn=sqlite3.connect(db)
+              assert conn.execute("PRAGMA quick_check").fetchall()==[("ok",)]
+              assert conn.execute("PRAGMA foreign_key_check").fetchall()==[]
+              conn.execute("PRAGMA query_only=ON")
+              conn.execute("BEGIN")
+              return conn
+          with closing(read(workspace/"cognitive-prepared/episodic.db")) as s,closing(read(workspace/"cognitive-prepared/knowledge.db")) as k,closing(read(workspace/"cognitive-queue.db")) as q:
+              rows=s.execute("SELECT id,generation,owner,native_id FROM ci_ref WHERE id=616").fetchall()
+              assert len(rows)==1 and rows[0][2:]==(2,565)
+              _,generation,owner,native=rows[0]
+              key=(generation,owner,native)
+              assert k.execute("SELECT id FROM ci_ref WHERE generation=? AND owner=? AND native_id=?",key).fetchall()==[]
+              events=s.execute("SELECT sequence,entity,operation,before_row,after_row FROM r2_ci_projection_event_v1 WHERE sequence>=10403 ORDER BY sequence").fetchall()
+              assert events[-1][0:3]==(10405,"ci_ref","insert")
+              event=json.loads(events[-1][4])
+              assert event[0]==["integer",616] and event[2]==["integer",2] and event[3]==["integer",565]
+              assert event[1][1].lower()==generation.hex()
+              source_receipts=s.execute("SELECT generation,owner,native_id,revision,digest,method,episode FROM ci_turn_receipt WHERE generation=? AND owner=? AND native_id=?",key).fetchall()
+              source_revision=s.execute("SELECT observation,revision,status,known,format,digest FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?",key).fetchall()
+              target_revision=k.execute("SELECT observation,revision,status,known,format,digest FROM ci_source_revision WHERE generation=? AND owner=? AND native_id=?",key).fetchall()
+              assert source_revision==target_revision and len(source_revision)==1
+              episode_rows=s.execute("SELECT * FROM ci_episode WHERE anchor_ref=616").fetchall()
+              episode_columns=[r[1] for r in s.execute("PRAGMA table_info(ci_episode)")]
+              member_names=[r[0] for r in s.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name LIKE '%member%'")]
+              members={}
+              for name in member_names:
+                  cols=[r[1] for r in s.execute('PRAGMA table_info("'+name.replace('"','""')+'")')]
+                  if "ref_id" in cols:
+                      members[name]=serial(s.execute('SELECT * FROM "'+name.replace('"','""')+'" WHERE ref_id=616').fetchall())
+              jobs=q.execute("SELECT id,generation,owner,native_id,revision,digest,observation,method,state,attempt,episode FROM ci_job WHERE generation=? AND owner=? AND native_id=?",key).fetchall()
+              related=[]
+              for job in jobs:
+                  for receipt in source_receipts:
+                      if tuple(job[1:6])==tuple(receipt[:5]) and job[7]==receipt[5] and job[10]==receipt[6]:
+                          related.append({"job":job[0],"state":job[8],"episode":job[10],"revision":job[4]})
+              report={"source_ref":serial(rows),"source_revision":serial(source_revision),"target_revision":serial(target_revision),
+                      "source_receipts":serial(source_receipts),"episode_columns":episode_columns,"episodes":serial(episode_rows),
+                      "membership":members,"queue_jobs":serial(jobs),"exact_job_receipt_matches":related,
+                      "events":serial(events),"source_ack":serial(s.execute("SELECT * FROM r2_ci_projection_group_ack_v1").fetchall()),
+                      "target_cursor_tables":[r[0] for r in k.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name LIKE '%cursor%'")]}
+          native_matches=[]
+          for p in workspace.rglob("*.db"):
+              with closing(read(p)) as db:
+                  if db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='r2_log_conversations'").fetchone():
+                      native_matches.extend(serial(db.execute("SELECT event_id,user_text,assistant_text FROM r2_log_conversations WHERE event_id=565").fetchall()))
+          report["native_conversation"]=native_matches
+          report["foreground_window"]=[{"line":i+1,"text":logs[i]} for i in range(1300,min(1355,len(logs)))]
+          report["transcript_type"]=type(transcript).__name__
+          report["transcript_keys"]=list(transcript.keys()) if isinstance(transcript,dict) else None
+          report["scope"]="Stopped-state attribution only. Live commit timestamps cannot be inferred from this archive."
+          (out/"ownership.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+          print("PUBLICATION_OWNER",json.dumps(report,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-full-publication-owner-readback
+          path: ${{ runner.temp }}/publication-owner/ownership.json
+          if-no-files-found: warn
