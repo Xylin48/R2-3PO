@@ -1,0 +1,336 @@
+{
+  "candidate": "ad958fd6a3ee357a5d64808784c8cd1d164a752c",
+  "scope": "Scoped ordinary, leak-enabled and elapsed-wait diagnostics. Original formal qualification is measured independently.",
+  "test": {
+    "run": 52472128489,
+    "jobs": [
+      162326082815,
+      162326082470,
+      162326082832
+    ],
+    "artifacts": [
+      [
+        18123524725,
+        "g08-foreground-projection-sanitized",
+        "sha256:77d5bc54b90dce37e23d8df87fe7994f22f2af97b9cee8197151d4b058e0d718",
+        2380534
+      ],
+      [
+        18123432892,
+        "g08-foreground-projection-timeout",
+        "sha256:2dcf16295767599594c68d300b8b78dcae2420dd293ac7b0e3ef1219ffbff1c8",
+        2373773
+      ],
+      [
+        18122938743,
+        "g08-foreground-projection-ordinary",
+        "sha256:1e6da2be76aeaddf9d9748cd6d035ae1925a29b513d1e436614eddcd170fb742",
+        1235644
+      ]
+    ],
+    "reports": [
+      {
+        "after": {
+          "ack_digest": "710a175371f7a80cbf2c7ed2f7875769c0f885550dbec4255016d1f10d3167fe",
+          "acknowledged": 10158,
+          "applied": 10158,
+          "applied_digest": "710a175371f7a80cbf2c7ed2f7875769c0f885550dbec4255016d1f10d3167fe",
+          "current_rows_verified": false,
+          "head": 10159
+        },
+        "arm": "ordinary",
+        "binary_sha256": "90f951cfdabf3158c33bab7584cc29f20919242448273ff786730534f3a540e7",
+        "initial": {
+          "ack_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "acknowledged": 10137,
+          "applied": 10137,
+          "applied_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "head": 10138
+        },
+        "native_after": 4232,
+        "native_before": 4231,
+        "result": {
+          "candidate": 1,
+          "cue": 71,
+          "event": 4301,
+          "native_visible_ms": 128.42070700003205,
+          "position": 13,
+          "result": 1,
+          "topic_timing": {
+            "late": 7,
+            "native_ms": 83,
+            "observed": 19,
+            "relation_lookup_observation": {
+              "adoption": 1,
+              "candidate": 1,
+              "cue": 71,
+              "cues": 19,
+              "extended": 1,
+              "position": 13,
+              "rc": 1,
+              "sources": 3,
+              "state": 1,
+              "verified": 3
+            },
+            "relation_ms": 21,
+            "rendered": 1,
+            "rows": 30
+          },
+          "verified_sources": 3
+        },
+        "sanitizers": "0",
+        "trace": [
+          "[G08 Coordination] group=10138 published=1 acknowledged=1",
+          "[R2 Cognitive] Foreground relation lookup cues=19 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=3/3 cue=71 position=13."
+        ]
+      },
+      {
+        "after": {
+          "ack_digest": "989bc06dfb1ca60c913401977ae936ca1a30c10b92aa9c1817a064889cbd2e09",
+          "acknowledged": 10154,
+          "applied": 10154,
+          "applied_digest": "989bc06dfb1ca60c913401977ae936ca1a30c10b92aa9c1817a064889cbd2e09",
+          "current_rows_verified": true,
+          "head": 10154
+        },
+        "arm": "sanitized",
+        "binary_sha256": "8ba4f0789f0e0083bcdb7ede4782f7f54bbced4ccfddf9e4ff48ebd1aa2fb88a",
+        "initial": {
+          "ack_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "acknowledged": 10137,
+          "applied": 10137,
+          "applied_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "head": 10138
+        },
+        "native_after": 4232,
+        "native_before": 4231,
+        "result": {
+          "candidate": 1,
+          "cue": 71,
+          "event": 4301,
+          "native_visible_ms": 234.37240599999143,
+          "position": 13,
+          "result": 1,
+          "topic_timing": {
+            "late": 7,
+            "native_ms": 126,
+            "observed": 19,
+            "relation_lookup_observation": {
+              "adoption": 1,
+              "candidate": 1,
+              "cue": 71,
+              "cues": 19,
+              "extended": 1,
+              "position": 13,
+              "rc": 1,
+              "sources": 3,
+              "state": 1,
+              "verified": 3
+            },
+            "relation_ms": 35,
+            "rendered": 1,
+            "rows": 30
+          },
+          "verified_sources": 3
+        },
+        "sanitizers": "1",
+        "trace": [
+          "[G08 Coordination] group=10138 published=1 acknowledged=1",
+          "[R2 Cognitive] Foreground relation lookup cues=19 rc=1 candidate=1 adoption=1 state=1 extended=1 fresh=3/3 cue=71 position=13."
+        ]
+      },
+      {
+        "after": {
+          "ack_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "acknowledged": 10137,
+          "applied": 10137,
+          "applied_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "current_rows_verified": false,
+          "head": 10138
+        },
+        "arm": "timeout",
+        "binary_sha256": "8ba4f0789f0e0083bcdb7ede4782f7f54bbced4ccfddf9e4ff48ebd1aa2fb88a",
+        "initial": {
+          "ack_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "acknowledged": 10137,
+          "applied": 10137,
+          "applied_digest": "bf544d0bfa70ebf9fd3ef9694e375290d02412a0144f86b94ca5d3f94a912d3d",
+          "head": 10138
+        },
+        "native_after": 4232,
+        "native_before": 4231,
+        "result": {
+          "fail_closed": true
+        },
+        "sanitizers": "1",
+        "trace": [
+          "[R2 Cognitive] Foreground relation lookup cues=19 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+        ]
+      }
+    ]
+  },
+  "original_deferred_offer_timing": {
+    "run": 52472298829,
+    "job": 162326626936,
+    "artifacts": [
+      [
+        18123103533,
+        "original-deferred-cadence",
+        "sha256:aa5ebe1cbac7cdc713de5acc90c10d06e104c944aa9b0af4deb0a7368dda01e8",
+        914
+      ]
+    ],
+    "result": {
+      "four-file": {
+        "passes": {
+          "1": {
+            "assessment": {
+              "first_s": 21.550547306,
+              "last_s": 630.965971924,
+              "max_gap_s": 55.88452180499999,
+              "median_gap_s": 9.627753611500019,
+              "min_gap_s": 7.551601522999988,
+              "offers": 53
+            },
+            "synthesis": {
+              "first_s": null,
+              "last_s": null,
+              "max_gap_s": null,
+              "median_gap_s": null,
+              "min_gap_s": null,
+              "offers": 0
+            }
+          },
+          "2": {
+            "assessment": {
+              "first_s": 647.610979834,
+              "last_s": 1084.399016297,
+              "max_gap_s": 15.097690440000065,
+              "median_gap_s": 9.085827635999976,
+              "min_gap_s": 8.009618617000001,
+              "offers": 46
+            },
+            "synthesis": {
+              "first_s": null,
+              "last_s": null,
+              "max_gap_s": null,
+              "median_gap_s": null,
+              "min_gap_s": null,
+              "offers": 0
+            }
+          }
+        },
+        "reasoning_decoder_counts": {
+          "decoded": 100
+        },
+        "request_stages": {
+          "concept_reasoning": 100,
+          "foreground_answer": 34,
+          "formation": 34,
+          "other": 69,
+          "retrieval_planner": 34
+        }
+      },
+      "one-file": {
+        "passes": {
+          "1": {
+            "assessment": {
+              "first_s": 17.861689004,
+              "last_s": 547.812925315,
+              "max_gap_s": 59.296102319,
+              "median_gap_s": 7.924318276500017,
+              "min_gap_s": 5.872849568999996,
+              "offers": 53
+            },
+            "synthesis": {
+              "first_s": null,
+              "last_s": null,
+              "max_gap_s": null,
+              "median_gap_s": null,
+              "min_gap_s": null,
+              "offers": 0
+            }
+          },
+          "2": {
+            "assessment": {
+              "first_s": 560.04014605,
+              "last_s": 929.013730176,
+              "max_gap_s": 11.15556212499996,
+              "median_gap_s": 6.8941866285000515,
+              "min_gap_s": 5.620092196999963,
+              "offers": 53
+            },
+            "synthesis": {
+              "first_s": 934.959915983,
+              "last_s": 1070.361072825,
+              "max_gap_s": 10.015597179999872,
+              "median_gap_s": 6.509964188000083,
+              "min_gap_s": 5.492855052000095,
+              "offers": 21
+            }
+          }
+        },
+        "reasoning_decoder_counts": {
+          "decoded": 128
+        },
+        "request_stages": {
+          "concept_reasoning": 128,
+          "foreground_answer": 34,
+          "formation": 34,
+          "other": 69,
+          "retrieval_planner": 34
+        }
+      },
+      "three-file": {
+        "passes": {
+          "1": {
+            "assessment": {
+              "first_s": 14.47988719,
+              "last_s": 489.649381429,
+              "max_gap_s": 28.002773674999986,
+              "median_gap_s": 8.191449801999966,
+              "min_gap_s": 6.24131595800003,
+              "offers": 53
+            },
+            "synthesis": {
+              "first_s": null,
+              "last_s": null,
+              "max_gap_s": null,
+              "median_gap_s": null,
+              "min_gap_s": null,
+              "offers": 0
+            }
+          },
+          "2": {
+            "assessment": {
+              "first_s": 506.078306725,
+              "last_s": 900.852938902,
+              "max_gap_s": 11.054140930000017,
+              "median_gap_s": 7.172209043000009,
+              "min_gap_s": 6.280735727999968,
+              "offers": 53
+            },
+            "synthesis": {
+              "first_s": 910.441289243,
+              "last_s": 1078.635539398,
+              "max_gap_s": 16.38680664700007,
+              "median_gap_s": 5.692171322999911,
+              "min_gap_s": 4.01286257400011,
+              "offers": 26
+            }
+          }
+        },
+        "reasoning_decoder_counts": {
+          "decoded": 133
+        },
+        "request_stages": {
+          "concept_reasoning": 133,
+          "foreground_answer": 34,
+          "formation": 34,
+          "other": 69,
+          "retrieval_planner": 34
+        }
+      }
+    }
+  }
+}
