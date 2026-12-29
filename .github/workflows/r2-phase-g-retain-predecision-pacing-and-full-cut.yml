@@ -1,0 +1,144 @@
+name: G08 retain predecision pacing and inspect exact full cut
+on:
+  push:
+    branches: [phase-g/evidence-g08-predecision-pacing-and-full-cut]
+    paths: [.github/workflows/r2-phase-g-retain-predecision-pacing-and-full-cut.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify original artifact identities and retain raw evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=docs/cognitive-integration/evidence/continuation-g08-predecision-pacing-and-full-cut
+          test ! -e "$target"
+          mkdir -p "$target"
+          for row in '18099221324 714b3bfe65f1c240dc6beb551c94285c1e24f190413edcecdc36c4e51354561e 52412493720' '18099520981 b1f1eae13d24e8218e68b17a57512b8d165f5721f23476eba5f27f74239b6562 52412493720' '18098477362 58f01aa5e9bd40385ef28c933c0d88f4aeabcb6d800719bd27a753ec8e8e2fdb 52412493720' '18100430768 88c1faa4318496e8cbdb2b702c9a360bc96cdae489edf72e46c5bf1fda53d5d7 52413508742' '18099362622 729d37aea7a157519290a073276094882b1d73e30b96e31456eafa631b86857f 52413508742' '18098333232 930115cf5497936edd0cf773b5642cc99f60c977e9a198507277f3bf0dcd565a 52413508742' '18100360154 f9795258a72b2e633b0ef57ca06a78bc1b692a955fd9d90a8a54e5f81d47a46d 52408017483' '18099188156 47ab7bcf4fb7cc28ef7e33425294c0505929e3f839ab95c869dd9951df3b7c32 52408210826'; do
+            read -r id digest run <<< "$row"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$target/$id-metadata.json"
+            jq -e --arg digest "sha256:$digest" --argjson run "$run" '.digest == $digest and .expired == false and .workflow_run.id == $run' "$target/$id-metadata.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$target/$id.zip"
+            printf '%s  %s\n' "$digest" "$target/$id.zip" | sha256sum --strict -c
+          done
+          python3 -B - "$target" <<'PY'
+          import hashlib,io,json,re,sqlite3,sys,tarfile,tempfile,zipfile
+          from pathlib import Path,PurePosixPath
+          from contextlib import closing
+          root=Path(sys.argv[1])
+          def read(id):
+              with zipfile.ZipFile(root/f"{id}.zip") as z:
+                  assert z.testzip() is None
+                  names=z.namelist()
+                  assert len(names)==len(set(names))
+                  for name in names:
+                      p=PurePosixPath(name)
+                      assert not p.is_absolute() and ".." not in p.parts
+                  return {n:z.read(n) for n in names if not z.getinfo(n).is_dir()}
+          def named(files,name):
+              matches=[v for k,v in files.items() if PurePosixPath(k).name==name]
+              assert len(matches)==1,(name,list(files))
+              return matches[0]
+          receipts={}
+          for id in (18099221324,18099520981,18098477362):
+              files=read(id)
+              report=json.loads(named(files,"report.json"))
+              arms=report["arms"]
+              assert len(arms)==6
+              assert [(a["label"],a["mode"]) for a in arms]==[("control","elapsed"),("candidate","elapsed"),("candidate","elapsed"),("control","elapsed"),("control","profile"),("candidate","profile")]
+              for i,a in enumerate(arms):
+                  lines=named(files,f"arm-{i}.tsv").decode().splitlines()
+                  sem=[]
+                  stages={}
+                  for line in lines:
+                      p=line.split("\t")
+                      if p[0]=="step":
+                          _,visit,stage,rc,advanced,elapsed=p
+                          d=stages.setdefault(stage,{"calls":0,"elapsed_ns":0})
+                          d["calls"]+=1;d["elapsed_ns"]+=int(elapsed)
+                          sem.append(p[:-1])
+                      elif p[0]=="state": sem.append(p)
+                      elif p[0]!="sql": raise AssertionError(line)
+                  assert hashlib.sha256(json.dumps(sem).encode()).hexdigest()==a["semantic_sha256"]
+                  assert stages==a["stages"]
+                  assert a["after"]==arms[0]["after"]
+                  assert a["semantic_sha256"]==arms[0]["semantic_sha256"]
+              receipts[str(id)]={"scenario":report["scenario"],"layout":report["layout"],"thread":report["thread"],"version":report["version"],"semantic_sha256":arms[0]["semantic_sha256"],"stages":[a["stages"] for a in arms],"raw_files":{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+          for id in (18100430768,18099362622,18098333232):
+              files=read(id)
+              r=json.loads(named(files,"result.json"))
+              assert r["native_rows"]==4230 and r["progress_units"]>=16
+              assert r["initial"]["counts"]==r["final"]["counts"]
+              assert r["final"]["marker"]-r["initial"]["marker"]==r["progress_units"]
+              def traces(prefix):
+                  return [{k:int(v) for k,v in re.findall(r"(\w+)=(-?\d+)",line)} for line in named(files,"continued.log").decode(errors="replace").splitlines() if line.startswith(prefix)]
+              steps=[s for s in traces("[G08 Predecision]") if s["advanced"]==1]
+              ticks=traces("[G08 Tick]")
+              assert len(steps)==r["progress_units"]
+              a,b=steps[0]["begin"],steps[15]["end"]
+              inside=sum(max(0,min(t["end"],b)-max(t["begin"],a)) for t in ticks)
+              edges=[(p,q) for p,q in zip(ticks,ticks[1:]) if a<=p["end"]<=q["begin"]<=b]
+              f=r["first16"]
+              assert (b-a,inside,b-a-inside)==(f["elapsed_ms"],f["inside_tick_ms"],f["outside_recorded_ticks_ms"])
+              assert len(edges)==f["matched_pause_edges"]==15
+              assert sum(p["pause"] for p,q in edges)==f["matched_pause_requested_ms"]
+              assert sum(q["begin"]-p["end"] for p,q in edges)==f["matched_pause_elapsed_ms"]
+              receipts[str(id)]={"scenario":r["scenario"],"layout":r["layout"],"case":r["case"],"first16":f,"progress_units":r["progress_units"],"raw_files":{k:hashlib.sha256(v).hexdigest() for k,v in files.items()}}
+          reader=read(18099188156)
+          focus=json.loads(named(reader,"four-file-foreground.json"))
+          (root/"full-foreground-lines.json").write_text(json.dumps(focus,indent=2)+"\n")
+          files=read(18100360154)
+          assert list(files)==["matched.tar.xz"]
+          inner=files["matched.tar.xz"]
+          assert hashlib.sha256(inner).hexdigest()=="5751b06056bebd873b311812727f67d4993dac4a0e3e1433dcc7fc57b3f47fbc"
+          prefix="matched/run/full-review/four-file/"
+          with tempfile.TemporaryDirectory() as temp:
+              folder=Path(temp)
+              with tarfile.open(fileobj=io.BytesIO(inner)) as tar:
+                  assert tar.extractfile("revision").read().decode().strip()=="dade9058d36043a0610a5001ffe8927212f93d73"
+                  assert int(tar.extractfile("exit-status").read())==1
+                  entries=[m for m in tar.getmembers() if m.isfile() and m.name.startswith(prefix)]
+                  for m in entries:
+                      rel=PurePosixPath(m.name[len(prefix):])
+                      assert not rel.is_absolute() and ".." not in rel.parts
+                      if str(rel).startswith("workspace/") and any(str(rel).endswith(s) for s in (".db",".db-wal",".db-shm",".db-journal")):
+                          p=folder/str(rel)
+                          p.parent.mkdir(parents=True,exist_ok=True)
+                          p.write_bytes(tar.extractfile(m).read())
+                  logs={m.name:tar.extractfile(m).read().decode(errors="replace") for m in entries if re.search(r"/phase-[01]\.log$",m.name)}
+                  manifests=[m.name for m in entries if m.name.endswith(".json") and not "/workspace/" in m.name]
+              for p in folder.rglob("*.db"):
+                  with closing(sqlite3.connect(p)) as db:
+                      assert db.execute("PRAGMA quick_check").fetchall()==[("ok",)]
+                      assert db.execute("PRAGMA foreign_key_check").fetchall()==[]
+              def serial(row):
+                  return [v.hex() if isinstance(v,bytes) else v for v in row]
+              source=[]
+              for p in folder.rglob("*.db"):
+                  with closing(sqlite3.connect(p)) as db:
+                      if db.execute("SELECT name FROM sqlite_schema WHERE name='r2_ci_projection_event_v1'").fetchone():
+                          source.append(p)
+              assert len(source)==1,source
+              with closing(sqlite3.connect(source[0])) as db:
+                  db.execute("PRAGMA query_only=ON")
+                  groups=[serial(r) for r in db.execute("SELECT * FROM r2_ci_projection_group_v1 WHERE last>=10404 ORDER BY first")]
+                  events=[serial(r) for r in db.execute("SELECT * FROM r2_ci_projection_event_v1 WHERE sequence>=10404 ORDER BY sequence")]
+                  columns=[r[1] for r in db.execute("PRAGMA table_info(r2_ci_projection_event_v1)")]
+                  ack=[serial(r) for r in db.execute("SELECT * FROM r2_ci_projection_group_ack_v1")]
+                  assert groups[-1][1]==10405
+                  assert events[-1][0]==10405
+              full={"source_database":str(source[0].relative_to(folder)),"groups":groups,"event_columns":columns,"events":events,"ack":ack,"manifest_paths":manifests,"foreground_lines":focus[-20:]}
+              (root/"full-pending-group.json").write_text(json.dumps(full,indent=2)+"\n")
+              print("EXACT_FULL_CUT",json.dumps(full,sort_keys=True))
+          (root/"independent-readback.json").write_text(json.dumps(receipts,indent=2,sort_keys=True)+"\n")
+          print("RETAINED_CASES",list(receipts))
+          PY
+          git add -f -- "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Retain six G08 timing archives and exact full foreground cut'
+          git push origin "HEAD:$GITHUB_REF"
