@@ -68,8 +68,8 @@ jobs:
               matches = [(i+1, line) for i, line in enumerate(log) if any(
                   key in line for key in ("[G08 Cut]", "Foreground relation lookup",
                                            f"first={first} last={last}", f"last={last} status="))]
-              assert pending["cut"]["head"] == last
-              assert pending["cut"]["acknowledged"] == pending["cut"]["applied"] == first-1
+              assert pending["pending"]["head"] == last
+              assert pending["pending"]["acknowledged"] == pending["pending"]["applied"] == first-1
               proof = {"artifact": target["id"], "run": target["run"], "job": target["job"],
                        "outer_sha256": target["outer"], "inner_sha256": target["inner"],
                        "exit": rc, "pending": pending, "native_trace": matches}
