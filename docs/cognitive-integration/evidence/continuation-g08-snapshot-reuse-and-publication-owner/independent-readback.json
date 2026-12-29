@@ -1,0 +1,388 @@
+{
+  "candidate-ordinary": {
+    "archive": "18100998830.zip",
+    "exits": {
+      "cognitive_candidate_history_runtime.exit": 0,
+      "cognitive_candidate_runtime.exit": 0,
+      "cognitive_concept_continuation_runtime.exit": 0,
+      "cognitive_cumulative_review_runtime.exit": 0,
+      "cognitive_reasoning_runtime.exit": 0,
+      "cognitive_registry_runtime.exit": 0,
+      "prepared.exit": 0
+    },
+    "members": [
+      "cognitive_candidate_history_runtime.compile.log",
+      "binaries",
+      "cognitive_candidate_history_runtime.log",
+      "cognitive_candidate_history_runtime.exit",
+      "cognitive_candidate_runtime.compile.log",
+      "cognitive_candidate_runtime.exit",
+      "cognitive_candidate_runtime.log",
+      "cognitive_concept_continuation_runtime.compile.log",
+      "cognitive_concept_continuation_runtime.exit",
+      "cognitive_concept_continuation_runtime.log",
+      "cognitive_cumulative_review_runtime.compile.log",
+      "cognitive_cumulative_review_runtime.exit",
+      "cognitive_cumulative_review_runtime.log",
+      "cognitive_reasoning_runtime.exit",
+      "cognitive_reasoning_runtime.compile.log",
+      "cognitive_reasoning_runtime.log",
+      "cognitive_registry_runtime.compile.log",
+      "cognitive_registry_runtime.exit",
+      "cognitive_registry_runtime.log",
+      "compile-flags",
+      "header-blobs",
+      "prepared.exit",
+      "prepared.log",
+      "revision",
+      "source.diff"
+    ],
+    "revision": "c9a76b802aa4d5fb18db7469afc3e141d47b0f7a"
+  },
+  "candidate-san": {
+    "archive": "18100269949.zip",
+    "exits": {
+      "cognitive_candidate_history_runtime.exit": 0,
+      "cognitive_candidate_runtime.exit": 0,
+      "cognitive_concept_continuation_runtime.exit": 0,
+      "cognitive_cumulative_review_runtime.exit": 0,
+      "cognitive_reasoning_runtime.exit": 0,
+      "cognitive_registry_runtime.exit": 0,
+      "prepared.exit": 0
+    },
+    "members": [
+      "binaries",
+      "cognitive_candidate_history_runtime.compile.log",
+      "cognitive_candidate_history_runtime.exit",
+      "cognitive_candidate_history_runtime.log",
+      "cognitive_candidate_runtime.compile.log",
+      "cognitive_candidate_runtime.exit",
+      "cognitive_candidate_runtime.log",
+      "cognitive_concept_continuation_runtime.compile.log",
+      "cognitive_concept_continuation_runtime.exit",
+      "cognitive_concept_continuation_runtime.log",
+      "cognitive_cumulative_review_runtime.compile.log",
+      "cognitive_cumulative_review_runtime.exit",
+      "cognitive_cumulative_review_runtime.log",
+      "cognitive_reasoning_runtime.compile.log",
+      "cognitive_reasoning_runtime.exit",
+      "cognitive_reasoning_runtime.log",
+      "cognitive_registry_runtime.compile.log",
+      "cognitive_registry_runtime.exit",
+      "cognitive_registry_runtime.log",
+      "compile-flags",
+      "header-blobs",
+      "prepared.exit",
+      "prepared.log",
+      "revision",
+      "source.diff"
+    ],
+    "revision": "c9a76b802aa4d5fb18db7469afc3e141d47b0f7a"
+  },
+  "control-ordinary": {
+    "archive": "18101802333.zip",
+    "exits": {
+      "cognitive_candidate_history_runtime.exit": 0,
+      "cognitive_candidate_runtime.exit": 0,
+      "cognitive_concept_continuation_runtime.exit": 0,
+      "cognitive_cumulative_review_runtime.exit": 0,
+      "cognitive_reasoning_runtime.exit": 0,
+      "cognitive_registry_runtime.exit": 0,
+      "prepared.exit": 0
+    },
+    "members": [
+      "binaries",
+      "cognitive_candidate_history_runtime.compile.log",
+      "cognitive_candidate_history_runtime.exit",
+      "cognitive_candidate_history_runtime.log",
+      "cognitive_candidate_runtime.compile.log",
+      "cognitive_candidate_runtime.exit",
+      "cognitive_candidate_runtime.log",
+      "cognitive_concept_continuation_runtime.compile.log",
+      "cognitive_concept_continuation_runtime.exit",
+      "cognitive_concept_continuation_runtime.log",
+      "cognitive_cumulative_review_runtime.compile.log",
+      "cognitive_cumulative_review_runtime.exit",
+      "cognitive_cumulative_review_runtime.log",
+      "cognitive_reasoning_runtime.compile.log",
+      "cognitive_reasoning_runtime.exit",
+      "cognitive_reasoning_runtime.log",
+      "cognitive_registry_runtime.compile.log",
+      "cognitive_registry_runtime.exit",
+      "cognitive_registry_runtime.log",
+      "compile-flags",
+      "header-blobs",
+      "prepared.exit",
+      "prepared.log",
+      "revision",
+      "source.diff"
+    ],
+    "revision": "46eae71a4760a7daeb4e247af809fb5140ec6532"
+  },
+  "control-san": {
+    "archive": "18102961143.zip",
+    "exits": {
+      "cognitive_candidate_history_runtime.exit": 0,
+      "cognitive_candidate_runtime.exit": 0,
+      "cognitive_concept_continuation_runtime.exit": 0,
+      "cognitive_cumulative_review_runtime.exit": 0,
+      "cognitive_reasoning_runtime.exit": 0,
+      "cognitive_registry_runtime.exit": 0,
+      "prepared.exit": 0
+    },
+    "members": [
+      "binaries",
+      "cognitive_candidate_history_runtime.exit",
+      "cognitive_candidate_history_runtime.compile.log",
+      "cognitive_candidate_history_runtime.log",
+      "cognitive_candidate_runtime.compile.log",
+      "cognitive_candidate_runtime.exit",
+      "cognitive_candidate_runtime.log",
+      "cognitive_concept_continuation_runtime.compile.log",
+      "cognitive_concept_continuation_runtime.exit",
+      "cognitive_concept_continuation_runtime.log",
+      "cognitive_cumulative_review_runtime.compile.log",
+      "cognitive_cumulative_review_runtime.exit",
+      "cognitive_cumulative_review_runtime.log",
+      "cognitive_reasoning_runtime.compile.log",
+      "cognitive_reasoning_runtime.exit",
+      "cognitive_reasoning_runtime.log",
+      "cognitive_registry_runtime.compile.log",
+      "cognitive_registry_runtime.exit",
+      "cognitive_registry_runtime.log",
+      "compile-flags",
+      "header-blobs",
+      "prepared.exit",
+      "prepared.log",
+      "revision",
+      "source.diff"
+    ],
+    "revision": "46eae71a4760a7daeb4e247af809fb5140ec6532"
+  },
+  "failed-profile-four": {
+    "archive": "18101093845.zip",
+    "members": [
+      "original-artifact.json",
+      "result/control-compile.json"
+    ]
+  },
+  "failed-profile-initial-1": {
+    "archive": "18103191085.zip",
+    "members": [
+      "original-artifact.json"
+    ]
+  },
+  "failed-profile-initial-2": {
+    "archive": "18102209201.zip",
+    "members": [
+      "original-artifact.json"
+    ]
+  },
+  "failed-profile-initial-3": {
+    "archive": "18102124297.zip",
+    "members": [
+      "original-artifact.json"
+    ]
+  },
+  "failed-profile-one": {
+    "archive": "18102871921.zip",
+    "members": [
+      "result/control-compile.json",
+      "original-artifact.json"
+    ]
+  },
+  "failed-profile-three": {
+    "archive": "18102428994.zip",
+    "members": [
+      "original-artifact.json",
+      "result/control-compile.json"
+    ]
+  },
+  "full-publication-owner": {
+    "archive": "18101739254.zip",
+    "members": [
+      "ownership.json"
+    ]
+  },
+  "paired-host": {
+    "archive": "18101263856.zip",
+    "arms": {
+      "candidate-1": {
+        "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+        "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+        "binary_sha256": "6466d1fe7b83e8c3510a8bd0459e393dcff71a7baf8027e07871b2b9445b6093",
+        "events": [
+          65,
+          66,
+          67,
+          68,
+          69
+        ],
+        "final_counts": [
+          52,
+          51
+        ],
+        "initial_counts": [
+          52,
+          46
+        ],
+        "initial_projection": {
+          "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "acknowledged": 9646,
+          "applied": 9646,
+          "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "current_rows_verified": true,
+          "head": 9646
+        },
+        "native_rows": 4230,
+        "observer_started_ns": 1248735678848,
+        "offer_span_ns": 49980603737,
+        "request_elapsed_ns": [
+          16368114579,
+          30769909458,
+          45462675695,
+          59937819660,
+          66348718316
+        ]
+      },
+      "candidate-2": {
+        "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+        "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+        "binary_sha256": "7df530a5249bd9e4d5da72c5e09446ecda5b3f73d7db90778301dc368b64a3b0",
+        "events": [
+          65,
+          66,
+          67,
+          68,
+          69
+        ],
+        "final_counts": [
+          52,
+          51
+        ],
+        "initial_counts": [
+          52,
+          46
+        ],
+        "initial_projection": {
+          "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "acknowledged": 9646,
+          "applied": 9646,
+          "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "current_rows_verified": true,
+          "head": 9646
+        },
+        "native_rows": 4230,
+        "observer_started_ns": 1351635301286,
+        "offer_span_ns": 49590358382,
+        "request_elapsed_ns": [
+          16602579634,
+          31127682399,
+          45701971808,
+          59941217994,
+          66192938016
+        ]
+      },
+      "control-1": {
+        "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+        "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+        "binary_sha256": "18928f0c2b9af29357c299262d4911f7024d589d91c7ec764742426fb22f5adf",
+        "events": [
+          65,
+          66,
+          67,
+          68,
+          69
+        ],
+        "final_counts": [
+          52,
+          51
+        ],
+        "initial_counts": [
+          52,
+          46
+        ],
+        "initial_projection": {
+          "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "acknowledged": 9646,
+          "applied": 9646,
+          "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "current_rows_verified": true,
+          "head": 9646
+        },
+        "native_rows": 4230,
+        "observer_started_ns": 1146266392907,
+        "offer_span_ns": 50835461033,
+        "request_elapsed_ns": [
+          16959351994,
+          31838573676,
+          46682654098,
+          61265900803,
+          67794813027
+        ]
+      },
+      "control-2": {
+        "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+        "assessment_semantic_sha256": "c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26",
+        "binary_sha256": "e1a6e7a68ca86ec7a5090bc445b9183f591f2a4a4f2a04cbceadbc2a414a13ed",
+        "events": [
+          65,
+          66,
+          67,
+          68,
+          69
+        ],
+        "final_counts": [
+          52,
+          51
+        ],
+        "initial_counts": [
+          52,
+          46
+        ],
+        "initial_projection": {
+          "ack_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "acknowledged": 9646,
+          "applied": 9646,
+          "applied_digest": "ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af",
+          "current_rows_verified": true,
+          "head": 9646
+        },
+        "native_rows": 4230,
+        "observer_started_ns": 1452101953285,
+        "offer_span_ns": 50330535089,
+        "request_elapsed_ns": [
+          16686993652,
+          31362597137,
+          46080755072,
+          60534966709,
+          67017528741
+        ]
+      }
+    },
+    "mean_candidate_ns": 49785481059.5,
+    "mean_control_ns": 50582998061,
+    "members": [
+      "candidate-1/continued.log",
+      "candidate-1/model-transcript.json",
+      "candidate-1/result.json",
+      "candidate-1.stdout",
+      "candidate-2/continued.log",
+      "candidate-2/model-transcript.json",
+      "candidate-2/result.json",
+      "candidate-2.stdout",
+      "comparison.json",
+      "control-1/continued.log",
+      "control-1/model-transcript.json",
+      "control-1/result.json",
+      "control-1.stdout",
+      "control-2/continued.log",
+      "control-2/model-transcript.json",
+      "control-2/result.json",
+      "control-2.stdout",
+      "original-artifact.json",
+      "source.diff"
+    ],
+    "reduction_percent": 1.5766503213950334
+  }
+}

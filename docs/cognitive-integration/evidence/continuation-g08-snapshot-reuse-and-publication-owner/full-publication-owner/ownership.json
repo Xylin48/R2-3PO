@@ -1,0 +1,345 @@
+{
+  "episode_columns": [
+    "id",
+    "anchor_ref",
+    "kind",
+    "revision"
+  ],
+  "episodes": [
+    [
+      616,
+      616,
+      "conversation_turn",
+      1
+    ]
+  ],
+  "events": [
+    [
+      10403,
+      "ci_owner_probe",
+      "update",
+      "[[\"integer\",2],[\"integer\",4925],[\"integer\",1],[\"blob\",\"897CDDF79D93DBAEAE2A3643AF7C01EE\"]]",
+      "[[\"integer\",2],[\"integer\",4926],[\"integer\",1],[\"blob\",\"897CDDF79D93DBAEAE2A3643AF7C01EE\"]]"
+    ],
+    [
+      10404,
+      "ci_source_revision",
+      "update",
+      "[[\"blob\",\"897CDDF79D93DBAEAE2A3643AF7C01EE\"],[\"integer\",2],[\"integer\",565],[\"integer\",1],[\"integer\",1],[\"integer\",1],[\"integer\",1],[\"integer\",1],[\"blob\",\"46F00FAC6C2BE59931942E9BA2186333EA2762900BA5749F0BEB316978A17A6C\"]]",
+      "[[\"blob\",\"897CDDF79D93DBAEAE2A3643AF7C01EE\"],[\"integer\",2],[\"integer\",565],[\"integer\",2],[\"integer\",1],[\"integer\",1],[\"integer\",1],[\"integer\",1],[\"blob\",\"46F00FAC6C2BE59931942E9BA2186333EA2762900BA5749F0BEB316978A17A6C\"]]"
+    ],
+    [
+      10405,
+      "ci_ref",
+      "insert",
+      null,
+      "[[\"integer\",616],[\"blob\",\"897CDDF79D93DBAEAE2A3643AF7C01EE\"],[\"integer\",2],[\"integer\",565]]"
+    ]
+  ],
+  "exact_job_receipt_matches": [
+    {
+      "episode": 616,
+      "job": 616,
+      "revision": 1,
+      "state": 5
+    }
+  ],
+  "foreground_window": [
+    {
+      "line": 1301,
+      "text": "[R2 Cognitive] Concept thread 1 checkpoint 76 committed."
+    },
+    {
+      "line": 1302,
+      "text": "[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1303,
+      "text": "[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0"
+    },
+    {
+      "line": 1304,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.12"
+    },
+    {
+      "line": 1305,
+      "text": "[R2 Cognitive] Concept thread 1 checkpoint 77 committed."
+    },
+    {
+      "line": 1306,
+      "text": "[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1307,
+      "text": "[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0"
+    },
+    {
+      "line": 1308,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.12"
+    },
+    {
+      "line": 1309,
+      "text": "[R2 Cognitive] Concept thread 1 checkpoint 78 committed."
+    },
+    {
+      "line": 1310,
+      "text": "[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1311,
+      "text": "[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=0 curl=0"
+    },
+    {
+      "line": 1312,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.12"
+    },
+    {
+      "line": 1313,
+      "text": "[R2 Cognitive] Concept thread 1 checkpoint 79 committed."
+    },
+    {
+      "line": 1314,
+      "text": "[R2 Prompt Audit] stage=isolated-generation payload_chars=7864 messages=2 user_messages=1 current_query_chars=2228 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1315,
+      "text": "[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0"
+    },
+    {
+      "line": 1316,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.12"
+    },
+    {
+      "line": 1317,
+      "text": "[R2 Cognitive] Concept thread 1 checkpoint 80 committed."
+    },
+    {
+      "line": 1318,
+      "text": "[R2 Prompt Audit] stage=isolated-generation payload_chars=7691 messages=2 user_messages=1 current_query_chars=2069 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1319,
+      "text": "[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0"
+    },
+    {
+      "line": 1320,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.13"
+    },
+    {
+      "line": 1321,
+      "text": "[R2 Cognitive] Concept thread 1 checkpoint 81 committed."
+    },
+    {
+      "line": 1322,
+      "text": "[R2 Prompt Audit] stage=isolated-generation payload_chars=8276 messages=2 user_messages=1 current_query_chars=2614 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=5003 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1323,
+      "text": "[R2 Ollama Timing] stage=isolated-generation inference=background gate_ms=0 transport_ms=1 curl=0"
+    },
+    {
+      "line": 1324,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=512 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09"
+    },
+    {
+      "line": 1325,
+      "text": "[R2 Cognitive] Concept thread 1 checkpoint 82 committed."
+    },
+    {
+      "line": 1326,
+      "text": "[R2 Input Audit] shell_message_chars=152"
+    },
+    {
+      "line": 1327,
+      "text": "[R2 Input Audit] r2_talk_received_chars=152"
+    },
+    {
+      "line": 1328,
+      "text": "[R2 Prompt Audit] stage=association-planner payload_chars=1712 messages=4 user_messages=2 current_query_chars=152 exact_user_turn=1 query_in_user_turn=1 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=1034 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1329,
+      "text": "[R2 Ollama Timing] stage=association-planner inference=foreground gate_ms=0 transport_ms=1 curl=0"
+    },
+    {
+      "line": 1330,
+      "text": "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=128 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.09"
+    },
+    {
+      "line": 1331,
+      "text": "[R2 Association] Generated associative retrieval cues (67 chars); original user text remains unchanged."
+    },
+    {
+      "line": 1332,
+      "text": "[R2 Context] Turn retrieval profile=focused memory_limit=10 memory_chars=0 history_search_limit=12 history_chars=8689 plan_ms=2 memory_ms=1 history_ms=139."
+    },
+    {
+      "line": 1333,
+      "text": "[R2 Cognitive] Foreground relation lookup cues=20 rc=-1 candidate=0 adoption=0 state=0 extended=0 fresh=0/0 cue=0 position=0."
+    },
+    {
+      "line": 1334,
+      "text": "[R2 Topic Timing] rows=32 observed=20 late=8 native_ms=133 relation_ms=1 rendered=0"
+    },
+    {
+      "line": 1335,
+      "text": "[R2 Context] CURRENT TURN RETRIEVAL STATUS: The following sources could not be read fully: Life Log. Use available evidence and mention the gap if it affects the answer. An incomplete search does not prove a memory is absent."
+    },
+    {
+      "line": 1336,
+      "text": "[R2 Context Assembly Timing] assembly_ms=0 messages=112"
+    },
+    {
+      "line": 1337,
+      "text": "[R2 Context] Focused retrieval selected 0 of 4030 historical bytes as complete ranked memory records (context=8192, input_budget_bytes=21201)."
+    },
+    {
+      "line": 1338,
+      "text": "[R2 Context] Using complete selected policies and state views in the smaller conversation window."
+    },
+    {
+      "line": 1339,
+      "text": "[R2 Prompt Audit] stage=conversation-answer payload_chars=22102 messages=6 user_messages=3 current_query_chars=152 exact_user_turn=1 query_in_user_turn=1 robot_identity=1 startup_memory=0 retrieved_context=1 reality_context=0 capability_context=0 learning_context=0 system_chars=20796 input_source=typed camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1340,
+      "text": "[R2 Ollama Timing] stage=conversation-answer inference=foreground gate_ms=0 transport_ms=1 curl=0"
+    },
+    {
+      "line": 1341,
+      "text": "[R2 Ollama] inference=foreground model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=1024 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.07"
+    },
+    {
+      "line": 1342,
+      "text": "[R2 Turn Timing] life_log_event=4273 archive_ms=2 generated_reply=1"
+    },
+    {
+      "line": 1343,
+      "text": ""
+    },
+    {
+      "line": 1344,
+      "text": "R2-3PO: I received your message and can respond in this conversation."
+    },
+    {
+      "line": 1345,
+      "text": ""
+    },
+    {
+      "line": 1346,
+      "text": "[XMAS \ud83c\udf84\ufe0e] R2> [R2 Prompt Audit] stage=unspecified payload_chars=1957 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=67 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1347,
+      "text": "[R2 Ollama Timing] stage=unspecified inference=background gate_ms=0 transport_ms=0 curl=0"
+    },
+    {
+      "line": 1348,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=768 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.07"
+    },
+    {
+      "line": 1349,
+      "text": "[R2 Prompt Audit] stage=post-turn-memory payload_chars=2339 messages=2 user_messages=1 current_query_chars=0 exact_user_turn=0 query_in_user_turn=0 robot_identity=0 startup_memory=0 retrieved_context=0 reality_context=0 capability_context=0 learning_context=0 system_chars=1659 input_source=unspecified camera_frame=0 display_frame=0 camera_observation=0 display_observation=0 reviewed_user_turn=0 learned_relation=0"
+    },
+    {
+      "line": 1350,
+      "text": "[R2 Ollama Timing] stage=post-turn-memory inference=background gate_ms=0 transport_ms=0 curl=0"
+    },
+    {
+      "line": 1351,
+      "text": "[R2 Ollama] inference=background model=llama3.1:8b prompt_tokens=0 prompt_s=0.000 generated_tokens=0 generation_s=0.000 tok_s=0.00 total_s=0.000 context=8192 num_predict=384 think=0 gpu_layer_policy=ollama-auto available_ram_gib=14.07"
+    }
+  ],
+  "membership": {
+    "ci_member": [
+      [
+        616,
+        616,
+        1
+      ]
+    ]
+  },
+  "native_conversation": [
+    [
+      565,
+      "Mixed workload historical observation 00000493.",
+      "Recorded observation."
+    ]
+  ],
+  "queue_jobs": [
+    [
+      616,
+      "897cddf79d93dbaeae2a3643af7c01ee",
+      2,
+      565,
+      1,
+      "46f00fac6c2be59931942e9ba2186333ea2762900ba5749f0beb316978a17a6c",
+      1,
+      1,
+      5,
+      1,
+      616
+    ]
+  ],
+  "scope": "Stopped-state attribution only. Live commit timestamps cannot be inferred from this archive.",
+  "source_ack": [
+    [
+      1,
+      "d4280cafe4f6c7ac5ac7e394618c36d6",
+      "0e1d6900762ccb5ec8f6bf9ecfd19032",
+      "67df3137e5da8f5d5c44e39149b29691",
+      "e68f867e89f8d9b38e50c7b749bf48d2",
+      "d24447954028ffc7f9bc790a4df0c1c7",
+      "3edeeed3646613f215676d4d02d13d99",
+      "78375a14233b5e01d08b3e7a4f66d6cc5d9818e731928a7f180a26bd1d448007",
+      "fc9e2bdc946834563abea63eb4450168db3fcd0b7734ec97e4cb622310dfd5d2",
+      10404,
+      "b9688b292ecfd965dbbbb812b977a8f73437a49b9136e8082978df72b727e3f9"
+    ]
+  ],
+  "source_receipts": [
+    [
+      "897cddf79d93dbaeae2a3643af7c01ee",
+      2,
+      565,
+      1,
+      "46f00fac6c2be59931942e9ba2186333ea2762900ba5749f0beb316978a17a6c",
+      1,
+      616
+    ]
+  ],
+  "source_ref": [
+    [
+      616,
+      "897cddf79d93dbaeae2a3643af7c01ee",
+      2,
+      565
+    ]
+  ],
+  "source_revision": [
+    [
+      2,
+      1,
+      1,
+      1,
+      1,
+      "46f00fac6c2be59931942e9ba2186333ea2762900ba5749f0beb316978a17a6c"
+    ]
+  ],
+  "target_cursor_tables": [],
+  "target_revision": [
+    [
+      2,
+      1,
+      1,
+      1,
+      1,
+      "46f00fac6c2be59931942e9ba2186333ea2762900ba5749f0beb316978a17a6c"
+    ]
+  ],
+  "transcript_keys": [
+    "format",
+    "records"
+  ],
+  "transcript_type": "dict"
+}
