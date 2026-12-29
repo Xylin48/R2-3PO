@@ -2,6 +2,7 @@
 #include "r2_ci_single_file_operations_experiment.h"
 #include "r2_ci_prepared_native_open.h"
 #include "r2_ci_prepared_knowledge_delivery.h"
+#include "r2_ci_prepared_read.h"
 #include <assert.h>
 #include <stdio.h>
 #include <time.h>
