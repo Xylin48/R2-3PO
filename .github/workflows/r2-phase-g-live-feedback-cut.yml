@@ -1,0 +1,322 @@
+name: G08 detached original-host foreground cut replay
+on:
+  push:
+    branches: [phase-g/diagnostic-g08-live-feedback-cut-2026-12-28]
+    paths: [.github/workflows/r2-phase-g-live-feedback-cut.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install original host build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Authenticate donor and run the instrumented original host
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = dade9058d36043a0610a5001ffe8927212f93d73
+          test "$(git hash-object r2_ci_prepared_turn_context.h)" = 5c4920cbdaf548732e19c7348f20df51100c9a64
+          test "$(git hash-object r2_ci_prepared_cut.h)" = bc9138e439aa93f10222406314ee0d07c4783f41
+          test "$(git hash-object r2_ci_prepared_read.h)" = 23ec9cda706c08fe8b117f18bf1a5782bfb71fd6
+          test "$(git hash-object r2_ci_prepared_consolidation.h)" = bac0b0fddccb83fbef6f5a53c45c943025dc1238
+          test "$(git hash-object r2_ci_prepared_recurrent.h)" = d31247fa14ddd4721415b8598ad9fac4abcd6160
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object tests/r2_offline_conversation_integration.py)" = 573b60017c189766d02812fe9a9e03e7901b44dd
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = 2c9716a00e1a4225752f2f3882031f19d403d41f
+          mkdir -p "$RUNNER_TEMP/cut-replay"
+          cp -a . "$RUNNER_TEMP/cut-source"
+          cd "$RUNNER_TEMP/cut-source"
+          python3 -B - <<'PY'
+          from pathlib import Path
+
+          def replace(path, old, new):
+              file = Path(path)
+              body = file.read_text()
+              assert body.count(old) == 1, (path, old)
+              file.write_text(body.replace(old, new))
+
+          path = "r2_ci_prepared_cut.h"
+          anchor = "static inline int r2_ci_prepared_cut_proof_snapshot_tx("
+          replace(path, anchor, """#ifdef R2_TEST_PREPARED_LAYOUT
+          typedef struct {
+              int roles_verified;
+              int64_t source_ack, target_applied, source_head;
+          } R2CIPreparedForegroundCutWitness;
+          static _Thread_local R2CIPreparedForegroundCutWitness *r2_ci_foreground_cut_witness;
+          #endif
+          """ + anchor)
+          replace(path, """    if(r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&p) || p.cursor.after!=p.head ||
+                  !r2_ci_prepared_cut_same_cursor(&p.cursor,&p.target_cursor)) return -1;""",
+          """    if(r2_ci_prepared_cut_roles_snapshot_tx(source,target,m,&p)) return -1;
+          #ifdef R2_TEST_PREPARED_LAYOUT
+              if(r2_ci_foreground_cut_witness)
+                  *r2_ci_foreground_cut_witness=(R2CIPreparedForegroundCutWitness){
+                      .roles_verified=1,.source_ack=p.cursor.after,
+                      .target_applied=p.target_cursor.after,.source_head=p.head};
+          #endif
+              if(p.cursor.after!=p.head || !r2_ci_prepared_cut_same_cursor(&p.cursor,&p.target_cursor)) return -1;""")
+
+          path = "r2_ci_prepared_turn_context.h"
+          anchor = "static inline int r2_ci_prepared_turn_context("
+          replace(path, anchor, """#ifdef R2_TEST_PREPARED_LAYOUT
+          #include <stdio.h>
+          #endif
+          static inline int r2_ci_g08_trace_foreground_cut(R2CIPreparedConnections *p,
+              R2CIPreparedTurnContextBinding *b,const char *phase)
+          {
+          #ifdef R2_TEST_PREPARED_LAYOUT
+              R2CIPreparedForegroundCutWitness witness={0};
+              R2CIPreparedForegroundCutWitness *previous=r2_ci_foreground_cut_witness;
+              r2_ci_foreground_cut_witness=&witness;
+          #else
+              (void)phase;
+          #endif
+              int rc=r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
+                  r2_ci_prepared_turn_cut_read,b);
+          #ifdef R2_TEST_PREPARED_LAYOUT
+              r2_ci_foreground_cut_witness=previous;
+              fprintf(stderr,"[G08 Cut] phase=%s rc=%d roles=%d ack=%lld applied=%lld head=%lld selected=%lld\\n",
+                      phase,rc,witness.roles_verified,(long long)witness.source_ack,
+                      (long long)witness.target_applied,(long long)witness.source_head,(long long)b->cut.after);
+          #endif
+              return rc;
+          }
+          """ + anchor)
+          replace(path, """    if(r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
+                  r2_ci_prepared_turn_cut_read,&before)) return -1;""",
+          """    if(r2_ci_g08_trace_foreground_cut(p,&before,"before-native-read")) return -1;""")
+          replace(path, """    if(n<0 || !r2_ci_prepared_aux_connections(p) ||
+                  r2_ci_prepared_read_current_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,
+                      r2_ci_prepared_turn_cut_read,&after)) return -1;""",
+          """#ifdef R2_TEST_PREPARED_LAYOUT
+              fprintf(stderr,"[G08 Cut] phase=native-read rc=%d\\n",n);
+          #endif
+              if(n<0 || !r2_ci_prepared_aux_connections(p) ||
+                  r2_ci_g08_trace_foreground_cut(p,&after,"after-native-read")) return -1;""")
+
+          path = "r2_ci_prepared_consolidation.h"
+          replace(path, '#include "r2_ci_prepared_evidence.h"', """#include "r2_ci_prepared_evidence.h"
+          #ifdef R2_TEST_PREPARED_LAYOUT
+          #include <stdio.h>
+          #endif""")
+          anchor = "    if(written==R2_CI_PREPARED_SOURCE_COMMITTED_RELEASE_FAILED || written==R2_CI_PREPARED_SOURCE_CLEANUP_FAILED)"
+          replace(path, anchor, """#ifdef R2_TEST_PREPARED_LAYOUT
+              if(group.first>0)
+                  fprintf(stderr,"[G08 Source] job=%lld owner=%d native=%lld episode=%lld first=%lld last=%lld write=%d\\n",
+                      (long long)job->id,(int)job->input.key.owner,(long long)job->input.key.id,
+                      (long long)publication.episode,(long long)group.first,(long long)group.last,(int)written);
+          #endif
+          """ + anchor)
+          anchor = "    result=ack==R2_CI_PREPARED_ACK_COMMITTED?R2_CI_PREPARED_CONSOLIDATE_ACKED:R2_CI_PREPARED_CONSOLIDATE_RECOVERY_REQUIRED;"
+          replace(path, anchor, """#ifdef R2_TEST_PREPARED_LAYOUT
+              if(group.first>0)
+                  fprintf(stderr,"[G08 Queue ACK] job=%lld last=%lld status=%d\\n",
+                      (long long)job->id,(long long)group.last,(int)ack);
+          #endif
+          """ + anchor)
+
+          path = "r2_ci_prepared_recurrent.h"
+          replace(path, '#include "r2_ci_prepared_workspace_delivery.h"', """#include "r2_ci_prepared_workspace_delivery.h"
+          #ifdef R2_TEST_PREPARED_LAYOUT
+          #include <stdio.h>
+          #endif""")
+          anchor = "    out->projection=r2_ci_prepared_recover_one_proof(p->episodic,p->knowledge,&p->manifest,&p->cut_proof,&group);"
+          replace(path, anchor, anchor + """
+          #ifdef R2_TEST_PREPARED_LAYOUT
+              if(group.first>0)
+                  fprintf(stderr,"[G08 Projection] first=%lld last=%lld status=%d\\n",
+                      (long long)group.first,(long long)group.last,(int)out->projection);
+          #endif""")
+          PY
+          git diff --check
+          git diff > "$RUNNER_TEMP/cut-replay/instrumentation.diff"
+          export PYTHONPATH="$PWD/tests"
+          cd "$RUNNER_TEMP/cut-replay"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/51873651757/artifacts" |
+            jq -se 'any(.[].artifacts[]; .id == 17884157383 and .name == "matched-full-review-san" and .digest == "sha256:5f5c5f83ed9c03a71eb74b7926763199192b9e4be9d53f08f5ca71702174f769")' > donor-run-check.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17884157383/zip" > original.zip
+          cat > replay.py <<'PY'
+          import hashlib
+          import io
+          import json
+          import os
+          import shutil
+          import sqlite3
+          import subprocess
+          import tarfile
+          import time
+          import zipfile
+          from contextlib import closing
+          from pathlib import Path
+          from types import SimpleNamespace
+
+          import r2_offline_conversation_integration as fixture
+          from r2_cognitive_compatibility import await_condition, native_snapshot
+          from r2_cognitive_host_review import review_choice, verified_choices
+          from r2_cognitive_layout_fixture import activate_environment, projection_receipt
+          from r2_cognitive_mixed_adoption_matrix import model_controls
+          from r2_cognitive_mixed_extended import (
+              APPLIED, OBSOLETE, CROWDED_FEEDBACK_QUERY, DISPUTED_QUERY, extended_status,
+              feedback_choice_from_native, feedback_delivery, semantic_path,
+              verify_feedback_model_input, verify_foreground_recall,
+          )
+          from r2_cognitive_mixed_workload import stop_trial
+          from r2_cognitive_model_observation import ModelObservation
+
+          root = Path.cwd()
+          trial = root / "continuation"
+          trial.mkdir()
+          layout = "four-file"
+
+          def write_json(name, value):
+              (trial / name).write_text(json.dumps(value, sort_keys=True, indent=2) + "\n")
+
+          raw = (root / "original.zip").read_bytes()
+          assert len(raw) == 9266624
+          assert hashlib.sha256(raw).hexdigest() == "5f5c5f83ed9c03a71eb74b7926763199192b9e4be9d53f08f5ca71702174f769"
+          with zipfile.ZipFile(io.BytesIO(raw)) as donor:
+              assert donor.testzip() is None and donor.namelist() == ["matched.tar.xz"]
+              inner = donor.read("matched.tar.xz")
+          assert hashlib.sha256(inner).hexdigest() == "6f5de260c1e0f0e782e1df116fb5bbbf0195d7b2e8b139105f95d989344bfb87"
+          origin = root / "original"
+          with tarfile.open(fileobj=io.BytesIO(inner), mode="r:xz") as donor:
+              donor.extractall(origin, filter="data")
+          assert (origin / "revision").read_text().strip() == "a72492f133f99255b5b9df787f64893957a266eb"
+          assert (origin / "exit-status").read_text().strip() == "1"
+          run = origin / "matched" / "run"
+          native_base = json.loads((run / "common-6" / "common.json").read_text())["bootstrap"]["native_base"]
+          archived = run / "full-review" / layout / "workspace"
+
+          def query(workspace, role, sql):
+              path = semantic_path(workspace, role, layout)
+              with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=.5)) as db:
+                  return db.execute(sql).fetchall()
+
+          initial, generation = native_snapshot(archived)
+          cut = projection_receipt(archived, verify_current_rows=True)
+          assert len(initial) == 4230
+          assert cut["acknowledged"] == cut["applied"] == cut["head"] == 9334
+          assert extended_status(archived, layout, allow_unstarted=True) == (0, 0, 0)
+          for table, count in (("ci_extended_assessment", 53), ("ci_extended_synthesis", 27)):
+              assert query(archived, "workspace", f"SELECT count(*) FROM {table}") == [(count,)]
+          assert query(archived, "workspace", "SELECT position, seal IS NOT NULL FROM ci_extended_manifest_v1") == [(80, 1)]
+          assert query(archived, "workspace", "SELECT position, verified FROM ci_extended_verify_v1") == [(63, 0)]
+          ((candidate,),) = query(archived, "knowledge", "SELECT DISTINCT candidate FROM ci_formation_result WHERE candidate IS NOT NULL")
+          write_json("start.json", {"artifact": 17884157383, "native_rows": len(initial), "projection": cut,
+                                   "assessment": 53, "synthesis": 27, "sealed_frames": 80, "verified_frames": 63,
+                                   "candidate": candidate, "scope": "detached original-host diagnostic with natural scheduling"})
+          assert len(CROWDED_FEEDBACK_QUERY) == 152
+
+          os.environ["R2_TEST_COGNITIVE"] = "1"
+          binary = fixture.compile_core(trial, accelerate_reflection=False, prepared_layout=True,
+                                        accelerate_cognitive_model=True)
+          workspace = trial / "workspace"
+          shutil.copytree(archived, workspace, dirs_exist_ok=True)
+          log = trial / "continued.log"
+          write_json("build.json", {"sha256": hashlib.file_digest(binary.open("rb"), "sha256").hexdigest(),
+                                   "sanitizer": os.environ["R2_TEST_SANITIZERS"] == "1"})
+          observer = ModelObservation(fixture.CONVERSATION_OPENING)
+          observer.set_phase("restart_process")
+          write_json("model-clock.json", {"started_monotonic_ns": observer.started_ns})
+          server, thread = fixture.serve()
+          try:
+              env = fixture.runtime_environment(workspace, f"http://127.0.0.1:{server.server_port}", 8192)
+              activate_environment(env, layout)
+              env["R2_COGNITIVE_SCHEDULER_TRACE"] = "1"
+              with model_controls(SimpleNamespace(feedback_revision=True)):
+                  with fixture.LocalOllama.lock:
+                      fixture.LocalOllama.request_observer = observer
+                      fixture.LocalOllama.compatibility_reasoning = lambda payload: review_choice(payload, candidate, native_base)
+                  with log.open("w") as output:
+                      child = subprocess.Popen([str(binary)], cwd=workspace, env=env, stdin=subprocess.PIPE,
+                                               stdout=output, stderr=subprocess.STDOUT, text=True)
+                      try:
+                          await_condition(child, log, lambda: "R2-3PO ONLINE" in log.read_text(errors="replace"))
+                          await_condition(child, log, lambda: extended_status(workspace, layout, allow_unstarted=True)
+                                          == (2, 1, 53), timeout=900, poll_interval=.5)
+                          with observer.lock:
+                              adoption = [record for record, _, _, answer in
+                                          verified_choices(list(observer.records), candidate, native_base, defer=False)
+                                          if "knowledge" in answer]
+                          assert len(adoption) == 1
+                          assert native_snapshot(workspace) == (initial, generation)
+                          with fixture.LocalOllama.lock:
+                              start = len(fixture.LocalOllama.requests)
+                              fixture.LocalOllama.compatibility_reasoning = lambda payload: feedback_choice_from_native(
+                                  payload, workspace, generation, candidate, CROWDED_FEEDBACK_QUERY, fixture.REPLY)
+                          write_json("feedback-start.json", {"log_line": len(log.read_text(errors="replace").splitlines()),
+                                                             "monotonic_ns": time.monotonic_ns(), "query": CROWDED_FEEDBACK_QUERY})
+                          recall = verify_foreground_recall(child, log, workspace, APPLIED, True,
+                                                            query=CROWDED_FEEDBACK_QUERY, layout=layout)
+                          assert recall is not None and recall["candidate"] == candidate
+                          write_json("recall.json", recall)
+                          feedback = None
+                          def delivered():
+                              global feedback
+                              feedback = feedback_delivery(workspace, generation, candidate, recall["event"],
+                                                           CROWDED_FEEDBACK_QUERY, layout=layout)
+                              return feedback is not None
+                          await_condition(child, log, delivered, timeout=900, poll_interval=.5)
+                          assert feedback is not None
+                          with fixture.LocalOllama.lock:
+                              fixture.LocalOllama.compatibility_reasoning = None
+                              feedback_requests = fixture.LocalOllama.requests[start:]
+                          verify_feedback_model_input(feedback_requests, feedback, candidate,
+                                                      CROWDED_FEEDBACK_QUERY, initial[feedback["anchor"]][-2])
+                          write_json("feedback.json", feedback)
+                          disputed = verify_foreground_recall(child, log, workspace, OBSOLETE, query=DISPUTED_QUERY,
+                                                               disputed_receipt=recall, layout=layout)
+                          assert disputed is not None
+                          write_json("disputed.json", disputed)
+                      finally:
+                          if child.poll() is None:
+                              stop_trial(child)
+                          if child.stdin is not None:
+                              child.stdin.close()
+                          write_json("host-exit.json", {"returncode": child.returncode})
+                          assert child.returncode == 0, child.returncode
+          finally:
+              with fixture.LocalOllama.lock:
+                  fixture.LocalOllama.request_observer = None
+                  fixture.LocalOllama.compatibility_reasoning = None
+              observer.retain(trial / "model-transcript.json")
+              server.shutdown()
+              server.server_close()
+              thread.join(5)
+              assert not thread.is_alive()
+          PY
+          set +e
+          python3 -B replay.py > replay.stdout 2> replay.stderr
+          result=$?
+          set -e
+          printf '%s\n' "$result" > replay.exit
+          tail -n 30 replay.stderr
+          exit "$result"
+      - name: Package diagnostics and copied native state
+        if: always()
+        run: |
+          if [[ -d "$RUNNER_TEMP/cut-replay" ]]; then
+            tar --exclude=original --exclude=original.zip -czf "$RUNNER_TEMP/cut-replay.tgz" -C "$RUNNER_TEMP/cut-replay" .
+            sha256sum "$RUNNER_TEMP/cut-replay.tgz"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-live-feedback-cut-replay
+          path: ${{ runner.temp }}/cut-replay.tgz
+          if-no-files-found: error
