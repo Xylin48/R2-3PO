@@ -1,0 +1,129 @@
+name: Compare effective authenticated attention-root requests
+on:
+  push:
+    branches: [phase-g/experiment-g08-attention-root-readback-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-attention-request-differences.yml]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 98be908bb2e270e5f7c2b48977942103a464c9bf
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Compare exact request fields and formation intervals from retained bytes
+        run: |
+          python3 -B - <<'PY'
+          import collections
+          import hashlib
+          import io
+          import json
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          root=Path("evidence/g08-attention-root-integrated-2026-12-30")
+          baseline=json.loads((root/"independent-readback.json").read_text())
+
+          def changed_fields(a,b,depth=3):
+              if a==b:
+                  return []
+              if depth and isinstance(a,dict) and isinstance(b,dict):
+                  return [key+("."+field if field else "") for key in sorted(a.keys()|b.keys())
+                          for field in (changed_fields(a[key],b[key],depth-1) if key in a and key in b else [""])]
+              return [""]
+
+          def transcript(tar,arm):
+              entry=f"deferred-early/{arm}/four-file/model-transcript.json"
+              raw=tar.extractfile(entry).read()
+              return raw,json.loads(raw)["records"]
+
+          def by_phase(records,value):
+              return [row for row in records if row["stage"]==value]
+
+          def reasoning(records):
+              out={}
+              for row in records:
+                  if (row["phase"],row["stage"])!=("restart_process","concept_reasoning"):
+                      continue
+                  try:
+                      payload=json.loads(row["request"]["messages"][-1]["content"])
+                  except (KeyError,TypeError,ValueError):
+                      continue
+                  review=payload.get("extended_semantic_review",{})
+                  event=review.get("next_native_event")
+                  if review.get("review_pass")==1 and event in range(36,44):
+                      assert event not in out and row["response"] is not None
+                      out[event]=(row,payload)
+              assert list(out)==list(range(36,44))
+              return out
+
+          out={}
+          for name,result in baseline.items():
+              prov=result["provenance"]
+              path=root/f'{prov["artifact"]}.zip'
+              assert hashlib.sha256(path.read_bytes()).hexdigest()==prov["zip_sha256"]
+              with zipfile.ZipFile(path) as archive:
+                  compressed=archive.read("early-evidence.tar.xz")
+              assert hashlib.sha256(compressed).hexdigest()==prov["tar_sha256"]
+              with tarfile.open(fileobj=io.BytesIO(compressed),mode="r:xz") as tar:
+                  raw_a,a=transcript(tar,"control")
+                  raw_b,b=transcript(tar,"candidate")
+              assert hashlib.sha256(raw_a).hexdigest()==result["arms"]["control"]["transcript"]["sha256"]
+              assert hashlib.sha256(raw_b).hexdigest()==result["arms"]["candidate"]["transcript"]["sha256"]
+              af,bf=by_phase(a,"foreground_answer"),by_phase(b,"foreground_answer")
+              assert len(af)==len(bf)==34
+              foreground=collections.Counter()
+              settings=collections.Counter()
+              role_diffs=collections.Counter()
+              for left,right in zip(af,bf,strict=True):
+                  l,r=left["request"],right["request"]
+                  assert left["phase"]==right["phase"]
+                  options={key for key in l["options"].keys()|r["options"].keys()
+                           if l["options"].get(key)!=r["options"].get(key)}
+                  settings.update(options)
+                  foreground["same_non_message_envelope"]+=all(l.get(k)==r.get(k) for k in l.keys()|r.keys() if k!="messages")
+                  foreground["same_response"]+=left["response"]==right["response"]
+                  foreground["same_current_user_message"]+=l["messages"][-1]==r["messages"][-1]
+                  foreground["same_role_sequence"]+=[m["role"] for m in l["messages"]]==[m["role"] for m in r["messages"]]
+                  for role in ("system","user","assistant"):
+                      if [m for m in l["messages"] if m["role"]==role]!=[m for m in r["messages"] if m["role"]==role]:
+                          role_diffs[role]+=1
+              ar,br=reasoning(a),reasoning(b)
+              differences={}
+              windows=[]
+              for event in ar:
+                  left,l=ar[event]
+                  right,r=br[event]
+                  if left["request"]!=right["request"] or left["response"]!=right["response"]:
+                      differences[event]={"reasoning_payload_fields":changed_fields(l,r),
+                          "request_envelope_fields":changed_fields({k:v for k,v in left["request"].items() if k!="messages"},
+                              {k:v for k,v in right["request"].items() if k!="messages"}),
+                          "same_system_messages":[m for m in left["request"]["messages"] if m["role"]=="system"]==
+                              [m for m in right["request"]["messages"] if m["role"]=="system"],
+                          "same_response":left["response"]==right["response"]}
+                  if event==43:
+                      continue
+                  elapsed=[]
+                  formation=[]
+                  for all_rows,rr in ((a,ar),(b,br)):
+                      begin=rr[event][0]["request_elapsed_ns"]
+                      end=rr[event+1][0]["request_elapsed_ns"]
+                      elapsed.append((end-begin)/1e9)
+                      formation.append(sum(row["stage"]=="formation" and begin<=row["request_elapsed_ns"]<end for row in all_rows))
+                  windows.append({"from_event":event,"control_s":elapsed[0],"candidate_s":elapsed[1],"formations":formation})
+              assert [sum(w["formations"][i] for w in windows) for i in range(2)]==[result["arms"][arm]["formation"] for arm in ("control","candidate")]
+              data={"foreground":dict(foreground),"foreground_settings_difference":dict(settings),
+                    "message_role_differences":dict(role_diffs),"restart_differences":differences,"windows":windows}
+              out[name]=data
+              print(name,json.dumps(data,sort_keys=True),flush=True)
+          Path("request-differences.json").write_text(json.dumps(out,sort_keys=True,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: attention-root-effective-request-differences
+          path: request-differences.json
