@@ -170,22 +170,18 @@ static inline int r2_ci_prepared_image_event(sqlite3_stmt *st,R2CIPreparedRow *o
 }
 static inline void r2_ci_prepared_mirror_gate(sqlite3_context *ctx,int n,sqlite3_value **argv)
 {(void)n;(void)argv;sqlite3_result_int(ctx,1);}
-/* Authenticate and walk one group. Apply mode requires an owned target
- * writer; verify mode only reads final images (including repeated keys).
- * checked_width requires an independent retained-span audit of this
- * exact pinned source version.
- * On any apply failure the caller MUST roll back the entire transaction.
- * All statements are finalized and the connection-local gate is removed. */
-static inline int r2_ci_prepared_group_images_span_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,
-    const R2CIPreparedGroup *expected,int apply,int *direct_only,int checked_width)
+/* Internal replay for a group authenticated under this still-owned source
+ * write transaction. Apply failure requires rollback of the entire target
+ * transaction, including a rollback-only preview. */
+static inline int r2_ci_prepared_walk_authenticated_group_tx(sqlite3 *source,sqlite3 *target,
+    const R2CIPreparedManifest *m,R2CIPreparedGroup group,int apply,int *direct_only)
 {
     if(direct_only) *direct_only=0;
-    if(!source || !target || source==target || !expected || expected->first<=0 ||
-        sqlite3_get_autocommit(source) || sqlite3_get_autocommit(target) || sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
+    if(!source || !target || source==target || group.first<=0 || group.last<group.first ||
+        sqlite3_get_autocommit(target) || sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
         (apply && sqlite3_txn_state(target,"main")!=SQLITE_TXN_WRITE)) return -1;
-    R2CIPreparedGroup group={0};R2CIPreparedCursor target_identity={0};
-    if(r2_ci_prepared_group_next_span_tx(source,m,expected->first-1,checked_width,&group)!=1 || group.last!=expected->last ||
-        memcmp(group.digest,expected->digest,32) || r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&target_identity)) return -1;
+    R2CIPreparedCursor target_identity={0};
+    if(r2_ci_prepared_role_identity_tx(target,m,R2_CI_PREPARED_KNOWLEDGE,&target_identity)) return -1;
     if(apply && sqlite3_create_function_v2(target,"r2_ci_apply_projection_v1",0,SQLITE_UTF8,NULL,r2_ci_prepared_mirror_gate,NULL,NULL,NULL)!=SQLITE_OK) return -1;
     /* Each typed mutation verifies one direct change. Count actual
        statements, not capture events: a typed REPLACE consumes its
@@ -226,6 +222,24 @@ static inline int r2_ci_prepared_group_images_span_tx(sqlite3 *source,sqlite3 *t
     sqlite3_int64 after=sqlite3_total_changes64(target);
     if(ok && apply && direct_only && changes>=0 && after>=changes && after-changes==writes) *direct_only=1;
     return ok?0:-1;
+}
+/* Authenticate and walk one group. Apply mode requires an owned target
+ * writer; verify mode only reads final images (including repeated keys).
+ * checked_width requires an independent retained-span audit of this
+ * exact pinned source version.
+ * On any apply failure the caller MUST roll back the entire transaction.
+ * All statements are finalized and the connection-local gate is removed. */
+static inline int r2_ci_prepared_group_images_span_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,
+    const R2CIPreparedGroup *expected,int apply,int *direct_only,int checked_width)
+{
+    if(direct_only) *direct_only=0;
+    if(!source || !target || source==target || !expected || expected->first<=0 ||
+        sqlite3_get_autocommit(source) || sqlite3_get_autocommit(target) || sqlite3_txn_state(source,"main")!=SQLITE_TXN_WRITE ||
+        (apply && sqlite3_txn_state(target,"main")!=SQLITE_TXN_WRITE)) return -1;
+    R2CIPreparedGroup group={0};
+    if(r2_ci_prepared_group_next_span_tx(source,m,expected->first-1,checked_width,&group)!=1 || group.last!=expected->last ||
+        memcmp(group.digest,expected->digest,32)) return -1;
+    return r2_ci_prepared_walk_authenticated_group_tx(source,target,m,group,apply,direct_only);
 }
 static inline int r2_ci_prepared_group_images_observed_tx(sqlite3 *source,sqlite3 *target,const R2CIPreparedManifest *m,
     const R2CIPreparedGroup *expected,int apply,int *direct_only)
