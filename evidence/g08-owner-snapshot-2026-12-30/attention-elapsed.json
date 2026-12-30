@@ -1,0 +1,66 @@
+[
+  {
+    "mode": "ordinary",
+    "arm": 0,
+    "variant": "original",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=1403479130\n",
+    "stderr": ""
+  },
+  {
+    "mode": "ordinary",
+    "arm": 1,
+    "variant": "attention-source",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=1332970698\n",
+    "stderr": ""
+  },
+  {
+    "mode": "ordinary",
+    "arm": 2,
+    "variant": "attention-source",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=1574834352\n",
+    "stderr": ""
+  },
+  {
+    "mode": "ordinary",
+    "arm": 3,
+    "variant": "original",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=1623214513\n",
+    "stderr": ""
+  },
+  {
+    "mode": "sanitized",
+    "arm": 0,
+    "variant": "original",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=4372844662\n",
+    "stderr": ""
+  },
+  {
+    "mode": "sanitized",
+    "arm": 1,
+    "variant": "attention-source",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=3310049454\n",
+    "stderr": ""
+  },
+  {
+    "mode": "sanitized",
+    "arm": 2,
+    "variant": "attention-source",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=2999709921\n",
+    "stderr": ""
+  },
+  {
+    "mode": "sanitized",
+    "arm": 3,
+    "variant": "original",
+    "returncode": 0,
+    "stdout": "version=26 sources=34 extended=2 root=26 roles=12 native=44 seed=2dfc6d14c4af77e4aabe14826042fe154e13ce91d91cb95c20603666bb89d677\nchecks=241 elapsed_ns=5120381671\n",
+    "stderr": ""
+  }
+]
