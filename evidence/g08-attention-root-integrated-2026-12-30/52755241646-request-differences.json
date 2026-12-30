@@ -1,0 +1,363 @@
+{
+  "attention-root-early-ordinary-candidate-first": {
+    "foreground": {
+      "same_current_user_message": 34,
+      "same_non_message_envelope": 34,
+      "same_response": 34,
+      "same_role_sequence": 34
+    },
+    "foreground_settings_difference": {},
+    "message_role_differences": {
+      "system": 34
+    },
+    "restart_differences": {},
+    "windows": [
+      {
+        "candidate_s": 16.494732447,
+        "control_s": 29.149256878,
+        "formations": [
+          6,
+          3
+        ],
+        "from_event": 36
+      },
+      {
+        "candidate_s": 24.861925849,
+        "control_s": 8.294783249,
+        "formations": [
+          1,
+          5
+        ],
+        "from_event": 37
+      },
+      {
+        "candidate_s": 4.151109994,
+        "control_s": 4.189294467,
+        "formations": [
+          0,
+          0
+        ],
+        "from_event": 38
+      },
+      {
+        "candidate_s": 4.146837936,
+        "control_s": 4.235492174,
+        "formations": [
+          0,
+          0
+        ],
+        "from_event": 39
+      },
+      {
+        "candidate_s": 8.214597762,
+        "control_s": 12.59461289,
+        "formations": [
+          2,
+          1
+        ],
+        "from_event": 40
+      },
+      {
+        "candidate_s": 8.279238004,
+        "control_s": 4.187265596,
+        "formations": [
+          0,
+          1
+        ],
+        "from_event": 41
+      },
+      {
+        "candidate_s": 4.224936337,
+        "control_s": 4.118428935,
+        "formations": [
+          0,
+          0
+        ],
+        "from_event": 42
+      }
+    ]
+  },
+  "attention-root-early-ordinary-control-first": {
+    "foreground": {
+      "same_current_user_message": 34,
+      "same_non_message_envelope": 34,
+      "same_response": 34,
+      "same_role_sequence": 34
+    },
+    "foreground_settings_difference": {},
+    "message_role_differences": {
+      "system": 34
+    },
+    "restart_differences": {
+      "40": {
+        "reasoning_payload_fields": [
+          "extended_inventory.admissible_life_log_roots",
+          "extended_inventory.native_dependencies_attempted",
+          "extended_inventory.native_dependencies_current",
+          "extended_inventory.native_sweep_scope",
+          "extended_inventory.native_sweep_validated"
+        ],
+        "request_envelope_fields": [],
+        "same_response": true,
+        "same_system_messages": true
+      },
+      "41": {
+        "reasoning_payload_fields": [
+          "extended_inventory.admissible_life_log_roots",
+          "extended_inventory.native_dependencies_attempted",
+          "extended_inventory.native_dependencies_current",
+          "extended_inventory.native_sweep_scope",
+          "extended_inventory.native_sweep_validated"
+        ],
+        "request_envelope_fields": [],
+        "same_response": true,
+        "same_system_messages": true
+      },
+      "42": {
+        "reasoning_payload_fields": [
+          "extended_inventory.admissible_life_log_roots",
+          "extended_inventory.native_dependencies_attempted",
+          "extended_inventory.native_dependencies_current",
+          "extended_inventory.native_sweep_scope",
+          "extended_inventory.native_sweep_validated"
+        ],
+        "request_envelope_fields": [],
+        "same_response": true,
+        "same_system_messages": true
+      },
+      "43": {
+        "reasoning_payload_fields": [
+          "extended_inventory.admissible_life_log_roots",
+          "extended_inventory.native_dependencies_attempted",
+          "extended_inventory.native_dependencies_current",
+          "extended_inventory.native_sweep_scope",
+          "extended_inventory.native_sweep_validated"
+        ],
+        "request_envelope_fields": [],
+        "same_response": true,
+        "same_system_messages": true
+      }
+    },
+    "windows": [
+      {
+        "candidate_s": 28.971421493,
+        "control_s": 12.245655327,
+        "formations": [
+          2,
+          6
+        ],
+        "from_event": 36
+      },
+      {
+        "candidate_s": 8.270962933,
+        "control_s": 28.424233442,
+        "formations": [
+          6,
+          1
+        ],
+        "from_event": 37
+      },
+      {
+        "candidate_s": 4.116628444,
+        "control_s": 16.390463378,
+        "formations": [
+          3,
+          0
+        ],
+        "from_event": 38
+      },
+      {
+        "candidate_s": 4.171401343,
+        "control_s": 16.216928817,
+        "formations": [
+          3,
+          0
+        ],
+        "from_event": 39
+      },
+      {
+        "candidate_s": 4.195827948,
+        "control_s": 32.597941051,
+        "formations": [
+          7,
+          0
+        ],
+        "from_event": 40
+      },
+      {
+        "candidate_s": 16.426770072,
+        "control_s": 16.398554202,
+        "formations": [
+          3,
+          3
+        ],
+        "from_event": 41
+      },
+      {
+        "candidate_s": 16.181233807,
+        "control_s": 4.118572565,
+        "formations": [
+          0,
+          3
+        ],
+        "from_event": 42
+      }
+    ]
+  },
+  "attention-root-early-sanitized-candidate-first": {
+    "foreground": {
+      "same_current_user_message": 34,
+      "same_non_message_envelope": 34,
+      "same_response": 34,
+      "same_role_sequence": 34
+    },
+    "foreground_settings_difference": {},
+    "message_role_differences": {
+      "system": 34
+    },
+    "restart_differences": {},
+    "windows": [
+      {
+        "candidate_s": 24.755785124,
+        "control_s": 50.58068537,
+        "formations": [
+          11,
+          5
+        ],
+        "from_event": 36
+      },
+      {
+        "candidate_s": 29.28789166,
+        "control_s": 8.263859751,
+        "formations": [
+          1,
+          6
+        ],
+        "from_event": 37
+      },
+      {
+        "candidate_s": 8.530317273,
+        "control_s": 28.883410416,
+        "formations": [
+          6,
+          1
+        ],
+        "from_event": 38
+      },
+      {
+        "candidate_s": 8.299678478,
+        "control_s": 8.429991967,
+        "formations": [
+          1,
+          1
+        ],
+        "from_event": 39
+      },
+      {
+        "candidate_s": 8.381760419,
+        "control_s": 12.362549362,
+        "formations": [
+          2,
+          1
+        ],
+        "from_event": 40
+      },
+      {
+        "candidate_s": 8.54332146,
+        "control_s": 8.443425232,
+        "formations": [
+          1,
+          1
+        ],
+        "from_event": 41
+      },
+      {
+        "candidate_s": 8.500899479,
+        "control_s": 8.529194551,
+        "formations": [
+          1,
+          1
+        ],
+        "from_event": 42
+      }
+    ]
+  },
+  "attention-root-early-sanitized-control-first": {
+    "foreground": {
+      "same_current_user_message": 34,
+      "same_non_message_envelope": 34,
+      "same_response": 34,
+      "same_role_sequence": 34
+    },
+    "foreground_settings_difference": {},
+    "message_role_differences": {
+      "system": 34
+    },
+    "restart_differences": {},
+    "windows": [
+      {
+        "candidate_s": 38.033353668,
+        "control_s": 46.311932028,
+        "formations": [
+          10,
+          8
+        ],
+        "from_event": 36
+      },
+      {
+        "candidate_s": 33.760571203,
+        "control_s": 38.68391318,
+        "formations": [
+          8,
+          7
+        ],
+        "from_event": 37
+      },
+      {
+        "candidate_s": 20.712351535,
+        "control_s": 25.003946423,
+        "formations": [
+          5,
+          4
+        ],
+        "from_event": 38
+      },
+      {
+        "candidate_s": 12.718744166,
+        "control_s": 9.246534599,
+        "formations": [
+          0,
+          2
+        ],
+        "from_event": 39
+      },
+      {
+        "candidate_s": 9.416164876,
+        "control_s": 9.259388747,
+        "formations": [
+          0,
+          1
+        ],
+        "from_event": 40
+      },
+      {
+        "candidate_s": 8.90414625,
+        "control_s": 9.564479049,
+        "formations": [
+          0,
+          0
+        ],
+        "from_event": 41
+      },
+      {
+        "candidate_s": 9.09727111,
+        "control_s": 9.171358658,
+        "formations": [
+          0,
+          0
+        ],
+        "from_event": 42
+      }
+    ]
+  }
+}

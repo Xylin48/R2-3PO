@@ -1,0 +1,48 @@
+{
+  "assessments": 24,
+  "binary_sha256": "9ba35bd50b378b6241c27dfeec0f5912a680325e09059428ba97b594be43ef73",
+  "events": [
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43
+  ],
+  "foreground": 34,
+  "inner_tar_sha256": "387a0d8c00f8c7463520f658e24a42cf377efd828ee9168a7c9c649351648a77",
+  "integrity_and_fk": 9,
+  "native": 4230,
+  "projection": {
+    "ack_digest": "b61ee9c2b97c456ce5256b3aefdd08d0e4937aa1267e1333ac3575730b54be7d",
+    "acknowledged": 3530,
+    "applied": 3530,
+    "applied_digest": "b61ee9c2b97c456ce5256b3aefdd08d0e4937aa1267e1333ac3575730b54be7d",
+    "current_rows_verified": true,
+    "head": 3530
+  },
+  "summary": {
+    "ack": {
+      "commit_ns": 175469806,
+      "cpu_ns": 47280188,
+      "enclosing_ns": 527901173,
+      "max_commit_ns": 4274568,
+      "median_ns": 650391,
+      "n": 241,
+      "sync_ns": 114674630,
+      "write_ns": 4962739
+    },
+    "publication": {
+      "commit_ns": 199103173,
+      "cpu_ns": 44281406,
+      "enclosing_ns": 1264117995,
+      "max_commit_ns": 3602414,
+      "median_ns": 787685,
+      "n": 241,
+      "sync_ns": 146051311,
+      "write_ns": 8555722
+    }
+  }
+}
