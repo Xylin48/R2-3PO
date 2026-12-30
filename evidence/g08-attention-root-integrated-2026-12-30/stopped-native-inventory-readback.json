@@ -1,0 +1,330 @@
+{
+  "archive_sha256": "b1da9f1f818fb32d4649d5290e727c6538436945dcdcba28fb3af004a1a88c73",
+  "artifact": 18243441980,
+  "workflow_run": 52756039237,
+  "job": 163284626718,
+  "workflow_commit": "b84d80dc69a05a05209e628bf45ab5896eb0e0aa",
+  "source_evidence": "98be908bb2e270e5f7c2b48977942103a464c9bf",
+  "stopped_states": {
+    "attention-root-early-ordinary-candidate-first": {
+      "candidate": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "E841AC60F5C31D944291E883566BD97AEF3CB66A5156AB36C4D8CDEECF453CAE",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "E841AC60F5C31D944291E883566BD97AEF3CB66A5156AB36C4D8CDEECF453CAE",
+            "catalog_epoch": 213,
+            "checked": 35,
+            "checked_epoch": 213,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 35,
+            "current_text": 35,
+            "membership": 212,
+            "pass": 1,
+            "phase": 2,
+            "total": 53,
+            "visited": 53
+          }
+        ],
+        "native_source_count": 53
+      },
+      "control": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "E841AC60F5C31D944291E883566BD97AEF3CB66A5156AB36C4D8CDEECF453CAE",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "E841AC60F5C31D944291E883566BD97AEF3CB66A5156AB36C4D8CDEECF453CAE",
+            "catalog_epoch": 213,
+            "checked": 30,
+            "checked_epoch": 213,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 30,
+            "current_text": 30,
+            "membership": 212,
+            "pass": 1,
+            "phase": 2,
+            "total": 53,
+            "visited": 53
+          }
+        ],
+        "native_source_count": 53
+      }
+    },
+    "attention-root-early-ordinary-control-first": {
+      "candidate": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "34F48FC0631A51693B2A03B6C350DA16C8CACFD38BB6E5A594C96119632236B0",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "34F48FC0631A51693B2A03B6C350DA16C8CACFD38BB6E5A594C96119632236B0",
+            "catalog_epoch": 213,
+            "checked": 53,
+            "checked_epoch": 213,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 53,
+            "current_text": 53,
+            "membership": 212,
+            "pass": 1,
+            "phase": 3,
+            "total": 53,
+            "visited": 53
+          }
+        ],
+        "native_source_count": 53
+      },
+      "control": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "34F48FC0631A51693B2A03B6C350DA16C8CACFD38BB6E5A594C96119632236B0",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "34F48FC0631A51693B2A03B6C350DA16C8CACFD38BB6E5A594C96119632236B0",
+            "catalog_epoch": 213,
+            "checked": 53,
+            "checked_epoch": 213,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 53,
+            "current_text": 53,
+            "membership": 212,
+            "pass": 1,
+            "phase": 3,
+            "total": 53,
+            "visited": 53
+          }
+        ],
+        "native_source_count": 53
+      }
+    },
+    "attention-root-early-sanitized-candidate-first": {
+      "candidate": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "B5C226A949BE7E933E261CB4F99F5F72CEBF9BD420245EA4DFED0236D6A62CED",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "B5C226A949BE7E933E261CB4F99F5F72CEBF9BD420245EA4DFED0236D6A62CED",
+            "catalog_epoch": 213,
+            "checked": 0,
+            "checked_epoch": 0,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 0,
+            "current_text": 0,
+            "membership": 212,
+            "pass": 1,
+            "phase": 1,
+            "total": 53,
+            "visited": 34
+          }
+        ],
+        "native_source_count": 34
+      },
+      "control": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "B5C226A949BE7E933E261CB4F99F5F72CEBF9BD420245EA4DFED0236D6A62CED",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "B5C226A949BE7E933E261CB4F99F5F72CEBF9BD420245EA4DFED0236D6A62CED",
+            "catalog_epoch": 213,
+            "checked": 0,
+            "checked_epoch": 0,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 0,
+            "current_text": 0,
+            "membership": 212,
+            "pass": 1,
+            "phase": 1,
+            "total": 53,
+            "visited": 45
+          }
+        ],
+        "native_source_count": 45
+      }
+    },
+    "attention-root-early-sanitized-control-first": {
+      "candidate": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "CDB0824067536CDE3614ABEF7A0193CB31AF1D2E573D6B5C3CE0E333E8C5C109",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "CDB0824067536CDE3614ABEF7A0193CB31AF1D2E573D6B5C3CE0E333E8C5C109",
+            "catalog_epoch": 213,
+            "checked": 0,
+            "checked_epoch": 0,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 0,
+            "current_text": 0,
+            "membership": 212,
+            "pass": 1,
+            "phase": 1,
+            "total": 53,
+            "visited": 29
+          }
+        ],
+        "native_source_count": 29
+      },
+      "control": {
+        "catalog": [
+          {
+            "candidate": 1,
+            "classification_through": 51,
+            "complete": 1,
+            "cue_through": 0,
+            "digest": "CDB0824067536CDE3614ABEF7A0193CB31AF1D2E573D6B5C3CE0E333E8C5C109",
+            "epoch": 213,
+            "roots": 53,
+            "sources": 53
+          }
+        ],
+        "membership": [
+          {
+            "candidate": 1,
+            "serial": 212
+          }
+        ],
+        "native_pass": [
+          {
+            "candidate": 1,
+            "catalog_digest": "CDB0824067536CDE3614ABEF7A0193CB31AF1D2E573D6B5C3CE0E333E8C5C109",
+            "catalog_epoch": 213,
+            "checked": 0,
+            "checked_epoch": 0,
+            "classification_through": 51,
+            "cue_through": 0,
+            "current": 0,
+            "current_text": 0,
+            "membership": 212,
+            "pass": 1,
+            "phase": 1,
+            "total": 53,
+            "visited": 33
+          }
+        ],
+        "native_source_count": 33
+      }
+    }
+  }
+}
