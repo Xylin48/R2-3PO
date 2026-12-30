@@ -1,0 +1,69 @@
+name: Retain authenticated attention-root experiment archives
+on:
+  push:
+    branches: [phase-g/evidence-g08-attention-root-integrated-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-retain-attention-root-evidence.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate and retain exact producer and reader archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          evidence=evidence/g08-attention-root-integrated-2026-12-30
+          test ! -e "$evidence"
+          mkdir -p "$evidence"
+          for run in 52752146160 52752612930 52754238156; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "$evidence/$run-artifacts.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > "$evidence/$run-jobs.json"
+          done
+          python3 - "$evidence" <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import zipfile
+          root=Path(sys.argv[1])
+          repo=os.environ["GITHUB_REPOSITORY"]
+          expected={52752146160:("612a6c731ac997712896788d3db6efcfd0ae3403",{
+              f"attention-root-early-{mode}-{order}" for mode in ("ordinary","sanitized")
+              for order in ("candidate-first","control-first")}),
+              52752612930:("7b6cdecdca36bc8c1a8516a6498a1c97bc01ca35",{
+                  "attention-root-early-independent-readback"}),
+              52754238156:("cdae582fb037974dbb76e3c99dffb1114c32eb4c",{
+                  "attention-root-early-independent-readback"})}
+          for run,(head,names) in expected.items():
+              artifacts=json.loads((root/f"{run}-artifacts.json").read_text())["artifacts"]
+              assert len(artifacts)==len(names) and {entry["name"] for entry in artifacts}==names
+              for entry in artifacts:
+                  assert not entry["expired"]
+                  assert (entry["workflow_run"]["id"],entry["workflow_run"]["head_sha"])==(run,head)
+                  target=root/f'{entry["id"]}.zip'
+                  with target.open("xb") as stream:
+                      subprocess.run(["gh","api",f'repos/{repo}/actions/artifacts/{entry["id"]}/zip'],
+                                     stdout=stream,check=True)
+                  with target.open("rb") as stream:
+                      digest=hashlib.file_digest(stream,"sha256").hexdigest()
+                  assert "sha256:"+digest==entry["digest"] and target.stat().st_size==entry["size_in_bytes"]
+                  with zipfile.ZipFile(target) as archive:
+                      assert archive.testzip() is None
+                      if run==52754238156:
+                          data=archive.read("independent-readback.json")
+                          assert set(json.loads(data))==expected[52752146160][1]
+                          (root/"independent-readback.json").write_bytes(data)
+                  print(entry["id"],target.stat().st_size,digest,flush=True)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$evidence"
+          git commit -m "Retain original attention-root comparison archives and independent readback"
+          git push origin "HEAD:refs/heads/phase-g/evidence-g08-attention-root-integrated-2026-12-30"
