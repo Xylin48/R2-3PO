@@ -1,0 +1,48 @@
+name: Retain exact deferred-control source for isolated snapshot cost diagnosis
+on:
+  push:
+    branches: [phase-g/experiment-g08-owner-snapshot-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-owner-snapshot-source.yml]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 46eae71a4760a7daeb4e247af809fb5140ec6532
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify and retain the exact original code, without running a workload
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 46eae71a4760a7daeb4e247af809fb5140ec6532
+          test "$(git hash-object r2_ci_prepared_scheduler.h)" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object tests/r2_cognitive_mixed_adoption_matrix.py)" = 80e167ec098922da961f49fb27212f8691390e6c
+          test "$(git hash-object tests/r2_cognitive_mixed_extended.py)" = 2c9716a00e1a4225752f2f3882031f19d403d41f
+          git rev-parse HEAD > "$RUNNER_TEMP/source.revision"
+          git ls-tree -r HEAD > "$RUNNER_TEMP/source.git-tree"
+          python3 - <<'PY'
+          import os, subprocess, tarfile, pathlib
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          paths = subprocess.check_output(["git","ls-files","-z"]).split(b"\x00")
+          with tarfile.open(root/"source.tar.xz","w:xz") as out:
+              for raw in paths:
+                  if not raw: continue
+                  name=os.fsdecode(raw)
+                  if "/" not in name or name.startswith(("tests/","tools/","holidays/")):
+                      p=pathlib.Path(name)
+                      if p.is_file() and not p.is_symlink() and p.stat().st_size < 20000000:
+                          out.add(p,arcname=name,recursive=False)
+          PY
+          sha256sum "$RUNNER_TEMP/source.tar.xz" > "$RUNNER_TEMP/source.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g08-original-owner-snapshot-source
+          path: |
+            ${{ runner.temp }}/source.revision
+            ${{ runner.temp }}/source.git-tree
+            ${{ runner.temp }}/source.tar.xz
+            ${{ runner.temp }}/source.sha256
