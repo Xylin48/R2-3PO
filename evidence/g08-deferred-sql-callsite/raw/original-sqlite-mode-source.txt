@@ -1,0 +1,71 @@
+46eae71a4760a7daeb4e247af809fb5140ec6532:r2.c:2038:    if (db_exec("PRAGMA journal_mode=WAL;") != 0 ||
+46eae71a4760a7daeb4e247af809fb5140ec6532:r2.c:2039:        db_exec("PRAGMA synchronous=NORMAL;") != 0 ||
+46eae71a4760a7daeb4e247af809fb5140ec6532:r2_ci_prepared_open.h:245:            sqlite3_exec(*db[i],"PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;PRAGMA synchronous=FULL;",NULL,NULL,NULL)!=SQLITE_OK ||
+46eae71a4760a7daeb4e247af809fb5140ec6532:r2_diary.c:657:    result = sqlite3_exec(r2_diary_db, "PRAGMA journal_mode=WAL;", NULL, NULL, NULL);
+46eae71a4760a7daeb4e247af809fb5140ec6532:r2_diary.c:664:    result = sqlite3_exec(r2_diary_db, "PRAGMA synchronous=FULL;", NULL, NULL, NULL);
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_ci_single_host_experiment.h:130:       sqlite3_exec(h->db,"PRAGMA foreign_keys=ON;PRAGMA recursive_triggers=ON;PRAGMA synchronous=FULL;",NULL,NULL,NULL)!=SQLITE_OK ||
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_feedback_oracle_test.py:117:        self.db.execute("PRAGMA journal_mode=WAL")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_group_receipt_boundary_test.py:45:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_history_checkpoint_test.py:26:            assert clone.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_history_checkpoint_test.py:35:            assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_layout_cost_test.py:19:        dst.execute("PRAGMA journal_mode=DELETE")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_layout_measurement_test.py:37:    db.execute('PRAGMA journal_mode=WAL')
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_layout_measurement_test.py:164:            self.assertEqual(db.execute(f"PRAGMA journal_mode={journal}").fetchone(), (journal.lower(),))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_layout_measurement_test.py:238:                            self.assertEqual(db.execute(f"PRAGMA journal_mode={target_mode}").fetchone(),
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_layout_workload.py:119:        if db.execute(f"PRAGMA journal_mode={journal}").fetchone() != (journal.lower(),):
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_layout_workload.py:126:            if db.execute("PRAGMA journal_mode").fetchone() != (journal.lower(),):
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_native_conversation_receipt_test.py:96:                self.assertEqual(db.execute(f"PRAGMA journal_mode={journal}").fetchone(), (journal.lower(),))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_native_installation_receipt_test.py:28:        assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_native_writer_test.py:38:                    self.assertEqual(blocker.execute(f"PRAGMA journal_mode={journal}").fetchone(),
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_open_history_cross_language.py:28:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_open_history_cross_language.py:36:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_pending_compatibility.c:78:            sql(roles[i],"PRAGMA synchronous=FULL;");
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_pending_compatibility.c:79:            assert(scalar(roles[i],"PRAGMA synchronous;")==2);
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_apply_runtime.py:21:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_aux_binding_runtime.py:24:        db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_classification_runtime.py:40:                for db in (*dbs,native): db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_cue_repair_runtime.py:33:            queue.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_cue_repair_runtime.py:34:            work.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_cue_runtime.py:33:            queue.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_cue_runtime.py:34:            work.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_cut_verification_test.py:25:                    self.assertEqual(db.execute(f"PRAGMA journal_mode={journal}").fetchone(), (journal.lower(),))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_delivery_runtime.py:21:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_evidence_runtime.py:23:        db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_extended_build_runtime.py:38:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_extended_lane_runtime.py:39:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_extended_lane_runtime.py:151:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_extended_transfer_runtime.py:41:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_formation_lane_runtime.py:30:            queue.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_formation_lane_runtime.py:31:            work.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_formation_runtime.py:30:            queue.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_formation_runtime.py:31:            work.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_knowledge_lane_runtime.py:48:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_maintenance_runtime.py:38:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_native_evidence_runtime.py:35:    db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_native_open_runtime.py:27:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_open_runtime.py:27:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_queue_ack_runtime.py:24:            queue.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_reasoning_runtime.py:40:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_scheduler_runtime.py:41:                assert db.execute(f"PRAGMA journal_mode={journal}").fetchone()[0].upper() == journal
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_set_checkpoint_runtime.py:327:                        assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_set_checkpoint_test.py:63:            assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_set_projection_test.py:111:            assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_source_runtime.py:45:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_prepared_write_runtime.py:21:                db.execute(f"PRAGMA journal_mode={journal}")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_projection_group_experiment_test.py:771:                    if db.execute(f'PRAGMA journal_mode={mode}').fetchone() != (mode,):
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_projection_group_experiment_test.py:817:                if db.execute('PRAGMA journal_mode=WAL').fetchone() != ('wal',):
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_projection_reader_test.py:17:                self.assertEqual(writer.execute("PRAGMA journal_mode=" + journal).fetchone()[0], journal.lower())
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_resource_observation_test.py:20:                db.execute("PRAGMA journal_mode=WAL")
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_resource_observation_test.py:119:                        self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_revision_compatibility.c:18:    if(initialize) sql(db,!strcmp(mode,"WAL")?"PRAGMA journal_mode=WAL;":"PRAGMA journal_mode=DELETE;");
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_revision_compatibility.c:20:    assert(sqlite3_prepare_v2(db,"PRAGMA journal_mode;",-1,&st,NULL)==SQLITE_OK);
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_split_assembly_test.py:19:        assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_split_assembly_test.py:59:                    self.assertEqual(db.execute(f"PRAGMA journal_mode={journal}").fetchone(), (journal.lower(),))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_split_assembly_test.py:148:            self.assertEqual(writer.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_split_restore_experiment.py:93:        if clone.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_split_restore_publication_test.py:73:            assert db.execute(f"PRAGMA journal_mode={journal}").fetchone() == (journal.lower(),)
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_table_image.py:127:            if db.execute(f"PRAGMA journal_mode={journal}").fetchone() != (journal.lower(),):
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_table_image.py:140:            if db.execute("PRAGMA journal_mode").fetchone() != (journal.lower(),):
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_table_image_test.py:104:                        self.assertEqual(dst.execute("PRAGMA journal_mode=DELETE").fetchone(), ("delete",))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_cognitive_workload_progress_test.py:154:                self.assertEqual(db.execute('PRAGMA journal_mode=WAL').fetchone(),('wal',))
+46eae71a4760a7daeb4e247af809fb5140ec6532:tests/r2_sqlite_contention_observer.c:151:    available=sqlite3_vfs_register(&observer,1)==SQLITE_OK;
