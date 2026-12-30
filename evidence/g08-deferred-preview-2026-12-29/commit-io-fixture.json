@@ -1,0 +1,38 @@
+{
+  "DELETE": {
+    "writes": 240,
+    "totals": {
+      "span": 23316992,
+      "cpu": 23635805,
+      "other": 6022999,
+      "sync": 4836808,
+      "write": 5523787,
+      "delete": 6933398,
+      "truncate": 0,
+      "sync_calls": 720,
+      "write_calls": 2817,
+      "delete_calls": 240,
+      "truncate_calls": 0
+    },
+    "terminal_cut": 480,
+    "last_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468"
+  },
+  "WAL": {
+    "writes": 240,
+    "totals": {
+      "span": 13827157,
+      "cpu": 14350507,
+      "other": 5630431,
+      "sync": 310978,
+      "write": 7869896,
+      "delete": 0,
+      "truncate": 15852,
+      "sync_calls": 245,
+      "write_calls": 3654,
+      "delete_calls": 0,
+      "truncate_calls": 2
+    },
+    "terminal_cut": 480,
+    "last_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468"
+  }
+}
