@@ -1,0 +1,277 @@
+name: Independently read the event-43 attention-root comparison
+on:
+  push:
+    branches: [phase-g/experiment-g08-attention-root-readback-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-early-attention-readback.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e5c9fce785c73324c8792eabc5946613392c5c52
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Fetch and independently verify all four original archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/attention-readback"
+          mkdir "$output"
+          for attempt in $(seq 1 48); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/52752146160/artifacts?per_page=100" > "$output/artifacts.json"
+            available=$(jq '[.artifacts[] | select(.name | startswith("attention-root-early-"))] | length' "$output/artifacts.json")
+            if test "$available" = 4; then break; fi
+            sleep 10
+          done
+          test "$available" = 4
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52752146160/jobs?per_page=100" > "$output/jobs.json"
+          for artifact in $(jq -r '.artifacts[] | select(.name | startswith("attention-root-early-")) | .id' "$output/artifacts.json"); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$output/$artifact.zip"
+          done
+          cat > "$output/readback.py" <<'PY'
+          import hashlib
+          import json
+          import os
+          import sqlite3
+          import subprocess
+          import tarfile
+          import zipfile
+          from contextlib import closing
+          from pathlib import Path, PurePosixPath
+
+          import r2_cognitive_mixed_adoption_matrix as original
+          from r2_cognitive_compatibility_common import projection_ro
+          from r2_cognitive_mixed_workload import validate_shutdown_log
+          from r2_cognitive_model_observation import canonical_bytes, read_model_transcript
+          from r2_cognitive_projection_group_delivery_experiment import read_group_tx
+          from r2_cognitive_split_index_experiment import load_manifest
+
+          RUN_ID = 52752146160
+          HEAD = "612a6c731ac997712896788d3db6efcfd0ae3403"
+          CONTROL = "46eae71a4760a7daeb4e247af809fb5140ec6532"
+          CANDIDATE = "e5c9fce785c73324c8792eabc5946613392c5c52"
+          WRAPPER = "09534c42ea521473faf6e666066b7ea1ab833bcb328686fef5f542352565e71f"
+          ROOT = Path(os.environ["RUNNER_TEMP"]) / "attention-readback"
+          ASSETS = {
+              ("ordinary", "control-first"): 163271513157,
+              ("ordinary", "candidate-first"): 163271513101,
+              ("sanitized", "control-first"): 163271512613,
+              ("sanitized", "candidate-first"): 163271513080,
+          }
+          HEADER_NAMES = ("r2_ci_extended_state.h", "r2_ci_extended_assessment.h")
+
+
+          def digest(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+          def git_blob(ref, name):
+              return subprocess.check_output(["git", "rev-parse", f"{ref}:{name}"], text=True).strip()
+
+
+          def payload_hash(payload):
+              return hashlib.sha256(canonical_bytes(payload)).hexdigest()
+
+
+          def read_projection(workspace):
+              cut = original.projection_receipt(workspace, verify_current_rows=True)
+              split = workspace / "cognitive-prepared"
+              binding = load_manifest(split).binding
+              pending = []
+              with closing(projection_ro(split / "episodic.db")) as source:
+                  source.execute("BEGIN")
+                  cursor = cut["acknowledged"]
+                  while cursor < cut["head"]:
+                      group = read_group_tx(source, binding, cursor)
+                      assert group is not None and group.first == cursor + 1
+                      pending.append({"first": group.first, "last": group.last, "digest": group.digest.hex(),
+                                      "events": [[event.entity, event.operation] for event in group.events],
+                                      "target_applied": group.last <= cut["applied"]})
+                      cursor = group.last
+                  assert cursor == cut["head"]
+              cut["unacknowledged_groups"] = pending
+              return cut
+
+
+          def read_arm(trial, producer, source, sealed_rows, generation, manifest):
+              workspace = trial / "workspace"
+              binary = trial / "r2-offline-conversation"
+              with binary.open("rb") as stream:
+                  assert stream.read(4) == b"\x7fELF"
+              binary_sha = digest(binary)
+              assert json.loads((trial / "binary-identity.json").read_text()) == {"before": binary_sha, "after": binary_sha}
+              assert binary_sha == producer["binary_sha256"] and source == producer["source"]
+              witness = workspace / "R2/.r2-cognitive-set-v1"
+              assert witness.read_bytes().startswith(b"R2CISET1") and digest(witness) == producer["witness_sha256"]
+
+              native, current_generation = original.native_snapshot(workspace)
+              assert current_generation == generation and len(native) == 4230
+              assert all(native.get(key) == row for key, row in sealed_rows.items())
+              native_sha = hashlib.sha256(repr(native).encode()).hexdigest()
+              assert native_sha == producer["native_sha256"] and producer["common_manifest"] == manifest
+
+              dbs = sorted(workspace.rglob("*.db"))
+              assert len(dbs) == 9
+              assert {str(db.relative_to(workspace)): digest(db) for db in dbs} == producer["database_sha256"]
+              for path in dbs:
+                  with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+                      assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                      assert not db.execute("PRAGMA foreign_key_check").fetchall()
+              with closing(sqlite3.connect(f"{(workspace / 'cognitive-workspace.db').as_uri()}?mode=ro", uri=True)) as db:
+                  assessments = db.execute(
+                      "SELECT thread,start_version,ordinal,ref,receipt,slot,version,hex(generation),"
+                      "native_id,observation,revision,hex(digest),kind,note,hex(prior),hex(chain) "
+                      "FROM ci_extended_assessment ORDER BY thread,start_version,ordinal"
+                  ).fetchall()
+              assert len(assessments) == 24 and [list(row) for row in assessments] == producer["assessments"]
+              cut = read_projection(workspace)
+              assert cut == producer["projection"]
+
+              transcript, receipt = read_model_transcript(trial, producer["transcript"])
+              clock = json.loads((trial / "scoped-clock.json").read_text())
+              foreground = [row for row in transcript if row["stage"] == "foreground_answer"]
+              assert len(foreground) == 34 and all(row["response"] is not None for row in foreground)
+              hits = []
+              for row in transcript:
+                  if (row["phase"], row["stage"]) != ("restart_process", "concept_reasoning"):
+                      continue
+                  content = json.loads(row["request"]["messages"][-1]["content"])
+                  review = content.get("extended_semantic_review", {})
+                  event = review.get("next_native_event")
+                  if review.get("review_pass") == 1 and event in range(36, 44):
+                      assert row["response"] is not None
+                      hits.append((event, row))
+              assert [event for event, _ in hits] == list(range(36, 44))
+              assert clock["event"] == 43 and clock["final_ordinal"] == hits[-1][1]["ordinal"]
+              times = [row["request_elapsed_ns"] for _, row in hits]
+              windows = [(end - start) / 1e9 for start, end in zip(times, times[1:])]
+              assert all(w > 0 for w in windows) and windows == producer["windows_s"]
+              formation = sum(row["stage"] == "formation" and times[0] <= row["request_elapsed_ns"] < times[-1]
+                              for row in transcript)
+              assert formation == producer["formation_in_window"]
+              for phase in (0, 1):
+                  log = (trial / f"phase-{phase}.log").read_text()
+                  validate_shutdown_log(log, True)
+                  assert "ERROR: AddressSanitizer" not in log and "LeakSanitizer:" not in log and "runtime error:" not in log
+
+              def pairs(records):
+                  return [[payload_hash(row[key]) for key in ("request", "response")] for row in records]
+
+              foreground_pairs = pairs(foreground)
+              restart_pairs = pairs(row for _, row in hits)
+              assert foreground_pairs == producer["foreground_requests"] and restart_pairs == producer["restart_reasoning"]
+              return {"source": source, "binary_sha256": binary_sha, "native_sha256": native_sha,
+                      "witness_sha256": digest(witness), "projection": cut, "integrity_and_fk": len(dbs),
+                      "foreground": foreground_pairs, "restart": restart_pairs, "assessments": assessments,
+                      "assessment_semantics_sha256": payload_hash([(row[:9], row[10:14]) for row in assessments]),
+                      "transcript": receipt, "windows_s": windows, "elapsed_s": sum(windows), "formation": formation}
+
+
+          def read_bundle(metadata, job, mode, order):
+              assert metadata["workflow_run"]["id"] == RUN_ID and metadata["workflow_run"]["head_sha"] == HEAD
+              bundle = ROOT / f'{metadata["id"]}.zip'
+              zip_sha = digest(bundle)
+              assert metadata["digest"] == "sha256:" + zip_sha and bundle.stat().st_size == metadata["size_in_bytes"]
+              base = ROOT / f"{mode}-{order}"
+              base.mkdir()
+              with zipfile.ZipFile(bundle) as outer:
+                  names = outer.namelist()
+                  assert outer.testzip() is None and len(names) == len(set(names))
+                  assert set(names) == {"early-evidence.tar.xz", "early-evidence.sha256",
+                                        "early-execution.log", "run-early-attention.py"}
+                  outer.extractall(base)
+              assert digest(base / "run-early-attention.py") == WRAPPER
+              compressed = base / "early-evidence.tar.xz"
+              tar_sha = digest(compressed)
+              assert (base / "early-evidence.sha256").read_text().split() == [tar_sha, compressed.name]
+              with tarfile.open(compressed, "r:xz") as archive:
+                  members = archive.getmembers()
+                  assert len({item.name for item in members}) == len(members)
+                  for item in members:
+                      path = PurePosixPath(item.name)
+                      assert path.parts[0] == "deferred-early" and ".." not in path.parts
+                      assert item.isdir() or item.isfile()
+                  archive.extractall(base, filter="data")
+              root = base / "deferred-early"
+              execution = json.loads((root / "execution.json").read_text())
+              pair = json.loads((root / "paired-report.json").read_text())
+              assert execution["harness_patch"].startswith("diff --git a/tests/r2_cognitive_mixed_extended.py ")
+              assert execution["sanitize"] == pair["sanitize"] == (mode == "sanitized")
+              first = order.removesuffix("-first")
+              arm_order = [first, "candidate" if first == "control" else "control"]
+              assert execution["order"] == pair["order"] == arm_order
+              assert execution["worker"] == pair["worker"] and execution["control"] == CONTROL and execution["candidate"] == CANDIDATE
+              for path, blob in execution["original_pins"].items():
+                  assert git_blob(CONTROL, path) == git_blob(CANDIDATE, path) == blob
+              for arm, ref in (("control", CONTROL), ("candidate", CANDIDATE)):
+                  pins = {name: git_blob(ref, name) for name in HEADER_NAMES}
+                  assert execution[arm + "_headers"] == pair["reports"][arm]["headers"] == pins
+                  for name, blob in pins.items():
+                      overlay = root / f"{arm}-overlay" / name
+                      assert subprocess.check_output(["git", "hash-object", overlay], text=True).strip() == blob
+
+              seed = root / "common-6"
+              common = json.loads((seed / "common.json").read_text())
+              assert common["boundary"] == 6
+              for name in ("sealed", "detached"):
+                  assert original.audit.verify_snapshot_manifest(seed / name) == common["manifest"]
+              assert original.sealed_source_digests(seed / "workspace") == common["source_sha256"]
+              sealed_rows, generation = original.native_snapshot(seed / "workspace")
+              assert len(sealed_rows) == common["original_native_events"] and generation.hex() == common["original_generation"]
+              manifest = common["manifest"]["manifest_sha256"]
+              arms = {arm: read_arm(root / arm / "four-file", pair["reports"][arm], ref, sealed_rows, generation, manifest)
+                      for arm, ref in (("control", CONTROL), ("candidate", CANDIDATE))}
+              a, b = arms["control"], arms["candidate"]
+              comparison = {"same_native": a["native_sha256"] == b["native_sha256"],
+                            "same_assessment_rows": a["assessments"] == b["assessments"],
+                            "same_assessment_semantics": a["assessment_semantics_sha256"] == b["assessment_semantics_sha256"],
+                            "same_restart_reasoning": a["restart"] == b["restart"],
+                            "matching_foreground_pairs": sum(x == y for x, y in zip(a["foreground"], b["foreground"], strict=True)),
+                            "current_both": all(arm["projection"]["current_rows_verified"] for arm in arms.values()),
+                            "elapsed_ratio": b["elapsed_s"] / a["elapsed_s"]}
+              assert comparison == pair["comparison"]
+              provenance = {"job": job, "artifact": metadata["id"], "zip_sha256": zip_sha, "tar_sha256": tar_sha,
+                            "mode": mode, "order": order, "worker": execution["worker"], "common_manifest": manifest}
+              summary = {**provenance, **comparison, "arms": {
+                  name: {key: value for key, value in arm.items() if key not in {"assessments", "foreground", "restart", "transcript"}}
+                  for name, arm in arms.items()}}
+              print(json.dumps(summary, sort_keys=True), flush=True)
+              return {"provenance": provenance, "comparison": comparison, "arms": arms}
+
+
+          def main():
+              records = json.loads((ROOT / "artifacts.json").read_text())["artifacts"]
+              jobs = json.loads((ROOT / "jobs.json").read_text())["jobs"]
+              assert {job["id"] for job in jobs} == set(ASSETS.values())
+              by_id = {job["id"]: job for job in jobs}
+              results = {}
+              for (mode, order), job in ASSETS.items():
+                  name = f"attention-root-early-{mode}-{order}"
+                  assert by_id[job]["name"] == f"compare ({mode}, {order})"
+                  matches = [record for record in records if record["name"] == name and not record["expired"]]
+                  assert len(matches) == 1
+                  results[name] = read_bundle(matches[0], job, mode, order)
+              (ROOT / "independent-readback.json").write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+
+
+          if __name__ == "__main__":
+              main()
+          PY
+          PYTHONPATH="$PWD/tests" python3 -B "$output/readback.py" | tee "$output/readback.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attention-root-early-independent-readback
+          path: |
+            ${{ runner.temp }}/attention-readback/artifacts.json
+            ${{ runner.temp }}/attention-readback/jobs.json
+            ${{ runner.temp }}/attention-readback/readback.py
+            ${{ runner.temp }}/attention-readback/readback.log
+            ${{ runner.temp }}/attention-readback/independent-readback.json
