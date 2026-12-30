@@ -249,7 +249,7 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
         int n=r2_ci_inventory_observed_tx(db,candidate,&v.inventory);
         ok=n>=0;
         if(ok && n==1) {
-            int native=r2_ci_inventory_native_observed_owned_tx(db,&v.inventory,&v.native_inventory,layout,expected,projected);
+            int native=r2_ci_inventory_native_observed_snapshot_tx(db,&v.inventory,&v.native_inventory,layout,expected,projected,1);
             ok=native>=0;
             const char tag[]="full-observed-inventory-v1";
             const R2CIInventoryState *i=&v.inventory;
