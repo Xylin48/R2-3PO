@@ -1,0 +1,98 @@
+name: Observe unchanged deferred owner storage sync calls
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-sql-callsite-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-deferred-storage-sync.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+      - name: Trace only real fsync and fdatasync in the copied original stopped workspace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-sync"
+          mkdir -p "$root/src" "$root/evidence"
+          git fetch --quiet --depth=1 origin 46eae71a4760a7daeb4e247af809fb5140ec6532
+          test "$(git rev-parse FETCH_HEAD)" = 46eae71a4760a7daeb4e247af809fb5140ec6532
+          git archive FETCH_HEAD '*.h' '*.c' holidays tests tools | tar -x -C "$root/src"
+          test "$(git hash-object "$root/src/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object "$root/src/tests/r2_offline_conversation_integration.py")" = 573b60017c189766d02812fe9a9e03e7901b44dd
+          test "$(git hash-object evidence/g08-deferred-sql-callsite/g08-fsync.c)" = 5f90d344c859e71ab88ca2f5a5bcc241b0d74a4e
+          test "$(git hash-object evidence/g08-deferred-sql-callsite/deferred-sync-replay.py)" = f4b3446f43211744f1f29fc2b845d8a97e7f68ba
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/f231a6ead93e1f98e009995ed3f89cd58651ff68" -H 'Accept: application/vnd.github.raw+json' > "$root/original.py"
+          test "$(git hash-object "$root/original.py")" = f231a6ead93e1f98e009995ed3f89cd58651ff68
+          diff_status=0
+          diff -u "$root/original.py" evidence/g08-deferred-sql-callsite/deferred-sync-replay.py > "$root/evidence/replay.diff" || diff_status=$?
+          test "$diff_status" = 1
+          test "$(grep -c '^+        env\["LD_PRELOAD"\] = os.environ\["G08_SYNC_PRELOAD"\]' "$root/evidence/replay.diff")" = 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18099864416/zip" > "$root/donor.zip"
+          printf '%s  %s\n' 3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a "$root/donor.zip" | sha256sum --strict -c
+          cc -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC evidence/g08-deferred-sql-callsite/g08-fsync.c -pthread -ldl -o "$root/sync.so"
+          asan="$(cc -print-file-name=libasan.so)"
+          test -f "$asan"
+          lscpu --json > "$root/evidence/worker.json"
+          findmnt -n -o SOURCE,FSTYPE,OPTIONS -T "$root" > "$root/evidence/mount.txt"
+          for arm in control observed; do
+            libs="$asan"
+            if [[ "$arm" == observed ]]; then libs="$libs:$root/sync.so"; fi
+            G08_EXPECT_SOURCE_ROOT="$root/src" G08_SYNC_PRELOAD="$libs" PYTHONPATH="$root/src/tests" python3 -B "evidence/g08-deferred-sql-callsite/deferred-sync-replay.py" "$root/donor.zip" "$root/$arm"
+            mkdir "$root/evidence/$arm"
+            cp "$root/$arm/"{result.json,continued.log,model-transcript.json} "$root/evidence/$arm/"
+          done
+          python3 -B - "$root/evidence" <<'PY'
+          import json,re,sys
+          from collections import defaultdict
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          control,observed=[json.loads((root/arm/"result.json").read_text()) for arm in ("control","observed")]
+          for key in ("native_rows","initial_projection","events","initial_counts","final_counts",
+                      "assessment_semantic_sha256","assessment_rows_sha256"):
+              assert control[key]==observed[key], key
+          assert observed["events"]==[65,66,67,68,69] and observed["initial_projection"]["head"]==9646
+          log=(root/"observed/continued.log").read_text()
+          assert "[G08 Fsync]" not in (root/"control/continued.log").read_text()
+          complete=re.search(r"^\[G08 Fsync Done\] count=(\d+) dropped=0$",log,re.M)
+          assert complete
+          raw=re.findall(r"^\[G08 Fsync\] begin=(\d+) end=(\d+) role=([a-z-]+) op=(fsync|fdatasync) rc=(-?\d+)$",log,re.M)
+          assert len(raw)==int(complete[1])
+          base=observed["observer_started_ns"]
+          first,last=(base+observed["request_elapsed_ns"][i] for i in (0,-1))
+          roles=defaultdict(lambda:[0,0,0])
+          for start,end,role,op,rc in raw:
+              start,end=int(start),int(end)
+              assert end>=start>0
+              if first<=start and end<=last:
+                  data=roles[(role,op)]
+                  data[0]+=1
+                  data[1]+=end-start
+                  data[2]+=int(rc)!=0
+          assert {r for r,o in roles}>={"episodic","knowledge"}
+          result={"source":"46eae71a4760a7daeb4e247af809fb5140ec6532","native_rows":observed["native_rows"],"events":observed["events"],
+                  "observed_span_ns":observed["offer_span_ns"],"control_span_ns":control["offer_span_ns"],
+                  "syncs_over_complete_observed_offers":[[*k,*value] for k,value in sorted(roles.items())]}
+          (root/"storage-sync.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(result,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-deferred-storage-sync-diagnostic
+          path: ${{ runner.temp }}/g08-sync/evidence/
+          if-no-files-found: error
