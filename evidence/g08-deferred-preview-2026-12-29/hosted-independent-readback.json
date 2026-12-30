@@ -1,0 +1,156 @@
+{
+  "control-first": {
+    "arms": {
+      "control": {
+        "binary_sha256": "8387097a577a61e3e8cc077849bfdeef34fe1e29d9e01ba8ef05911662258a62",
+        "bounded_writes": 664,
+        "common_manifest": "7b48b72f390f380bc430062068cf0de83bf878d6a476d82039f5b86cc6e95b8e",
+        "current_rows_checked": true,
+        "elapsed_s": 172.06080924,
+        "eligible_requests_sha256": "4e47c6b7af35eb774af457bd908c37e4a83523ec22ef2bc7d093d529f5a1a950",
+        "event_boundary_s": [
+          51.818053644,
+          42.373442793,
+          15.3488281,
+          14.847179017,
+          15.819406377,
+          17.552869801,
+          14.301029508
+        ],
+        "mean_preview_ns": 1688168.4638554216,
+        "native_integrity_checks": 9,
+        "native_sha256": "aa2d50cacdcbb31a26e41784cbcf44b78ae14bf906d3043e16f842fc9e55c7c2",
+        "producer_native_count": 4230,
+        "projection": {
+          "ack_digest": "cff29bdca3f4c1887aefbd950674494d0cefbc9c9848a93c0dd2b7335aa0791b",
+          "acknowledged": 3163,
+          "applied": 3163,
+          "applied_digest": "cff29bdca3f4c1887aefbd950674494d0cefbc9c9848a93c0dd2b7335aa0791b",
+          "head": 3163
+        },
+        "source": "46eae71a4760a7daeb4e247af809fb5140ec6532"
+      },
+      "preview": {
+        "binary_sha256": "0f209daeda52387cad5007f5ed57cf444b987f3c07ffaee451ba9831a7221400",
+        "bounded_writes": 665,
+        "common_manifest": "7b48b72f390f380bc430062068cf0de83bf878d6a476d82039f5b86cc6e95b8e",
+        "current_rows_checked": true,
+        "elapsed_s": 197.168456887,
+        "eligible_requests_sha256": "6868252de99aa471b50dab3fc5e91f6f7aa2041228dc6bd7eef975faf394d26b",
+        "event_boundary_s": [
+          61.782166323,
+          57.196937126,
+          18.837031692,
+          15.713386688,
+          16.330191262,
+          11.16297413,
+          16.145769666
+        ],
+        "mean_preview_ns": 1407059.2451127819,
+        "native_integrity_checks": 9,
+        "native_sha256": "aa2d50cacdcbb31a26e41784cbcf44b78ae14bf906d3043e16f842fc9e55c7c2",
+        "producer_native_count": 4230,
+        "projection": {
+          "ack_digest": "b4c3763e87a85a40f722ed859dbc4003c807d1fcea19a81d6d38a0d8eec97248",
+          "acknowledged": 3173,
+          "applied": 3173,
+          "applied_digest": "b4c3763e87a85a40f722ed859dbc4003c807d1fcea19a81d6d38a0d8eec97248",
+          "head": 3173
+        },
+        "source": "5b5cfbf148a7bd7fcd23face6babffe0d8f16742"
+      }
+    },
+    "artifact": 18207259085,
+    "elapsed_ratio": 1.1459231056618968,
+    "matched_effective_requests": false,
+    "matched_native_snapshot": true,
+    "order": [
+      "control",
+      "preview"
+    ],
+    "preview_ratio": 0.8334827212086136,
+    "sha256": "e39874d5b96213ef80bc74c79154fc782ae8e5afd30e7d36600f812aef4a3df4",
+    "worker": {
+      "affinity": 4,
+      "cpuinfo": "model name\t: AMD EPYC 9V74 80-Core Processor",
+      "kernel": "7.0.0-1020-azure"
+    }
+  },
+  "preview-first": {
+    "arms": {
+      "control": {
+        "binary_sha256": "8387097a577a61e3e8cc077849bfdeef34fe1e29d9e01ba8ef05911662258a62",
+        "bounded_writes": 1003,
+        "common_manifest": "d2f7d0c82e6c4f3ec792f2d88436d6925255dba8567959f59367c6e354112c06",
+        "current_rows_checked": true,
+        "elapsed_s": 128.41202336199999,
+        "eligible_requests_sha256": "2c1aadc15bf3a9fd3135665a298fde1050e396f662da4b0d4ae21c25d184533f",
+        "event_boundary_s": [
+          41.275501377,
+          20.590044425,
+          8.358698286,
+          8.376680021,
+          12.369166477,
+          28.946852096,
+          8.49508068
+        ],
+        "mean_preview_ns": 1420879.3469591227,
+        "native_integrity_checks": 9,
+        "native_sha256": "aa2d50cacdcbb31a26e41784cbcf44b78ae14bf906d3043e16f842fc9e55c7c2",
+        "producer_native_count": 4230,
+        "projection": {
+          "ack_digest": "ac421796ed10da11c4e3fa3ae75ebe72503488723ba475a74fc35407c7c2d1b2",
+          "acknowledged": 3761,
+          "applied": 3761,
+          "applied_digest": "ac421796ed10da11c4e3fa3ae75ebe72503488723ba475a74fc35407c7c2d1b2",
+          "head": 3761
+        },
+        "source": "46eae71a4760a7daeb4e247af809fb5140ec6532"
+      },
+      "preview": {
+        "binary_sha256": "0f209daeda52387cad5007f5ed57cf444b987f3c07ffaee451ba9831a7221400",
+        "bounded_writes": 779,
+        "common_manifest": "d2f7d0c82e6c4f3ec792f2d88436d6925255dba8567959f59367c6e354112c06",
+        "current_rows_checked": true,
+        "elapsed_s": 99.794132859,
+        "eligible_requests_sha256": "dce75ef44d5ebd3000c7636b7ddc25bfcfd314cb51aebaa7f9a1e7caa728d794",
+        "event_boundary_s": [
+          24.784015413,
+          20.594163385,
+          16.834179798,
+          8.29542998,
+          8.402899225,
+          12.388785156,
+          8.494659902
+        ],
+        "mean_preview_ns": 1192478.133504493,
+        "native_integrity_checks": 9,
+        "native_sha256": "aa2d50cacdcbb31a26e41784cbcf44b78ae14bf906d3043e16f842fc9e55c7c2",
+        "producer_native_count": 4230,
+        "projection": {
+          "ack_digest": "a156413e1a93df68e549180fd3dfe5f0a7e844ab9e6bdada12d1058d09dd5271",
+          "acknowledged": 3296,
+          "applied": 3296,
+          "applied_digest": "a156413e1a93df68e549180fd3dfe5f0a7e844ab9e6bdada12d1058d09dd5271",
+          "head": 3296
+        },
+        "source": "5b5cfbf148a7bd7fcd23face6babffe0d8f16742"
+      }
+    },
+    "artifact": 18207188736,
+    "elapsed_ratio": 0.7771401014192829,
+    "matched_effective_requests": false,
+    "matched_native_snapshot": true,
+    "order": [
+      "preview",
+      "control"
+    ],
+    "preview_ratio": 0.8392536185824364,
+    "sha256": "54f1079da234e145c98fe6f0ff8ae58bdc5c82253d0300b9f794d8ff570dbd91",
+    "worker": {
+      "affinity": 4,
+      "cpuinfo": "model name\t: Intel(R) Xeon(R) 6975P-C",
+      "kernel": "7.0.0-1018-aws"
+    }
+  }
+}
