@@ -1,0 +1,401 @@
+{
+  "source": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+  "profile": {
+    "branch": "phase-g/evidence-g08-deferred-sql-callsite-2026-12-29",
+    "path": ".github/workflows/r2-phase-g-deferred-sql-callsite.yml",
+    "source": "c06537afb7e5479a2fb897ebada7a96c3c2b496a",
+    "tree": "bd3122701850a4197092ed2808754a993aee5b25",
+    "hb": "a9efce1989ba535090923de8bff5f1c07ddd2619",
+    "pb": "b28933e22730076eea44ab6ba4fda0940ecbbad5"
+  },
+  "profile_job": 162903845164,
+  "readback": {
+    "sha": "255e0b77bf0ab5ae6b2d803e5dd5633233572ac6",
+    "tree": "2c970d26775056c25cdece93e6cde9dd4fbb4af9",
+    "path": ".github/workflows/r2-phase-g-deferred-sql-callsite-readback.yml"
+  },
+  "readback_job": 162910071138,
+  "archive_metadata": [
+    {
+      "id": 18195679483,
+      "name": "g08-deferred-sql-callsite",
+      "size_in_bytes": 1679507,
+      "url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18195679483",
+      "archive_download_url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18195679483/zip",
+      "expired": false,
+      "created_at": "2026-12-30T00:08:52Z",
+      "expires_at": "2027-03-29T23:58:06Z",
+      "updated_at": "2026-12-30T00:08:52Z",
+      "digest": "sha256:038e01b4d3cd27097a48dfe3540e1f681a4fe80a5e75681677cf2fd511579035",
+      "workflow_run": {
+        "id": 52641402046,
+        "repository_id": 1409897548,
+        "head_repository_id": 1409897548,
+        "head_branch": "phase-g/evidence-g08-deferred-sql-callsite-2026-12-29",
+        "head_sha": "c06537afb7e5479a2fb897ebada7a96c3c2b496a"
+      }
+    },
+    {
+      "id": 18195449848,
+      "name": "deferred-sql-callsite-independent-readback",
+      "size_in_bytes": 6586,
+      "url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18195449848",
+      "archive_download_url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18195449848/zip",
+      "expired": false,
+      "created_at": "2026-12-30T00:10:20Z",
+      "expires_at": "2027-03-30T00:10:13Z",
+      "updated_at": "2026-12-30T00:10:20Z",
+      "digest": "sha256:a33e21ec455857f0b4249a0615a4c0f6863948b618e227199b1f0160b2a7b67a",
+      "workflow_run": {
+        "id": 52643266405,
+        "repository_id": 1409897548,
+        "head_repository_id": 1409897548,
+        "head_branch": "phase-g/evidence-g08-deferred-sql-callsite-2026-12-29",
+        "head_sha": "255e0b77bf0ab5ae6b2d803e5dd5633233572ac6"
+      }
+    }
+  ],
+  "timing": {
+    "early": {
+      "active_ns": 22702474839,
+      "core_commit_sites": [
+        [
+          2,
+          4,
+          "r2_ci_prepared_delivery.h",
+          271,
+          301,
+          1461539868
+        ],
+        [
+          2,
+          4,
+          "r2_ci_prepared_delivery.h",
+          351,
+          349,
+          1060571701
+        ],
+        [
+          2,
+          4,
+          "r2_ci_prepared_source.h",
+          486,
+          429,
+          4075115456
+        ],
+        [
+          5,
+          4,
+          "r2_ci_prepared_delivery.h",
+          271,
+          138,
+          1026120214
+        ],
+        [
+          5,
+          4,
+          "r2_ci_prepared_delivery.h",
+          351,
+          90,
+          143302532
+        ],
+        [
+          5,
+          4,
+          "r2_ci_prepared_source.h",
+          486,
+          90,
+          810233032
+        ]
+      ],
+      "core_commits_ns": 8576882803,
+      "core_commits_percent_of_active": 37.77950581962982,
+      "sqlite_ns": 19501742950,
+      "sqlite_percent_of_active": 85.90139660235833,
+      "window_bounds": [
+        648,
+        702
+      ]
+    },
+    "steady": {
+      "active_ns": 13000856482,
+      "core_commit_sites": [
+        [
+          2,
+          4,
+          "r2_ci_prepared_delivery.h",
+          271,
+          182,
+          1352459767
+        ],
+        [
+          2,
+          4,
+          "r2_ci_prepared_delivery.h",
+          351,
+          185,
+          498377361
+        ],
+        [
+          2,
+          4,
+          "r2_ci_prepared_source.h",
+          486,
+          189,
+          3399912382
+        ],
+        [
+          5,
+          4,
+          "r2_ci_prepared_delivery.h",
+          271,
+          27,
+          540731690
+        ],
+        [
+          5,
+          4,
+          "r2_ci_prepared_delivery.h",
+          351,
+          24,
+          83020672
+        ],
+        [
+          5,
+          4,
+          "r2_ci_prepared_source.h",
+          486,
+          24,
+          104289035
+        ]
+      ],
+      "core_commits_ns": 5978790907,
+      "core_commits_percent_of_active": 45.98766946837526,
+      "sqlite_ns": 11375855685,
+      "sqlite_percent_of_active": 87.50081735576535,
+      "window_bounds": [
+        704,
+        734
+      ]
+    }
+  },
+  "same_source_earlier_profile_comparison": [
+    {
+      "from": 36,
+      "old_s": 20.879894377,
+      "new_s": 97.68443161,
+      "old_selected_ms": 881.439,
+      "new_selected_ms": 1845.435,
+      "old_debt": 35,
+      "new_debt": 35,
+      "old_formation": 4,
+      "new_formation": 21,
+      "old_source_obs": 35,
+      "new_source_obs": 35,
+      "old_stages": {
+        "acked": 67.14,
+        "confirmed": 16.966,
+        "opened": 17.289,
+        "projected": 143.028,
+        "read": 17.274,
+        "registry": 18.397,
+        "written": 209.584
+      },
+      "new_stages": {
+        "acked": 89.515,
+        "confirmed": 23.379,
+        "opened": 23.094,
+        "projected": 246.541,
+        "read": 20.974,
+        "registry": 21.942,
+        "written": 914.892
+      }
+    },
+    {
+      "from": 37,
+      "old_s": 16.770156101,
+      "new_s": 15.082835949,
+      "old_selected_ms": 915.156,
+      "new_selected_ms": 1658.294,
+      "old_debt": 15,
+      "new_debt": 5,
+      "old_formation": 3,
+      "new_formation": 0,
+      "old_source_obs": 35,
+      "new_source_obs": 35,
+      "old_stages": {
+        "acked": 63.372,
+        "confirmed": 17.074,
+        "opened": 17.2,
+        "projected": 165.166,
+        "read": 17.72,
+        "registry": 18.853,
+        "written": 206.209
+      },
+      "new_stages": {
+        "acked": 232.629,
+        "confirmed": 24.15,
+        "opened": 26.226,
+        "projected": 227.07,
+        "read": 27.164,
+        "registry": 23.62,
+        "written": 583.105
+      }
+    },
+    {
+      "from": 38,
+      "old_s": 8.514313313,
+      "new_s": 15.520232317,
+      "old_selected_ms": 903.933,
+      "new_selected_ms": 2745.874,
+      "old_debt": 0,
+      "new_debt": 0,
+      "old_formation": 1,
+      "new_formation": 0,
+      "old_source_obs": 35,
+      "new_source_obs": 35,
+      "old_stages": {
+        "acked": 63.465,
+        "confirmed": 16.88,
+        "opened": 17.276,
+        "projected": 158.898,
+        "read": 17.478,
+        "registry": 18.5,
+        "written": 206.642
+      },
+      "new_stages": {
+        "acked": 148.778,
+        "confirmed": 24.448,
+        "opened": 29.958,
+        "projected": 667.961,
+        "read": 22.202,
+        "registry": 23.304,
+        "written": 1309.572
+      }
+    },
+    {
+      "from": 39,
+      "old_s": 12.364461472,
+      "new_s": 13.437617092,
+      "old_selected_ms": 910.604,
+      "new_selected_ms": 2225.013,
+      "old_debt": 0,
+      "new_debt": 0,
+      "old_formation": 2,
+      "new_formation": 0,
+      "old_source_obs": 34,
+      "new_source_obs": 34,
+      "old_stages": {
+        "acked": 62.742,
+        "confirmed": 16.961,
+        "opened": 22.98,
+        "projected": 146.481,
+        "read": 19.662,
+        "registry": 19.11,
+        "written": 203.52
+      },
+      "new_stages": {
+        "acked": 177.182,
+        "confirmed": 23.957,
+        "opened": 33.436,
+        "projected": 584.908,
+        "read": 21.964,
+        "registry": 23.028,
+        "written": 852.504
+      }
+    },
+    {
+      "from": 40,
+      "old_s": 16.627989586,
+      "new_s": 8.729370396,
+      "old_selected_ms": 968.936,
+      "new_selected_ms": 1380.051,
+      "old_debt": 0,
+      "new_debt": 0,
+      "old_formation": 3,
+      "new_formation": 0,
+      "old_source_obs": 34,
+      "new_source_obs": 34,
+      "old_stages": {
+        "acked": 70.918,
+        "confirmed": 17.521,
+        "opened": 17.974,
+        "projected": 173.896,
+        "read": 18.566,
+        "registry": 20.15,
+        "written": 213.818
+      },
+      "new_stages": {
+        "acked": 88.549,
+        "confirmed": 23.292,
+        "opened": 22.915,
+        "projected": 202.248,
+        "read": 21.815,
+        "registry": 22.686,
+        "written": 492.52
+      }
+    },
+    {
+      "from": 41,
+      "old_s": 12.293772525,
+      "new_s": 10.862365828,
+      "old_selected_ms": 955.479,
+      "new_selected_ms": 1672.489,
+      "old_debt": 0,
+      "new_debt": 0,
+      "old_formation": 2,
+      "new_formation": 0,
+      "old_source_obs": 34,
+      "new_source_obs": 34,
+      "old_stages": {
+        "acked": 73.181,
+        "confirmed": 16.957,
+        "opened": 19.09,
+        "projected": 150.356,
+        "read": 18.054,
+        "registry": 19.447,
+        "written": 229.423
+      },
+      "new_stages": {
+        "acked": 102.761,
+        "confirmed": 24.146,
+        "opened": 26.237,
+        "projected": 304.482,
+        "read": 28.011,
+        "registry": 22.868,
+        "written": 651.421
+      }
+    },
+    {
+      "from": 42,
+      "old_s": 8.425592453,
+      "new_s": 14.527416631,
+      "old_selected_ms": 914.658,
+      "new_selected_ms": 2299.259,
+      "old_debt": 0,
+      "new_debt": 0,
+      "old_formation": 1,
+      "new_formation": 0,
+      "old_source_obs": 34,
+      "new_source_obs": 34,
+      "old_stages": {
+        "acked": 64.314,
+        "confirmed": 17.099,
+        "opened": 21.101,
+        "projected": 153.421,
+        "read": 18.032,
+        "registry": 22.868,
+        "written": 205.756
+      },
+      "new_stages": {
+        "acked": 241.087,
+        "confirmed": 24.239,
+        "opened": 23.152,
+        "projected": 386.458,
+        "read": 22.132,
+        "registry": 23.102,
+        "written": 1057.933
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+name: Retain exact deferred SQLite call-site archives
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-sql-callsite-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-retain-deferred-sql-callsite.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - name: Preserve exact owner timing, independent readback and original SQLite directives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest=evidence/g08-deferred-sql-callsite/raw
+          mkdir -p "$dest"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18195679483" > "$dest/18195679483-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18195679483/zip" > "$dest/18195679483.zip"
+          printf '%s  %s\n' 038e01b4d3cd27097a48dfe3540e1f681a4fe80a5e75681677cf2fd511579035 "$dest/18195679483.zip" | sha256sum --strict -c
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18195449848" > "$dest/18195449848-metadata.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18195449848/zip" > "$dest/18195449848.zip"
+          printf '%s  %s\n' a33e21ec455857f0b4249a0615a4c0f6863948b618e227199b1f0160b2a7b67a "$dest/18195449848.zip" | sha256sum --strict -c
+          python3 -B - "$dest" <<'PY'
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          for path in sorted(Path(sys.argv[1]).glob("*.zip")):
+              with ZipFile(path) as archive:
+                  assert archive.testzip() is None, path
+          PY
+          git fetch --quiet --depth=1 origin 46eae71a4760a7daeb4e247af809fb5140ec6532
+          test "$(git rev-parse FETCH_HEAD)" = 46eae71a4760a7daeb4e247af809fb5140ec6532
+          git grep -n -i -E 'pragma[[:space:]]+(main\.)?(synchronous|journal_mode|checkpoint_fullfsync)|sqlite3_vfs_register' 46eae71a4760a7daeb4e247af809fb5140ec6532 -- 'r2*' 'tests/r2_*' 'tools/r2_*' > "$dest/original-sqlite-mode-source.txt" || test "$?" = 1
+          cat "$dest/original-sqlite-mode-source.txt"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$dest"
+          git commit -m "Retain exact deferred profiler archives and original SQLite directive witness"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
