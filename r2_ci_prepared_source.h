@@ -432,7 +432,10 @@ static inline R2CIPreparedSourceResult r2_ci_prepared_write_source_proof(sqlite3
         if(sqlite3_set_authorizer(target,r2_ci_prepared_projection_trace,&preview_trace)!=SQLITE_OK) goto done;
         target_guard_installed=1;
     }
-    int preview=rc?r2_ci_prepared_group_images_span_tx(source,target,m,&group,1,&direct,stage.checked_span_width):0;
+    /* Staging already read back the sealed group and authenticated its
+       events and spans. Nothing has written to the source since then.
+       Independent publication still authenticates the committed group. */
+    int preview=rc?r2_ci_prepared_walk_authenticated_group_tx(source,target,m,group,1,&direct):0;
     if(target_guard_installed) {
         if(sqlite3_set_authorizer(target,NULL,NULL)!=SQLITE_OK) {guard_cleanup=1;goto done;}
         target_guard_installed=0;
