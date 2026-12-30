@@ -1,0 +1,74 @@
+name: Read the stopped native inventory state for all attention-root arms
+on:
+  push:
+    branches: [phase-g/experiment-g08-attention-root-readback-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-attention-inventory-state.yml]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 98be908bb2e270e5f7c2b48977942103a464c9bf
+          persist-credentials: false
+      - name: Read native validation boundaries after event 43
+        run: |
+          python3 -B - <<'PY'
+          import hashlib
+          import io
+          import json
+          import sqlite3
+          import tarfile
+          import tempfile
+          import zipfile
+          from contextlib import closing
+          from pathlib import Path
+
+          root=Path("evidence/g08-attention-root-integrated-2026-12-30")
+          readback=json.loads((root/"independent-readback.json").read_text())
+          out={}
+          for name,record in readback.items():
+              meta=record["provenance"]
+              blob=root/f'{meta["artifact"]}.zip'
+              assert hashlib.sha256(blob.read_bytes()).hexdigest()==meta["zip_sha256"]
+              with zipfile.ZipFile(blob) as zip_:
+                  payload=zip_.read("early-evidence.tar.xz")
+              assert hashlib.sha256(payload).hexdigest()==meta["tar_sha256"]
+              with tarfile.open(fileobj=io.BytesIO(payload),mode="r:xz") as tar:
+                  arms={}
+                  for arm in ("control","candidate"):
+                      with tempfile.TemporaryDirectory() as temp:
+                          directory=Path(temp)
+                          prefix=f"deferred-early/{arm}/four-file/workspace/cognitive-prepared/knowledge.db"
+                          for suffix in ("","-wal","-shm"):
+                              member=prefix+suffix
+                              if member in tar.getnames():
+                                  (directory/("knowledge.db"+suffix)).write_bytes(tar.extractfile(member).read())
+                          path=directory/"knowledge.db"
+                          with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as db:
+                              db.row_factory=sqlite3.Row
+                              assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
+                              assert not db.execute("PRAGMA foreign_key_check").fetchall()
+                              arms[arm]={
+                                  "catalog":[dict(row) for row in db.execute(
+                                      "SELECT candidate,epoch,complete,classification_through,cue_through,sources,roots,hex(digest) AS digest "
+                                      "FROM ci_inventory_pass ORDER BY candidate")],
+                                  "membership":[dict(row) for row in db.execute(
+                                      "SELECT candidate,serial FROM ci_inventory_membership_epoch ORDER BY candidate")],
+                                  "native_pass":[dict(row) for row in db.execute(
+                                      "SELECT candidate,pass,phase,membership,catalog_epoch,checked_epoch,classification_through,cue_through,"
+                                      "total,visited,checked,current,current_text,hex(catalog_digest) AS catalog_digest "
+                                      "FROM ci_inventory_native_pass ORDER BY candidate")],
+                                  "native_source_count":db.execute("SELECT count(*) FROM ci_inventory_native_source").fetchone()[0],
+                              }
+              out[name]=arms
+              print(name,json.dumps(arms,sort_keys=True),flush=True)
+          Path("inventory-state.json").write_text(json.dumps(out,indent=2,sort_keys=True)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stopped-attention-native-inventory-state
+          path: inventory-state.json
