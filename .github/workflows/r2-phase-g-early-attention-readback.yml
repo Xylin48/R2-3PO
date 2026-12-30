@@ -9,7 +9,7 @@ permissions:
 jobs:
   readback:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v5
         with:
@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           output="$RUNNER_TEMP/attention-readback"
           mkdir "$output"
-          for attempt in $(seq 1 48); do
+          for attempt in $(seq 1 100); do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/52752146160/artifacts?per_page=100" > "$output/artifacts.json"
             available=$(jq '[.artifacts[] | select(.name | startswith("attention-root-early-"))] | length' "$output/artifacts.json")
             if test "$available" = 4; then break; fi
