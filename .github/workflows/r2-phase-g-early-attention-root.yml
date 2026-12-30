@@ -1,0 +1,60 @@
+name: Compare exact attention-root candidate through event 43
+on:
+  push:
+    branches: [phase-g/experiment-g08-attention-root-early-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-early-attention-root.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [ordinary, sanitized]
+        order: [control-first, candidate-first]
+    env:
+      BUILD_MODE: ${{ matrix.mode }}
+      ARM_ORDER: ${{ matrix.order }}
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e5c9fce785c73324c8792eabc5946613392c5c52
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Install original fixture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev libpulse-dev libcurl4-openssl-dev libjson-c-dev libssl-dev
+      - name: Execute bounded paired original-host diagnostic
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/5a62a118990a9f93b4853f3dc7c26a66da18e073" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/run-early-attention.py"
+          test "$(git hash-object "$RUNNER_TEMP/run-early-attention.py")" = 5a62a118990a9f93b4853f3dc7c26a66da18e073
+          printf '%s  %s\n' 09534c42ea521473faf6e666066b7ea1ab833bcb328686fef5f542352565e71f "$RUNNER_TEMP/run-early-attention.py" | sha256sum -c -
+          python3 -B -c 'import ast,os,pathlib; ast.parse((pathlib.Path(os.environ["RUNNER_TEMP"])/"run-early-attention.py").read_text())'
+          PYTHONPATH="$PWD/tests" python3 -B "$RUNNER_TEMP/run-early-attention.py" 2>&1 | tee "$RUNNER_TEMP/early-execution.log"
+      - name: Retain original stopped native and derived evidence, including hidden witness
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if test -d deferred-early; then
+            tar -cJf early-evidence.tar.xz deferred-early
+            sha256sum early-evidence.tar.xz > early-evidence.sha256
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: attention-root-early-${{ matrix.mode }}-${{ matrix.order }}
+          path: |
+            ${{ runner.temp }}/early-evidence.tar.xz
+            ${{ runner.temp }}/early-evidence.sha256
+            ${{ runner.temp }}/early-execution.log
+            ${{ runner.temp }}/run-early-attention.py
