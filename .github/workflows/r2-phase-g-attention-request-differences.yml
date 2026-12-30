@@ -105,7 +105,12 @@ jobs:
                               {k:v for k,v in right["request"].items() if k!="messages"}),
                           "same_system_messages":[m for m in left["request"]["messages"] if m["role"]=="system"]==
                               [m for m in right["request"]["messages"] if m["role"]=="system"],
-                          "same_response":left["response"]==right["response"]}
+                          "same_response":left["response"]==right["response"],
+                  "inventory_values":{key:[l.get("extended_inventory",{}).get(key),
+                      r.get("extended_inventory",{}).get(key)]
+                      for key in ("admissible_life_log_roots","native_dependencies_attempted",
+                                  "native_dependencies_current","native_sweep_scope","native_sweep_validated")
+                      if l.get("extended_inventory",{}).get(key)!=r.get("extended_inventory",{}).get(key)}}
                   if event==43:
                       continue
                   elapsed=[]
