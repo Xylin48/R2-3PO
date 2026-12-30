@@ -1,0 +1,100 @@
+name: Independently verify the deferred SQLite timing trace
+on:
+  push:
+    branches: [phase-g/evidence-g08-deferred-sql-callsite-2026-12-29]
+    paths: [.github/workflows/r2-phase-g-deferred-sql-callsite-readback.yml]
+permissions:
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate and recompute raw scope and commit timing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18195679483" > profile-artifact.json
+          jq -e '.workflow_run.id == 52641402046 and .workflow_run.head_sha == "c06537afb7e5479a2fb897ebada7a96c3c2b496a" and .digest == "sha256:038e01b4d3cd27097a48dfe3540e1f681a4fe80a5e75681677cf2fd511579035" and .expired == false' profile-artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18195679483/zip" > profile.zip
+          printf '%s  profile.zip\n' 038e01b4d3cd27097a48dfe3540e1f681a4fe80a5e75681677cf2fd511579035 | sha256sum --strict -c
+          python3 -B - <<'PY'
+          import json
+          import re
+          from collections import defaultdict
+          from pathlib import Path
+          from zipfile import ZipFile
+          
+          with ZipFile("profile.zip") as archive:
+              assert archive.testzip() is None and len(archive.namelist())==len(set(archive.namelist()))
+              def entry(name):
+                  matches=[item for item in archive.namelist() if item.rsplit("/",1)[-1]==name]
+                  assert len(matches)==1, (name,matches)
+                  return archive.read(matches[0])
+              ranked=json.loads(entry("sqlite-ranking.json"))
+              host=json.loads(entry("g08-lscpu.json"))
+              traced=json.loads(entry("overlap-result.json"))
+              lines=entry("phase-1.log").decode().splitlines()
+              assert json.loads(entry("deferred-before-restart.json"))
+              assert traced["host_shutdown"] and len(traced["windows"])==7
+              assert lines.count("[G08 SQL Timing Done] dropped=0")==1
+              assert "[R2-3PO shut down.]" in lines
+              assert [s["from"] for s in traced["windows"]]==list(range(36,43))
+              called=defaultdict(lambda:[0,0])
+              ticks=[]
+              sql=re.compile(r"^\[G08 SQL Timing\] bucket=(\d+) scope=(\d+) op=(\d+) line=(\d+) calls=(\d+) ns=(\d+) file=(.+)$")
+              tick=re.compile(r"^\[G08 Host Tick Time\].*?begin=(\d+).*?end=(\d+)")
+              for line in lines:
+                  if q:=sql.match(line):
+                      bucket,scope,op,lineno,n,ns=map(int,q.groups()[:6])
+                      assert op in (1,2,3,4) and scope in range(1,6) and n>0
+                      target=called[(bucket,scope,op,Path(q.group(7)).name,lineno)]
+                      target[0]+=n
+                      target[1]+=ns
+                  elif q:=tick.match(line):
+                      start,end=map(int,q.groups())
+                      assert end>=start
+                      ticks.append((start,end))
+              assert ticks and all(b<=c for (_,b),(c,_) in zip(ticks,ticks[1:]))
+              answer={}
+              for phase,item in ranked.items():
+                  lower,upper=item["buckets"]
+                  total=defaultdict(lambda:[0,0])
+                  locations=defaultdict(lambda:[0,0])
+                  for (bucket,scope,op,file,lineno),(n,ns) in called.items():
+                      if lower<=bucket<=upper:
+                          for table,key in ((total,(scope,op)),(locations,(scope,op,file,lineno))):
+                              table[key][0]+=n
+                              table[key][1]+=ns
+                  assert [[*k,*v] for k,v in sorted(total.items())]==item["scopes"]
+                  assert [[*k,*locations[tuple(k)]] for *k,_,_ in item["largest"]]==item["largest"]
+                  start=lower*2_000_000_000
+                  end=(upper+1)*2_000_000_000
+                  active_ns=sum(max(0,min(end,b)-max(start,a)) for a,b in ticks)
+                  sql_ns=sum(row[1] for row in total.values())
+                  assert active_ns>0 and sql_ns>0
+                  commits={("r2_ci_prepared_source.h",486),("r2_ci_prepared_delivery.h",271),("r2_ci_prepared_delivery.h",351)}
+                  commit_rows=[[*key,*value] for key,value in sorted(locations.items()) if key[1]==4 and tuple(key[2:]) in commits]
+                  assert all(any(tuple(row[2:4])==site for row in commit_rows) for site in commits)
+                  commit_ns=sum(row[-1] for row in commit_rows)
+                  answer[phase]={"active_ns":active_ns,"sqlite_ns":sql_ns,
+                      "core_commits_ns":commit_ns,"core_commits_percent_of_active":100*commit_ns/active_ns,
+                      "core_commit_sites":commit_rows,
+                      "sqlite_percent_of_active":100*sql_ns/active_ns,
+                      "operations":item["scopes"],"largest":item["largest"],
+                      "window_bounds":item["buckets"]}
+          report={"source":traced["source"],"shutdown":traced["host_shutdown"],
+                  "observed_windows":traced["windows"],"affinity":host,"timing":answer}
+          Path("readback.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+          print(json.dumps({name:{k:v for k,v in row.items() if k not in ("largest","operations")} for name,row in answer.items()},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deferred-sql-callsite-independent-readback
+          path: |
+            ${{ runner.temp }}/profile-artifact.json
+            ${{ runner.temp }}/readback.json
+          if-no-files-found: error
