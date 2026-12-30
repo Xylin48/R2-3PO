@@ -15,7 +15,6 @@ import sqlite3
 import subprocess
 
 import r2_offline_conversation_integration as fixture
-import r2_cognitive_mixed_adoption_matrix as m
 from r2_cognitive_model_observation import canonical_bytes, transcript_receipt, read_model_transcript
 from r2_cognitive_mixed_workload import validate_shutdown_log
 
@@ -85,6 +84,7 @@ def report(trial, arm, common):
     assert all(r["response"] is not None for event,r in hits)
     assert hits[-1][1]["ordinal"]==clock["final_ordinal"]
     for phase in (0,1): validate_shutdown_log((trial/f"phase-{phase}.log").read_text(),True)
+    assert json.loads((trial/"binary-identity.json").read_text())=={"before":sha(trial/"r2-offline-conversation"),"after":sha(trial/"r2-offline-conversation")}
     rows,generation=m.native_snapshot(workspace)
     assert len(rows)==4230 and generation==common["generation"]
     assert all(rows.get(k)==v for k,v in common["rows"].items())
@@ -139,6 +139,20 @@ def main():
         shutil.copyfile(name,overlays["candidate"]/name)
         (overlays["control"]/name).write_bytes(subprocess.check_output(["git","show",CONTROL+":"+name]))
     early_harness()
+    # Load the original matrix only after installing the diagnostic stop.
+    # Assert the active function actually contains the stop; never fall
+    # through to an unbounded qualification by importing before patching.
+    global m
+    import r2_cognitive_mixed_adoption_matrix as m
+    assert STOP in m.mixed_run.__code__.co_consts
+    actual_mixed=m.mixed_run
+    def verified_mixed(base,binary,*args,**kwargs):
+        before=sha(binary)
+        try: return actual_mixed(base,binary,*args,**kwargs)
+        finally:
+            assert sha(binary)==before
+            write(base/"binary-identity.json",{"before":before,"after":sha(binary)})
+    m.mixed_run=verified_mixed
     control_pins=select("control",overlays)
     worker={"kernel":os.uname().release,"affinity":len(os.sched_getaffinity(0)),
             "cpuinfo":next(line.strip() for line in Path("/proc/cpuinfo").read_text().splitlines() if line.startswith("model name")),
