@@ -1,0 +1,431 @@
+{
+  "control_source": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+  "fixture_versions": {
+    "gcc": "15.2.0",
+    "openssl": "3.5.5",
+    "sqlite": "3.46.1"
+  },
+  "fixtures": {
+    "control": {
+      "asan-ubsan": {
+        "consolidation-lane": "prepared consolidation lane: 66/66 passed",
+        "cut": "prepared current cut: 35/35 passed",
+        "delivery": "prepared group delivery: 68/68 passed",
+        "evidence": "prepared evidence adapter: 70/70 passed",
+        "scheduler": "detached prepared scheduler: 8 cases, 6826 visits and foreground yields passed",
+        "source": "prepared source capture: 58/58 passed",
+        "turn-admission": "prepared turn admission: 58/58 passed",
+        "turn-feed": "prepared turn feed: 76/76 passed"
+      },
+      "ordinary": {
+        "consolidation-lane": "prepared consolidation lane: 66/66 passed",
+        "cut": "prepared current cut: 35/35 passed",
+        "delivery": "prepared group delivery: 68/68 passed",
+        "evidence": "prepared evidence adapter: 70/70 passed",
+        "scheduler": "detached prepared scheduler: 8 cases, 6826 visits and foreground yields passed",
+        "source": "prepared source capture: 58/58 passed",
+        "turn-admission": "prepared turn admission: 58/58 passed",
+        "turn-feed": "prepared turn feed: 76/76 passed"
+      }
+    },
+    "preview": {
+      "asan-ubsan": {
+        "consolidation-lane": "prepared consolidation lane: 66/66 passed",
+        "cut": "prepared current cut: 35/35 passed",
+        "delivery": "prepared group delivery: 68/68 passed",
+        "evidence": "prepared evidence adapter: 70/70 passed",
+        "scheduler": "detached prepared scheduler: 8 cases, 6826 visits and foreground yields passed",
+        "source": "prepared source capture: 58/58 passed",
+        "turn-admission": "prepared turn admission: 58/58 passed",
+        "turn-feed": "prepared turn feed: 76/76 passed"
+      },
+      "ordinary": {
+        "consolidation-lane": "prepared consolidation lane: 66/66 passed",
+        "cut": "prepared current cut: 35/35 passed",
+        "delivery": "prepared group delivery: 68/68 passed",
+        "evidence": "prepared evidence adapter: 70/70 passed",
+        "scheduler": "detached prepared scheduler: 8 cases, 6826 visits and foreground yields passed",
+        "source": "prepared source capture: 58/58 passed",
+        "turn-admission": "prepared turn admission: 58/58 passed",
+        "turn-feed": "prepared turn feed: 76/76 passed"
+      }
+    }
+  },
+  "fixtures_note": "All eight original suites passed for both revisions under ordinary and ASan/UBSan builds. The scheduler ran 8 cases and 6826 visits per arm. Leak detection was disabled only for the local ASan/UBSan arm.",
+  "hosted_early_comparison": {
+    "jobs": [
+      162993924700,
+      162993925224
+    ],
+    "readback_run": 52668948206,
+    "run": 52668551266,
+    "scope": "Four-file early deferred diagnostic only. Both arms share the same enrolled seed within each worker, with opposite arm order across workers."
+  },
+  "iterations_per_arm": 240,
+  "local_leak_enabled_attempt": "LeakSanitizer exited at the initial fixture under the traced sandbox for both sources. Local AddressSanitizer and UndefinedBehaviorSanitizer runs used detect_leaks=0.",
+  "preview_source": "5b5cfbf148a7bd7fcd23face6babffe0d8f16742",
+  "profiling": {
+    "DELETE": {
+      "control": {
+        "cpu_ns": 2019547629.5,
+        "source_seal_reads": [
+          960,
+          960
+        ],
+        "source_statements": [
+          97436,
+          97436
+        ],
+        "source_steps": [
+          3835080,
+          3835080
+        ],
+        "target_statements": [
+          46560,
+          46560
+        ],
+        "target_steps": [
+          1887254,
+          1887254
+        ],
+        "wall_ns": 2025945132
+      },
+      "preview": {
+        "cpu_ns": 1965400727,
+        "source_seal_reads": [
+          720,
+          720
+        ],
+        "source_statements": [
+          91677,
+          91677
+        ],
+        "source_steps": [
+          3618614,
+          3618614
+        ],
+        "target_statements": [
+          46560,
+          46560
+        ],
+        "target_steps": [
+          1887254,
+          1887254
+        ],
+        "wall_ns": 1969658984
+      }
+    },
+    "WAL": {
+      "control": {
+        "cpu_ns": 1829451575.5,
+        "source_seal_reads": [
+          960,
+          960
+        ],
+        "source_statements": [
+          97436,
+          97436
+        ],
+        "source_steps": [
+          3835080,
+          3835080
+        ],
+        "target_statements": [
+          46560,
+          46560
+        ],
+        "target_steps": [
+          1887254,
+          1887254
+        ],
+        "wall_ns": 1841334688.5
+      },
+      "preview": {
+        "cpu_ns": 1771714415,
+        "source_seal_reads": [
+          720,
+          720
+        ],
+        "source_statements": [
+          91677,
+          91677
+        ],
+        "source_steps": [
+          3618614,
+          3618614
+        ],
+        "target_statements": [
+          46560,
+          46560
+        ],
+        "target_steps": [
+          1887254,
+          1887254
+        ],
+        "wall_ns": 1775085033.5
+      }
+    }
+  },
+  "source_blobs": {
+    "r2_ci_prepared_apply.h": "cac1939bd40466079c353265ca7a0a1e0d385f7a",
+    "r2_ci_prepared_source.h": "3c7a89cbe8a0a5cbb2fa10020891d72f5ef2099a"
+  },
+  "trials": [
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 2038975402,
+      "journal": "DELETE",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 2043740940
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1946173318,
+      "journal": "DELETE",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1949091193
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1984628136,
+      "journal": "DELETE",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1990226775
+    },
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 2000119857,
+      "journal": "DELETE",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 2008149324
+    },
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 2069674425,
+      "journal": "DELETE",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 960,
+      "source_statements": 97436,
+      "source_steps": 3835080,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 2084390150
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1984094829,
+      "journal": "DELETE",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 720,
+      "source_statements": 91677,
+      "source_steps": 3618614,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1996310657
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1969289148,
+      "journal": "DELETE",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 720,
+      "source_statements": 91677,
+      "source_steps": 3618614,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1984545511
+    },
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 2093254141,
+      "journal": "DELETE",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 960,
+      "source_statements": 97436,
+      "source_steps": 3835080,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 2153668582
+    },
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1827126553,
+      "journal": "WAL",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1829669113
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1789104716,
+      "journal": "WAL",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1792885808
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1754324114,
+      "journal": "WAL",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1757284259
+    },
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1831776598,
+      "journal": "WAL",
+      "profiled": false,
+      "reads": 480,
+      "source_seal_reads": 0,
+      "source_statements": 0,
+      "source_steps": 0,
+      "target_statements": 0,
+      "target_steps": 0,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1853000264
+    },
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1870730354,
+      "journal": "WAL",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 960,
+      "source_statements": 97436,
+      "source_steps": 3835080,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1873775484
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1766221308,
+      "journal": "WAL",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 720,
+      "source_statements": 91677,
+      "source_steps": 3618614,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1776384343
+    },
+    {
+      "arm": "preview",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1780091525,
+      "journal": "WAL",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 720,
+      "source_statements": 91677,
+      "source_steps": 3618614,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1786929938
+    },
+    {
+      "arm": "control",
+      "canonical_digest": "c8d7d87165063d978896f9987ba2469e4fcb15d10cbcc26e581c6d323f6dd8db",
+      "cpu_ns": 1871597349,
+      "journal": "WAL",
+      "profiled": true,
+      "reads": 480,
+      "source_seal_reads": 960,
+      "source_statements": 97436,
+      "source_steps": 3835080,
+      "target_statements": 46560,
+      "target_steps": 1887254,
+      "terminal_cut": 480,
+      "terminal_digest": "37fc871a970882e4b903f4c59679d29ea66d3400c1d3757ef88d66c9144d6468",
+      "wall_ns": 1877137255
+    }
+  ]
+}
