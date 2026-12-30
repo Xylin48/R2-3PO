@@ -457,7 +457,11 @@ static inline int r2_ci_extended_attention_using_tx(sqlite3 *work,sqlite3 *index
     if(n==0 || (n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)))
         n=R2_CI_EXT_PROGRESS_PENDING;
     if(n==1) {
-        int found=r2_ci_extended_root_next_tx(index,&current,a.progress.traversed_after,&a.next);
+        /* The fresh catalog belongs to this guarded knowledge read, and
+         * the independent workspace was not published or modified. Keep
+         * standalone, writable and earlier-review root lookups strict. */
+        int found=r2_ci_extended_root_next_snapshot_tx(index,&current,a.progress.traversed_after,&a.next,
+            work!=index && review_observed_here && !publish_cache);
         if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps+a.progress.deferred<a.progress.session.total)) n=-1;
     }
     if(n>=0 && !layout(index,expected)) n=-1;
