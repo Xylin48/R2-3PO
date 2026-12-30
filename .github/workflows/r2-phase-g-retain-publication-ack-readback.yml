@@ -1,0 +1,186 @@
+name: Independently verify and retain publication and ACK timing evidence
+on:
+  push:
+    branches: [phase-g/evidence-g08-attention-root-integrated-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-retain-publication-ack-readback.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: 46eae71a4760a7daeb4e247af809fb5140ec6532
+          path: original
+          persist-credentials: false
+      - name: Recompute original-host stage evidence and archive the exact ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for run in 52754625616 52755241646 52755606748; do
+            for attempt in $(seq 1 48); do
+              ready=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.total_count')
+              if test "$ready" -gt 0; then break; fi
+              sleep 10
+            done
+            test "$ready" -gt 0
+          done
+          PYTHONPATH="$PWD/original/tests" python3 -B - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          import re
+          import sqlite3
+          import statistics
+          import subprocess
+          import tarfile
+          import zipfile
+          from contextlib import closing
+
+          import r2_cognitive_mixed_adoption_matrix as original
+          from r2_cognitive_mixed_workload import validate_shutdown_log
+          from r2_cognitive_model_observation import read_model_transcript, transcript_receipt
+
+          ROOT=Path("evidence/g08-attention-root-integrated-2026-12-30")
+          EXTRACT=Path(os.environ["RUNNER_TEMP"])/"publication-ack-readback"
+          REPO=os.environ["GITHUB_REPOSITORY"]
+          PROFILE=52754625616
+          RUNS={PROFILE:("b21f23dcd498a4dc7fa6e830936855f064b13131","g08-early-publication-ack-io"),
+                52755241646:("2d3c3b84a0bf1ae4a32564ecca949cb6c04c3b6a","attention-root-effective-request-differences"),
+                52755606748:("d4bfbe5d96096a3a1bbacf13900820a45274b83d","attention-root-effective-request-differences")}
+
+          def digest(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream,"sha256").hexdigest()
+
+          def download(run,head,name):
+              for kind in ("artifacts","jobs"):
+                  payload=subprocess.check_output(["gh","api",f"repos/{REPO}/actions/runs/{run}/{kind}?per_page=100"])
+                  (ROOT/f"{run}-{kind}.json").write_bytes(payload)
+              records=json.loads((ROOT/f"{run}-artifacts.json").read_text())["artifacts"]
+              matches=[a for a in records if a["name"]==name and not a["expired"]]
+              assert len(matches)==1
+              info=matches[0]
+              assert (info["workflow_run"]["id"],info["workflow_run"]["head_sha"])==(run,head)
+              result=ROOT/f'{info["id"]}.zip'
+              with result.open("xb") as stream:
+                  subprocess.run(["gh","api",f'repos/{REPO}/actions/artifacts/{info["id"]}/zip'],stdout=stream,check=True)
+              assert result.stat().st_size==info["size_in_bytes"] and "sha256:"+digest(result)==info["digest"]
+              return info,result
+
+          def read_profile(bundle):
+              EXTRACT.mkdir()
+              with zipfile.ZipFile(bundle) as outer:
+                  entries=outer.namelist()
+                  assert outer.testzip() is None and len(entries)==len(set(entries))
+                  assert all(PurePosixPath(n).parts==(n,) and n!=".." for n in entries)
+                  outer.extractall(EXTRACT)
+              compressed=EXTRACT/"publication-ack-evidence.tar.xz"
+              tar_sha=digest(compressed)
+              assert (EXTRACT/"publication-ack-evidence.sha256").read_text().split()==[tar_sha,compressed.name]
+              with tarfile.open(compressed,"r:xz") as archive:
+                  members=archive.getmembers()
+                  assert len({m.name for m in members})==len(members)
+                  for m in members:
+                      parts=PurePosixPath(m.name).parts
+                      assert parts[0]=="deferred-early" and ".." not in parts and (m.isfile() or m.isdir())
+                  archive.extractall(EXTRACT,filter="data")
+              root=EXTRACT/"deferred-early"
+              receipt=json.loads((root/"publication-ack-io.json").read_text())
+              trial=root/"deferred-review/four-file"
+              workspace=trial/"workspace"
+              binary=digest(trial/"r2-offline-conversation")
+              assert receipt["binary_sha256"]==binary
+              assert json.loads((trial/"binary-identity.json").read_text())=={"before":binary,"after":binary}
+              for phase in (0,1):
+                  log=(trial/f"phase-{phase}.log").read_text()
+                  validate_shutdown_log(log,True)
+                  assert all(marker not in log for marker in ("ERROR: AddressSanitizer","LeakSanitizer:","runtime error:"))
+              raw=(trial/"model-transcript.json").read_bytes()
+              model=json.loads(raw)["records"]
+              model,_=read_model_transcript(trial,transcript_receipt(trial/"model-transcript.json",model,raw))
+              foreground=[r for r in model if r["stage"]=="foreground_answer"]
+              assert len(foreground)==34 and all(r["response"] is not None for r in foreground)
+              stamp=json.loads((trial/"scoped-clock.json").read_text())
+              events={}
+              for r in model:
+                  if r["phase"]=="restart_process" and r["stage"]=="concept_reasoning":
+                      offer=json.loads(r["request"]["messages"][-1]["content"]).get("extended_semantic_review",{})
+                      event=offer.get("next_native_event")
+                      if offer.get("review_pass")==1 and event in range(36,44):
+                          assert event not in events and r["response"] is not None
+                          events[event]=stamp["started_ns"]+r["request_elapsed_ns"]
+              assert list(events)==list(range(36,44))
+              rows,generation=original.native_snapshot(workspace)
+              assert len(rows)==4230 and generation.hex()==receipt["native_generation"]
+              seed=root/"common-6"
+              sealed=json.loads((seed/"common.json").read_text())
+              assert original.audit.verify_snapshot_manifest(seed/"sealed")==sealed["manifest"]
+              common,seed_generation=original.native_snapshot(seed/"workspace")
+              assert seed_generation==generation and all(rows.get(key)==value for key,value in common.items())
+              dbs=sorted(workspace.rglob("*.db"))
+              assert len(dbs)==9
+              for path in dbs:
+                  with closing(sqlite3.connect(path.as_uri()+"?mode=ro",uri=True)) as db:
+                      assert db.execute("PRAGMA integrity_check").fetchall()==[("ok",)]
+                      assert not db.execute("PRAGMA foreign_key_check").fetchall()
+              with closing(sqlite3.connect((workspace/"cognitive-workspace.db").as_uri()+"?mode=ro",uri=True)) as db:
+                  assessments=db.execute("SELECT count(*) FROM ci_extended_assessment").fetchone()[0]
+              assert assessments==24
+              assert (workspace/"R2/.r2-cognitive-set-v1").read_bytes().startswith(b"R2CISET1")
+              cut=original.projection_receipt(workspace,verify_current_rows=True)
+              assert cut==receipt["projection"]
+              lines=(trial/"phase-1.log").read_text().splitlines()
+              def metrics(label):
+                  return [(line,dict((k,int(v)) for k,v in re.findall(r"(\w+)=(-?\d+)",line)))
+                          for line in lines if line.startswith(label)]
+              timing=metrics("[G08 Delivery Commit IO] role=")
+              read=metrics("[G08 Evidence Stage]")
+              select=metrics("[G08 Selection Visit]")
+              stages=[v for _,v in read if events[36]<=v["begin"] and v["confirmed"]<=events[43]
+                      and any(s["checked"]<=v["begin"] and v["confirmed"]<=s["observed"] for _,s in select)]
+              final={}
+              for label,start,finish in (("publication","written","projected"),("ack","projected","acked")):
+                  associated=[]
+                  for s in stages:
+                      hits=[t for line,t in timing if line.startswith(f"[G08 Delivery Commit IO] role={label} ")
+                            and s[start]<=t["begin"]<t["end"]<=s[finish]]
+                      assert len(hits)==1
+                      t=hits[0]
+                      assert t["rc"]==t["errors"]==0
+                      associated.append((t,s[finish]-s[start]))
+                  assert associated
+                  durations=[t["end"]-t["begin"] for t,_ in associated]
+                  final[label]={"n":len(durations),"commit_ns":sum(durations),"median_ns":statistics.median(durations),
+                                "enclosing_ns":sum(span for _,span in associated),"cpu_ns":sum(t["cpu"] for t,_ in associated),
+                                "sync_ns":sum(t["sync"] for t,_ in associated),"write_ns":sum(t["write"] for t,_ in associated),
+                                "max_commit_ns":max(durations)}
+                  assert final[label]==receipt["summary"][label]
+              result={"binary_sha256":binary,"inner_tar_sha256":tar_sha,"projection":cut,"integrity_and_fk":len(dbs),
+                      "native":len(rows),"assessments":assessments,"foreground":len(foreground),"events":list(events),"summary":final}
+              (ROOT/"publication-ack-independent.json").write_text(json.dumps(result,sort_keys=True,indent=2)+"\n")
+              print(json.dumps(result,sort_keys=True),flush=True)
+
+          for run,(head,name) in RUNS.items():
+              info,zip_path=download(run,head,name)
+              if run==PROFILE:
+                  read_profile(zip_path)
+              else:
+                  print(run,info["id"],info["digest"],flush=True)
+                  with zipfile.ZipFile(zip_path) as archive:
+                      assert archive.testzip() is None
+                      data=archive.read("request-differences.json")
+                      assert len(json.loads(data))==4
+                      (ROOT/f"{run}-request-differences.json").write_bytes(data)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- evidence/g08-attention-root-integrated-2026-12-30
+          git commit -m "Retain independently verified publication and ACK I/O evidence"
+          git push origin "HEAD:refs/heads/phase-g/evidence-g08-attention-root-integrated-2026-12-30"
