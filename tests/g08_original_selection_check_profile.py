@@ -84,6 +84,7 @@ EXTENDED = {
     ]
   ],
   "r2_ci_extended_state.h": [
+    ["r2_ci_extended_deferred_scan_range_tx","deferral_aggregate","work,version,p,append,page","p?p->deferred_fence:0","p?p->deferred:0"],
     [
       "r2_ci_extended_review_edges_present",
       "review_edges_present",
@@ -210,6 +211,48 @@ def assessment_sql(text):
         } else rc=SQLITE_ERROR;''')
     return text[:start] + body + text[end:]
 
+def extended_state_sql(text):
+    """Time the actual SQLite calls in deferred, retry and scan readers."""
+    scopes = {
+        "r2_ci_extended_deferred_progress_tx": "deferral_presence",
+        "r2_ci_extended_deferred_scan_range_tx": "deferral_scan",
+        "r2_ci_extended_retry_read_tx": "retry_receipt",
+    }
+    for name, scope in scopes.items():
+        start = text.index("static inline int " + name + "(")
+        end = text.index("\n}", start) + 2
+        body = text[start:end]
+        for api, suffix in (("sqlite3_prepare_v2", "_prepare"), ("sqlite3_step", "_step"),
+                            ("r2_ci_scalar", "_schema")):
+            body = body.replace(api + "(", "g08_sql" + suffix + '("' + scope + suffix + '",')
+        text = text[:start] + body + text[end:]
+    start = text.index("static inline int r2_ci_extended_retry_read_tx(")
+    helpers = r"""
+static inline int g08_sql_prepare(const char *scope,sqlite3 *db,const char *sql,int size,sqlite3_stmt **out,const char **tail)
+{
+    uint32_t id=g08_whole_enter(scope,0);
+    int rc=sqlite3_prepare_v2(db,sql,size,out,tail);
+    g08_whole_leave(id,rc,0,0);
+    return rc;
+}
+static inline int g08_sql_step(const char *scope,sqlite3_stmt *stmt)
+{
+    uint32_t id=g08_whole_enter(scope,0);
+    int rc=sqlite3_step(stmt);
+    g08_whole_leave(id,rc,0,0);
+    return rc;
+}
+static inline int g08_sql_schema(const char *scope,sqlite3 *db,const char *sql,int64_t *out)
+{
+    uint32_t id=g08_whole_enter(scope,0);
+    int rc=r2_ci_scalar(db,sql,out);
+    g08_whole_leave(id,rc,0,0);
+    return rc;
+}
+"""
+    return text[:start] + helpers + "\n" + text[start:]
+
+
 def main(root):
     for name,pin,specs in SPECS:
         p=root/name
@@ -217,6 +260,7 @@ def main(root):
         assert base["gitblob"](data)==pin,(name,base["gitblob"](data),pin)
         s=data.decode("utf-8")
         if name=="r2_ci_extended_assessment.h": s=assessment_sql(s)
+        if name=="r2_ci_extended_state.h": s=extended_state_sql(s)
         for spec in [*EXTENDED.get(name, ()), *specs]: s=wrap(s,spec)
         p.write_bytes(s.encode("utf-8"))
     (root/"tests/g08_whole_trace_support.h").write_text(base["SUPPORT"])
