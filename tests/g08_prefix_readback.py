@@ -39,8 +39,8 @@ def reasoning(db, rid, version, note):
     assert db.execute("SELECT thread,version,polarity,status,wait,note FROM ci_concept_reasoning WHERE id=?",
                       (rid,)).fetchall() == [(1,version,0,0,0,note)], rid
 
-def verify_pages(db, candidate, base, generation, requests):
-    t, start = 1, 56
+def verify_pages(db, candidate, base, generation, requests, *, start=56):
+    t = 1
     c, epoch, total, target, journal, review, inventory, seed = db.execute(
         "SELECT candidate,epoch,total,target,journal,review,inventory,seed FROM ci_extended_session "
         "WHERE thread=? AND start_version=?", (t,start)).fetchone()
