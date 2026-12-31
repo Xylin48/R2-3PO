@@ -1,0 +1,20 @@
+{
+  "id": 18350228880,
+  "node_id": "MDg6QXJ0aWZhY3QxODM1MDIyODg4MA==",
+  "name": "g08-original-first-synthesis-catalog-profile",
+  "size_in_bytes": 14869305,
+  "url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18350228880",
+  "archive_download_url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18350228880/zip",
+  "expired": false,
+  "digest": "sha256:8e30ff94c1402b21dcaacac7d7687914cbbba56f0a1f9c1f94eef56c847c0867",
+  "created_at": "2026-12-31T18:32:30Z",
+  "updated_at": "2026-12-31T18:32:30Z",
+  "expires_at": "2027-03-31T18:17:05Z",
+  "workflow_run": {
+    "id": 53015466180,
+    "repository_id": 1409897548,
+    "head_repository_id": 1409897548,
+    "head_branch": "phase-g/experiment-g08-first-synthesis-2026-12-31",
+    "head_sha": "376ebdd18df3a2b08a45ae72784f63354ea2566b"
+  }
+}

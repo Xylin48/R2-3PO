@@ -1,0 +1,86 @@
+{
+  "candidate-1": {
+    "exit_status": "1",
+    "stop_state": {
+      "counts": [
+        52,
+        53
+      ],
+      "deferrals": 1,
+      "first_visible_ns": 113355198597,
+      "last_without_page_ns": 113102877784,
+      "pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ]
+      ]
+    },
+    "stopped_archive_sha256": "9f70a22aee9db4728f8b008bea2cf4645ea1376366d8127e50a40ed1ee30afbe"
+  },
+  "candidate-2": {
+    "exit_status": "1",
+    "stop_state": {
+      "counts": [
+        52,
+        53
+      ],
+      "deferrals": 1,
+      "first_visible_ns": 114168546291,
+      "last_without_page_ns": 113915989805,
+      "pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ]
+      ]
+    },
+    "stopped_archive_sha256": "218f710b7b0db6ca5be9236bfd69d27491ca2abec2b9eb9a84f0e301b4c97c43"
+  },
+  "control-1": {
+    "exit_status": "1",
+    "stop_state": {
+      "counts": [
+        52,
+        53
+      ],
+      "deferrals": 1,
+      "first_visible_ns": 116238851798,
+      "last_without_page_ns": 115986237002,
+      "pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ]
+      ]
+    },
+    "stopped_archive_sha256": "22ca9b584b63dd76172a56be24b05535c42f2d99ed12d2190678c40a79bccbfb"
+  },
+  "control-2": {
+    "exit_status": "1",
+    "stop_state": {
+      "counts": [
+        52,
+        53
+      ],
+      "deferrals": 1,
+      "first_visible_ns": 116146547054,
+      "last_without_page_ns": 115894019147,
+      "pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ]
+      ]
+    },
+    "stopped_archive_sha256": "11beecc9cdb2e51cfbab5f3cf9073554494c9e57b2367e0303765fba2dfbd57d"
+  }
+}
