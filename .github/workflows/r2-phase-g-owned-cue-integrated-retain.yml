@@ -1,0 +1,123 @@
+name: Retain and independently verify G08 original later cue comparison
+on:
+  push:
+    branches: [phase-g/experiment-g08-owned-cue-coverage-integrated-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-owned-cue-integrated-retain.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check original stopped rows, binary and effective transport receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin=46eae71a4760a7daeb4e247af809fb5140ec6532
+          root="$RUNNER_TEMP/g08-later-cue-independent"
+          evidence=evidence/g08-owned-cue-integrated-2026-12-30
+          mkdir -p "$root/original" "$evidence"
+          git archive "$origin" tests tools | tar -x -C "$root/original"
+          PYTHONPATH="$root/original/tests:$root/original/tools" python3 -B - "$root" "$evidence" <<'PY'
+          from contextlib import closing
+          import hashlib
+          import io
+          import json
+          import os
+          from pathlib import Path
+          import sqlite3
+          import subprocess
+          import sys
+          import tarfile
+          import time
+          import zipfile
+
+          from r2_cognitive_compatibility import native_snapshot
+          from r2_cognitive_layout_fixture import projection_receipt
+
+          root, evidence=map(Path,sys.argv[1:])
+          repo=os.environ["GITHUB_REPOSITORY"]
+          run=52902777114
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"]))
+          assert api(f"runs/{run}")["head_sha"]=="7ab63a2ee446cacb8388428cf8803753486215c0"
+          entries=[]
+          for _ in range(180):
+              entries=[a for a in api(f"runs/{run}/artifacts")["artifacts"]
+                       if a["name"]=="g08-original-later-cue-coverage-catalog-profile"]
+              if entries or api(f"runs/{run}")["status"]=="completed":
+                  break
+              time.sleep(5)
+          entry,=entries
+          raw=evidence/f'{entry["id"]}.zip'
+          with raw.open("xb") as output:
+              subprocess.run(["gh","api",f'repos/{repo}/actions/artifacts/{entry["id"]}/zip'],stdout=output,check=True)
+          with raw.open("rb") as f:
+              assert raw.stat().st_size==entry["size_in_bytes"]
+              assert "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()==entry["digest"]
+          (evidence/"artifact.json").write_text(json.dumps(entry,indent=2,sort_keys=True)+"\n")
+          (evidence/"jobs.json").write_text(json.dumps(api(f"runs/{run}/jobs"),indent=2,sort_keys=True)+"\n")
+          report={}
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def canonical(obj):
+              return json.dumps(obj,sort_keys=True,separators=(",",":")).encode()
+
+          with zipfile.ZipFile(raw) as z:
+              assert z.testzip() is None
+              native_reference=None
+              for arm in ("control-1","candidate-1","candidate-2","control-2"):
+                  status=z.read(f"{arm}/exit-status").decode().strip()
+                  if status!="0":
+                      report[arm]={"original_exit":status}
+                      continue
+                  data=z.read(f"{arm}/stopped-trial.tar.gz")
+                  stopped=sha(data)
+                  assert stopped==z.read(f"{arm}/stopped-trial.sha256").decode().split()[0]
+                  with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                      t.extractall(root,filter="data")
+                  trial=root/arm
+                  work=trial/"workspace"
+                  original=json.loads(z.read(f"{arm}/result.json"))
+                  assert (original["events"],original["initial_counts"],original["final_counts"])==([65,66,67,68,69],[52,46],[52,51])
+                  binary=sha((trial/"r2-offline-conversation").read_bytes())
+                  assert binary==z.read(f"{arm}/binary.sha256").decode().split()[0]
+                  assert original["final_projection"]==projection_receipt(work,verify_current_rows=True)
+                  for p in work.rglob("*.db"):
+                      with closing(sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                          assert db.execute("PRAGMA integrity_check").fetchall()==[("ok",)]
+                          assert db.execute("PRAGMA foreign_key_check").fetchall()==[]
+                  dbs=len(list(work.rglob("*.db")))
+                  assert dbs==9
+                  native=native_snapshot(work)
+                  native_reference=native if native_reference is None else native_reference
+                  assert len(native[0])==4230 and native==native_reference
+                  with closing(sqlite3.connect((work/"cognitive-workspace.db").resolve().as_uri()+"?mode=ro",uri=True)) as db:
+                      assert db.execute("SELECT count(*) FROM ci_extended_assessment GROUP BY start_version ORDER BY start_version").fetchall()==[(52,),(51,)]
+                      assert db.execute("SELECT count(*) FROM ci_extended_deferred_v1").fetchone()==(1,)
+                  records=json.loads(z.read(f"{arm}/model-transcript.json"))["records"]
+                  normalized=[{k:v for k,v in row.items() if k!="request_elapsed_ns"} for row in records]
+                  report[arm]={"original_exit":status,"stopped_sha256":stopped,"binary_sha256":binary,
+                      "integrity_and_fk_pairs":dbs,"effective_transport_sha256":sha(canonical(normalized)),
+                      "result":original}
+              if "cue-comparison-readback.json" in z.namelist():
+                  (evidence/"cue-comparison-readback.json").write_bytes(z.read("cue-comparison-readback.json"))
+          good=[row for row in report.values() if row["original_exit"]=="0"]
+          if len(good)==4:
+              for name in ("effective_transport_sha256",):
+                  print(name,len({row[name] for row in good}))
+              print("final_cuts", [row["result"]["final_projection"]["head"] for row in good])
+          (evidence/"independent.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- "$evidence"
+          git commit -m "Retain independently checked original later-window cue comparison"
+          git push origin "HEAD:refs/heads/phase-g/experiment-g08-owned-cue-coverage-integrated-2026-12-30"
