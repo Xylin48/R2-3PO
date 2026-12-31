@@ -61,6 +61,7 @@ def synthesis_records(records, candidate, base):
 
 
 def validate_prefix(pages):
+    assert len(pages) <= PAGE_COUNT
     assert [row[2:] for row in pages] == [
         (first, min(first + 2, 53)) for first in range(0, 2 * len(pages), 2)
     ], pages
@@ -197,6 +198,8 @@ def main():
                                     endpoint = "post-synthesis-bound"
                                     break
                         time.sleep(.25)
+                    if endpoint == "process-bound-or-exit":
+                        endpoint = "native-exit-before-stop" if child.poll() is not None else "process-bound"
                 except Exception as error:
                     poll_error = error
                 finally:
@@ -222,13 +225,25 @@ def main():
         assert not thread.is_alive()
 
     counts, deferrals, pages = assessment_state(workspace)
+    # Save the committed prefix before any later boundary formatting or assertion.
+    retain_stop_state(args.trial, counts, deferrals, pages, visibility, child_status, False)
+    final_boundary = None
+    final_error = None
+    try:
+        final_boundary = observe(workspace)
+    except Exception as error:
+        final_error = error
     (args.trial / "boundary-stopped.json").write_text(json.dumps({
         "observer_started_ns": observer.started_ns, "process_bound_s": PROCESS_BOUND_S,
         "post_synthesis_bound_s": POST_SYNTHESIS_BOUND_S, "endpoint": endpoint,
-        "live_samples": boundary_samples, "stopped_observation": observe(workspace),
+        "live_samples": boundary_samples, "stopped_observation": final_boundary,
         "poll_error": repr(poll_error) if poll_error is not None else None,
+        "final_observation_error": repr(final_error) if final_error is not None else None,
     }, indent=2) + "\n")
-    retain_stop_state(args.trial, counts, deferrals, pages, visibility, child_status, args.fail_report)
+    if args.fail_report:
+        raise RuntimeError("injected postprocessor failure after durable capture")
+    if final_error is not None:
+        raise RuntimeError("stopped boundary read failed after durable capture") from final_error
     if poll_error is not None:
         raise RuntimeError("observer polling failed after durable capture") from poll_error
     if stop_error is not None:
