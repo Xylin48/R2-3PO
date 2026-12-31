@@ -1,0 +1,93 @@
+name: Publish verified Phase G continuation records atomically
+on:
+  push:
+    branches: [phase-g/return-extended-progress-2026-12-30]
+    paths: [evidence/g08-extended-progress-return-2026-12-30/delta.json]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Apply the exact verified continuation and preserve its parent
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch=phase-g/migration-resource-evaluation-2026-12-13
+          expected=bcce868ef8c4e3c55eaa0db67e47c2ca02c3b90a
+          data="$RUNNER_TEMP/r2-return-delta.json"
+          cp evidence/g08-extended-progress-return-2026-12-30/delta.json "$data"
+          git fetch origin "refs/heads/$branch"
+          test "$(git rev-parse FETCH_HEAD)" = "$expected"
+          git checkout --detach "$expected"
+          python3 - "$data" <<'PY'
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          root=Path("docs/cognitive-integration")
+          update=json.loads(Path(sys.argv[1]).read_text())
+          def blob(data):
+              return hashlib.sha1(b"blob "+str(len(data)).encode()+bytes([0])+data).hexdigest()
+          pins={
+              "R2_DEVELOPMENT_INFORMATION_BOOK.md":"56964149ce3720a9399bb2cae7988f847d714796",
+              "R2_COGNITIVE_INTEGRATION_VOLUME_I.txt":"7be7ba0775765741f4b6a654bfcfd70096019dac",
+              "R2_COGNITIVE_INTEGRATION_VOLUME_II.txt":"75ba44eb8d97a42c9c6821fe4a4b9e5250577ffb",
+              "R2_COGNITIVE_INTEGRATION_VOLUME_III.txt":"897899a13820a8012fa1c6b23546998233d4d286",
+              "R2_COGNITIVE_INTEGRATION_VOLUME_IV.txt":"93b38367fbf560be009d9fdd7a4f710035fb75b9",
+              "R2_COGNITIVE_INTEGRATION_VOLUME_V.txt":"746daac8d862f430dda78fdecdc81e8e2d24d60e",
+              "R2_PHASE_G_CONTINUATION_GUIDE.md":"dd1bf92cd6180f3ca0c60488770ffcdb9fdd6e53",
+              "PHASE_G_ACCEPTANCE_CLOSURE.md":"fce144f50bf324280f0ea47047290be73e1e2841",
+          }
+          for name,expected in pins.items():
+              assert blob((root/name).read_bytes())==expected,name
+          assert blob(Path("error.txt").read_bytes())=="b7c5ad0deff2b86cccd7e609b384f79c325bc791"
+
+          def append(name,expected,addition):
+              path=root/name
+              old=path.read_bytes()
+              assert blob(old)==expected
+              assert old.endswith(b"\n") and addition.startswith("\n") and addition.endswith("\n")
+              data=old+addition.encode()
+              path.write_bytes(data)
+              assert path.read_bytes().startswith(old)
+              return blob(data),len(data.splitlines())
+          cum, cum_lines=append("handoff.md","5e505fd2100dd9e4d7dbf6786085efbfe0e92030",update["cumulative"])
+          log, log_lines=append("IMPLEMENTATION_LOG.txt","e7de411f96889426fe9e051575750c883cd9929a",update["implementation"])
+
+          path=root/"R2_PHASE_G_RETURN_HANDOFF.md"
+          original=path.read_bytes()
+          assert blob(original)=="b9baf3306af058e3e9cf688073137240b5d94ffd"
+          old=original.decode()
+          part_b=old.index("## Part B — current work record")
+          part_c=old.index("## Part C — retained terminal evidence")
+          wrapper=old.index("## 8. Return and records")
+          preserved=old[part_c:wrapper]
+          body=update["part_b"]
+          for key,value in (("@CUM_BLOB@",cum),("@CUM_LINES@",cum_lines),("@LOG_BLOB@",log),("@LOG_LINES@",log_lines)):
+              assert key in body
+              body=body.replace(key,str(value))
+          assert body.startswith("## Part B — current work record")
+          assert not any(key in body for key in ("@CUM_","@LOG_"))
+          final=(old[:part_b]+update["durable"]+body+preserved+update["closing"]).encode()
+          assert final.startswith(old[:part_b].encode()) and preserved.encode() in final
+          path.write_bytes(final)
+          for name,expected in pins.items():
+              assert blob((root/name).read_bytes())==expected,name
+          print(json.dumps({"active_handoff_blob":blob(final),"handoff_log_blob":cum,
+                            "handoff_log_lines":cum_lines,"implementation_log_blob":log,
+                            "implementation_log_lines":log_lines},sort_keys=True))
+          PY
+          test "$(git diff --name-only)" = "$(printf '%s\n' docs/cognitive-integration/IMPLEMENTATION_LOG.txt docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md docs/cognitive-integration/handoff.md)"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- docs/cognitive-integration/IMPLEMENTATION_LOG.txt docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md docs/cognitive-integration/handoff.md
+          git commit -m "Record verified original G08 extended-progress continuation"
+          git push origin "HEAD:refs/heads/$branch"
+          git rev-parse HEAD
+          git rev-parse HEAD:docs/cognitive-integration/R2_PHASE_G_RETURN_HANDOFF.md
