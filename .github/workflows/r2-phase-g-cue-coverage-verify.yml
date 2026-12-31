@@ -1,0 +1,124 @@
+name: G08 original guarded cue coverage parity and cost
+on:
+  push:
+    branches: [phase-g/experiment-g08-owned-cue-coverage-verify-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-cue-coverage-verify.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original detached owner dependencies
+        run: sudo apt-get install -y -qq build-essential libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Verify exact cuts and compare original and candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-owned-cue-coverage"
+          mkdir -p "$root/evidence" "$root/control" "$root/candidate" "$root/initial" "$root/later"
+          original=46eae71a4760a7daeb4e247af809fb5140ec6532
+          candidate=ed9cc1a21029d4631d874ed5ba45b1e3df344334
+          test "$(git merge-base "$original" "$candidate")" = "$original"
+          test "$(git diff --name-only "$original" "$candidate" | wc -l)" = 5
+          test "$(git rev-parse "$candidate:r2_ci_concept_review.h")" = c87a972a6ec27426cd8545b121bc96e8515c7adf
+          test "$(git rev-parse "$candidate:r2_ci_extended_assessment.h")" = 5a466e1192864cb048f9328c3d1550ec84dc3db1
+          test "$(git rev-parse "$candidate:r2_ci_extended_state.h")" = 418716754ce92e7e54dc2f5801a1266152176e18
+          test "$(git rev-parse "$candidate:r2_ci_inventory_native_state.h")" = 63f257c0d0a8ff7e014c688bd1ae9ab42562cf1d
+          test "$(git rev-parse "$candidate:r2_ci_inventory_state.h")" = 544042da8efdf5c20d67046c4b02347a1615eecd
+          printf '%s\n' "$original" "$candidate" > "$root/evidence/revisions"
+          git diff "$original" "$candidate" > "$root/evidence/candidate.diff"
+          cp tests/g08_original_cue_coverage_probe.c tests/g08_original_selection_check_readback.py "$root/evidence/"
+          git archive "$original" '*.h' '*.c' tests | tar -x -C "$root/control"
+          git archive "$candidate" '*.h' '*.c' tests | tar -x -C "$root/candidate"
+          for artifact in 18099864416 18296246872; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$root/evidence/artifact-$artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$root/$artifact.zip"
+          done
+          printf '%s  %s\n' 3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a "$root/18099864416.zip" f17656f5187eb6ad4bde3f59c45a6e9abea92091d4587818594e590a26e44992 "$root/18296246872.zip" | sha256sum --strict -c
+          python3 -B - "$root" <<'PY'
+          import sys,zipfile,tarfile,io,hashlib,shutil
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          for kind,aid,member,prefix,digest in [
+              ("initial",18099864416,"matched.tar.xz","matched/run/deferred-review/four-file/workspace","aff79ac893c83559d35c6ca3efddd457f2900194991f9f2122d087e44d58cd6c"),
+              ("later",18296246872,"control-1/stopped-trial.tar.gz","control-1/workspace",None)]:
+              with zipfile.ZipFile(root/f"{aid}.zip") as z:
+                  assert z.testzip() is None
+                  data=z.read(member)
+                  if digest is not None:assert hashlib.sha256(data).hexdigest()==digest
+                  else:assert hashlib.sha256(data).hexdigest()==z.read("control-1/stopped-trial.sha256").decode().split()[0]
+                  with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                      for m in t:
+                          if m.isfile() and m.name.startswith(prefix+"/"):
+                              rel=Path(m.name).relative_to(prefix)
+                              assert not rel.is_absolute() and ".." not in rel.parts
+                              p=root/kind/rel
+                              p.parent.mkdir(parents=True,exist_ok=True)
+                              with p.open("wb") as f:shutil.copyfileobj(t.extractfile(m),f)
+          PY
+          { uname -a; lscpu; cc --version; pkg-config --modversion sqlite3; cat /proc/self/status | grep Cpus_allowed_list; } > "$root/evidence/worker.txt"
+          for arm in control candidate; do
+            seeks=4
+            if test "$arm" = candidate; then seeks=1; fi
+            cc -DG08_EXPECT_CUE_READS="$seeks" -std=c11 -O2 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -I"$root/$arm" -I"$root/$arm/tests" tests/g08_original_cue_coverage_probe.c -lsqlite3 -lcrypto -ljson-c -o "$root/evidence/$arm-probe" > "$root/evidence/$arm-compile.log" 2>&1 || { cat "$root/evidence/$arm-compile.log"; exit 1; }
+            sha256sum "$root/evidence/$arm-probe" > "$root/evidence/$arm-binary.sha256"
+          done
+          run_probe() {
+            local arm="$1" w="$2" version="$3" head="$4" checks="$5" p="$6"
+            "$root/evidence/$arm-probe" "$w/cognitive-prepared/split-projection.json" "$w/R2" "$w/cognitive-workspace.db" "$w/cognitive-queue.db" "$w/cognitive-prepared/episodic.db" "$w/cognitive-prepared/knowledge.db" "$version" "$head" "$checks" > "$p/result.json" 2> "$p/stderr.log" || { cat "$p/stderr.log"; return 1; }
+          }
+          for cut in initial later; do
+            version=101; head=9646
+            if test "$cut" = later; then version=106; head=10540; fi
+            for pair in control-1 candidate-1 candidate-2 control-2; do
+              p="$root/evidence/$cut/$pair"
+              w="$root/execution"
+              mkdir -p "$p"
+              cp -a "$root/$cut" "$w"
+              python3 -B tests/g08_original_selection_check_readback.py db "$w" "$p/before.json"
+              run_probe "${pair%-*}" "$w" "$version" "$head" 400 "$p"
+              python3 -B tests/g08_original_selection_check_readback.py db "$w" "$p/after.json"
+              cmp "$p/before.json" "$p/after.json"
+              cmp "$root/evidence/$cut/control-1/before.json" "$p/before.json"
+              test ! -s "$p/stderr.log"
+              cat "$p/result.json"
+              rm -r -- "$w"
+            done
+          done
+          python3 - "$root/evidence" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          result={}
+          for cut,expected in (("initial",(101,9646,46,47)),("later",(106,10540,51,52))):
+              arms={}
+              for arm in ("control-1","candidate-1","candidate-2","control-2"):
+                  r=json.loads((root/cut/arm/"result.json").read_text())
+                  assert (r["version"],r["head"],r["done"],r["next_ref"])==expected
+                  assert r["count"]==400 and r["selection_begin_units"]==1 and r["deferred"]==0
+                  arms[arm]=r
+              assert [arms[arm]["cue_seeks"] for arm in arms]==[4,1,1,4]
+              result[cut]={"arms":arms}
+          data=json.dumps(result,sort_keys=True)
+          (root/"comparison.json").write_text(data+"\n")
+          print(data)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-assessment-statement-parity
+          path: ${{ runner.temp }}/g08-assessment-statement/evidence/
+          if-no-files-found: error
