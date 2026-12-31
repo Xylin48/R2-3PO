@@ -1,0 +1,89 @@
+{
+  "jobs": [
+    {
+      "check_run_url": "https://api.github.com/repos/Xylin48/R2-3PO/check-runs/163781037752",
+      "completed_at": "2026-12-31T04:39:48Z",
+      "conclusion": "success",
+      "created_at": "2026-12-31T04:38:12Z",
+      "head_branch": "phase-g/experiment-g08-owned-cue-coverage-verify-2026-12-30",
+      "head_sha": "dcfb898dda33c40e3676e4beda400e67fc41c799",
+      "html_url": "https://github.com/Xylin48/R2-3PO/actions/runs/52902699866/job/163781037752",
+      "id": 163781037752,
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "name": "compare",
+      "node_id": "CR_kwDOVAlUTM8AAAAmIhxOuA",
+      "run_attempt": 1,
+      "run_id": 52902699866,
+      "run_url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/runs/52902699866",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions",
+      "runner_id": 1000008911,
+      "runner_name": "GitHub Actions 1000008911",
+      "started_at": "2026-12-31T04:38:14Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-31T04:38:16Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-31T04:38:15Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-31T04:38:42Z",
+          "conclusion": "success",
+          "name": "Run actions/checkout@v5",
+          "number": 2,
+          "started_at": "2026-12-31T04:38:16Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-31T04:38:47Z",
+          "conclusion": "success",
+          "name": "Install original detached owner dependencies",
+          "number": 3,
+          "started_at": "2026-12-31T04:38:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-31T04:39:44Z",
+          "conclusion": "success",
+          "name": "Verify exact cuts and compare original and candidate",
+          "number": 4,
+          "started_at": "2026-12-31T04:38:47Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-31T04:39:46Z",
+          "conclusion": "success",
+          "name": "Run actions/upload-artifact@v4",
+          "number": 5,
+          "started_at": "2026-12-31T04:39:44Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-31T04:39:46Z",
+          "conclusion": "success",
+          "name": "Post Run actions/checkout@v5",
+          "number": 10,
+          "started_at": "2026-12-31T04:39:46Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-31T04:39:46Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 11,
+          "started_at": "2026-12-31T04:39:46Z",
+          "status": "completed"
+        }
+      ],
+      "url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/jobs/163781037752",
+      "workflow_name": "G08 original guarded cue coverage parity and cost"
+    }
+  ],
+  "total_count": 1
+}

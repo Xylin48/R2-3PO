@@ -1,0 +1,20 @@
+{
+  "archive_download_url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18304491909/zip",
+  "created_at": "2026-12-31T04:39:46Z",
+  "digest": "sha256:038e454f72ad97b0a2ca44f9a424d5ccbe4274ce028af75e88b0aab1b4f9e3c5",
+  "expired": false,
+  "expires_at": "2027-03-31T04:38:12Z",
+  "id": 18304491909,
+  "name": "g08-assessment-statement-parity",
+  "node_id": "MDg6QXJ0aWZhY3QxODMwNDQ5MTkwOQ==",
+  "size_in_bytes": 2124114,
+  "updated_at": "2026-12-31T04:39:46Z",
+  "url": "https://api.github.com/repos/Xylin48/R2-3PO/actions/artifacts/18304491909",
+  "workflow_run": {
+    "head_branch": "phase-g/experiment-g08-owned-cue-coverage-verify-2026-12-30",
+    "head_repository_id": 1409897548,
+    "head_sha": "dcfb898dda33c40e3676e4beda400e67fc41c799",
+    "id": 52902699866,
+    "repository_id": 1409897548
+  }
+}
