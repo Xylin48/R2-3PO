@@ -1,0 +1,99 @@
+{
+  "scope": "Retained fixture validation; not a new native workload, timing result, or qualification",
+  "original": {
+    "artifact": 18099864416,
+    "sha256": "3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a",
+    "revision": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+    "assessments": [
+      52,
+      46
+    ],
+    "pages": 0
+  },
+  "seven": {
+    "artifact": 18358710448,
+    "sha256": "f095cc21a931384d83538b1f77fe893b2563e41456fc146145fa01aa08ace969",
+    "arms": [
+      "control-1",
+      "candidate-1",
+      "candidate-2",
+      "control-2"
+    ],
+    "each": {
+      "assessments": 53,
+      "pages": 7,
+      "last": [
+        114,
+        115,
+        12,
+        14
+      ],
+      "chain": "244038a328c9061b7b8d0177f196b1b96870de94412ff0d50bd14e13fc856f76"
+    }
+  },
+  "donor": {
+    "artifact": 17884157383,
+    "sha256": "5f5c5f83ed9c03a71eb74b7926763199192b9e4be9d53f08f5ca71702174f769",
+    "assessments": 53,
+    "pages": 27,
+    "last": [
+      80,
+      81,
+      52,
+      53
+    ],
+    "chain": "a6ddd9843668bbfb7a31c4fa66dbafeaccde37bf34a0b75969e99abd0b83c6aa",
+    "audit_checksum": "f0e4ea6f529a2eb66b187487550c88f640acad2522442e58d193db9f306ca158",
+    "current_epoch_schema_match": true,
+    "manifest": "72ebe7f2343a8b9323a8f598a268a703954d2163d562699472577f96a41573e1",
+    "sealed_frames": 80,
+    "verified_frames": 63,
+    "frame_chain": "00451f52f971c902775c104fd9ba8a4d32b53493df1e282b6a65225e5b7d531e",
+    "decisions": [],
+    "publications": []
+  },
+  "positive_already_qualified": {
+    "artifact": 18125059483,
+    "sha256": "d0dfb4e98522a0367803df952985d0fae0eb0cbca86f7deec40217120aba5030",
+    "manifest": "dfed67d69e7bfff4832138ad41d79000ec8b5632fe478c511abc9793a067fddb",
+    "verified_frames_each_owner": 80,
+    "audit_checksum": "d33171431b18fe3c7c22b5d70c305ff2db871a52d978a816d4758d9c73ec7dd8",
+    "current_epoch_schema_match": false,
+    "decision_receipt": 81,
+    "checkpoint": 82,
+    "state": 2,
+    "published": true,
+    "applied_ack": true,
+    "delivery_sources": 53,
+    "delivery_chain": "08f2644a96b01b555cf2e529a0d285039afd4fdf6fda2286174609f9178d8738",
+    "delivery_proof": "a02b3681a662aa10d36e5b018605e5e2464ca17cf20a1b03b06cab49e627288a",
+    "attributed_use": "not inferred from stopped owner proof"
+  },
+  "negative_tests": {
+    "rollback_only": true,
+    "rejected": [
+      "audit progress checksum",
+      "stage checksum",
+      "verification cursor checksum",
+      "final frame payload"
+    ]
+  },
+  "producer": {
+    "commit": "f6e1af8594eec3bc810ef6253aa775b4f7dc21a3",
+    "run": 53048169969,
+    "job": 164263770947,
+    "process_bound_seconds": 600,
+    "post_last_page_bound_seconds": 180,
+    "qualification_wait_seconds_unchanged": 900,
+    "known_reporting_defect": "Publication slots BLOB not JSON serializable in pinned producer observer; preserve raw evidence and independently recover. Corrected helper exercised on positive retained fixture; correction does not modify active run.",
+    "helper_fix": "fcdbf618e491fc3a0f3162b3b6b652b99eb04355",
+    "observer_fix": "fa320c8c30c762e14bcb294998742e0ffc68bc69"
+  },
+  "readers": {
+    "wire": "525aac2e2ae2fe965be325a812c7e8fdd31c5815",
+    "publication": "3bb2144fd9d8031bc6097068e33b78bebf76cf86",
+    "recovery": "3180b1f4ce29b2f6aaf01944cb35afb3cc98239d",
+    "recovery_status": "New wrapper not yet exercised on terminal extended archive"
+  },
+  "qualification_credit": 0
+}
