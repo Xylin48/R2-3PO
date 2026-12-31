@@ -246,10 +246,13 @@ static inline int r2_ci_concept_review_owned_tx(sqlite3 *db,int64_t candidate,R2
        Invalidated passes vanish from the receipt; a new completed epoch
        cannot be mistaken for the old full dependency set. */
     if(ok && (v.review.evidence.history_before || v.comparison_older)) {
-        int n=r2_ci_inventory_observed_tx(db,candidate,&v.inventory);
+        const R2CIInventoryCueCoverage coverage={.db=db,.candidate=candidate,
+            .pending=v.comparison_pending,.older=v.comparison_older};
+        const R2CIInventoryCueCoverage *owned_cues=observed?&coverage:NULL;
+        int n=r2_ci_inventory_observed_with_cues_tx(db,candidate,owned_cues,&v.inventory);
         ok=n>=0;
         if(ok && n==1) {
-            int native=r2_ci_inventory_native_observed_owned_tx(db,&v.inventory,&v.native_inventory,layout,expected,projected);
+            int native=r2_ci_inventory_native_observed_with_cues_tx(db,&v.inventory,&v.native_inventory,layout,expected,projected,owned_cues);
             ok=native>=0;
             const char tag[]="full-observed-inventory-v1";
             const R2CIInventoryState *i=&v.inventory;
