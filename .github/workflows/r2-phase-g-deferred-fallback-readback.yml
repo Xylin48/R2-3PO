@@ -1,0 +1,161 @@
+name: Independently read back G08 deferral fallback and missing-table behavior
+on:
+  push:
+    branches: [phase-g/experiment-g08-deferred-fallback-profile-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-deferred-fallback-readback.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify both original cuts and retain deferred fallback evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-deferral-readback"
+          mkdir -p "$root/evidence" "$root/initial" "$root/later"
+          for artifact in 18099864416 18296246872; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "$root/evidence/artifact-$artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$root/$artifact.zip"
+          done
+          printf '%s  %s\n' 3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a "$root/18099864416.zip" f17656f5187eb6ad4bde3f59c45a6e9abea92091d4587818594e590a26e44992 "$root/18296246872.zip" | sha256sum --strict -c
+          python3 -B - "$root" <<'PY'
+          import sys,zipfile,tarfile,io,hashlib,shutil
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          for kind,aid,member,prefix,digest in [
+              ("initial",18099864416,"matched.tar.xz","matched/run/deferred-review/four-file/workspace","aff79ac893c83559d35c6ca3efddd457f2900194991f9f2122d087e44d58cd6c"),
+              ("later",18296246872,"control-1/stopped-trial.tar.gz","control-1/workspace",None)]:
+              with zipfile.ZipFile(root/f"{aid}.zip") as z:
+                  assert z.testzip() is None
+                  data=z.read(member)
+                  if digest is not None:assert hashlib.sha256(data).hexdigest()==digest
+                  else:assert hashlib.sha256(data).hexdigest()==z.read("control-1/stopped-trial.sha256").decode().split()[0]
+                  with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                      for m in t:
+                          if m.isfile() and m.name.startswith(prefix+"/"):
+                              rel=Path(m.name).relative_to(prefix)
+                              assert not rel.is_absolute() and ".." not in rel.parts
+                              p=root/kind/rel
+                              p.parent.mkdir(parents=True,exist_ok=True)
+                              with p.open("wb") as f:shutil.copyfileobj(t.extractfile(m),f)
+          PY
+          { uname -a; lscpu; cc --version; pkg-config --modversion sqlite3; cat /proc/self/status | grep Cpus_allowed_list; } > "$root/evidence/worker.txt"
+          evidence=evidence/g08-deferred-fallback-2026-12-30
+          mkdir -p "$evidence"
+          git show 46eae71a4760a7daeb4e247af809fb5140ec6532:r2_ci_extended_state.h > "$root/state.h"
+          python3 - "$root" "$evidence/deferral-cuts.json" <<'PY'
+          import hashlib
+          import json
+          import re
+          import sqlite3
+          import sys
+          from contextlib import closing
+          from pathlib import Path
+          root,report=map(Path,sys.argv[1:])
+          source=(root/"state.h").read_bytes()
+          assert hashlib.sha1(b"blob "+str(len(source)).encode()+bytes([0])+source).hexdigest()=="431caeaec2fced245293e76aa7219439a35b8d90"
+          body=source.decode().split("static inline int r2_ci_extended_deferred_scan_range_tx",1)[1]
+          c_query=body.split("const char query[]=",1)[1].split("char *sql=",1)[0]
+          query="".join(json.loads(s) for s in re.findall(r'"[^"]*"',c_query))+";"
+          report_data={}
+          for cut,version in (("initial",101),("later",106)):
+              file=root/cut/"cognitive-workspace.db"
+              with closing(sqlite3.connect(file.resolve().as_uri()+"?mode=rw",uri=True)) as db:
+                  assert db.execute("PRAGMA integrity_check").fetchall()==[("ok",)]
+                  assert db.execute("PRAGMA foreign_key_check").fetchall()==[]
+                  thread,start,candidate,target,journal,review=db.execute(
+                      "SELECT thread,start_version,candidate,target,journal,review FROM ci_extended_session WHERE thread=1 ORDER BY start_version DESC LIMIT 1").fetchone()
+                  assert (thread,start)==(1,56)
+                  fence,prior_start,prior_done,prior_deferred=db.execute(
+                      "SELECT version,prior_start,prior_done,prior_deferred FROM ci_extended_retry_v1 WHERE thread=? AND review=? AND version<=?",
+                      (thread,review,version)).fetchone()
+                  dispositions=db.execute(
+                      "SELECT fence,count(*),min(version),max(version) FROM ci_extended_deferred_v1 WHERE thread=? AND review=? GROUP BY fence",
+                      (thread,review)).fetchall()
+                  assert prior_deferred==1 and sum(row[1] for row in dispositions)==1
+                  assert dispositions[0][0]!=fence
+                  parameters=(thread,review,fence,candidate,target,journal,start)
+                  aggregate=db.execute(query,parameters).fetchone()
+                  assert aggregate==(0,0,0,0,0)
+                  # A presence-only shortcut must preserve the original error on malformed supporting schema.
+                  db.execute("BEGIN IMMEDIATE")
+                  try:
+                      db.execute("DROP TABLE main.ci_cumulative_synthesis")
+                      present=db.execute("SELECT 1 FROM main.ci_extended_deferred_v1 WHERE thread=? AND review=? AND fence=? LIMIT 1",
+                                         (thread,review,fence)).fetchall()
+                      assert not present
+                      try:
+                          db.execute(query,parameters).fetchall()
+                      except sqlite3.OperationalError as exc:
+                          error=str(exc)
+                          assert error=="no such table: main.ci_cumulative_synthesis"
+                      else:
+                          raise AssertionError("original query accepted missing supporting table")
+                  finally:
+                      db.rollback()
+                  assert db.execute(query,parameters).fetchone()==aggregate
+                  assert db.execute("PRAGMA integrity_check").fetchall()==[("ok",)]
+                  assert db.execute("PRAGMA foreign_key_check").fetchall()==[]
+                  plan=db.execute("EXPLAIN QUERY PLAN "+query,parameters).fetchall()
+                  report_data[cut]={"retry_fence":fence,"prior_start":prior_start,"prior_done":prior_done,
+                      "prior_deferred":prior_deferred,"all_same_review_deferral_fences":dispositions,
+                      "current_fence_aggregate":aggregate,"missing_dependency_fault":error,"shortcut_rows":present,"query_plan":plan,"sqlite":sqlite3.sqlite_version}
+          report.write_text(json.dumps(report_data,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(report_data,sort_keys=True))
+          PY
+          python3 - "$evidence" <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          import sys
+          import time
+          import zipfile
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          repo=os.environ["GITHUB_REPOSITORY"]
+          run=52901422319
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"]))
+          expected="edc17874d638cdaf4040a706eb1cf2ed44c702f5"
+          assert api(f"runs/{run}")["head_sha"]==expected
+          entries=[]
+          for _ in range(80):
+              entries=[x for x in api(f"runs/{run}/artifacts")["artifacts"] if x["name"]=="g08-original-deferred-fallback-attribution"]
+              if entries or api(f"runs/{run}")["status"]=="completed":
+                  break
+              time.sleep(5)
+          entry,=entries
+          assert entry["workflow_run"]["head_sha"]==expected
+          with (root/f'{entry["id"]}.zip').open("xb") as output:
+              subprocess.run(["gh","api",f'repos/{repo}/actions/artifacts/{entry["id"]}/zip'],stdout=output,check=True)
+          archive=root/f'{entry["id"]}.zip'
+          assert archive.stat().st_size==entry["size_in_bytes"]
+          with archive.open("rb") as f:
+              assert "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()==entry["digest"]
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None
+              for arm in ("control","profile"):
+                  binary=f"{arm}-probe"
+                  receipt=z.read(f"{arm}-binary.sha256").decode().split()[0]
+                  assert hashlib.sha256(z.read(binary)).hexdigest()==receipt
+              for name in ("extended-progress-readback.json","selection-readback.json"):
+                  if name in z.namelist():
+                      (root/name).write_bytes(z.read(name))
+          (root/"artifact.json").write_text(json.dumps(entry,indent=2,sort_keys=True)+"\n")
+          (root/"jobs.json").write_text(json.dumps(api(f"runs/{run}/jobs"),indent=2,sort_keys=True)+"\n")
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- "$evidence"
+          git commit -m "Retain independent deferral fallback traces and missing dependency evidence"
+          git push origin "HEAD:refs/heads/phase-g/experiment-g08-deferred-fallback-profile-2026-12-30"
