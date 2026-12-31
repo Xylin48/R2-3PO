@@ -13,6 +13,9 @@ FOCUS = {"session_plan", "retry_plan", "retry_read", "gap_fence", "session_read"
          "session_hash", "intervening_review", "review_edges_present", "assessment_read",
          "assessment_prepare", "assessment_step", "assessment_done", "assessment_hash",
          "cache_scope", "cache_proof", "cache_hash"} | DIRECT
+FOCUS |= {"deferral_aggregate", "deferral_presence_prepare", "deferral_presence_step", "deferral_presence_schema",
+          "deferral_scan_prepare", "deferral_scan_step", "retry_receipt_prepare", "retry_receipt_step",
+          "retry_receipt_schema"}
 
 def read_arm(path, done, count, verified):
     # The original reader verifies the event stream's structural and clock
@@ -67,6 +70,8 @@ def read_arm(path, done, count, verified):
                         ("assessment_done", 101), ("assessment_hash", 0)):
             assert counts[tag] == 2 and all(row[4] == rc for row in rows if row[2] == tag), tag
         assert counts["cache_proof"] == cache[0]
+        assert counts["deferral_aggregate"] == counts["deferral_scan_prepare"] == 1
+        assert counts["deferral_scan_step"] == 2
         contained = collections.defaultdict(lambda: [0, 0])
         for _, parent, _, _, _, wall, cpu, _ in rows:
             contained[parent][0] += wall
