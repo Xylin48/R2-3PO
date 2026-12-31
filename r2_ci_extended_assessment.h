@@ -457,7 +457,11 @@ static inline int r2_ci_extended_attention_using_tx(sqlite3 *work,sqlite3 *index
     if(n==0 || (n==1 && !r2_ci_inventory_state_same(&current,&review->inventory)))
         n=R2_CI_EXT_PROGRESS_PENDING;
     if(n==1) {
-        int found=r2_ci_extended_root_next_tx(index,&current,a.progress.traversed_after,&a.next);
+        const R2CIInventoryCueCoverage coverage={.db=index,.candidate=review->candidate,
+            .pending=review->comparison_pending,.older=review->comparison_older};
+        const R2CIInventoryCueCoverage *owned_cues=work!=index && review_observed_here && !publish_cache &&
+            sqlite3_txn_state(index,"main")==SQLITE_TXN_READ?&coverage:NULL;
+        int found=r2_ci_extended_root_next_with_cues_tx(index,&current,a.progress.traversed_after,owned_cues,&a.next);
         if(found<0 || (found==1)!=(a.progress.done+a.progress.gaps+a.progress.deferred<a.progress.session.total)) n=-1;
     }
     if(n>=0 && !layout(index,expected)) n=-1;
