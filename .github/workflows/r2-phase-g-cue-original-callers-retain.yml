@@ -1,0 +1,74 @@
+name: Retain the original G08 cue candidate caller receipts
+on:
+  push:
+    branches: [phase-g/evidence-g08-cue-original-callers-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-cue-original-callers-retain.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify the four exact caller archive receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          evidence=evidence/g08-cue-original-callers-2026-12-30
+          mkdir -p "$evidence"
+          python3 - "$evidence" <<'PY'
+          import hashlib,json,os,subprocess,sys,time,zipfile
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          repo=os.environ["GITHUB_REPOSITORY"]
+          run=52904480165
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"]))
+          assert api(f"runs/{run}")["head_sha"]=="3a201f6f7f217b6d69917fbb2361a343ef3a9435"
+          expected={f"g08-cue-coverage-original-callers-{arm}-{mode}" for arm in ("control","candidate") for mode in ("ordinary","leak-enabled")}
+          entries=[]
+          for _ in range(180):
+              entries=[x for x in api(f"runs/{run}/artifacts")["artifacts"] if x["name"] in expected]
+              if len(entries)==4 or api(f"runs/{run}")["status"]=="completed":
+                  break
+              time.sleep(5)
+          report={}
+          for a in entries:
+              assert a["workflow_run"]["head_sha"]=="3a201f6f7f217b6d69917fbb2361a343ef3a9435"
+              target=root/f'{a["id"]}.zip'
+              with target.open("xb") as output:
+                  subprocess.run(["gh","api",f'repos/{repo}/actions/artifacts/{a["id"]}/zip'],stdout=output,check=True)
+              with target.open("rb") as f:
+                  assert a["size_in_bytes"]==target.stat().st_size
+                  assert "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()==a["digest"]
+              row={"artifact":a["id"],"digest":a["digest"],"binary":{},"tests":{}}
+              with zipfile.ZipFile(target) as z:
+                  assert z.testzip() is None
+                  for binary in ("seed","cue","inventory","basis","caller"):
+                      if binary in z.namelist() and f"{binary}.sha256" in z.namelist():
+                          found=hashlib.sha256(z.read(binary)).hexdigest()
+                          assert found==z.read(f"{binary}.sha256").decode().split()[0]
+                          row["binary"][binary]=found
+                  for test in ("cue","inventory","basis","caller"):
+                      if f"{test}.exit" not in z.namelist():
+                          continue
+                      assert z.read(f"{test}.exit")==b"0\n"
+                      assert z.read(f"{test}.err")==b""
+                      row["tests"][test]=z.read(f"{test}.out").decode().strip()
+                  if "basis" in row["tests"]:
+                      assert row["tests"]["basis"]=="prepared reasoning basis: 62/62 passed"
+                  if "caller" in row["tests"]:
+                      assert row["tests"]["caller"]=="prepared 53-root reasoning input/save/offer: 176/176 visits passed"
+              report[a["name"]]=row
+          assert entries
+          (root/"original-callers.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
+          (root/"jobs.json").write_text(json.dumps(api(f"runs/{run}/jobs"),indent=2,sort_keys=True)+"\n")
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- "$evidence"
+          git commit -m "Retain authenticated original cue caller fixture evidence"
+          git push origin "HEAD:refs/heads/phase-g/evidence-g08-cue-original-callers-2026-12-30"
