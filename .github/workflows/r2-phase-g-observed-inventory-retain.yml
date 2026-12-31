@@ -1,0 +1,68 @@
+name: Retain authenticated G08 observed inventory evidence
+on:
+  push:
+    branches: [phase-g/experiment-g08-observed-inventory-profile-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-observed-inventory-retain.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Independently authenticate and retain the inventory trace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          evidence=evidence/g08-observed-inventory-2026-12-30
+          test ! -e "$evidence"
+          mkdir -p "$evidence"
+          python3 - "$evidence" <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          import sys
+          import time
+          import zipfile
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          repo=os.environ["GITHUB_REPOSITORY"]
+          run=52901787586
+          def api(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"]))
+          expected="b61f5588880b5eaed48959c9e915be3f72e84780"
+          assert api(f"runs/{run}")["head_sha"]==expected
+          entries=[]
+          for _ in range(80):
+              entries=[x for x in api(f"runs/{run}/artifacts")["artifacts"] if x["name"]=="g08-original-observed-inventory-attribution"]
+              if entries or api(f"runs/{run}")["status"]=="completed":
+                  break
+              time.sleep(5)
+          entry,=entries
+          assert entry["workflow_run"]["head_sha"]==expected
+          raw=root/f'{entry["id"]}.zip'
+          with raw.open("xb") as output:
+              subprocess.run(["gh","api",f"repos/{repo}/actions/artifacts/{entry["id"]}/zip"],stdout=output,check=True)
+          assert raw.stat().st_size==entry["size_in_bytes"]
+          with raw.open("rb") as f:
+              assert "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()==entry["digest"]
+          with zipfile.ZipFile(raw) as z:
+              assert z.testzip() is None
+              for binary in ("control-probe","profile-probe"):
+                  mode=binary.split("-")[0]
+                  assert hashlib.sha256(z.read(binary)).hexdigest()==z.read(f"{mode}-binary.sha256").decode().split()[0]
+              for name in ("selection-readback.json","inventory-readback.json"):
+                  if name in z.namelist():
+                      (root/name).write_bytes(z.read(name))
+          (root/"artifact.json").write_text(json.dumps(entry,indent=2,sort_keys=True)+"\n")
+          (root/"jobs.json").write_text(json.dumps(api(f"runs/{run}/jobs"),indent=2,sort_keys=True)+"\n")
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- "$evidence"
+          git commit -m "Retain original observed inventory traces and receipts"
+          git push origin "HEAD:refs/heads/phase-g/experiment-g08-observed-inventory-profile-2026-12-30"
