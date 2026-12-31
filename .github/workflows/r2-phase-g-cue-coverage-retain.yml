@@ -38,7 +38,7 @@ jobs:
           assert api(f"runs/{run}")["head_sha"]==expected
           entries=[]
           for _ in range(80):
-              entries=[x for x in api(f"runs/{run}/artifacts")["artifacts"] if x["name"]=="g08-owned-cue-coverage-parity"]
+              entries=[x for x in api(f"runs/{run}/artifacts")["artifacts"] if x["id"]==18304491909 and x["name"]=="g08-assessment-statement-parity"]
               if entries or api(f"runs/{run}")["status"]=="completed":
                   break
               time.sleep(5)
