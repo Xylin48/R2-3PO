@@ -1,0 +1,174 @@
+{
+  "initial": {
+    "arms": {
+      "candidate-1": {
+        "count": 400,
+        "cpu_ns": 2127420840,
+        "deferred": 0,
+        "done": 46,
+        "head": 9646,
+        "next_ref": 47,
+        "selection_begin_units": 1,
+        "version": 101,
+        "wall_ns": 2127527716
+      },
+      "candidate-2": {
+        "count": 400,
+        "cpu_ns": 2417889714,
+        "deferred": 0,
+        "done": 46,
+        "head": 9646,
+        "next_ref": 47,
+        "selection_begin_units": 1,
+        "version": 101,
+        "wall_ns": 2418068402
+      },
+      "control-1": {
+        "count": 400,
+        "cpu_ns": 2186838228,
+        "deferred": 0,
+        "done": 46,
+        "head": 9646,
+        "next_ref": 47,
+        "selection_begin_units": 1,
+        "version": 101,
+        "wall_ns": 2186937092
+      },
+      "control-2": {
+        "count": 400,
+        "cpu_ns": 2281320060,
+        "deferred": 0,
+        "done": 46,
+        "head": 9646,
+        "next_ref": 47,
+        "selection_begin_units": 1,
+        "version": 101,
+        "wall_ns": 2281519241
+      }
+    },
+    "faults": {
+      "predecessor-chain": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-chain",
+        "restart_reads": 2
+      },
+      "predecessor-conflict": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-conflict",
+        "restart_reads": 2
+      },
+      "predecessor-missing": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-missing",
+        "restart_reads": 2
+      },
+      "predecessor-note": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-note",
+        "restart_reads": 2
+      },
+      "predecessor-source": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-source",
+        "restart_reads": 2
+      },
+      "tail-note": {
+        "assessment_reads": 1,
+        "checks": 2,
+        "fault": "tail-note",
+        "restart_reads": 1
+      }
+    }
+  },
+  "later": {
+    "arms": {
+      "candidate-1": {
+        "count": 400,
+        "cpu_ns": 2121285599,
+        "deferred": 0,
+        "done": 51,
+        "head": 10540,
+        "next_ref": 52,
+        "selection_begin_units": 1,
+        "version": 106,
+        "wall_ns": 2121389752
+      },
+      "candidate-2": {
+        "count": 400,
+        "cpu_ns": 2408595522,
+        "deferred": 0,
+        "done": 51,
+        "head": 10540,
+        "next_ref": 52,
+        "selection_begin_units": 1,
+        "version": 106,
+        "wall_ns": 2408816874
+      },
+      "control-1": {
+        "count": 400,
+        "cpu_ns": 2189040376,
+        "deferred": 0,
+        "done": 51,
+        "head": 10540,
+        "next_ref": 52,
+        "selection_begin_units": 1,
+        "version": 106,
+        "wall_ns": 2189254779
+      },
+      "control-2": {
+        "count": 400,
+        "cpu_ns": 2226467337,
+        "deferred": 0,
+        "done": 51,
+        "head": 10540,
+        "next_ref": 52,
+        "selection_begin_units": 1,
+        "version": 106,
+        "wall_ns": 2226871770
+      }
+    },
+    "faults": {
+      "predecessor-chain": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-chain",
+        "restart_reads": 2
+      },
+      "predecessor-conflict": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-conflict",
+        "restart_reads": 2
+      },
+      "predecessor-missing": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-missing",
+        "restart_reads": 2
+      },
+      "predecessor-note": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-note",
+        "restart_reads": 2
+      },
+      "predecessor-source": {
+        "assessment_reads": 2,
+        "checks": 2,
+        "fault": "predecessor-source",
+        "restart_reads": 2
+      },
+      "tail-note": {
+        "assessment_reads": 1,
+        "checks": 2,
+        "fault": "tail-note",
+        "restart_reads": 1
+      }
+    }
+  }
+}
