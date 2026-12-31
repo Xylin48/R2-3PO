@@ -31,10 +31,10 @@ jobs:
           from pathlib import Path
           root=Path(sys.argv[1])
           repo=os.environ["GITHUB_REPOSITORY"]
-          run=52902446508
+          run=52902699866
           def api(path):
               return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/{path}"]))
-          expected="69d6bc85d88e607027c237bd639edc89ce6137ce"
+          expected="dcfb898dda33c40e3676e4beda400e67fc41c799"
           assert api(f"runs/{run}")["head_sha"]==expected
           entries=[]
           for _ in range(80):
