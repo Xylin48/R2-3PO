@@ -921,12 +921,12 @@ static inline int r2_ci_extended_session_write_tx(sqlite3 *work,const R2CIExtend
 /* Select the next distinct Life Log root in the current catalog.
  * Mirrors remain dependencies but are not independently assessed.
  * 1 item, 0 exhausted/invalidated, -1 malformed. No native read. */
-static inline int r2_ci_extended_root_next_tx(sqlite3 *index,const R2CIInventoryState *expected,
-    int64_t after,R2CIInventoryItem *out)
+static inline int r2_ci_extended_root_next_with_cues_tx(sqlite3 *index,const R2CIInventoryState *expected,
+    int64_t after,const R2CIInventoryCueCoverage *coverage,R2CIInventoryItem *out)
 {
     *out=(R2CIInventoryItem){0};
     if(!index || sqlite3_get_autocommit(index) || !expected || !expected->complete || after<0) return -1;
-    R2CIInventoryState current={0};int n=r2_ci_inventory_observed_tx(index,expected->boundary.candidate,&current);
+    R2CIInventoryState current={0};int n=r2_ci_inventory_observed_with_cues_tx(index,expected->boundary.candidate,coverage,&current);
     if(n!=1) return n;
     if(!r2_ci_inventory_state_same(expected,&current)) return 0;
     sqlite3_stmt *st=NULL;
@@ -950,4 +950,7 @@ static inline int r2_ci_extended_root_next_tx(sqlite3 *index,const R2CIInventory
     if(found) *out=v;
     return found;
 }
+static inline int r2_ci_extended_root_next_tx(sqlite3 *index,const R2CIInventoryState *expected,
+    int64_t after,R2CIInventoryItem *out)
+{return r2_ci_extended_root_next_with_cues_tx(index,expected,after,NULL,out);}
 #endif
