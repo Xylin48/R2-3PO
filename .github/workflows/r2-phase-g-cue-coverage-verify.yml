@@ -120,5 +120,5 @@ jobs:
         if: always()
         with:
           name: g08-assessment-statement-parity
-          path: ${{ runner.temp }}/g08-assessment-statement/evidence/
+          path: ${{ runner.temp }}/g08-owned-cue-coverage/evidence/
           if-no-files-found: error
