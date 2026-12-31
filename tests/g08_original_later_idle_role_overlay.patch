@@ -1,0 +1,49 @@
+--- a/r2_ci_prepared_role.h
++++ b/r2_ci_prepared_role.h
+@@ -6,6 +6,15 @@
+ #include <sqlite3.h>
+ #include <openssl/evp.h>
+ 
++#include <time.h>
++static _Thread_local unsigned long long idle_role_n[2],idle_role_wall[2],idle_role_cpu[2],idle_cat_n[2],idle_cat_wall[2],idle_cat_cpu[2];
++static _Thread_local int idle_measure, idle_bad_clock;
++static inline unsigned long long idle_stamp(clockid_t id) {
++    struct timespec t;
++    if(clock_gettime(id,&t)) {idle_bad_clock=1;return 0;}
++    return (unsigned long long)t.tv_sec*1000000000ULL+(unsigned long long)t.tv_nsec;
++}
++
+ /* Format-3 detached split placement. This is an identity check, NOT a
+  * proof of a current projection cut. The caller owns the transaction
+  * and must additionally validate grouped receipts and canonical rows. */
+@@ -183,6 +192,15 @@
+     if(!ok) return -1;
+     memcpy(out,actual,32);return 0;
+ }
++static inline int idle_catalog_probe(sqlite3 *db,unsigned char out[32],int role) {
++    if(!idle_measure || role<0 || role>1) return r2_ci_prepared_catalog_hash_role(db,out,role);
++    unsigned long long w=idle_stamp(CLOCK_MONOTONIC),c=idle_stamp(CLOCK_THREAD_CPUTIME_ID);
++    int rc=r2_ci_prepared_catalog_hash_role(db,out,role);
++    unsigned long long c1=idle_stamp(CLOCK_THREAD_CPUTIME_ID),w1=idle_stamp(CLOCK_MONOTONIC);
++    idle_cat_n[role]++;idle_cat_wall[role]+=w1-w;idle_cat_cpu[role]+=c1-c;
++    return rc;
++}
++#define r2_ci_prepared_catalog_hash_role(db,out,role) idle_catalog_probe((db),(out),(role))
+ static inline int r2_ci_prepared_catalog_hash(sqlite3 *db,unsigned char out[32])
+ {return r2_ci_prepared_catalog_hash_role(db,out,-1);}
+ static inline int r2_ci_prepared_blob(sqlite3_stmt *st,int col,const unsigned char *p,int n)
+@@ -276,4 +294,14 @@
+     if(sqlite3_finalize(st)!=SQLITE_OK || !ok) return -1;
+     *out=cursor;return 0;
+ }
++
++static inline int idle_role_probe(sqlite3 *db,const R2CIPreparedManifest *m,int role,R2CIPreparedCursor *out) {
++    if(!idle_measure || role<0 || role>1) return r2_ci_prepared_role_identity_tx(db,m,role,out);
++    unsigned long long w=idle_stamp(CLOCK_MONOTONIC),c=idle_stamp(CLOCK_THREAD_CPUTIME_ID);
++    int rc=r2_ci_prepared_role_identity_tx(db,m,role,out);
++    unsigned long long c1=idle_stamp(CLOCK_THREAD_CPUTIME_ID),w1=idle_stamp(CLOCK_MONOTONIC);
++    idle_role_n[role]++;idle_role_wall[role]+=w1-w;idle_role_cpu[role]+=c1-c;
++    return rc;
++}
++#define r2_ci_prepared_role_identity_tx(db,m,role,out) idle_role_probe((db),(m),(role),(out))
+ #endif
