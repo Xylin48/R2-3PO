@@ -1,0 +1,54 @@
+# G08 original later-window whole-host attribution — 2026-12-30 ET
+
+Status: completed bounded diagnostic, not product repair or original acceptance. No change to development head ee79e1ce8a007478526d93bb4f31ddac2b5ee841 or active handoff. Original failed four-file source 46eae71a4760a7daeb4e247af809fb5140ec6532; original retained stopped artifact 18099864416, outer SHA256 3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a, matched.tar.xz SHA256 aff79ac893c83559d35c6ca3efddd457f2900194991f9f2122d087e44d58cd6c. Exact initial cut 9646, digest ec2ed943bee52a494192074e5012245e804bdade107fe7f0300b11b12aaa99af. Original replay driver blob f231a6ead93e1f98e009995ed3f89cd58651ff68. Derived driver adds final stopped cut capture. No change to model settings, scheduler pace, receipt checks or original qualification predicates.
+
+Prior diagnostic: a2709deeb51d639516b63f0fac77bb03c4567e87, run 52872356723, artifact 18292475108. That experiment measured publication/ACK and detached idle only. This experiment measures actual whole-host scopes; the old idle counter is not a unique call count.
+
+## Execution and identity
+
+Instrumentation commit 312fef2d8c11fe5affb78148ce548f3867c647ee, reader 7baaa2d2fe527bb2710d0d9a8de861e5599ad491, workflow 509723e65dbe5e26c70b3b5010d258d7ad452c34. Original-blob-pinned wrappers, bounded TLS event buffer, original scheduler thread root slices, no SQL or transaction changes, no per-call trace file writes. Trace flushed after host closes. Control/profile/profile/control order on one hosted job; ASAN leak enabled, UBSAN. Run 52882564134, job 163714618705, artifact 18296246872, 23063245 bytes, SHA256 f17656f5187eb6ad4bde3f59c45a6e9abea92091d4587818594e590a26e44992; verified locally including ZIP CRC, 47 entries. Hosted raw retention expires 2027-03-31 01:57:36Z; this report is durable but does not itself preserve the entire raw ZIP.
+
+| Arm | First-last offer ns | Scheduler work ms | Units | Progress | Slices | Final head |
+|---|---:|---:|---:|---:|---:|---:|
+| control-1 | 89684142494 | 24954 | 926 | 491 | 402 | 10540 |
+| profile-1 | 113548863111 | 31812 | 930 | 494 | 412 | 10554 |
+| profile-2 | 69090977133 | 18455 | 926 | 491 | 404 | 10540 |
+| control-2 | 74931897453 | 20828 | 924 | 489 | 400 | 10538 |
+
+All exit 0, five offers 65–69, counts [52,46] -> [52,51], native rows 4230 (driver), exact effective request/reply records ignoring request_elapsed_ns equal to each other and previous artifact control-1. Transport SHA256 cfd68c318fcbe44977494244c87f2968d57322ce550aaea0d9b004e45ceb15e0. Assessment row SHA256 de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381; semantic SHA256 c383c24ed7f0b46fb4e2e09d7156abde3a2bd2c6ee8b0fe43e2aa574cc38fb26. One deferred row remains. Independent local reader recomputed assessments from actual workspace DB, actual binary and stopped tar hashes, all 36 DB integrity and 36 FK results, actual canonical source/target rows and head/applied/ACK digest. Native_snapshot equality is original replay driver's assertion, not a new independent full native-content comparison. Final digest 10540 = 60b1d0b5fe2285e33b1b3d81221f64f5e8a27c7ef08eaf7a4c69a404330d8e65; 10554 = e88b7efc97f415ecc7a6e2faa4b4f5ee8707541eddaa8a4ae6a0fa46e6794262; 10538 = 699c56fcdd0f52891f82c51e2fe431a2da9818e21744ba12f82a8da401d8d146. Final source and target each 285 refs, 286 revisions, 2 probes. Independent full readback JSON 247095 bytes SHA256 fa0e5b9ed0e3b490327a7d0aee71b256542eebefe864ea52316a95165dc336b4 (local generated result, not yet a Git object).
+
+All 20 observed offers have complete observed catalogue at epoch 213, 51 classifications, 0 comparisons, 53 dependencies and distinct life-log roots, native_sweep_validated=false. All actual stopped native inventory records: pass 1, membership 212, epoch 213, total/visited/resolved/admissible 53, checked_epoch 213, check_cursor/checked/current/current_text 17, phase 2, completed_at 0, catalog digest 2666827513400207e85eecd5f5a13f619f04db13c339ce78b34c8a0a7cbcf6fe, 53 source rows. This is NOT a completed native sweep. Original stop was phase 1, visited 48, checked 0.
+
+## Independent raw trace attribution
+
+Profile-1 raw SHA256 c2297895ab7778ad170e5c44a2510e20ac2fb805711709e75304eb4528b93c39, 80377 events, 412 roots; profile-2 raw SHA256 ea5dbc8a89b4f6e144b20e7266594b7b039121b3597bf488ee0d4843bc9628e0, 79284 events, 404 roots. Raw records were independently walked; sequential IDs, parent and sibling wall/CPU containment, zero drops/errors, exact exclusive CPU sum equals contained root CPU, and actual five model request clocks within five model-call scopes. Independent totals equal hosted reader totals. Each has 304 roots wholly within first-last offer, 2 crossing roots counted separately. Contained root wall ns 25071971402 / 13755273942; CPU ns 10609910229 / 10648713694. Outside-root wall 88081116152 / 54906531627 ns includes native processing AND sleep, not all sleep. Large wall variability, different scheduler units/progress and final observation heads preclude causal claims about profiling overhead, speedup, or acceptance.
+
+| Exclusive scope | Profile 1 CPU ns | Profile 2 CPU ns |
+|---|---:|---:|
+| catalogue | 3941451461 | 3902936583 |
+| role excluding nested catalogue | 1031877046 | 1045958012 |
+| current_read excluding nested measured scopes | 2287934099 | 2307153753 |
+| source_write excluding nested measured scopes | 1288013426 | 1312985865 |
+| publication excluding nested measured scopes | 632581531 | 643108683 |
+| native_read | 248613445 | 247343242 |
+| role_pair excluding nested checks | 217351442 | 226407757 |
+| queue_maintenance excluding nested work | 191220701 | 190233595 |
+| semantic_maintenance excluding nested work | 122975396 | 121055937 |
+
+Roles inclusive catalogue ~46.9% / 46.5% CPU. Catalogue alone ~37.15% / 36.65%. 18031 / 17987 actual role calls. Unique current idle projection probes 650 each; inclusive CPU ~0.420117 / 0.435091 s (~4% of contained CPU), including role ~0.372037 / 0.387169 and catalogue ~0.297025 / 0.304963 s. Not the legacy projection_idle count. 354 publication and 354 ACK in contained slices each, 354 successful source_write and 50 no-change; inclusive timings overlap nested catalogue/role and cannot be added to exclusive table. 608 native reads, 100 discovery calls, 17 native sweep visits each. The idle-only optimization does not address most integrated cost.
+
+Largest measured non-catalogue path: slice/dispatch/recurrent/selection_step/selection_check/current_read. 272 calls each, 1853494451 / 1894459814 inclusive CPU ns; 1696524659 / 1722386032 exclusive CPU ns. 136 actual selection steps, two independent checks around native observation/commit/publication/ACK. Other selection-check paths: optional reasoning accept 21 calls, exclusive CPU 171914294 / 167944375 ns; input reason_payload 18 calls, exclusive 148890567 / 145135314 ns. The exclusive current_read measurements include its uninstrumented callback work; not a direct measurement of review, attention or workspace-binding subcomponents.
+
+## Real projection deltas
+
+From 9646, group patterns across control-1/profile-1/profile-2/control-2: 345/352/345/344 paired probe+revision updates; 68 each paired probe update+new revision insert; 68 each new ref insert. Total groups 481/488/481/480; head delta 894/908/894/892. For existing probe updates only column 1 changed; for existing revision updates only column 3 changed (observation counters). No other existing-row column changed. Thus observation-only differences explain different final cuts without claiming equal scheduler work. These are real freshness observations, not permission to skip them.
+
+## Local catalogue candidate — rejected
+
+Exact original role header blob 572801b42acb9395d0fe5dffcb1b52c5e17b0c2f, source archive 17796595977 SHA256 85c3ca7b97f6eb589bf5d937fe7683bd973749df13002cafd3ea9bec791c82d6. Authentic original stopped source/knowledge and manifest. Fresh copies, exact returned role cursor/digest, original transaction modes, rollback, unchanged total_changes, unchanged complete DB bytes, integrity and FK checks. GCC14.2, SQLite3.46.1, OpenSSL3.5.7. Bounded 4096-byte batching of identical digest bytes (fallback streaming for oversized fields), no skipped rows/order/type/role checks. First 20x500=10000 measured checks; second CPU-pinned 24x1200=28800, plus warmups excluded. Initial timing favorable on knowledge but noisy. Pinned median ns/check source 165968.717 -> 160064.920 (-3.56%), knowledge 349723.305 -> 377840.357 (+8.04%). Reject, no promotion, no claim original fault qualification. Profile physical catalogue scan ~76–81% of catalogue CPU, including SQLite and hashing; not a separate per-op sorting/hash decomposition. Source 47 noninternal objects, knowledge 146. No repeat of rejected merged catalogue SQL. Durable complete local micro experiment source, diffs, raw results, reproduction in catalog-micro-evidence.tar.xz.b64 (commit 8a462ddfbb20fe3dbbd45ba10e53bf6a7d742a3d, blob ddc5f4753b3e059bf9eb09b049546ba083bb7cbe, decoded SHA256 bd1e864bc56e95772ee1f0ca2da718995103da46375cbc2a1951b09508742fb0).
+
+## Next exact engineering target
+
+Original r2_ci_prepared_concept_selection.h blob c74571a737cf1a8a321c084a4152a326d2846b7d. selection_step 296–311 -> selection_check 282 -> read_classified -> selection_check_read 255: workspace read + workspace binding proof + selection_snapshot_using_tx 159 (continuation/version/base, pending decisions, traversal rotation, owned concept review, extended attention, gap/root/rank cursors; optional finish). r2_ci_concept_review.h blob 848bd0d062d672400b110a768c9531056ff24162 at 89 does full owned review with classification/revision/digest/history/focus/inventory. r2_ci_extended_assessment.h blob f8bb115dc6a1b039b730046166c77e37233630d6. Root resume in r2_ci_extended_root_verify.h blob 0db19e79f882e36748670dbd12927d0c291a458a reads cursor/hash/epoch, not full root scan. Aux binding blob f12458ea1415e7722bc282fcf3d2fe851579a721. Original test cognitive_prepared_reasoning_runtime.c blob 470966125a0c64d44d54ed8541729742314266b9 provides native-open/selection entry points. Next measure inside genuine selection snapshot callback (review, attention, workspace checks and remaining SQL) with original stopped cut and exact source, not another unchanged broad replay. Do not collapse pre/post native refresh guards or infer cross-transaction validity from unchanged schema/data counters. Prior classification cache 5bce5555c2673fc7d5992da77ce224bfd21d8738 and prior attention candidate already terminal; do not repeat. No repaired selection implementation or original fault suite is claimed here.
+
+Acceptance unchanged: source 55/55; historical repairs 28/28; individual 41/42; matched 39/42; formal 9/11. G08-A3/A4/A5 and G11-A3/A6/A7 open; G12 deferred. No physical R2, real model, topology choice, promotion, merge or handoff replacement.
