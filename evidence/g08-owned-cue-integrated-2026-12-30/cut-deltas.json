@@ -1,0 +1,134 @@
+{
+  "candidate-1": {
+    "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+    "changed_update_columns": {
+      "ci_owner_probe:1": 416,
+      "ci_source_revision:3": 348
+    },
+    "groups": 484,
+    "new_events": 900,
+    "patterns": {
+      "ci_owner_probe:update,ci_source_revision:insert": 68,
+      "ci_owner_probe:update,ci_source_revision:update": 348,
+      "ci_ref:insert": 68
+    },
+    "stopped_native_sweep": [
+      [
+        1,
+        1,
+        212,
+        213,
+        53,
+        53,
+        53,
+        53,
+        213,
+        17,
+        17,
+        17,
+        2,
+        0,
+        "2666827513400207e85eecd5f5a13f619f04db13c339ce78b34c8a0a7cbcf6fe"
+      ]
+    ]
+  },
+  "candidate-2": {
+    "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+    "changed_update_columns": {
+      "ci_owner_probe:1": 416,
+      "ci_source_revision:3": 348
+    },
+    "groups": 484,
+    "new_events": 900,
+    "patterns": {
+      "ci_owner_probe:update,ci_source_revision:insert": 68,
+      "ci_owner_probe:update,ci_source_revision:update": 348,
+      "ci_ref:insert": 68
+    },
+    "stopped_native_sweep": [
+      [
+        1,
+        1,
+        212,
+        213,
+        53,
+        53,
+        53,
+        53,
+        213,
+        17,
+        17,
+        17,
+        2,
+        0,
+        "2666827513400207e85eecd5f5a13f619f04db13c339ce78b34c8a0a7cbcf6fe"
+      ]
+    ]
+  },
+  "control-1": {
+    "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+    "changed_update_columns": {
+      "ci_owner_probe:1": 414,
+      "ci_source_revision:3": 346
+    },
+    "groups": 482,
+    "new_events": 896,
+    "patterns": {
+      "ci_owner_probe:update,ci_source_revision:insert": 68,
+      "ci_owner_probe:update,ci_source_revision:update": 346,
+      "ci_ref:insert": 68
+    },
+    "stopped_native_sweep": [
+      [
+        1,
+        1,
+        212,
+        213,
+        53,
+        53,
+        53,
+        53,
+        213,
+        17,
+        17,
+        17,
+        2,
+        0,
+        "2666827513400207e85eecd5f5a13f619f04db13c339ce78b34c8a0a7cbcf6fe"
+      ]
+    ]
+  },
+  "control-2": {
+    "assessment_rows_sha256": "de12c14f2e4e2cf1c848b1ef66203634dbec6ec5f07fe5c7ce1c9bb54c1ed381",
+    "changed_update_columns": {
+      "ci_owner_probe:1": 412,
+      "ci_source_revision:3": 344
+    },
+    "groups": 480,
+    "new_events": 892,
+    "patterns": {
+      "ci_owner_probe:update,ci_source_revision:insert": 68,
+      "ci_owner_probe:update,ci_source_revision:update": 344,
+      "ci_ref:insert": 68
+    },
+    "stopped_native_sweep": [
+      [
+        1,
+        1,
+        212,
+        213,
+        53,
+        53,
+        53,
+        53,
+        213,
+        17,
+        17,
+        17,
+        2,
+        0,
+        "2666827513400207e85eecd5f5a13f619f04db13c339ce78b34c8a0a7cbcf6fe"
+      ]
+    ]
+  }
+}
