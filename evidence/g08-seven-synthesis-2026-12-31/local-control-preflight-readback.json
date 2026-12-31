@@ -1,0 +1,115 @@
+{
+  "binary_sha256": "71ceefe52b3f238a9d4a386167c5e2af9e40f8039f68c325028ce83df4453efe",
+  "bound_seconds": 300,
+  "committed_pages": {
+    "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+    "durable_pages": [
+      [
+        108,
+        109,
+        0,
+        2
+      ],
+      [
+        109,
+        110,
+        2,
+        4
+      ],
+      [
+        110,
+        111,
+        4,
+        6
+      ],
+      [
+        111,
+        112,
+        6,
+        8
+      ],
+      [
+        112,
+        113,
+        8,
+        10
+      ],
+      [
+        113,
+        114,
+        10,
+        12
+      ]
+    ],
+    "first_checkpoint": 109,
+    "first_range": [
+      0,
+      2
+    ],
+    "first_receipt": 108,
+    "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+    "pages_at_stop": 6,
+    "pass_start": 56,
+    "synthesis_chain": "36a22f04dd8f5378c28ab7e2d8e781faa0cce859f21ad24575fd230ae970d40a",
+    "verified_assessments": 53
+  },
+  "control_source": "46eae71a4760a7daeb4e247af809fb5140ec6532",
+  "declared_prefix_pages": 7,
+  "elapsed_clock_limit": "Original sampler did not persist visibility results before shutdown failed. Offers are not commit timestamps.",
+  "input_archive_sha256": "3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a",
+  "integrity_and_fk_passed": [
+    "R2/r2_addictions.db",
+    "R2/r2_fridge.db",
+    "R2/r2_memory.db",
+    "R2/r2_reality.db",
+    "R2/r2_rewards.db",
+    "cognitive-prepared/episodic.db",
+    "cognitive-prepared/knowledge.db",
+    "cognitive-queue.db",
+    "cognitive-workspace.db"
+  ],
+  "native_rows": 4230,
+  "native_shutdown": "LeakSanitizer fatal in local worker",
+  "native_snapshot_matches_input": true,
+  "observer_exit_status": 1,
+  "offers": [
+    {
+      "elapsed_ns": 224959662537,
+      "from_count": 0
+    },
+    {
+      "elapsed_ns": 240945705876,
+      "from_count": 2
+    },
+    {
+      "elapsed_ns": 258448812461,
+      "from_count": 4
+    },
+    {
+      "elapsed_ns": 272840052646,
+      "from_count": 6
+    },
+    {
+      "elapsed_ns": 287115634517,
+      "from_count": 8
+    },
+    {
+      "elapsed_ns": 300979481366,
+      "from_count": 10
+    }
+  ],
+  "projection": {
+    "ack_digest": "30394721243d6f939c4e4cc7807db9bd939e31bcf7e660a3ddbbfea27c0a0216",
+    "acknowledged": 11160,
+    "applied": 11160,
+    "applied_digest": "30394721243d6f939c4e4cc7807db9bd939e31bcf7e660a3ddbbfea27c0a0216",
+    "current_rows_verified": true,
+    "head": 11160
+  },
+  "scope": "Local control-only preflight using the exact original retained binary at its compiled disposable root. No comparison or qualification.",
+  "worker": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.12.16",
+    "sqlite": "3.55.0"
+  }
+}
