@@ -130,10 +130,30 @@ static inline int r2_ci_inventory_init(sqlite3 *db)
 #undef R2_CI_INV_DEPENDENTS
 #undef R2_CI_INV_OFFER
 
+/* The guarded review can reuse cue coverage only in the same uninterrupted
+ * knowledge read transaction. All other inventory and native observations
+ * keep their own reads. Public callers do not supply this receipt. */
+typedef struct {
+    sqlite3 *db;
+    int64_t candidate;
+    int pending,older;
+} R2CIInventoryCueCoverage;
+
+static inline int r2_ci_inventory_cue_coverage_tx(sqlite3 *db,int64_t candidate,
+    const R2CIInventoryCueCoverage *coverage,int *pending,int *older)
+{
+    if(!coverage || coverage->db!=db || coverage->candidate!=candidate ||
+        sqlite3_txn_state(db,"main")!=SQLITE_TXN_READ)
+        return r2_ci_cue_coverage_tx(db,candidate,pending,older);
+    *pending=coverage->pending;*older=coverage->older;
+    return 0;
+}
+
 /* Capture membership high-water marks and the observed epoch in the
  * same index transaction. A pending cue reconciliation is not complete
  * coverage, even if all presently materialized cue rows were visited. */
-static inline int r2_ci_inventory_boundary_tx(sqlite3 *db,int64_t candidate,R2CIInventoryBoundary *out)
+static inline int r2_ci_inventory_boundary_with_cues_tx(sqlite3 *db,int64_t candidate,
+    const R2CIInventoryCueCoverage *coverage,R2CIInventoryBoundary *out)
 {
     if(!out) return -1;
     *out=(R2CIInventoryBoundary){0};
@@ -163,10 +183,13 @@ static inline int r2_ci_inventory_boundary_tx(sqlite3 *db,int64_t candidate,R2CI
     v.epoch=epoch;
     int older=0;
     if(r2_ci_candidate_window_tx(db,candidate,&before,&v.classification_through) ||
-        r2_ci_cue_coverage_tx(db,candidate,&v.pending,&older)) return -1;
+        r2_ci_inventory_cue_coverage_tx(db,candidate,coverage,&v.pending,&older)) return -1;
     v.extended=before>0 || older;
     *out=v;return 1;
 }
+static inline int r2_ci_inventory_boundary_tx(sqlite3 *db,int64_t candidate,R2CIInventoryBoundary *out)
+{return r2_ci_inventory_boundary_with_cues_tx(db,candidate,NULL,out);}
+
 static inline int r2_ci_inventory_boundary_same(const R2CIInventoryBoundary *a,const R2CIInventoryBoundary *b)
 {
     return a && b && a->candidate==b->candidate && a->epoch==b->epoch &&
@@ -224,11 +247,12 @@ static inline int r2_ci_inventory_state_same(const R2CIInventoryState *a,const R
 }
 /* Only a complete pass of the current boundary is visible. No native
  * refresh or semantic completeness is implied by this receipt. */
-static inline int r2_ci_inventory_observed_tx(sqlite3 *db,int64_t candidate,R2CIInventoryState *out)
+static inline int r2_ci_inventory_observed_with_cues_tx(sqlite3 *db,int64_t candidate,
+    const R2CIInventoryCueCoverage *coverage,R2CIInventoryState *out)
 {
     if(!out) return -1;
     *out=(R2CIInventoryState){0};
-    R2CIInventoryBoundary b={0};int n=r2_ci_inventory_boundary_tx(db,candidate,&b);
+    R2CIInventoryBoundary b={0};int n=r2_ci_inventory_boundary_with_cues_tx(db,candidate,coverage,&b);
     if(n!=1) return n;
     if(!b.extended || b.pending) return 0;
     R2CIInventoryState v={0};n=r2_ci_inventory_read_tx(db,candidate,&v);
@@ -236,4 +260,6 @@ static inline int r2_ci_inventory_observed_tx(sqlite3 *db,int64_t candidate,R2CI
     if(!v.complete || !r2_ci_inventory_boundary_same(&b,&v.boundary)) return 0;
     v.boundary=b;*out=v;return 1;
 }
+static inline int r2_ci_inventory_observed_tx(sqlite3 *db,int64_t candidate,R2CIInventoryState *out)
+{return r2_ci_inventory_observed_with_cues_tx(db,candidate,NULL,out);}
 #endif
