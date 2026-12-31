@@ -56,14 +56,168 @@ SPECS=[
 ("r2_ci_concept_rotation_traversal_read_tx","rotation","work,thread,version,after","0","0")]),
 ("r2_ci_concept_comparison_cursor.h","fe9476334bc5b6de7129d03ed6567ad95155877b",[
 ("r2_ci_concept_comparison_cursor_read_tx","comparison_cursor","work,thread,version,candidate,semantic,after","semantic","0")]),
+ ("r2_ci_extended_progress_cache.h","9916e962193525a4bbc1e24989e1d636391c72a1",[]),
 ]
+# Additional scopes are confined to the original extended-progress call path.
+EXTENDED = {
+  "r2_ci_extended_assessment.h": [
+    [
+      "r2_ci_extended_assessment_hash",
+      "assessment_hash",
+      "s,a,out",
+      "a?a->ordinal:0",
+      "0"
+    ],
+    [
+      "r2_ci_extended_assessment_read_tx",
+      "assessment_read",
+      "work,s,ordinal,out",
+      "ordinal",
+      "0"
+    ],
+    [
+      "r2_ci_extended_progress_base_tx",
+      "progress_base",
+      "work,thread,version,review,out",
+      "version",
+      "0"
+    ]
+  ],
+  "r2_ci_extended_state.h": [
+    [
+      "r2_ci_extended_review_edges_present",
+      "review_edges_present",
+      "work,objects",
+      "0",
+      "0"
+    ],
+    [
+      "r2_ci_extended_session_hash",
+      "session_hash",
+      "s,out",
+      "s?s->start:0",
+      "0"
+    ],
+    [
+      "r2_ci_extended_session_read_at_tx",
+      "session_read",
+      "work,thread,start,out",
+      "start",
+      "0"
+    ],
+    [
+      "r2_ci_extended_intervening_review_tx",
+      "intervening_review",
+      "work,s,version",
+      "version",
+      "0"
+    ],
+    [
+      "r2_ci_extended_gap_fence_tx",
+      "gap_fence",
+      "work,s,version,out",
+      "version",
+      "0"
+    ],
+    [
+      "r2_ci_extended_retry_read_tx",
+      "retry_read",
+      "work,s,version,basis_fence,out",
+      "version",
+      "0"
+    ],
+    [
+      "r2_ci_extended_retry_plan_tx",
+      "retry_plan",
+      "work,s,version,out",
+      "version",
+      "0"
+    ],
+    [
+      "r2_ci_extended_gap_progress_tx",
+      "gap_progress",
+      "work,version,p",
+      "version",
+      "0"
+    ],
+    [
+      "r2_ci_extended_deferred_progress_tx",
+      "deferred_progress",
+      "work,version,p",
+      "version",
+      "0"
+    ],
+    [
+      "r2_ci_extended_session_plan_with_retry_tx",
+      "session_plan",
+      "work,thread,version,review,out,retry",
+      "version",
+      "0"
+    ]
+  ],
+  "r2_ci_extended_progress_cache.h": [
+    [
+      "r2_ci_extended_progress_cache_hash",
+      "cache_hash",
+      "domain,a,b,fields,count,out",
+      "count",
+      "0"
+    ],
+    [
+      "r2_ci_extended_progress_cache_scope_named",
+      "cache_scope",
+      "work,names,version,p,out",
+      "names",
+      "0"
+    ],
+    [
+      "r2_ci_extended_progress_cache_proof",
+      "cache_proof",
+      "scope,epoch,version,p,out",
+      "version",
+      "0"
+    ],
+    [
+      "r2_ci_extended_progress_cache_read_named_tx",
+      "cache_read",
+      "work,names,version,p",
+      "names",
+      "0"
+    ]
+  ]
+}
+
+def assessment_sql(text):
+    """Time the exact prepare and step calls without altering the SQL or result."""
+    start = text.index("static inline int r2_ci_extended_assessment_read_tx(")
+    end = text.index("\n}", start) + 2
+    body = text[start:end]
+    prepare = "    int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);"
+    body = base["once"](body, prepare,
+        '    uint32_t prepare_id=g08_whole_enter("assessment_prepare",ordinal);\n'
+        + prepare + '\n    g08_whole_leave(prepare_id,rc,0,0);')
+    first = "    if(rc==SQLITE_OK) rc=sqlite3_step(st);"
+    body = base["once"](body, first, '''    if(rc==SQLITE_OK) {
+        uint32_t step_id=g08_whole_enter("assessment_step",ordinal);
+        rc=sqlite3_step(st);
+        g08_whole_leave(step_id,rc,0,0);
+    }''')
+    last = "        rc=ok?sqlite3_step(st):SQLITE_ERROR;"
+    body = base["once"](body, last, '''        if(ok) {
+            uint32_t done_id=g08_whole_enter("assessment_done",ordinal);
+            rc=sqlite3_step(st);
+            g08_whole_leave(done_id,rc,0,0);
+        } else rc=SQLITE_ERROR;''')
+    return text[:start] + body + text[end:]
+
 def main(root):
     for name,pin,specs in SPECS:
         p=root/name
         data=p.read_bytes()
         assert base["gitblob"](data)==pin,(name,base["gitblob"](data),pin)
         s=data.decode("utf-8")
-        for spec in specs: s=wrap(s,spec)
+        if name=="r2_ci_extended_assessment.h": s=assessment_sql(s)
+        for spec in [*EXTENDED.get(name, ()), *specs]: s=wrap(s,spec)
         p.write_bytes(s.encode("utf-8"))
     (root/"tests/g08_whole_trace_support.h").write_text(base["SUPPORT"])
 
