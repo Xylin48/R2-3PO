@@ -56,14 +56,92 @@ SPECS=[
 ("r2_ci_concept_rotation_traversal_read_tx","rotation","work,thread,version,after","0","0")]),
 ("r2_ci_concept_comparison_cursor.h","fe9476334bc5b6de7129d03ed6567ad95155877b",[
 ("r2_ci_concept_comparison_cursor_read_tx","comparison_cursor","work,thread,version,candidate,semantic,after","semantic","0")]),
+ ("r2_ci_history_epoch.h","5d638ff152804646a754ec4fb6be5da1e5843cbd",[]),
+ ("r2_ci_cue_reconcile.h","aae563ca63a3c8febcfc0ecf459d327ae906d916",[]),
 ]
+EXTRA = {
+  "r2_ci_inventory_state.h": [
+    [
+      "r2_ci_inventory_present",
+      "inventory_present",
+      "db",
+      "0",
+      "0"
+    ],
+    [
+      "r2_ci_inventory_boundary_tx",
+      "inventory_boundary",
+      "db,candidate,out",
+      "candidate",
+      "0"
+    ],
+    [
+      "r2_ci_inventory_read_tx",
+      "inventory_pass_row",
+      "db,candidate,out",
+      "candidate",
+      "0"
+    ]
+  ],
+  "r2_ci_inventory_native_state.h": [
+    [
+      "r2_ci_inventory_native_present",
+      "native_present",
+      "db",
+      "0",
+      "0"
+    ],
+    [
+      "r2_ci_inventory_native_read_tx",
+      "native_pass_row",
+      "db,candidate,out",
+      "candidate",
+      "0"
+    ]
+  ],
+  "r2_ci_history_epoch.h": [
+    [
+      "r2_ci_epoch_pending_max_tx",
+      "pending_epoch",
+      "db,kind,candidate,base,out",
+      "kind",
+      "0"
+    ],
+    [
+      "r2_ci_history_epoch_read_tx",
+      "history_epoch",
+      "db,candidate,out",
+      "candidate",
+      "0"
+    ]
+  ],
+  "r2_ci_cue_reconcile.h": [
+    [
+      "r2_ci_cue_coverage_tx",
+      "cue_coverage",
+      "db,candidate,pending,older",
+      "candidate",
+      "0"
+    ]
+  ],
+  "r2_ci_candidate.h": [
+    [
+      "r2_ci_candidate_window_tx",
+      "candidate_window",
+      "db,candidate,before,through",
+      "candidate",
+      "0"
+    ]
+  ]
+}
+
 def main(root):
     for name,pin,specs in SPECS:
         p=root/name
         data=p.read_bytes()
         assert base["gitblob"](data)==pin,(name,base["gitblob"](data),pin)
         s=data.decode("utf-8")
-        for spec in specs: s=wrap(s,spec)
+        for spec in [*EXTRA.get(name, ()), *specs]: s=wrap(s,spec)
         p.write_bytes(s.encode("utf-8"))
     (root/"tests/g08_whole_trace_support.h").write_text(base["SUPPORT"])
 
