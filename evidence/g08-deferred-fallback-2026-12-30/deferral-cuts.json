@@ -1,0 +1,330 @@
+{
+  "initial": {
+    "all_same_review_deferral_fences": [
+      [
+        0,
+        1,
+        18,
+        18
+      ]
+    ],
+    "current_fence_aggregate": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "missing_dependency_fault": "no such table: main.ci_cumulative_synthesis",
+    "prior_deferred": 1,
+    "prior_done": 52,
+    "prior_start": 2,
+    "query_plan": [
+      [
+        11,
+        0,
+        0,
+        "SEARCH d USING INDEX sqlite_autoindex_ci_extended_deferred_v1_4 (thread=? AND review=? AND fence=?)"
+      ],
+      [
+        22,
+        0,
+        0,
+        "SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN"
+      ],
+      [
+        27,
+        0,
+        0,
+        "SEARCH prev USING INDEX sqlite_autoindex_ci_extended_deferred_v1_3 (thread=? AND review=? AND fence=? AND ordinal=?) LEFT-JOIN"
+      ],
+      [
+        41,
+        0,
+        0,
+        "SEARCH x USING INDEX sqlite_autoindex_ci_concept_reasoning_source_1 (receipt=? AND slot=?) LEFT-JOIN"
+      ],
+      [
+        50,
+        0,
+        0,
+        "SEARCH c USING INDEX sqlite_autoindex_ci_concept_checkpoint_1 (thread=? AND version=?) LEFT-JOIN"
+      ],
+      [
+        129,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 1"
+      ],
+      [
+        133,
+        129,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_assessment_4 (receipt=?)"
+      ],
+      [
+        144,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 2"
+      ],
+      [
+        148,
+        144,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_assessment_2 (thread=? AND start_version=? AND ref=?)"
+      ],
+      [
+        163,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 3"
+      ],
+      [
+        167,
+        163,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_assessment_3 (thread=? AND start_version=? AND generation=? AND native_id=?)"
+      ],
+      [
+        184,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 4"
+      ],
+      [
+        188,
+        184,
+        0,
+        "SEARCH g USING COVERING INDEX sqlite_autoindex_ci_extended_gap_1 (thread=? AND review=? AND fence=? AND ref=?)"
+      ],
+      [
+        205,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 5"
+      ],
+      [
+        209,
+        205,
+        0,
+        "SEARCH g USING COVERING INDEX ci_extended_gap_native_v1 (thread=? AND review=? AND fence=? AND generation=? AND native_id=?)"
+      ],
+      [
+        229,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 6"
+      ],
+      [
+        233,
+        229,
+        0,
+        "SEARCH k USING INTEGER PRIMARY KEY (rowid=?)"
+      ],
+      [
+        241,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 7"
+      ],
+      [
+        245,
+        241,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_cumulative_assessment_1 (receipt=?)"
+      ],
+      [
+        257,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 8"
+      ],
+      [
+        261,
+        257,
+        0,
+        "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"
+      ],
+      [
+        269,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 9"
+      ],
+      [
+        273,
+        269,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_synthesis_1 (receipt=?)"
+      ]
+    ],
+    "retry_fence": 55,
+    "shortcut_rows": [],
+    "sqlite": "3.45.1"
+  },
+  "later": {
+    "all_same_review_deferral_fences": [
+      [
+        0,
+        1,
+        18,
+        18
+      ]
+    ],
+    "current_fence_aggregate": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "missing_dependency_fault": "no such table: main.ci_cumulative_synthesis",
+    "prior_deferred": 1,
+    "prior_done": 52,
+    "prior_start": 2,
+    "query_plan": [
+      [
+        11,
+        0,
+        0,
+        "SEARCH d USING INDEX sqlite_autoindex_ci_extended_deferred_v1_4 (thread=? AND review=? AND fence=?)"
+      ],
+      [
+        22,
+        0,
+        0,
+        "SEARCH r USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN"
+      ],
+      [
+        27,
+        0,
+        0,
+        "SEARCH prev USING INDEX sqlite_autoindex_ci_extended_deferred_v1_3 (thread=? AND review=? AND fence=? AND ordinal=?) LEFT-JOIN"
+      ],
+      [
+        41,
+        0,
+        0,
+        "SEARCH x USING INDEX sqlite_autoindex_ci_concept_reasoning_source_1 (receipt=? AND slot=?) LEFT-JOIN"
+      ],
+      [
+        50,
+        0,
+        0,
+        "SEARCH c USING INDEX sqlite_autoindex_ci_concept_checkpoint_1 (thread=? AND version=?) LEFT-JOIN"
+      ],
+      [
+        129,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 1"
+      ],
+      [
+        133,
+        129,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_assessment_4 (receipt=?)"
+      ],
+      [
+        144,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 2"
+      ],
+      [
+        148,
+        144,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_assessment_2 (thread=? AND start_version=? AND ref=?)"
+      ],
+      [
+        163,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 3"
+      ],
+      [
+        167,
+        163,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_assessment_3 (thread=? AND start_version=? AND generation=? AND native_id=?)"
+      ],
+      [
+        184,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 4"
+      ],
+      [
+        188,
+        184,
+        0,
+        "SEARCH g USING COVERING INDEX sqlite_autoindex_ci_extended_gap_1 (thread=? AND review=? AND fence=? AND ref=?)"
+      ],
+      [
+        205,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 5"
+      ],
+      [
+        209,
+        205,
+        0,
+        "SEARCH g USING COVERING INDEX ci_extended_gap_native_v1 (thread=? AND review=? AND fence=? AND generation=? AND native_id=?)"
+      ],
+      [
+        229,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 6"
+      ],
+      [
+        233,
+        229,
+        0,
+        "SEARCH k USING INTEGER PRIMARY KEY (rowid=?)"
+      ],
+      [
+        241,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 7"
+      ],
+      [
+        245,
+        241,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_cumulative_assessment_1 (receipt=?)"
+      ],
+      [
+        257,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 8"
+      ],
+      [
+        261,
+        257,
+        0,
+        "SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"
+      ],
+      [
+        269,
+        0,
+        0,
+        "CORRELATED SCALAR SUBQUERY 9"
+      ],
+      [
+        273,
+        269,
+        0,
+        "SEARCH a USING COVERING INDEX sqlite_autoindex_ci_extended_synthesis_1 (receipt=?)"
+      ]
+    ],
+    "retry_fence": 55,
+    "shortcut_rows": [],
+    "sqlite": "3.45.1"
+  }
+}
