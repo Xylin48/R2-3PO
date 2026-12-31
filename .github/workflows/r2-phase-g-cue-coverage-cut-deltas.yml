@@ -1,0 +1,88 @@
+name: Attribute original later-window cue comparison work differences
+on:
+  push:
+    branches: [phase-g/experiment-g08-owned-cue-coverage-integrated-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-cue-coverage-cut-deltas.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  cut:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read actual projection groups, assessment rows and native sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence=evidence/g08-owned-cue-integrated-2026-12-30
+          raw="$evidence/18305410550.zip"
+          printf '%s  %s\n' c842d6ba15e144f1171dee287505ae0bbb92c89517028ad8c9893cc90424d125 "$raw" | sha256sum --strict -c
+          python3 -B - "$raw" "$RUNNER_TEMP" "$evidence/cut-deltas.json" <<'PY'
+          from collections import Counter
+          from contextlib import closing
+          import hashlib
+          import io
+          import json
+          from pathlib import Path
+          import sqlite3
+          import sys
+          import tarfile
+          import zipfile
+
+          raw,temp,output=map(Path,sys.argv[1:])
+          report={}
+          def opened(p):
+              return closing(sqlite3.connect(p.resolve().as_uri()+"?mode=ro",uri=True))
+          def summarize_rows(rows):
+              image=[[v.hex() if isinstance(v,bytes) else v for v in row] for row in rows]
+              return hashlib.sha256(json.dumps(image,separators=(",",":")).encode()).hexdigest()
+          with zipfile.ZipFile(raw) as z:
+              assert z.testzip() is None
+              for arm in ("control-1","candidate-1","candidate-2","control-2"):
+                  trial=z.read(f"{arm}/stopped-trial.tar.gz")
+                  assert hashlib.sha256(trial).hexdigest()==z.read(f"{arm}/stopped-trial.sha256").decode().split()[0]
+                  with tarfile.open(fileobj=io.BytesIO(trial)) as t:
+                      t.extractall(temp,filter="data")
+                  work=temp/arm/"workspace"
+                  split=work/"cognitive-prepared"
+                  result=json.loads(z.read(f"{arm}/result.json"))
+                  start,stop=9646,result["final_projection"]["head"]
+                  with opened(split/"episodic.db") as source:
+                      groups=source.execute("SELECT first,last FROM r2_ci_projection_group_v1 WHERE first>? ORDER BY first",(start,)).fetchall()
+                      assert groups[0][0]==start+1 and groups[-1][1]==stop
+                      expected=start+1
+                      forms,changes=Counter(),Counter()
+                      for first,last in groups:
+                          assert first==expected
+                          expected=last+1
+                          events=source.execute("SELECT entity,operation,before_row,after_row FROM r2_ci_projection_event_v1 WHERE sequence BETWEEN ? AND ? ORDER BY sequence",(first,last)).fetchall()
+                          assert len(events)==last-first+1
+                          forms[",".join(f"{entity}:{op}" for entity,op,*_ in events)]+=1
+                          for entity,op,before,after in events:
+                              if op!="update":
+                                  continue
+                              before,after=json.loads(before),json.loads(after)
+                              assert len(before)==len(after)
+                              diff=tuple(i for i in range(len(before)) if before[i]!=after[i])
+                              changes[f"{entity}:{','.join(map(str,diff))}"]+=1
+                  with opened(work/"cognitive-workspace.db") as db:
+                      assess=summarize_rows(db.execute("SELECT * FROM ci_extended_assessment ORDER BY thread,start_version,ordinal"))
+                      assert assess==result["assessment_rows_sha256"]
+                  with opened(split/"knowledge.db") as target:
+                      sweep=target.execute("SELECT candidate,pass,membership,catalog_epoch,total,visited,resolved,admissible,checked_epoch,checked,current,current_text,phase,completed_at,lower(hex(catalog_digest)) FROM ci_inventory_native_pass ORDER BY candidate").fetchall()
+                  report[arm]={"groups":len(groups),"new_events":stop-start,"patterns":dict(forms),
+                      "changed_update_columns":dict(changes),"stopped_native_sweep":sweep,
+                      "assessment_rows_sha256":assess}
+          report_bytes=json.dumps(report,indent=2,sort_keys=True)+"\n"
+          output.write_text(report_bytes)
+          print(report_bytes)
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- "$evidence/cut-deltas.json"
+          git commit -m "Record verified original cue comparison work and native sweep deltas"
+          git push origin "HEAD:refs/heads/phase-g/experiment-g08-owned-cue-coverage-integrated-2026-12-30"
