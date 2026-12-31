@@ -1,0 +1,259 @@
+{
+  "arms": {
+    "candidate-1": {
+      "between_each_offer_request_stages": [
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        }
+      ],
+      "between_first_and_last_offers_request_stages": {
+        "concept_reasoning": 6
+      },
+      "consecutive_visible_s": [
+        8.340477503,
+        8.339843053,
+        7.829712342,
+        8.085929366,
+        8.085058955,
+        8.334972499
+      ],
+      "first_offer_s": 115.615899637,
+      "first_to_last_offer_s": 48.790568796,
+      "first_to_last_visible_s": 49.015993718,
+      "first_visible_s": 115.715546657,
+      "last_offer_s": 164.406468433,
+      "last_visible_s": 164.731540375,
+      "model_attempts": 14,
+      "offer_to_visible_s": [
+        0.09964702,
+        0.223641574,
+        0.28923773,
+        0.161779724,
+        0.305739899,
+        0.22304934,
+        0.325071942
+      ],
+      "pre_first_offer_request_stages": {
+        "concept_reasoning": 7
+      },
+      "scheduler_units": 1311,
+      "scheduler_work_ms": 33325
+    },
+    "candidate-2": {
+      "between_each_offer_request_stages": [
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        }
+      ],
+      "between_first_and_last_offers_request_stages": {
+        "concept_reasoning": 6
+      },
+      "consecutive_visible_s": [
+        8.08026605,
+        7.831110415,
+        7.574734216,
+        7.827658051,
+        7.830835828,
+        7.84011527
+      ],
+      "first_offer_s": 112.696332505,
+      "first_to_last_offer_s": 47.079344178,
+      "first_to_last_visible_s": 46.98471983,
+      "first_visible_s": 112.886733701,
+      "last_offer_s": 159.775676683,
+      "last_visible_s": 159.871453531,
+      "model_attempts": 14,
+      "offer_to_visible_s": [
+        0.190401196,
+        0.338348043,
+        0.24471236,
+        0.138836965,
+        0.217223301,
+        0.202434979,
+        0.095776848
+      ],
+      "pre_first_offer_request_stages": {
+        "concept_reasoning": 7
+      },
+      "scheduler_units": 1314,
+      "scheduler_work_ms": 32405
+    },
+    "control-1": {
+      "between_each_offer_request_stages": [
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        }
+      ],
+      "between_first_and_last_offers_request_stages": {
+        "concept_reasoning": 6
+      },
+      "consecutive_visible_s": [
+        8.588124224,
+        8.839368762,
+        8.339734229,
+        8.591441119,
+        8.593395747,
+        8.84079695
+      ],
+      "first_offer_s": 119.234837661,
+      "first_to_last_offer_s": 51.868919842,
+      "first_to_last_visible_s": 51.792861031,
+      "first_visible_s": 119.549242057,
+      "last_offer_s": 171.103757503,
+      "last_visible_s": 171.342103088,
+      "model_attempts": 14,
+      "offer_to_visible_s": [
+        0.314404396,
+        0.12834576,
+        0.311524792,
+        0.227663048,
+        0.350056651,
+        0.173842298,
+        0.238345585
+      ],
+      "pre_first_offer_request_stages": {
+        "concept_reasoning": 7
+      },
+      "scheduler_units": 1317,
+      "scheduler_work_ms": 35042
+    },
+    "control-2": {
+      "between_each_offer_request_stages": [
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        },
+        {
+          "concept_reasoning": 1
+        }
+      ],
+      "between_first_and_last_offers_request_stages": {
+        "concept_reasoning": 6
+      },
+      "consecutive_visible_s": [
+        8.33830265,
+        8.588552261,
+        8.590833861,
+        8.338253101,
+        8.588695409,
+        8.596105619
+      ],
+      "first_offer_s": 117.624129404,
+      "first_to_last_offer_s": 51.074261757,
+      "first_to_last_visible_s": 51.040742901,
+      "first_visible_s": 117.921853136,
+      "last_offer_s": 168.698391161,
+      "last_visible_s": 168.962596037,
+      "model_attempts": 14,
+      "offer_to_visible_s": [
+        0.297723732,
+        0.264952928,
+        0.137151487,
+        0.336565573,
+        0.249964195,
+        0.341637172,
+        0.264204876
+      ],
+      "pre_first_offer_request_stages": {
+        "concept_reasoning": 7
+      },
+      "scheduler_units": 1311,
+      "scheduler_work_ms": 34280
+    }
+  },
+  "means": {
+    "first_to_last_offer_s": {
+      "candidate": 47.934956487,
+      "candidate_reduction_pct": 6.871041398888246,
+      "control": 51.4715907995
+    },
+    "first_to_last_visible_s": {
+      "candidate": 48.000356774,
+      "candidate_reduction_pct": 6.644608496380563,
+      "control": 51.416801966
+    },
+    "first_visible_s": {
+      "candidate": 114.301140179,
+      "candidate_reduction_pct": 3.7346923539439776,
+      "control": 118.7355475965
+    },
+    "last_visible_s": {
+      "candidate": 162.301496953,
+      "candidate_reduction_pct": 4.614013635242941,
+      "control": 170.15234956249998
+    },
+    "scheduler_units": {
+      "candidate": 1312.5,
+      "candidate_reduction_pct": 0.1141552511415525,
+      "control": 1314
+    },
+    "scheduler_work_ms": {
+      "candidate": 32865,
+      "candidate_reduction_pct": 5.181616225729206,
+      "control": 34661
+    }
+  },
+  "parity": {
+    "assessment_rows_identical": true,
+    "effective_transport_identical": true,
+    "native_sweeps_identical": true,
+    "receipt_ranges_identical": true,
+    "synthesis_chains_identical": true
+  }
+}
