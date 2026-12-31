@@ -1,0 +1,338 @@
+{
+  "candidate-1": {
+    "binary_sha256": "4569d02bfb24f1cf84992d68eb3ec9aebee0bcc67056131c6e7f624a318957fb",
+    "effective_transport_sha256": "0b5b717e649eb0a7df3d5f02a2a07c4ea7661985c1e810e004b53ff8ec4f8e7d",
+    "exit_status": "1",
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        18,
+        18,
+        18,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 1,
+      "pass_start": 56,
+      "verified_assessments": 53
+    },
+    "request_native_sweep": false,
+    "result": {
+      "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+      "candidate": 1,
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "final_projection": {
+        "ack_digest": "5f522c57b6d910b31644904c64a42946c8f498a0a17ab83e7b02d68cf45159e2",
+        "acknowledged": 10791,
+        "applied": 10791,
+        "applied_digest": "5f522c57b6d910b31644904c64a42946c8f498a0a17ab83e7b02d68cf45159e2",
+        "current_rows_verified": true,
+        "head": 10791
+      },
+      "first_synthesis_offer_ns": 113225892768,
+      "first_synthesis_visible_ns": 113355198597,
+      "last_without_synthesis_sample_ns": 113102877784,
+      "native_base": 18,
+      "original_reporting_exception": "KeyError: integrated_rationales",
+      "request_elapsed_ns": [
+        22817773281,
+        42004415772,
+        61427220729,
+        80420227143,
+        88580333503,
+        96942138565,
+        105154296968
+      ],
+      "synthesis_pages_at_stop": 1,
+      "terminal_counts": [
+        52,
+        53
+      ]
+    },
+    "scheduler": [
+      "[R2 Prepared Scheduler] units=1059 progress=610 blocked=0 yielded=0 optional=71 model_attempts=8 work_ms=23223 foreground_reads=0 foreground_offers=0 recent=68 recent_offers=68 slices=528 fast_slices=521 foreground_skips=0",
+      "[R2 Scheduler Probes] layout=four-file recent_idle=3 gap_idle=19 resume_empty=0 projection_idle=1751 reasoning_projection_idle=8 knowledge_fallback=12 extended_fallback=11 discovery_fallback=0"
+    ],
+    "stopped_archive_sha256": "9f70a22aee9db4728f8b008bea2cf4645ea1376366d8127e50a40ed1ee30afbe",
+    "stopped_projection": {
+      "ack_digest": "5f522c57b6d910b31644904c64a42946c8f498a0a17ab83e7b02d68cf45159e2",
+      "acknowledged": 10791,
+      "applied": 10791,
+      "applied_digest": "5f522c57b6d910b31644904c64a42946c8f498a0a17ab83e7b02d68cf45159e2",
+      "current_rows_verified": true,
+      "head": 10791
+    }
+  },
+  "candidate-2": {
+    "binary_sha256": "50f3316de130c670745d870a4089081016fd150dfeca72c57cd435dc1efc5f70",
+    "effective_transport_sha256": "0b5b717e649eb0a7df3d5f02a2a07c4ea7661985c1e810e004b53ff8ec4f8e7d",
+    "exit_status": "1",
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        18,
+        18,
+        18,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 1,
+      "pass_start": 56,
+      "verified_assessments": 53
+    },
+    "request_native_sweep": false,
+    "result": {
+      "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+      "candidate": 1,
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "final_projection": {
+        "ack_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+        "acknowledged": 10783,
+        "applied": 10783,
+        "applied_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+        "current_rows_verified": true,
+        "head": 10783
+      },
+      "first_synthesis_offer_ns": 114000463289,
+      "first_synthesis_visible_ns": 114168546291,
+      "last_without_synthesis_sample_ns": 113915989805,
+      "native_base": 18,
+      "original_reporting_exception": "KeyError: integrated_rationales",
+      "request_elapsed_ns": [
+        23008898350,
+        42690586546,
+        62455360459,
+        81443630971,
+        89538969828,
+        97754881187,
+        105869031480
+      ],
+      "synthesis_pages_at_stop": 1,
+      "terminal_counts": [
+        52,
+        53
+      ]
+    },
+    "scheduler": [
+      "[R2 Prepared Scheduler] units=1055 progress=606 blocked=0 yielded=0 optional=71 model_attempts=8 work_ms=23235 foreground_reads=0 foreground_offers=0 recent=68 recent_offers=68 slices=526 fast_slices=519 foreground_skips=0",
+      "[R2 Scheduler Probes] layout=four-file recent_idle=3 gap_idle=19 resume_empty=0 projection_idle=1743 reasoning_projection_idle=8 knowledge_fallback=12 extended_fallback=11 discovery_fallback=0"
+    ],
+    "stopped_archive_sha256": "218f710b7b0db6ca5be9236bfd69d27491ca2abec2b9eb9a84f0e301b4c97c43",
+    "stopped_projection": {
+      "ack_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+      "acknowledged": 10783,
+      "applied": 10783,
+      "applied_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+      "current_rows_verified": true,
+      "head": 10783
+    }
+  },
+  "control-1": {
+    "binary_sha256": "71f8cbe07fcf885dbaf8fa1106072583428e421442cd42ab7cacd0cfefb17ebf",
+    "effective_transport_sha256": "0b5b717e649eb0a7df3d5f02a2a07c4ea7661985c1e810e004b53ff8ec4f8e7d",
+    "exit_status": "1",
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        18,
+        18,
+        18,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 1,
+      "pass_start": 56,
+      "verified_assessments": 53
+    },
+    "request_native_sweep": false,
+    "result": {
+      "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+      "candidate": 1,
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "final_projection": {
+        "ack_digest": "66792e308c5e898cf4a3e2efc8904f3fb0d0ab8f5cdec738201ba2221a4c7785",
+        "acknowledged": 10785,
+        "applied": 10785,
+        "applied_digest": "66792e308c5e898cf4a3e2efc8904f3fb0d0ab8f5cdec738201ba2221a4c7785",
+        "current_rows_verified": true,
+        "head": 10785
+      },
+      "first_synthesis_offer_ns": 115963104228,
+      "first_synthesis_visible_ns": 116238851798,
+      "last_without_synthesis_sample_ns": 115986237002,
+      "native_base": 18,
+      "original_reporting_exception": "KeyError: integrated_rationales",
+      "request_elapsed_ns": [
+        22913303731,
+        42890460121,
+        62675621482,
+        82002235916,
+        90414943921,
+        99045439532,
+        107496605575
+      ],
+      "synthesis_pages_at_stop": 1,
+      "terminal_counts": [
+        52,
+        53
+      ]
+    },
+    "scheduler": [
+      "[R2 Prepared Scheduler] units=1056 progress=607 blocked=0 yielded=0 optional=71 model_attempts=8 work_ms=23769 foreground_reads=0 foreground_offers=0 recent=68 recent_offers=68 slices=525 fast_slices=517 foreground_skips=0",
+      "[R2 Scheduler Probes] layout=four-file recent_idle=3 gap_idle=19 resume_empty=0 projection_idle=1745 reasoning_projection_idle=8 knowledge_fallback=12 extended_fallback=11 discovery_fallback=0"
+    ],
+    "stopped_archive_sha256": "22ca9b584b63dd76172a56be24b05535c42f2d99ed12d2190678c40a79bccbfb",
+    "stopped_projection": {
+      "ack_digest": "66792e308c5e898cf4a3e2efc8904f3fb0d0ab8f5cdec738201ba2221a4c7785",
+      "acknowledged": 10785,
+      "applied": 10785,
+      "applied_digest": "66792e308c5e898cf4a3e2efc8904f3fb0d0ab8f5cdec738201ba2221a4c7785",
+      "current_rows_verified": true,
+      "head": 10785
+    }
+  },
+  "control-2": {
+    "binary_sha256": "71ceefe52b3f238a9d4a386167c5e2af9e40f8039f68c325028ce83df4453efe",
+    "effective_transport_sha256": "0b5b717e649eb0a7df3d5f02a2a07c4ea7661985c1e810e004b53ff8ec4f8e7d",
+    "exit_status": "1",
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        18,
+        18,
+        18,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 1,
+      "pass_start": 56,
+      "verified_assessments": 53
+    },
+    "request_native_sweep": false,
+    "result": {
+      "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+      "candidate": 1,
+      "events": [
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "final_projection": {
+        "ack_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+        "acknowledged": 10783,
+        "applied": 10783,
+        "applied_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+        "current_rows_verified": true,
+        "head": 10783
+      },
+      "first_synthesis_offer_ns": 115894826176,
+      "first_synthesis_visible_ns": 116146547054,
+      "last_without_synthesis_sample_ns": 115894019147,
+      "native_base": 18,
+      "original_reporting_exception": "KeyError: integrated_rationales",
+      "request_elapsed_ns": [
+        22989217884,
+        42685571419,
+        62410087884,
+        81724488042,
+        90321427693,
+        98957161266,
+        107486611351
+      ],
+      "synthesis_pages_at_stop": 1,
+      "terminal_counts": [
+        52,
+        53
+      ]
+    },
+    "scheduler": [
+      "[R2 Prepared Scheduler] units=1055 progress=606 blocked=0 yielded=0 optional=71 model_attempts=8 work_ms=23746 foreground_reads=0 foreground_offers=0 recent=68 recent_offers=68 slices=526 fast_slices=519 foreground_skips=0",
+      "[R2 Scheduler Probes] layout=four-file recent_idle=3 gap_idle=19 resume_empty=0 projection_idle=1743 reasoning_projection_idle=8 knowledge_fallback=12 extended_fallback=11 discovery_fallback=0"
+    ],
+    "stopped_archive_sha256": "11beecc9cdb2e51cfbab5f3cf9073554494c9e57b2367e0303765fba2dfbd57d",
+    "stopped_projection": {
+      "ack_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+      "acknowledged": 10783,
+      "applied": 10783,
+      "applied_digest": "d067f2db4730bd4565b7fd9a97c5afec27a32ea346ab6a381c37f8806a09aeb1",
+      "current_rows_verified": true,
+      "head": 10783
+    }
+  }
+}
