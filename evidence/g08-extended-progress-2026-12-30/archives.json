@@ -1,0 +1,42 @@
+[
+  {
+    "id": 18099864416,
+    "producer": "e2d695d021383783145194c3c21458bddfd7898e",
+    "run": 52408060123,
+    "sha256": "3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a",
+    "size": 8886831,
+    "zip_entries": 1
+  },
+  {
+    "id": 18292475108,
+    "producer": "051bdbd9de6505e47477c596370d98a29eab5e0d",
+    "run": 52872356723,
+    "sha256": "4613303bdd1392c4a7ada7f6d2bbd3dbb568ea9140e969b7ded392ad15f279c9",
+    "size": 17021470,
+    "zip_entries": 44
+  },
+  {
+    "id": 18296246872,
+    "producer": "509723e65dbe5e26c70b3b5010d258d7ad452c34",
+    "run": 52882564134,
+    "sha256": "f17656f5187eb6ad4bde3f59c45a6e9abea92091d4587818594e590a26e44992",
+    "size": 23063245,
+    "zip_entries": 47
+  },
+  {
+    "id": 18299398977,
+    "producer": "1626b3a8ff66f3758dc7fe19a98ad6f84f7c0c49",
+    "run": 52893490538,
+    "sha256": "f45c95ff563a4ec6c01c5161a4d6ebf91fd0fbf789dba36bcdd3b8e6a3000732",
+    "size": 2834431,
+    "zip_entries": 54
+  },
+  {
+    "id": 18303561424,
+    "producer": "e8e59ef3b4d213cb1cfe889ec47d9c1fc632a14b",
+    "run": 52900207605,
+    "sha256": "92b32bc490d4e97015b2210431f3597a0fb680f8505459edd8d7c006abe8dfd0",
+    "size": 3326164,
+    "zip_entries": 57
+  }
+]
