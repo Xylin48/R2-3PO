@@ -1,0 +1,94 @@
+name: Retain authenticated G08 selection diagnostic archives
+on:
+  push:
+    branches: [phase-g/experiment-g08-extended-progress-profile-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-retain-extended-progress-evidence.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - name: Authenticate prior and current raw artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          evidence=evidence/g08-extended-progress-2026-12-30
+          test ! -e "$evidence"
+          mkdir -p "$evidence"
+          python3 -B - "$evidence" <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import time
+          import zipfile
+
+          root = Path(sys.argv[1])
+          repo = os.environ["GITHUB_REPOSITORY"]
+          cases = (
+              (52408060123, 18099864416, "3833a968673282eba3589cc588b3c5218c6e454684583ad9e331aa46533b133a"),
+              (52872356723, 18292475108, "4613303bdd1392c4a7ada7f6d2bbd3dbb568ea9140e969b7ded392ad15f279c9"),
+              (52882564134, 18296246872, "f17656f5187eb6ad4bde3f59c45a6e9abea92091d4587818594e590a26e44992"),
+              (52893490538, 18299398977, "f45c95ff563a4ec6c01c5161a4d6ebf91fd0fbf789dba36bcdd3b8e6a3000732"),
+          )
+          def api(path):
+              data = subprocess.check_output(["gh", "api", f"repos/{repo}/actions/{path}"])
+              return json.loads(data)
+
+          retained = []
+          def retain(run, artifact, expected):
+              entry = api(f"artifacts/{artifact}")
+              assert entry["workflow_run"]["id"] == run and not entry["expired"]
+              target = root / f"{artifact}.zip"
+              with target.open("xb") as stream:
+                  subprocess.run(["gh", "api", f"repos/{repo}/actions/artifacts/{artifact}/zip"],
+                                 stdout=stream, check=True)
+              with target.open("rb") as stream:
+                  digest = hashlib.file_digest(stream, "sha256").hexdigest()
+              assert digest == expected and target.stat().st_size == entry["size_in_bytes"]
+              assert entry.get("digest") in (None, "sha256:" + digest)
+              with zipfile.ZipFile(target) as archive:
+                  assert archive.testzip() is None
+                  if run == 52900207605:
+                      for member in ("extended-progress-readback.json", "selection-readback.json"):
+                          if member in archive.namelist():
+                              (root / member).write_bytes(archive.read(member))
+                  retained.append({"id": artifact, "run": run, "sha256": digest,
+                                   "size": target.stat().st_size, "zip_entries": len(archive.namelist()),
+                                   "producer": entry["workflow_run"]["head_sha"]})
+              (root / f"{artifact}-metadata.json").write_text(json.dumps(entry, indent=2, sort_keys=True) + "\n")
+              (root / f"{run}-jobs.json").write_text(json.dumps(api(f"runs/{run}/jobs"), indent=2, sort_keys=True) + "\n")
+              print(retained[-1], flush=True)
+
+          for case in cases:
+              retain(*case)
+          run = 52900207605
+          live = api(f"runs/{run}")
+          assert live["head_sha"] == "e8e59ef3b4d213cb1cfe889ec47d9c1fc632a14b"
+          for _ in range(36):
+              entries = api(f"runs/{run}/artifacts")["artifacts"]
+              current = [entry for entry in entries if entry["name"] == "g08-original-extended-progress-attribution"]
+              if current:
+                  assert len(current) == 1
+                  entry, = current
+                  expected = entry["digest"].removeprefix("sha256:")
+                  assert len(expected) == 64
+                  retain(run, entry["id"], expected)
+                  break
+              if api(f"runs/{run}")["status"] == "completed":
+                  break
+              time.sleep(5)
+          (root / "archives.json").write_text(json.dumps(retained, indent=2, sort_keys=True) + "\n")
+          PY
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -- "$evidence"
+          git commit -m "Retain authenticated original G08 and extended-progress archives"
+          git push origin "HEAD:refs/heads/phase-g/experiment-g08-extended-progress-profile-2026-12-30"
