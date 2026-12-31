@@ -1,0 +1,722 @@
+{
+  "candidate-1": {
+    "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+    "binary_sha256": "b02fca6f17c6a1b7fd07790ae020001a8e94e76d8c1895a4577ea77dc698bb21",
+    "effective_transport_sha256": "2f31d145388de90ea6bd9b4ccf768e8e50fecc17466da723cfa4df5f3477eadd",
+    "exit_status": 0,
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        20,
+        20,
+        20,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "durable_pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ],
+        [
+          109,
+          110,
+          2,
+          4
+        ],
+        [
+          110,
+          111,
+          4,
+          6
+        ],
+        [
+          111,
+          112,
+          6,
+          8
+        ],
+        [
+          112,
+          113,
+          8,
+          10
+        ],
+        [
+          113,
+          114,
+          10,
+          12
+        ],
+        [
+          114,
+          115,
+          12,
+          14
+        ]
+      ],
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 7,
+      "pass_start": 56,
+      "synthesis_chain": "244038a328c9061b7b8d0177f196b1b96870de94412ff0d50bd14e13fc856f76",
+      "verified_assessments": 53
+    },
+    "projection": {
+      "ack_digest": "4d92545b52b6ba306ed608b5bbc464bb1121c60a46dc03fe048478b35d1fb7cf",
+      "acknowledged": 11237,
+      "applied": 11237,
+      "applied_digest": "4d92545b52b6ba306ed608b5bbc464bb1121c60a46dc03fe048478b35d1fb7cf",
+      "current_rows_verified": true,
+      "head": 11237
+    },
+    "scheduler": {
+      "blocked": 0,
+      "fast_slices": 741,
+      "foreground_offers": 0,
+      "foreground_reads": 0,
+      "foreground_skips": 0,
+      "model_attempts": 14,
+      "optional": 78,
+      "progress": 835,
+      "recent": 68,
+      "recent_offers": 68,
+      "slices": 748,
+      "units": 1311,
+      "work_ms": 33325,
+      "yielded": 0
+    },
+    "stopped_archive_sha256": "ca6ea12148c9c62be46eb1f6a12863de81bfc59c4953c5c402b49f62530cd4e8",
+    "visibility": [
+      {
+        "offer_ns": 115615899637,
+        "page": [
+          108,
+          109,
+          0,
+          2
+        ],
+        "previous_sample_start_ns": 115460541069,
+        "visible_ns": 115715546657
+      },
+      {
+        "offer_ns": 123832382586,
+        "page": [
+          109,
+          110,
+          2,
+          4
+        ],
+        "previous_sample_start_ns": 123799779730,
+        "visible_ns": 124056024160
+      },
+      {
+        "offer_ns": 132106629483,
+        "page": [
+          110,
+          111,
+          4,
+          6
+        ],
+        "previous_sample_start_ns": 132139631868,
+        "visible_ns": 132395867213
+      },
+      {
+        "offer_ns": 140063799831,
+        "page": [
+          111,
+          112,
+          6,
+          8
+        ],
+        "previous_sample_start_ns": 139970543327,
+        "visible_ns": 140225579555
+      },
+      {
+        "offer_ns": 148005769022,
+        "page": [
+          112,
+          113,
+          8,
+          10
+        ],
+        "previous_sample_start_ns": 148056534493,
+        "visible_ns": 148311508921
+      },
+      {
+        "offer_ns": 156173518536,
+        "page": [
+          113,
+          114,
+          10,
+          12
+        ],
+        "previous_sample_start_ns": 156141563559,
+        "visible_ns": 156396567876
+      },
+      {
+        "offer_ns": 164406468433,
+        "page": [
+          114,
+          115,
+          12,
+          14
+        ],
+        "previous_sample_start_ns": 164476567617,
+        "visible_ns": 164731540375
+      }
+    ]
+  },
+  "candidate-2": {
+    "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+    "binary_sha256": "ace22312aa1733adf388b293defee5f022ae54967d658e2fed5aa84ab1a8fb4f",
+    "effective_transport_sha256": "2f31d145388de90ea6bd9b4ccf768e8e50fecc17466da723cfa4df5f3477eadd",
+    "exit_status": 0,
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        20,
+        20,
+        20,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "durable_pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ],
+        [
+          109,
+          110,
+          2,
+          4
+        ],
+        [
+          110,
+          111,
+          4,
+          6
+        ],
+        [
+          111,
+          112,
+          6,
+          8
+        ],
+        [
+          112,
+          113,
+          8,
+          10
+        ],
+        [
+          113,
+          114,
+          10,
+          12
+        ],
+        [
+          114,
+          115,
+          12,
+          14
+        ]
+      ],
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 7,
+      "pass_start": 56,
+      "synthesis_chain": "244038a328c9061b7b8d0177f196b1b96870de94412ff0d50bd14e13fc856f76",
+      "verified_assessments": 53
+    },
+    "projection": {
+      "ack_digest": "08f2c2d747a7a891391f1509a41dad7dcdbe944cd07024310d79f580a3735e55",
+      "acknowledged": 11243,
+      "applied": 11243,
+      "applied_digest": "08f2c2d747a7a891391f1509a41dad7dcdbe944cd07024310d79f580a3735e55",
+      "current_rows_verified": true,
+      "head": 11243
+    },
+    "scheduler": {
+      "blocked": 0,
+      "fast_slices": 739,
+      "foreground_offers": 0,
+      "foreground_reads": 0,
+      "foreground_skips": 0,
+      "model_attempts": 14,
+      "optional": 78,
+      "progress": 838,
+      "recent": 68,
+      "recent_offers": 68,
+      "slices": 746,
+      "units": 1314,
+      "work_ms": 32405,
+      "yielded": 0
+    },
+    "stopped_archive_sha256": "8a78e5b61509fc6c449407681ce35888aa7697500355675c04f7fc4d53633ca3",
+    "visibility": [
+      {
+        "offer_ns": 112696332505,
+        "page": [
+          108,
+          109,
+          0,
+          2
+        ],
+        "previous_sample_start_ns": 112631931826,
+        "visible_ns": 112886733701
+      },
+      {
+        "offer_ns": 120628651708,
+        "page": [
+          109,
+          110,
+          2,
+          4
+        ],
+        "previous_sample_start_ns": 120712206173,
+        "visible_ns": 120966999751
+      },
+      {
+        "offer_ns": 128553397806,
+        "page": [
+          110,
+          111,
+          4,
+          6
+        ],
+        "previous_sample_start_ns": 128543350339,
+        "visible_ns": 128798110166
+      },
+      {
+        "offer_ns": 136234007417,
+        "page": [
+          111,
+          112,
+          6,
+          8
+        ],
+        "previous_sample_start_ns": 136117990826,
+        "visible_ns": 136372844382
+      },
+      {
+        "offer_ns": 143983279132,
+        "page": [
+          112,
+          113,
+          8,
+          10
+        ],
+        "previous_sample_start_ns": 143945631668,
+        "visible_ns": 144200502433
+      },
+      {
+        "offer_ns": 151828903282,
+        "page": [
+          113,
+          114,
+          10,
+          12
+        ],
+        "previous_sample_start_ns": 151776490604,
+        "visible_ns": 152031338261
+      },
+      {
+        "offer_ns": 159775676683,
+        "page": [
+          114,
+          115,
+          12,
+          14
+        ],
+        "previous_sample_start_ns": 159608333839,
+        "visible_ns": 159871453531
+      }
+    ]
+  },
+  "control-1": {
+    "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+    "binary_sha256": "c495d0c447ecb7d72d60c823835c119865bcb36ce6f309ebf63820c49cdcb1af",
+    "effective_transport_sha256": "2f31d145388de90ea6bd9b4ccf768e8e50fecc17466da723cfa4df5f3477eadd",
+    "exit_status": 0,
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        20,
+        20,
+        20,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "durable_pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ],
+        [
+          109,
+          110,
+          2,
+          4
+        ],
+        [
+          110,
+          111,
+          4,
+          6
+        ],
+        [
+          111,
+          112,
+          6,
+          8
+        ],
+        [
+          112,
+          113,
+          8,
+          10
+        ],
+        [
+          113,
+          114,
+          10,
+          12
+        ],
+        [
+          114,
+          115,
+          12,
+          14
+        ]
+      ],
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 7,
+      "pass_start": 56,
+      "synthesis_chain": "244038a328c9061b7b8d0177f196b1b96870de94412ff0d50bd14e13fc856f76",
+      "verified_assessments": 53
+    },
+    "projection": {
+      "ack_digest": "bf20b773c1f04e97947ae15ef3c5ff78d973f8800b83de702d63e25a6198d5ce",
+      "acknowledged": 11249,
+      "applied": 11249,
+      "applied_digest": "bf20b773c1f04e97947ae15ef3c5ff78d973f8800b83de702d63e25a6198d5ce",
+      "current_rows_verified": true,
+      "head": 11249
+    },
+    "scheduler": {
+      "blocked": 0,
+      "fast_slices": 745,
+      "foreground_offers": 0,
+      "foreground_reads": 0,
+      "foreground_skips": 0,
+      "model_attempts": 14,
+      "optional": 78,
+      "progress": 841,
+      "recent": 68,
+      "recent_offers": 68,
+      "slices": 752,
+      "units": 1317,
+      "work_ms": 35042,
+      "yielded": 0
+    },
+    "stopped_archive_sha256": "920ed96034c7d5a901e0269283a7eb8c608fd7be69516dc3e93948045e9c58b6",
+    "visibility": [
+      {
+        "offer_ns": 119234837661,
+        "page": [
+          108,
+          109,
+          0,
+          2
+        ],
+        "previous_sample_start_ns": 119293892319,
+        "visible_ns": 119549242057
+      },
+      {
+        "offer_ns": 128009020521,
+        "page": [
+          109,
+          110,
+          2,
+          4
+        ],
+        "previous_sample_start_ns": 127882333914,
+        "visible_ns": 128137366281
+      },
+      {
+        "offer_ns": 136665210251,
+        "page": [
+          110,
+          111,
+          4,
+          6
+        ],
+        "previous_sample_start_ns": 136721671089,
+        "visible_ns": 136976735043
+      },
+      {
+        "offer_ns": 145088806224,
+        "page": [
+          111,
+          112,
+          6,
+          8
+        ],
+        "previous_sample_start_ns": 145060212959,
+        "visible_ns": 145316469272
+      },
+      {
+        "offer_ns": 153557853740,
+        "page": [
+          112,
+          113,
+          8,
+          10
+        ],
+        "previous_sample_start_ns": 153651295489,
+        "visible_ns": 153907910391
+      },
+      {
+        "offer_ns": 162327463840,
+        "page": [
+          113,
+          114,
+          10,
+          12
+        ],
+        "previous_sample_start_ns": 162246192595,
+        "visible_ns": 162501306138
+      },
+      {
+        "offer_ns": 171103757503,
+        "page": [
+          114,
+          115,
+          12,
+          14
+        ],
+        "previous_sample_start_ns": 171086780663,
+        "visible_ns": 171342103088
+      }
+    ]
+  },
+  "control-2": {
+    "assessment_rows_sha256": "cb34a3ed744825b8b1b23567fae02f4f1935a26e1fd24f4678e4e9a9aba85706",
+    "binary_sha256": "b58c67ba40f6e7187b46b039cc137735c42c0f5fdf216f92f15ff41f06417af4",
+    "effective_transport_sha256": "2f31d145388de90ea6bd9b4ccf768e8e50fecc17466da723cfa4df5f3477eadd",
+    "exit_status": 0,
+    "integrity_fk_pairs": 9,
+    "native_sweep": [
+      [
+        2,
+        53,
+        53,
+        20,
+        20,
+        20,
+        "2666827513400207E85EECD5F5A13F619F04DB13C339CE78B34C8A0A7CBCF6FE"
+      ]
+    ],
+    "page": {
+      "assessment_tail": "a6ad49aba3755cbfc456126537986471f5214e1dd8fc839f54e06f821c346464",
+      "durable_pages": [
+        [
+          108,
+          109,
+          0,
+          2
+        ],
+        [
+          109,
+          110,
+          2,
+          4
+        ],
+        [
+          110,
+          111,
+          4,
+          6
+        ],
+        [
+          111,
+          112,
+          6,
+          8
+        ],
+        [
+          112,
+          113,
+          8,
+          10
+        ],
+        [
+          113,
+          114,
+          10,
+          12
+        ],
+        [
+          114,
+          115,
+          12,
+          14
+        ]
+      ],
+      "first_checkpoint": 109,
+      "first_range": [
+        0,
+        2
+      ],
+      "first_receipt": 108,
+      "first_synthesis_chain": "c62857f120651389a05d01ddba475e8fa1b0d44dca10078b937987cc48678a44",
+      "pages_at_stop": 7,
+      "pass_start": 56,
+      "synthesis_chain": "244038a328c9061b7b8d0177f196b1b96870de94412ff0d50bd14e13fc856f76",
+      "verified_assessments": 53
+    },
+    "projection": {
+      "ack_digest": "4d92545b52b6ba306ed608b5bbc464bb1121c60a46dc03fe048478b35d1fb7cf",
+      "acknowledged": 11237,
+      "applied": 11237,
+      "applied_digest": "4d92545b52b6ba306ed608b5bbc464bb1121c60a46dc03fe048478b35d1fb7cf",
+      "current_rows_verified": true,
+      "head": 11237
+    },
+    "scheduler": {
+      "blocked": 0,
+      "fast_slices": 739,
+      "foreground_offers": 0,
+      "foreground_reads": 0,
+      "foreground_skips": 0,
+      "model_attempts": 14,
+      "optional": 78,
+      "progress": 835,
+      "recent": 68,
+      "recent_offers": 68,
+      "slices": 746,
+      "units": 1311,
+      "work_ms": 34280,
+      "yielded": 0
+    },
+    "stopped_archive_sha256": "ec6b50246e68bcf0c51c7c5bf824827e45ca5428b1a226cae015f9a804070c80",
+    "visibility": [
+      {
+        "offer_ns": 117624129404,
+        "page": [
+          108,
+          109,
+          0,
+          2
+        ],
+        "previous_sample_start_ns": 117666441317,
+        "visible_ns": 117921853136
+      },
+      {
+        "offer_ns": 125995202858,
+        "page": [
+          109,
+          110,
+          2,
+          4
+        ],
+        "previous_sample_start_ns": 126003833492,
+        "visible_ns": 126260155786
+      },
+      {
+        "offer_ns": 134711556560,
+        "page": [
+          110,
+          111,
+          4,
+          6
+        ],
+        "previous_sample_start_ns": 134593646876,
+        "visible_ns": 134848708047
+      },
+      {
+        "offer_ns": 143102976335,
+        "page": [
+          111,
+          112,
+          6,
+          8
+        ],
+        "previous_sample_start_ns": 143184502709,
+        "visible_ns": 143439541908
+      },
+      {
+        "offer_ns": 151527830814,
+        "page": [
+          112,
+          113,
+          8,
+          10
+        ],
+        "previous_sample_start_ns": 151522950410,
+        "visible_ns": 151777795009
+      },
+      {
+        "offer_ns": 160024853246,
+        "page": [
+          113,
+          114,
+          10,
+          12
+        ],
+        "previous_sample_start_ns": 160110071563,
+        "visible_ns": 160366490418
+      },
+      {
+        "offer_ns": 168698391161,
+        "page": [
+          114,
+          115,
+          12,
+          14
+        ],
+        "previous_sample_start_ns": 168706172479,
+        "visible_ns": 168962596037
+      }
+    ]
+  }
+}
