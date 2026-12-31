@@ -149,11 +149,14 @@ def main():
                             if pages:
                                 assert counts == [52, 53]
                             for page in pages[len(visibility):]:
-                                visibility.append({
+                                sample = {
                                     "page": page,
                                     "visible_ns": seen_ns,
                                     "previous_sample_start_ns": last_sample_start_ns,
-                                })
+                                }
+                                visibility.append(sample)
+                                with (args.trial / "visibility.jsonl").open("a") as witness:
+                                    witness.write(json.dumps(sample) + "\n")
                             last_sample_start_ns = sample_start_ns
                             if len(pages) >= PAGE_COUNT:
                                 break
