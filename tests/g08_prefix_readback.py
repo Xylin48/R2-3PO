@@ -187,6 +187,17 @@ def arm_report(archive, arm, root, base, expected_pages=7, expected_fault=False)
                                                         for r in records]))}, native
 
 
+def partial_capture(raw, arm):
+    captured = {}
+    for name in ("exit-status", "stop-state.json", "stopped-trial.sha256", "binary.sha256"):
+        try:
+            content = raw.read(arm + "/" + name).decode()
+            captured[name] = json.loads(content) if name.endswith(".json") else content.strip()
+        except (KeyError, ValueError):
+            continue
+    return captured
+
+
 def main():
     import argparse
     cli = argparse.ArgumentParser()
@@ -212,7 +223,8 @@ def main():
                 assert native == reference
             except Exception:
                 failures.append(arm)
-                report[arm] = {"verification_error":traceback.format_exc()}
+                report[arm] = {"verification_error":traceback.format_exc(),
+                               "captured_producer_evidence":partial_capture(raw,arm)}
     args.output.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     if failures:
         raise SystemExit("Independent verification failed for: " + ", ".join(failures))
