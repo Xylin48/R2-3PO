@@ -40,15 +40,8 @@ static inline int r2_ci_extended_assessment_hash(const R2CIExtendedSession *s,
         EVP_DigestFinal_ex(ctx,out,&n)==1 && n==32;
     EVP_MD_CTX_free(ctx);return ok?0:-1;
 }
-/* Read by exact ordinal, or ordinal=0 for the tail. Verify source and
- * checkpoint attribution using the original reasoning receipt, not the
- * assessment's duplicate fields alone. */
-static inline int r2_ci_extended_assessment_read_tx(sqlite3 *work,const R2CIExtendedSession *s,
-    int64_t ordinal,R2CIExtendedAssessment *out)
+static inline int r2_ci_extended_assessment_prepare(sqlite3 *work,sqlite3_stmt **st)
 {
-    *out=(R2CIExtendedAssessment){0};
-    if(!work || sqlite3_get_autocommit(work) || !s || ordinal<0 || ordinal>s->total) return -1;
-    sqlite3_stmt *st=NULL;
     const char sql[]=
         "SELECT a.ordinal,a.ref,a.receipt,a.slot,a.version,a.generation,a.native_id,a.observation,a.revision,"
         "a.digest,a.kind,a.note,a.prior,a.chain,"
@@ -64,7 +57,12 @@ static inline int r2_ci_extended_assessment_read_tx(sqlite3 *work,const R2CIExte
         "LEFT JOIN main.ci_concept_reasoning_source x ON x.receipt=a.receipt AND x.slot=a.slot "
         "LEFT JOIN main.ci_concept_checkpoint c ON c.thread=a.thread AND c.version=a.version "
         "WHERE a.thread=?1 AND a.start_version=?2 AND a.ordinal<=?3 ORDER BY a.ordinal DESC LIMIT 1;";
-    int rc=sqlite3_prepare_v2(work,sql,-1,&st,NULL);
+    return sqlite3_prepare_v2(work,sql,-1,st,NULL);
+}
+
+static inline int r2_ci_extended_assessment_read_row(sqlite3_stmt *st,int rc,
+    const R2CIExtendedSession *s,int64_t ordinal,R2CIExtendedAssessment *out)
+{
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,1,s->thread);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,2,s->start);
     if(rc==SQLITE_OK) rc=sqlite3_bind_int64(st,3,ordinal?ordinal:INT64_MAX);
@@ -97,12 +95,35 @@ static inline int r2_ci_extended_assessment_read_tx(sqlite3 *work,const R2CIExte
         }
         rc=ok?sqlite3_step(st):SQLITE_ERROR;
     }
-    if(sqlite3_finalize(st)!=SQLITE_OK || rc!=SQLITE_DONE) return -1;
+    if(rc!=SQLITE_DONE) return -1;
     if(found) *out=a;
     return found;
 }
-static inline int r2_ci_extended_progress_base_tx(sqlite3 *work,int64_t thread,int64_t version,
-    const R2CIConceptReview *review,R2CIExtendedProgress *out)
+/* Read by exact ordinal, or ordinal=0 for the tail. Verify source and
+ * checkpoint attribution using the original reasoning receipt, not the
+ * assessment's duplicate fields alone. Only the two reads of one owned
+ * prepared snapshot can share a statement. Both still bind and validate
+ * their complete row. This statement must never cross transaction release. */
+static inline int r2_ci_extended_assessment_read_mode_tx(sqlite3 *work,const R2CIExtendedSession *s,
+    int64_t ordinal,R2CIExtendedAssessment *out,sqlite3_stmt **owned)
+{
+    *out=(R2CIExtendedAssessment){0};
+    if(!work || sqlite3_get_autocommit(work) || !s || ordinal<0 || ordinal>s->total) return -1;
+    sqlite3_stmt *st=owned?*owned:NULL;
+    int rc=st?sqlite3_reset(st):r2_ci_extended_assessment_prepare(work,&st);
+    if(owned) *owned=st;
+    R2CIExtendedAssessment row={0};
+    int found=r2_ci_extended_assessment_read_row(st,rc,s,ordinal,&row);
+    if(!owned && sqlite3_finalize(st)!=SQLITE_OK) return -1;
+    if(found==1) *out=row;
+    return found;
+}
+static inline int r2_ci_extended_assessment_read_tx(sqlite3 *work,const R2CIExtendedSession *s,
+    int64_t ordinal,R2CIExtendedAssessment *out)
+{return r2_ci_extended_assessment_read_mode_tx(work,s,ordinal,out,NULL);}
+
+static inline int r2_ci_extended_progress_base_mode_tx(sqlite3 *work,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,int reuse_assessment,R2CIExtendedProgress *out)
 {
     *out=(R2CIExtendedProgress){0};
     R2CIExtendedProgress p={0};
@@ -111,29 +132,41 @@ static inline int r2_ci_extended_progress_base_tx(sqlite3 *work,int64_t thread,i
     memcpy(p.chain,p.session.seed,32);
     if(p.session.start<=version) {
         R2CIExtendedAssessment a={0},prior={0};
-        if(r2_ci_extended_assessment_read_tx(work,&p.session,0,&a)!=1 || a.version>version) return -1;
-        if(a.ordinal==1) {
-            if(a.version!=p.session.start || memcmp(a.prior,p.session.seed,32)) return -1;
-        } else if(r2_ci_extended_assessment_read_tx(work,&p.session,a.ordinal-1,&prior)!=1 ||
-            prior.ref>=a.ref || prior.version>=a.version || prior.receipt>=a.receipt || memcmp(prior.chain,a.prior,32)) return -1;
+        sqlite3_stmt *stmt=NULL;
+        sqlite3_stmt **owned=reuse_assessment?&stmt:NULL;
+        int ok=r2_ci_extended_assessment_read_mode_tx(work,&p.session,0,&a,owned)==1 && a.version<=version;
+        if(ok && a.ordinal==1)
+            ok=a.version==p.session.start && !memcmp(a.prior,p.session.seed,32);
+        else if(ok)
+            ok=r2_ci_extended_assessment_read_mode_tx(work,&p.session,a.ordinal-1,&prior,owned)==1 &&
+                prior.ref<a.ref && prior.version<a.version && prior.receipt<a.receipt && !memcmp(prior.chain,a.prior,32);
+        if(sqlite3_finalize(stmt)!=SQLITE_OK || !ok) return -1;
         p.done=a.ordinal;p.after=a.ref;p.last_receipt=a.receipt;p.last_version=a.version;memcpy(p.chain,a.chain,32);
     }
     *out=p;return 1;
 }
 
-static inline int r2_ci_extended_progress_named_tx(sqlite3 *work,R2CIStageNames names,int64_t thread,int64_t version,
+static inline int r2_ci_extended_progress_base_tx(sqlite3 *work,int64_t thread,int64_t version,
     const R2CIConceptReview *review,R2CIExtendedProgress *out)
+{return r2_ci_extended_progress_base_mode_tx(work,thread,version,review,0,out);}
+
+static inline int r2_ci_extended_progress_named_mode_tx(sqlite3 *work,R2CIStageNames names,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,int reuse_assessment,R2CIExtendedProgress *out)
 {
     *out=(R2CIExtendedProgress){0};
     if(names!=R2_CI_STAGE_NAMES_LEGACY && names!=R2_CI_STAGE_NAMES_WORKSPACE) return -1;
     R2CIExtendedProgress p={0};
-    int n=r2_ci_extended_progress_base_tx(work,thread,version,review,&p);
+    int n=r2_ci_extended_progress_base_mode_tx(work,thread,version,review,reuse_assessment,&p);
     if(n!=1) return n;
     int cached=r2_ci_extended_progress_cache_read_named_tx(work,names,version,&p);
     if(cached<0 || (!cached && (r2_ci_extended_gap_progress_tx(work,version,&p) ||
         r2_ci_extended_deferred_progress_tx(work,version,&p)))) return -1;
     *out=p;return 1;
 }
+
+static inline int r2_ci_extended_progress_named_tx(sqlite3 *work,R2CIStageNames names,int64_t thread,int64_t version,
+    const R2CIConceptReview *review,R2CIExtendedProgress *out)
+{return r2_ci_extended_progress_named_mode_tx(work,names,thread,version,review,0,out);}
 
 static inline int r2_ci_extended_progress_tx(sqlite3 *work,int64_t thread,int64_t version,
     const R2CIConceptReview *review,R2CIExtendedProgress *out)
@@ -440,8 +473,10 @@ static inline int r2_ci_extended_attention_using_tx(sqlite3 *work,sqlite3 *index
     if(!review->inventory.complete) return 0;
     R2CIExtendedAttention a={0};
     int n=publish_cache?r2_ci_extended_progress_prepare_named_tx(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,
-        thread,version,review,&a.progress):r2_ci_extended_progress_named_tx(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,
-        thread,version,review,&a.progress);
+        thread,version,review,&a.progress):r2_ci_extended_progress_named_mode_tx(work,work==index?R2_CI_STAGE_NAMES_WORKSPACE:R2_CI_STAGE_NAMES_LEGACY,
+        thread,version,review,work!=index && review_observed_here &&
+            sqlite3_txn_state(work,"main")==SQLITE_TXN_READ &&
+            sqlite3_txn_state(index,"main")==SQLITE_TXN_READ,&a.progress);
     if(n!=1) return n;
     R2CIInventoryState current={0};
     /* A complete inventory from the review assembled in this same
