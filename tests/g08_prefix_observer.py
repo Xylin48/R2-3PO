@@ -63,6 +63,14 @@ def validate_prefix(pages):
     ], pages
 
 
+def retain_stop_state(trial, counts, deferrals, pages, visibility, child_status, fail_report):
+    partial = {"counts": counts, "deferrals": deferrals, "pages": pages,
+               "visibility": visibility, "native_exit_status": child_status}
+    (trial / "stop-state.json").write_text(json.dumps(partial, indent=2) + "\n")
+    if fail_report:
+        raise RuntimeError("injected postprocessor failure after durable capture")
+
+
 def main():
     cli = argparse.ArgumentParser()
     cli.add_argument("archive", type=Path)
@@ -119,6 +127,7 @@ def main():
     last_sample_start_ns = None
     visibility = []
     child_status = None
+    stop_error = None
     server, thread = fixture.serve()
     log = args.trial / "continued.log"
     try:
@@ -163,10 +172,16 @@ def main():
                         time.sleep(.25)
                 finally:
                     if child.poll() is None:
-                        stop_trial(child)
+                        try:
+                            stop_trial(child)
+                        except (AssertionError, BrokenPipeError, subprocess.TimeoutExpired) as error:
+                            stop_error = error
+                            if child.poll() is None:
+                                child.kill()
+                                child.wait()
                     if child.stdin is not None:
                         child.stdin.close()
-                child_status = child.returncode
+                    child_status = child.returncode
     finally:
         with fixture.LocalOllama.lock:
             fixture.LocalOllama.request_observer = None
@@ -178,11 +193,9 @@ def main():
         assert not thread.is_alive()
 
     counts, deferrals, pages = assessment_state(workspace)
-    partial = {"counts": counts, "deferrals": deferrals, "pages": pages,
-               "visibility": visibility, "native_exit_status": child_status}
-    (args.trial / "stop-state.json").write_text(json.dumps(partial, indent=2) + "\n")
-    if args.fail_report:
-        raise RuntimeError("injected postprocessor failure after durable capture")
+    retain_stop_state(args.trial, counts, deferrals, pages, visibility, child_status, args.fail_report)
+    if stop_error is not None:
+        raise RuntimeError("original native shutdown failed after durable capture") from stop_error
     assert child_status == 0
     assert native_snapshot(workspace) == initial_native
     assert counts == [52, 53] and deferrals == 1
