@@ -201,14 +201,15 @@ static inline int r2_ci_inventory_native_binding_tx(sqlite3 *db,const R2CIInvent
 /* Read a completed validation only if its entire observed boundary is
  * still current AND the catalog has caught up to that boundary. Gaps
  * stay visible. A sequential sweep is not a simultaneous native snapshot. */
-static inline int r2_ci_inventory_native_observed_owned_tx(sqlite3 *db,const R2CIInventoryState *catalog,
-    R2CIInventoryNativeState *out,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
+static inline int r2_ci_inventory_native_observed_with_cues_tx(sqlite3 *db,const R2CIInventoryState *catalog,
+    R2CIInventoryNativeState *out,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected,
+    const R2CIInventoryCueCoverage *coverage)
 {
     if(!out) return -1;
     *out=(R2CIInventoryNativeState){0};
     if(!db || sqlite3_get_autocommit(db) || !catalog || !catalog->complete) return -1;
     int n=r2_ci_inventory_native_present(db);if(n<=0) return n;
-    R2CIInventoryState now={0};n=r2_ci_inventory_observed_tx(db,catalog->boundary.candidate,&now);
+    R2CIInventoryState now={0};n=r2_ci_inventory_observed_with_cues_tx(db,catalog->boundary.candidate,coverage,&now);
     if(n!=1) return n;
     if(!r2_ci_inventory_state_same(catalog,&now)) return 0;
     R2CIInventoryNativeState v={0};n=r2_ci_inventory_native_read_tx(db,now.boundary.candidate,&v);
@@ -218,6 +219,10 @@ static inline int r2_ci_inventory_native_observed_owned_tx(sqlite3 *db,const R2C
     if(n==1) *out=v;
     return n;
 }
+static inline int r2_ci_inventory_native_observed_owned_tx(sqlite3 *db,const R2CIInventoryState *catalog,
+    R2CIInventoryNativeState *out,R2CIIndexBinding layout,const void *expected,const R2CIIndexTokens *projected)
+{return r2_ci_inventory_native_observed_with_cues_tx(db,catalog,out,layout,expected,projected,NULL);}
+
 static inline int r2_ci_inventory_native_observed_using_tx(sqlite3 *db,const R2CIInventoryState *catalog,
     R2CIInventoryNativeState *out,R2CIIndexBinding layout,const void *expected)
 {return r2_ci_inventory_native_observed_owned_tx(db,catalog,out,layout,expected,NULL);}
