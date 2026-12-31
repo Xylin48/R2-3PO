@@ -26,7 +26,7 @@ def observe(workspace, start=56):
     b = time.monotonic_ns()
     with open_ro(knowledge) as db:
         db.execute('BEGIN')
-        publication = rows(db, 'SELECT hex(workspace),receipt,hex(manifest),hex(seal),hex(operation),thread,version,slots FROM ci_extended_result_v1 WHERE thread=1 ORDER BY receipt')
+        publication = rows(db, 'SELECT hex(workspace),receipt,hex(manifest),hex(seal),hex(operation),thread,version,hex(slots) FROM ci_extended_result_v1 WHERE thread=1 ORDER BY receipt')
         proof = rows(db, 'SELECT hex(manifest),sources,hex(chain),hex(proof) FROM ci_extended_delivery_proof_v1 ORDER BY manifest')
     c = time.monotonic_ns()
     assert [(r[2],r[3]) for r in pages] == [(i,min(i+2,53)) for i in range(0,2*len(pages),2)]
