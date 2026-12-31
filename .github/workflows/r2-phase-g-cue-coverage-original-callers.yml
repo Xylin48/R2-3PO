@@ -1,0 +1,77 @@
+name: G08 original reasoning callers for guarded cue coverage
+on:
+  push:
+    branches: [phase-g/experiment-g08-owned-cue-coverage-integrated-2026-12-30]
+    paths: [.github/workflows/r2-phase-g-cue-coverage-original-callers.yml]
+permissions:
+  contents: read
+jobs:
+  caller:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [control, candidate]
+        mode: [ordinary, leak-enabled]
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install original fixture build dependencies
+        run: sudo apt-get install -y -qq build-essential libsqlite3-dev libssl-dev libjson-c-dev
+      - name: Run original native cue, inventory, basis and complete prepared caller fixtures
+        shell: bash
+        env:
+          ARM: ${{ matrix.flavor }}
+          BUILD: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-cue-original-callers"
+          mkdir -p "$root/original" "$root/source" "$root/evidence"
+          original=46eae71a4760a7daeb4e247af809fb5140ec6532
+          candidate=ed9cc1a21029d4631d874ed5ba45b1e3df344334
+          revision="$original"
+          if test "$ARM" = candidate; then revision="$candidate"; fi
+          test "$(git merge-base "$original" "$candidate")" = "$original"
+          printf '%s\n' "$original" "$revision" > "$root/evidence/revisions"
+          git archive "$original" '*.h' '*.c' tests tools | tar -x -C "$root/original"
+          git archive "$revision" '*.h' '*.c' tests tools | tar -x -C "$root/source"
+          flags=(-std=c11 -Wall -Wextra -Werror -g -UNDEBUG)
+          if test "$BUILD" = leak-enabled; then
+            flags+=(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie)
+          fi
+          compile() {
+            local root_source="$1" program="$2" name="$3"
+            cc "${flags[@]}" -I"$root_source" "$root_source/tests/$program.c" -lsqlite3 -lcrypto -ljson-c -o "$root/evidence/$name" > "$root/evidence/$name-compile.log" 2>&1 || { cat "$root/evidence/$name-compile.log"; return 1; }
+            sha256sum "$root/evidence/$name" > "$root/evidence/$name.sha256"
+          }
+          compile "$root/original" cognitive_extended_semantic_runtime seed
+          compile "$root/source" cognitive_cue_reconcile_runtime cue
+          compile "$root/source" cognitive_extended_inventory_runtime inventory
+          compile "$root/source" cognitive_prepared_reasoning_basis_runtime basis
+          compile "$root/source" cognitive_prepared_reasoning_runtime caller
+          run_original_fixture() {
+            local name="$1"
+            shift
+            "$@" > "$root/evidence/$name.out" 2> "$root/evidence/$name.err" || { cat "$root/evidence/$name.err"; return 1; }
+            test ! -s "$root/evidence/$name.err"
+            cat "$root/evidence/$name.out"
+            printf '0\n' > "$root/evidence/$name.exit"
+          }
+          run_original_fixture cue "$root/evidence/cue"
+          run_original_fixture inventory "$root/evidence/inventory"
+          run_original_fixture basis python3 -B "$root/source/tests/r2_cognitive_prepared_reasoning_basis_runtime.py" "$root/evidence/basis"
+          run_original_fixture caller python3 -B "$root/source/tests/r2_cognitive_prepared_reasoning_runtime.py" "$root/evidence/caller" --seed-builder "$root/evidence/seed"
+          grep -Fx 'prepared reasoning basis: 62/62 passed' "$root/evidence/basis.out"
+          grep -Fx 'prepared 53-root reasoning input/save/offer: 176/176 visits passed' "$root/evidence/caller.out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-cue-coverage-original-callers-${{ matrix.flavor }}-${{ matrix.mode }}
+          path: ${{ runner.temp }}/g08-cue-original-callers/evidence/
+          if-no-files-found: error
