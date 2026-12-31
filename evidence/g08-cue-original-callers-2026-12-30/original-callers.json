@@ -1,0 +1,70 @@
+{
+  "g08-cue-coverage-original-callers-candidate-leak-enabled": {
+    "artifact": 18305965594,
+    "binary": {
+      "basis": "6522d13c88484bf1d90be72a573bc1bcead77a9ad4a69210f55c22a5f5e73a8f",
+      "caller": "8e0fcc7c8dbd76e4924055c22bcda479e0c11c74b8daf794b1114ae94f155739",
+      "cue": "3ffc552e585f98e289bdd161c630678c3165eba5278d11eba185033bdc95b09e",
+      "inventory": "543097eecc4acef398c90ab10d3a671e1fa2d7fff10c08941501539533089e76",
+      "seed": "643acd72fb6d64aa700a476dd96c8bfbda65ed71df255bcd9b013685890a4ddc"
+    },
+    "digest": "sha256:91a2ec479010c31a497c1a0f7ff95d149dc1ee2afd8bbe6151ac7f2b444684f2",
+    "tests": {
+      "basis": "prepared reasoning basis: 62/62 passed",
+      "caller": "prepared 53-root reasoning input/save/offer: 176/176 visits passed",
+      "cue": "Native durable comparison reconciliation fixture passed.",
+      "inventory": "Extended inventory and native receipt traversal fixture passed."
+    }
+  },
+  "g08-cue-coverage-original-callers-candidate-ordinary": {
+    "artifact": 18305361447,
+    "binary": {
+      "basis": "4036e53a030d1850ec35779f86fabdc2ef696f4fc6f6f1e9beaf0044ed94c222",
+      "caller": "3b76598d97193f8c2f1866f5bee96f43c95c8ae5526ffb2c533555b809b4f2c2",
+      "cue": "62c0bd1cccec1a6663697fe0c24d8d3d1e26231c648f8a8a9d025051fe9cca40",
+      "inventory": "6ad4a0c7973a61830e48ffdd531e1357d36195735730658b632c5c59fc7d3da5",
+      "seed": "155a1800c0fe19145ee7b681f269e221b5f20103f10e1f558ceeae99f326bff4"
+    },
+    "digest": "sha256:fc97eaf4dec54f0ffe4f90e8448f69f27117134effdb0e5b4cd1d30a45457124",
+    "tests": {
+      "basis": "prepared reasoning basis: 62/62 passed",
+      "caller": "prepared 53-root reasoning input/save/offer: 176/176 visits passed",
+      "cue": "Native durable comparison reconciliation fixture passed.",
+      "inventory": "Extended inventory and native receipt traversal fixture passed."
+    }
+  },
+  "g08-cue-coverage-original-callers-control-leak-enabled": {
+    "artifact": 18303759698,
+    "binary": {
+      "basis": "6522d13c88484bf1d90be72a573bc1bcead77a9ad4a69210f55c22a5f5e73a8f",
+      "caller": "1238b41a1cf2dbcacea6a58c1d27817acbeb2f92a73b36befd1b1238a7f29630",
+      "cue": "3ffc552e585f98e289bdd161c630678c3165eba5278d11eba185033bdc95b09e",
+      "inventory": "8f2be1baccdc4d5aac50ecf7af45f377ee2941888b0adc2ab02de3f74a1d3627",
+      "seed": "643acd72fb6d64aa700a476dd96c8bfbda65ed71df255bcd9b013685890a4ddc"
+    },
+    "digest": "sha256:d5f50b00fd3645e482ec78203c1c98cfea18534ee5d619fd409d04b6fa99eccb",
+    "tests": {
+      "basis": "prepared reasoning basis: 62/62 passed",
+      "caller": "prepared 53-root reasoning input/save/offer: 176/176 visits passed",
+      "cue": "Native durable comparison reconciliation fixture passed.",
+      "inventory": "Extended inventory and native receipt traversal fixture passed."
+    }
+  },
+  "g08-cue-coverage-original-callers-control-ordinary": {
+    "artifact": 18305595253,
+    "binary": {
+      "basis": "4036e53a030d1850ec35779f86fabdc2ef696f4fc6f6f1e9beaf0044ed94c222",
+      "caller": "ec0ffe1aeead1ad616bbefa7b395ecf9bae10bb38087e1768f1987ca5e3938dd",
+      "cue": "62c0bd1cccec1a6663697fe0c24d8d3d1e26231c648f8a8a9d025051fe9cca40",
+      "inventory": "4edb4b92b7a1e025057292b9e503a6c68eb81925dbef2edf0085b4381817d28e",
+      "seed": "155a1800c0fe19145ee7b681f269e221b5f20103f10e1f558ceeae99f326bff4"
+    },
+    "digest": "sha256:a54d40f78c5bff7f1ae7d68d87e71e59a1c5c934557448d95c345a4b3c390616",
+    "tests": {
+      "basis": "prepared reasoning basis: 62/62 passed",
+      "caller": "prepared 53-root reasoning input/save/offer: 176/176 visits passed",
+      "cue": "Native durable comparison reconciliation fixture passed.",
+      "inventory": "Extended inventory and native receipt traversal fixture passed."
+    }
+  }
+}
