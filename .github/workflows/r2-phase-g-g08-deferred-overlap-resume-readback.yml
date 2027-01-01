@@ -1,0 +1,40 @@
+name: Verify the recovered early-review projection and exact cold successor
+on:
+  push:
+    branches: [phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-deferred-overlap-resume-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Independently verify target group, review receipts and shared model clocks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-overlap-resume-verifier"
+          path="evidence/g08-deferred-foreground-overlap-2027-01-01"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/"{source,driver,output}
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          export PYTHONPATH="$root/source/tests:$root/driver:$prior:$helpers"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18389499709" > "$root/cold-overlap-artifact.json"
+          jq -e '.workflow_run.id == 53111956846 and .workflow_run.head_sha == "b74f14e3483f7d1739c1befcebb97087ba9cfc53" and .digest == "sha256:dcd1a88a5bb4c29b307c4b42de7b99091be57addf805b416617039db5284c175"' "$root/cold-overlap-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18389499709/zip" > "$root/cold-overlap.zip"
+          python3 -B "$path/read_resume.py" "$root/cold-overlap.zip" "$path/foreground-overlap.zip" "$root/output" dcd1a88a5bb4c29b307c4b42de7b99091be57addf805b416617039db5284c175
+          cp "$root/"{cold-overlap.zip,cold-overlap-artifact.json} "$root/output/independent-cold-overlap-readback.json" "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/"{cold-overlap.zip,cold-overlap-artifact.json,independent-cold-overlap-readback.json}
+          git commit -m 'Retain separately verified exact cold early-review continuation'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01
+          git rev-parse HEAD
