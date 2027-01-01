@@ -46,11 +46,13 @@ if __name__ == "__main__":
     delivery.sample = sample
     native = delivery.native_snapshot(original)
     before = delivery.readback(original, native)
-    assert before["boundary"]["state"] == 1 and before["boundary"]["position"] == 0
-    assert not before["boundary"]["verification"] and not before["publication"] and not before["proof"]
-    assert not before["boundary"]["observed_sources"]
     inventory = delivery.inventory(original)
     delivery.save(output / "authenticated-entry.json", dict(readback=before, files=inventory))
+    print(json.dumps(before, default=str), flush=True)
+    # The producer stopped on workspace verification visibility. Preserve
+    # any destination prefix committed before its orderly shutdown.
+    assert before["boundary"]["state"] == 1
+    assert not before["publication"] and not before["proof"]
     with delivery.open_db(original / "cognitive-workspace.db") as db:
         (candidate,), = db.execute("SELECT DISTINCT candidate FROM ci_extended_session").fetchall()
     base = read_native_base(donor)
