@@ -1,0 +1,170 @@
+{
+  "child_exit": 0,
+  "completed_live": true,
+  "entry": {
+    "cohorts": {
+      "earlier_foreground": {
+        "acknowledged": 1,
+        "admitted": 1,
+        "historical_acknowledged": 1,
+        "historical_admitted": 1,
+        "historical_only": 0,
+        "historical_published": 1,
+        "observed_current": 1,
+        "published": 1,
+        "remaining": 0,
+        "total": 1
+      },
+      "followup": {
+        "acknowledged": 0,
+        "admitted": 1,
+        "historical_acknowledged": 0,
+        "historical_admitted": 1,
+        "historical_only": 0,
+        "historical_published": 0,
+        "observed_current": 1,
+        "published": 0,
+        "remaining": 1,
+        "total": 1
+      }
+    },
+    "event_stages": {
+      "4316": {
+        "acknowledged": false,
+        "admitted": true,
+        "digest": "5df3cc77542785b11e5571642d932a263ece2962ebe204981852fa69fb5a9415",
+        "published": false,
+        "revision": 1
+      }
+    },
+    "feed": [
+      1380,
+      4185
+    ],
+    "job_states": {
+      "1": 58,
+      "5": 1375
+    }
+  },
+  "feedback_receipt": {
+    "anchor": 19,
+    "cue": 1,
+    "event": 4315,
+    "offer": 36,
+    "reasoning_receipt": 136,
+    "slot": 1,
+    "source_revision": 1
+  },
+  "final": {
+    "cohorts": {
+      "earlier_foreground": {
+        "acknowledged": 1,
+        "admitted": 1,
+        "historical_acknowledged": 1,
+        "historical_admitted": 1,
+        "historical_only": 0,
+        "historical_published": 1,
+        "observed_current": 1,
+        "published": 1,
+        "remaining": 0,
+        "total": 1
+      },
+      "followup": {
+        "acknowledged": 1,
+        "admitted": 1,
+        "historical_acknowledged": 1,
+        "historical_admitted": 1,
+        "historical_only": 0,
+        "historical_published": 1,
+        "observed_current": 1,
+        "published": 1,
+        "remaining": 0,
+        "total": 1
+      }
+    },
+    "event_stages": {
+      "4316": {
+        "acknowledged": true,
+        "admitted": true,
+        "digest": "5df3cc77542785b11e5571642d932a263ece2962ebe204981852fa69fb5a9415",
+        "published": true,
+        "revision": 1
+      }
+    },
+    "feed": [
+      1413,
+      4185
+    ],
+    "job_states": {
+      "1": 58,
+      "5": 1408
+    }
+  },
+  "model_requests": 1,
+  "projection": {
+    "ack_digest": "31d351124170f8a6ec36c8d7b03541ddb35f094558597a019b8a5878bd1630f1",
+    "acknowledged": 20161,
+    "applied": 20161,
+    "applied_digest": "31d351124170f8a6ec36c8d7b03541ddb35f094558597a019b8a5878bd1630f1",
+    "current_rows_verified": true,
+    "head": 20161
+  },
+  "suffix": {
+    "events": [
+      [
+        "ci_owner_probe",
+        "update",
+        178
+      ],
+      [
+        "ci_ref",
+        "insert",
+        32
+      ],
+      [
+        "ci_source_revision",
+        "insert",
+        33
+      ],
+      [
+        "ci_source_revision",
+        "update",
+        145
+      ]
+    ],
+    "unprojected_groups": 0
+  },
+  "timed_first_observation": {
+    "available_at_last_sample": true,
+    "first_seen": {
+      "acknowledged": {
+        "present_at_initial_sample": false,
+        "previous_negative_sample_started_ms": 27703.55266500002,
+        "sample_completed_ms": 28227.843931999985,
+        "sample_started_ms": 28215.925464000007
+      },
+      "admitted": {
+        "present_at_initial_sample": true,
+        "previous_negative_sample_started_ms": null,
+        "sample_completed_ms": 11.735188999978163,
+        "sample_started_ms": 0.011563999976260675
+      },
+      "published": {
+        "present_at_initial_sample": false,
+        "previous_negative_sample_started_ms": 27703.55266500002,
+        "sample_completed_ms": 28227.843931999985,
+        "sample_started_ms": 28215.925464000007
+      }
+    },
+    "identity": [
+      1,
+      "5df3cc77542785b11e5571642d932a263ece2962ebe204981852fa69fb5a9415"
+    ],
+    "identity_changes": 0,
+    "last_stages": {
+      "acknowledged": true,
+      "admitted": true,
+      "published": true
+    }
+  }
+}
