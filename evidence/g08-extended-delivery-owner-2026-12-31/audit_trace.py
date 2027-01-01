@@ -11,7 +11,12 @@ def reduction(lines):
     pending = []
     last_unit = 0
     admits = Counter()
+    prefixed = Counter()
     for line in lines:
+        # The interactive shell writes its prompt without a newline.
+        if line.startswith("R2> G08_"):
+            prefixed[line.split()[1]] += 1
+            line = line.removeprefix("R2> ")
         if line.startswith("G08_ADMITTED "):
             _, seq, index, status, credit, receipt, remaining = line.split()
             seq, index, status, credit, receipt, remaining = map(
@@ -56,6 +61,7 @@ def reduction(lines):
     assert not pending
     return {
         "scopes": scopes,
+        "shell_prefixed_lines": prefixed,
         "owner_attempts": len(roots),
         "attempt_outcomes": [[*key, count] for key, count in sorted(outcomes.items())],
         "receipt_units": [[*key, count] for key, count in sorted(admits.items())],
