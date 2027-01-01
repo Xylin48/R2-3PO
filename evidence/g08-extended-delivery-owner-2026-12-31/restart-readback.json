@@ -1,0 +1,137 @@
+{
+  "after": {
+    "boundary": {
+      "knowledge_read_ns": 117741529034,
+      "observed_sources": 53,
+      "position": 80,
+      "publication": 1,
+      "sealed": true,
+      "start_ns": 117739330357,
+      "state": 2,
+      "verification": [
+        80,
+        1
+      ],
+      "workspace_read_ns": 117740498828
+    },
+    "integrity_fk_pairs": 9,
+    "projection": {
+      "ack_digest": "2a07570db88e4f8d8d34721690c36597638c0ec35be00fe4355be5c302c24b5e",
+      "acknowledged": 14417,
+      "applied": 14417,
+      "applied_digest": "2a07570db88e4f8d8d34721690c36597638c0ec35be00fe4355be5c302c24b5e",
+      "current_rows_verified": true,
+      "head": 14417
+    },
+    "proof": [
+      [
+        53,
+        53,
+        "3ea395ad57fe7932edfbfa693407bf2ce8c5105e80bf752777cd022ca34bcaa5",
+        "04b0484cc4a4014de219d859e03882b35a1cea2a51a4730cb50cf0f553ff91a1"
+      ]
+    ],
+    "publication": [
+      [
+        "4eb69129271f9003bf6772d1c07795ae",
+        135,
+        "ffe45d1ef586b8e6f02915e1a0d4df4c258fa6665ccb8ecd1cd2e0387c80cfbf",
+        "9afcfd02302b5d7435cad336898a865cdf5a21691c27fe21feef21ba228b11f1",
+        "3a70b47518e34b156d3052f61fc0ff15b7d358c8fb102e6549aea1f726694c8b",
+        1,
+        136,
+        "000000000000000384157647d9afa03ef35104b8a4fa55160000000000000002000000000000001300000000000001a0000000000000000100000000000000010000000000000001b8f2dadcb8964cb2124380c1bf6c199c871f41c21ec5f928a01444be093da22d84157647d9afa03ef35104b8a4fa551600000000000000020000000000000014000000000000016a000000000000000100000000000000010000000000000001b4db7603d35c2658ad3224cea97902bbb2a99404bd58f756ec38a23284b94ed984157647d9afa03ef35104b8a4fa55160000000000000002000000000000002800000000000000a2000000000000000100000000000000010000000000000001985d259c4627643d1bc4ea85e01a1c4dcec9c89145952115861d5cf31f2bd2a0"
+      ]
+    ]
+  },
+  "before": {
+    "boundary": {
+      "knowledge_read_ns": 80811357694,
+      "observed_sources": 53,
+      "position": 80,
+      "publication": 1,
+      "sealed": true,
+      "start_ns": 80809112208,
+      "state": 2,
+      "verification": [
+        80,
+        1
+      ],
+      "workspace_read_ns": 80810316642
+    },
+    "integrity_fk_pairs": 9,
+    "projection": {
+      "ack_digest": "f00b16143547de371419c2a53d8ff08f19fa73658688bde5f6a1714185ab5f81",
+      "acknowledged": 14416,
+      "applied": 14416,
+      "applied_digest": "f00b16143547de371419c2a53d8ff08f19fa73658688bde5f6a1714185ab5f81",
+      "current_rows_verified": false,
+      "head": 14417
+    },
+    "proof": [
+      [
+        53,
+        53,
+        "3ea395ad57fe7932edfbfa693407bf2ce8c5105e80bf752777cd022ca34bcaa5",
+        "04b0484cc4a4014de219d859e03882b35a1cea2a51a4730cb50cf0f553ff91a1"
+      ]
+    ],
+    "publication": [
+      [
+        "4eb69129271f9003bf6772d1c07795ae",
+        135,
+        "ffe45d1ef586b8e6f02915e1a0d4df4c258fa6665ccb8ecd1cd2e0387c80cfbf",
+        "9afcfd02302b5d7435cad336898a865cdf5a21691c27fe21feef21ba228b11f1",
+        "3a70b47518e34b156d3052f61fc0ff15b7d358c8fb102e6549aea1f726694c8b",
+        1,
+        136,
+        "000000000000000384157647d9afa03ef35104b8a4fa55160000000000000002000000000000001300000000000001a0000000000000000100000000000000010000000000000001b8f2dadcb8964cb2124380c1bf6c199c871f41c21ec5f928a01444be093da22d84157647d9afa03ef35104b8a4fa551600000000000000020000000000000014000000000000016a000000000000000100000000000000010000000000000001b4db7603d35c2658ad3224cea97902bbb2a99404bd58f756ec38a23284b94ed984157647d9afa03ef35104b8a4fa55160000000000000002000000000000002800000000000000a2000000000000000100000000000000010000000000000001985d259c4627643d1bc4ea85e01a1c4dcec9c89145952115861d5cf31f2bd2a0"
+      ]
+    ]
+  },
+  "binary_sha256": "acbde9583376bdf6caaefb0be4bbb82d8f1eac6ac13b10b1d0cc7cd696e7e755",
+  "input_files": {
+    "R2/.r2-cognitive-set-v1": "60fc8e539c657fbd6851f6a03527ec0756543ba151888a8c8dc9a0d19b150f0e",
+    "R2/.r2-database-set-initialized": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R2/r2_addictions.db": "af4516caac00ccc23573d622603cdb953258d1c58e45cd7cd3efdfa459ca6a88",
+    "R2/r2_addictions.db-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+    "R2/r2_addictions.db-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R2/r2_fridge.db": "5e5b266b7ad1b6607234d855fc7de3aebb9af43cf628de9384bb786232d000cd",
+    "R2/r2_fridge.db-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+    "R2/r2_fridge.db-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R2/r2_memory.db": "bed6ccbffbaae9b3be025e82c2e032715be80fd31f74781b35b85771061c7149",
+    "R2/r2_memory.db-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+    "R2/r2_memory.db-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R2/r2_reality.db": "38c9853de3014ec3520a99932458437acbb85057c6a641484a06d655a8314e9c",
+    "R2/r2_reality.db-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+    "R2/r2_reality.db-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "R2/r2_rewards.db": "9c1999e6fe1f4d9804b98650609cd24c3f1165ffa23d920b022dcd8b74f58ad5",
+    "R2/r2_rewards.db-shm": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+    "R2/r2_rewards.db-wal": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "cognitive-prepared/episodic.db": "b0ffa101fc441cfb3a2985430d4bfca9efe5fe4c74e5960ee92386415090848b",
+    "cognitive-prepared/knowledge.db": "6af7f2978bff36f7eed109b750ef3cfa949a6ac0b0faf1a9fedaf798a3d06494",
+    "cognitive-prepared/split-projection.json": "7011e5f7f94b962a91c436cc3b021445587509f65c9a45b1faab67a9946fc98f",
+    "cognitive-queue.db": "5c4236adf3d056a33c67fd1f123efc80bcf74b21781e867143fd2ef34513bb4d",
+    "cognitive-workspace.db": "ab1273a235392ef8d6391adeed08d9a1765a6cc206d43cf263d6efff288edbb8",
+    "log/log.txt": "a50951d6e7bd5cdec415765bc6789f4dfb3b97a6906197033882ba755846b9b7",
+    "room/food_metrics.xml": "2ae7a4670f9f1a58bf2c77d77aee6ae65851d91d08d757a5d125673c443f3035",
+    "room/piggybank/account.txt": "96bc986ccec56bf434df27a42e75eeecc72f506ea76a64e4ea53dcfb5ef79f71",
+    "room/tv.r2item": "6a7d200fc7b99a693acd4004df6d74c75ffb54419191a9d826867aa936ae3c81"
+  },
+  "original_group_digest": "2a07570db88e4f8d8d34721690c36597638c0ec35be00fe4355be5c302c24b5e",
+  "original_pending_group": [
+    {
+      "entity": "ci_ref",
+      "group_sha256": "2a07570db88e4f8d8d34721690c36597638c0ec35be00fe4355be5c302c24b5e",
+      "operation": "insert",
+      "sequence": 14417
+    }
+  ],
+  "requests": 0,
+  "same_original": true,
+  "target_group_receipt": [
+    [
+      "2a07570db88e4f8d8d34721690c36597638c0ec35be00fe4355be5c302c24b5e"
+    ]
+  ]
+}
