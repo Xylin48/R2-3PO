@@ -51,8 +51,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- "$script/"{native-deferred.zip,native-deferred-artifact.json,independent-native-deferred-readback.json}
-          git commit -m 'Retain original deferred native restart and independent verified pending decision'
-          git push origin HEAD:refs/heads/phase-g/experiment-g08-native-historical-deferred-2026-12-31
+          if ! git diff --cached --quiet; then
+            git commit -m 'Retain original deferred native restart and independent verified pending decision'
+            git push origin HEAD:refs/heads/phase-g/experiment-g08-native-historical-deferred-2026-12-31
+          fi
           git rev-parse HEAD
       - name: Observe native delivery from fresh copies of the same authenticated cut
         run: |
