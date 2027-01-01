@@ -1,0 +1,268 @@
+{
+  "foreground_overlap": {
+    "origin_lower_ns": 454243866151,
+    "origin_upper_ns": 454243866151,
+    "windows": [
+      {
+        "first_ready_ns": 486004976038,
+        "ready_to_reason_ns": 1888858704,
+        "ready_while_model_due": 1,
+        "refresh_while_model_due": 8,
+        "formation_by_readiness": {
+          "before-first-ready": 7
+        },
+        "formation": [
+          {
+            "relation": "before-first-ready",
+            "ordinal": 8,
+            "emission_lower_ns": 455451987898,
+            "emission_upper_ns": 455451987898,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 37,
+            "emission_lower_ns": 460000211122,
+            "emission_upper_ns": 460000211122,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 82,
+            "emission_lower_ns": 466413806046,
+            "emission_upper_ns": 466413806046,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 115,
+            "emission_lower_ns": 471287732796,
+            "emission_upper_ns": 471287732796,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 132,
+            "emission_lower_ns": 475500362878,
+            "emission_upper_ns": 475500362878,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 133,
+            "emission_lower_ns": 479793412667,
+            "emission_upper_ns": 479793412667,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 134,
+            "emission_lower_ns": 483796471234,
+            "emission_upper_ns": 483796471234,
+            "returned": true
+          }
+        ]
+      },
+      {
+        "first_ready_ns": 510432041524,
+        "ready_to_reason_ns": 2145468159,
+        "ready_while_model_due": 1,
+        "refresh_while_model_due": 4,
+        "formation_by_readiness": {
+          "before-first-ready": 5
+        },
+        "formation": [
+          {
+            "relation": "before-first-ready",
+            "ordinal": 136,
+            "emission_lower_ns": 491966037549,
+            "emission_upper_ns": 491966037549,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 137,
+            "emission_lower_ns": 496068839456,
+            "emission_upper_ns": 496068839456,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 138,
+            "emission_lower_ns": 500443824001,
+            "emission_upper_ns": 500443824001,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 139,
+            "emission_lower_ns": 504138441842,
+            "emission_upper_ns": 504138441842,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 140,
+            "emission_lower_ns": 508170276386,
+            "emission_upper_ns": 508170276386,
+            "returned": true
+          }
+        ]
+      },
+      {
+        "first_ready_ns": 535124719161,
+        "ready_to_reason_ns": 10466558792,
+        "ready_while_model_due": 1,
+        "refresh_while_model_due": 5,
+        "formation_by_readiness": {
+          "before-first-ready": 5,
+          "after-first-ready": 2
+        },
+        "formation": [
+          {
+            "relation": "before-first-ready",
+            "ordinal": 142,
+            "emission_lower_ns": 516625702234,
+            "emission_upper_ns": 516625702234,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 143,
+            "emission_lower_ns": 520872742903,
+            "emission_upper_ns": 520872742903,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 144,
+            "emission_lower_ns": 524999354825,
+            "emission_upper_ns": 524999354825,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 145,
+            "emission_lower_ns": 529085507265,
+            "emission_upper_ns": 529085507265,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 146,
+            "emission_lower_ns": 533176741306,
+            "emission_upper_ns": 533176741306,
+            "returned": true
+          },
+          {
+            "relation": "after-first-ready",
+            "ordinal": 147,
+            "emission_lower_ns": 537205501060,
+            "emission_upper_ns": 537205501060,
+            "returned": true
+          },
+          {
+            "relation": "after-first-ready",
+            "ordinal": 148,
+            "emission_lower_ns": 541282152300,
+            "emission_upper_ns": 541282152300,
+            "returned": true
+          }
+        ]
+      },
+      {
+        "first_ready_ns": 553914489811,
+        "ready_to_reason_ns": 94326513,
+        "ready_while_model_due": 1,
+        "refresh_while_model_due": 0,
+        "formation_by_readiness": {
+          "before-first-ready": 1
+        },
+        "formation": [
+          {
+            "relation": "before-first-ready",
+            "ordinal": 150,
+            "emission_lower_ns": 549869368027,
+            "emission_upper_ns": 549869368027,
+            "returned": true
+          }
+        ]
+      }
+    ]
+  },
+  "cold_recovery": {
+    "origin_lower_ns": 116887116537,
+    "origin_upper_ns": 116888559352,
+    "windows": [
+      {
+        "first_ready_ns": 136092545181,
+        "ready_to_reason_ns": 11957315249,
+        "ready_while_model_due": 1,
+        "refresh_while_model_due": 4,
+        "formation_by_readiness": {
+          "before-first-ready": 5,
+          "after-first-ready": 2
+        },
+        "formation": [
+          {
+            "relation": "before-first-ready",
+            "ordinal": 0,
+            "emission_lower_ns": 119198674832,
+            "emission_upper_ns": 119200117647,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 1,
+            "emission_lower_ns": 123293048999,
+            "emission_upper_ns": 123294491814,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 2,
+            "emission_lower_ns": 127387916993,
+            "emission_upper_ns": 127389359808,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 3,
+            "emission_lower_ns": 131422830898,
+            "emission_upper_ns": 131424273713,
+            "returned": true
+          },
+          {
+            "relation": "before-first-ready",
+            "ordinal": 4,
+            "emission_lower_ns": 135479789492,
+            "emission_upper_ns": 135481232307,
+            "returned": true
+          },
+          {
+            "relation": "after-first-ready",
+            "ordinal": 5,
+            "emission_lower_ns": 139565525146,
+            "emission_upper_ns": 139566967961,
+            "returned": true
+          },
+          {
+            "relation": "after-first-ready",
+            "ordinal": 6,
+            "emission_lower_ns": 143566176689,
+            "emission_upper_ns": 143567619504,
+            "returned": true
+          }
+        ]
+      },
+      {
+        "first_ready_ns": 162995281277,
+        "ready_to_reason_ns": 105888139,
+        "ready_while_model_due": 1,
+        "refresh_while_model_due": 69,
+        "formation_by_readiness": {},
+        "formation": []
+      }
+    ]
+  }
+}
