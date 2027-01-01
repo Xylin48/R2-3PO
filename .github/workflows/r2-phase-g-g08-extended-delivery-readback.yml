@@ -1,4 +1,4 @@
-name: Verify G08 archived delivery and native restart
+name: Reconcile G08 raw timing, archived delivery and native restart
 on:
   push:
     branches: [phase-g/experiment-g08-extended-delivery-owner-2026-12-31]
