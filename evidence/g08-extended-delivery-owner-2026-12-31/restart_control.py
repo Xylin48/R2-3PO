@@ -1,5 +1,5 @@
 """Reopen the actual applied-adoption cut with one pending projection group."""
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 from types import SimpleNamespace
 import shutil
@@ -9,6 +9,7 @@ import time
 
 import delivery
 from archived_reader import verify_pending
+from r2_cognitive_compatibility_common import projection_ro
 from r2_cognitive_layout_fixture import load_manifest, read_group_tx
 from r2_cognitive_prepared_cut_verification import RECEIPT
 
@@ -18,7 +19,7 @@ PENDING = 14417
 def projection_group(work, after):
     root = work / "cognitive-prepared"
     manifest = load_manifest(root)
-    with delivery.open_db(root / "episodic.db") as source:
+    with closing(projection_ro(root / "episodic.db")) as source:
         source.execute("BEGIN")
         group = read_group_tx(source, manifest.binding, after)
         assert group is not None and group.last == PENDING
