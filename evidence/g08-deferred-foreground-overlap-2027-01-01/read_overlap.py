@@ -50,6 +50,12 @@ def arm(root, original, entry, recorded_entry):
         assert rid == arid and note == answer["note"] and slot == answer["extended_review"]["slot"]
         assert [(u["native_event"],u["source_revision"]) for u in request["utterances"] if u["slot"]==slot] == [(event,revision)]
     assert result["exit"] == 0
+    assert len(windows) <= 32
+    assert len(added) == len(written) + len(actual_foreground)
+    assert all(r["response"] is not None for r in actual_foreground)
+    transport = [{k:v for k,v in r.items() if k!="request_elapsed_ns"} for r in transcripts]
+    from hashlib import sha256
+    result["transport_sha256"] = sha256(encode(transport).encode()).hexdigest()
     log = root/"native.log"
     lines = log.read_text(errors="replace").splitlines()
     assert not any(word in line for word in ("ERROR: AddressSanitizer","LeakSanitizer","runtime error:") for line in lines)
@@ -81,6 +87,15 @@ def arm(root, original, entry, recorded_entry):
         observed_wait = sum(positive_overlap(a,b,begin,last) for a,b,_ in waits)
         overlapping_waits = [(a,b,n) for a,b,n in waits if positive_overlap(a,b,begin,last)]
         refresh = [r for r in trace["refresh"] if begin<=r[0]<=last]
+        gate_states = [list(map(int,row)) for row in payloads(lines,"G08_REASON_GATE")]
+        assert len(trace["gate"]) == len(gate_states)
+        phase_gate = Counter()
+        for row, details in zip(trace["gate"],gate_states,strict=True):
+            clock, thread, status, *_ = row
+            assert (thread,status) == tuple(details[:2])
+            window = "burst" if begin<=clock<=last else "before" if clock<begin else "after"
+            state = "unselected" if thread==0 else "refresh" if status==0 else "ready" if status==1 else "other"
+            phase_gate[(window,state,details[-1])] += 1
         result["overlap"] = dict(trace=trace, requested_pause_ms=sum(row[2] for row in waits),
             observed_pause_ns=sum(b-a for a,b,_ in waits), wait_count=len(waits),
             burst_first_send_ns=begin, burst_last_reply_ns=last,
@@ -88,6 +103,8 @@ def arm(root, original, entry, recorded_entry):
             burst_refresh_advances=sum(r[4]-r[3] for r in refresh),
             burst_earned_advances=sum(r[6]==1 and r[4]>r[3] for r in refresh),
             burst_reason_attempts=sum(begin<=t<=last for t in model_calls),
+            reasoning_gate_by_window=[[window,state,due,count] for (window,state,due),count in sorted(phase_gate.items())],
+            ready_to_first_reason_ns=(model_calls[0]-trace["first_ready_ns"]) if model_calls and trace["first_ready_ns"] else None,
             foreground_end_to_first_reason_ns=model_calls[0]-last if model_calls else None,
             model_start_return_ns=[[a,*b] for a,b in zip(model_calls,returns,strict=True)],commits=commits)
     result["projection_suffix"] = projection_suffix(work,entry["projection"],after["projection"]) if entry["projection"]["current_rows_verified"] else None
