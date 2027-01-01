@@ -1,0 +1,40 @@
+name: Verify original deferred archive receipts and active foreground timing
+on:
+  push:
+    branches: [phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-deferred-overlap-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reopen exact native stores and independently account for writer and scheduler clocks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-overlap-verifier"
+          path="evidence/g08-deferred-foreground-overlap-2027-01-01"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/"{source,driver,output}
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          export PYTHONPATH="$root/source/tests:$root/driver:$prior:$helpers"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18390142545" > "$root/overlap-artifact.json"
+          jq -e '.workflow_run.id == 53110865504 and .workflow_run.head_sha == "b680e226140d5f0b19d61c9414cffb4ba0b4c404" and .digest == "sha256:300c2018441d32a6916e6904f6971c3b97b939e9d9c256fb3b614746a5915ada"' "$root/overlap-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18390142545/zip" > "$root/foreground-overlap.zip"
+          python3 -B "$path/read_overlap.py" "$root/foreground-overlap.zip" "$root/output" 300c2018441d32a6916e6904f6971c3b97b939e9d9c256fb3b614746a5915ada
+          cp "$root/"{foreground-overlap.zip,overlap-artifact.json} "$root/output/independent-foreground-overlap.json" "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/"{foreground-overlap.zip,overlap-artifact.json,independent-foreground-overlap.json}
+          git commit -m 'Retain original native foreground overlap and independent timing evidence'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01
+          git rev-parse HEAD
