@@ -1,4 +1,5 @@
 """Contained native replay from the authenticated full-review verifier suffix."""
+from collections import Counter
 from contextlib import closing
 import io
 import json
@@ -23,12 +24,12 @@ from r2_cognitive_model_observation import ModelObservation
 
 BOUND_S = 45
 
-def capture(root, work, source, base):
+def capture(root, work, source, base, *, entry_verified=63, entry_head=9334):
     trial = root/"evidence"/"native"
     trial.mkdir()
     before = boundary(work)
-    assert before["verify"] == [(63,0)] and not before["decisions"]
-    assert before["projection"]["head"] == 9334 and before["projection"]["current_rows_verified"]
+    assert before["verify"] == [(entry_verified,0)] and not before["decisions"]
+    assert before["projection"]["head"] == entry_head and before["projection"]["current_rows_verified"]
     native_before = native_snapshot(work)
     assert len(native_before[0]) == 4230
     pin = inventory(work)
@@ -96,7 +97,12 @@ def capture(root, work, source, base):
     roots = [line.split() for line in scopes if line.split()[2] == "0"]
     slices = [list(map(int,line.split()[-5:])) for line in lines if "G08_SLICE " in line]
     receipts = [line for line in lines if "[R2 Prepared Scheduler]" in line or "preparation_progress=" in line]
-    saved = dict(before=before,after=after,end_reason=end_reason,exit_status=child.returncode,
+    gate = Counter()
+    for line in lines:
+        for marker in ("G08_REASON_GATE ","G08_REASON_PROJECTION ","G08_REASON_BUILD "):
+            if marker in line:
+                gate[line[line.index(marker):]] += 1
+    saved = dict(reason_gate_counts=gate,before=before,after=after,end_reason=end_reason,exit_status=child.returncode,
                  thread_cpu_ns=sum(int(r[8]) for r in roots),owner_elapsed_ns=sum(int(r[7]) for r in roots),
                  owner_visits=len(roots), slices=len(slices), slice_ms=sum(r[1] for r in slices),
                  requested_pause_ms=sum(r[2] for r in slices), admitted=sum(r[4]-r[3] for r in slices),
@@ -106,14 +112,18 @@ def capture(root, work, source, base):
     assert child.returncode == 0
     assert not any(x in raw for x in ("ERROR: AddressSanitizer","runtime error:","LeakSanitizer"))
     assert after["synthesis"] == before["synthesis"]
-    assert after["verify"][0][0] >= 63
+    assert after["verify"][0][0] >= entry_verified
+
+def read_native_base(archive):
+    with zipfile.ZipFile(archive) as outer, tarfile.open(
+            fileobj=io.BytesIO(outer.read("matched.tar.xz"))) as inner:
+        base = json.load(inner.extractfile("matched/run/common-6/common.json"))["bootstrap"]["native_base"]
+    return base
 
 if __name__ == "__main__":
     root, archive, source = (Path(p).resolve() for p in sys.argv[1:])
     work, state = inspect(root/"input",archive,"full",
         "5f5c5f83ed9c03a71eb74b7926763199192b9e4be9d53f08f5ca71702174f769")
     assert state["inner_sha256"] == "6f5de260c1e0f0e782e1df116fb5bbbf0195d7b2e8b139105f95d989344bfb87"
-    with zipfile.ZipFile(archive) as outer, tarfile.open(
-            fileobj=io.BytesIO(outer.read("matched.tar.xz"))) as inner:
-        base = json.load(inner.extractfile("matched/run/common-6/common.json"))["bootstrap"]["native_base"]
+    base = read_native_base(archive)
     capture(root,work,source,base)
