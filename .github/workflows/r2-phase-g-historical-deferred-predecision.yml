@@ -1,0 +1,55 @@
+name: Authenticate and measure retained original deferred predecision boundary
+on:
+  push:
+    branches: [phase-g/experiment-g08-selection-readiness-2026-12-31]
+    paths: [.github/workflows/r2-phase-g-historical-deferred-predecision.yml]
+permissions:
+  contents: read
+jobs:
+  deferred:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reconstruct exact archived cut and use native owner against separate clones
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-historical-deferred"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          scripts="evidence/g08-selection-readiness-2026-12-31"
+          historical=29adb60577d41436d2277ab42bf0be74f4c830d6
+          current=46eae71a4760a7daeb4e247af809fb5140ec6532
+          mkdir -p "$root/evidence" "$root/historical" "$root/current"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libsqlite3-dev libjson-c-dev libssl-dev
+          git show 2581dbb9c17c64f0d72cc8b25d20de52f3712ea0:docs/cognitive-integration/evidence/continuation-51185141061/raw/17605560408.zip > "$root/original.zip"
+          printf '%s  %s\n' e65943843b926eb33d4e1f57059bcea180e643ab0a7d1c1c8c08301a9d254253 "$root/original.zip" | sha256sum --strict -c
+          git archive "$historical" '*.h' '*.c' holidays tests tools | tar -x -C "$root/historical"
+          git archive "$current" '*.h' '*.c' holidays tests tools | tar -x -C "$root/current"
+          test "$(git hash-object "$root/historical/r2_ci_prepared_extended_build.h")" = 8f4eb9412318d8757e0214205cbdb8a0ff78a83c
+          test "$(git hash-object "$root/historical/r2_ci_prepared_scheduler.h")" = b9b56ed3c4e487a880e0c4d857ca2068735c7563
+          test "$(git hash-object "$root/current/r2_ci_prepared_extended_build.h")" = d005da94662a6ee8cfedcd5ca6739bf010fd21b3
+          test "$(git hash-object "$root/current/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          cp -a "$root/current" "$root/profile"
+          cp "$prior/g08_owner_clock.h" "$root/profile/"
+          python3 -B "$prior/instrument_predecision_deep.py" "$root/profile"
+          python3 -B "$prior/warm_driver.py" "$root/current/tests/cognitive_prepared_extended_build_runtime.c" "$root/warm-driver.c"
+          for mode in historical current profile; do
+            cc -std=c11 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all -I "$root/$mode" "$root/warm-driver.c" -lsqlite3 -lcrypto -ljson-c -pthread -o "$root/warm-$mode"
+          done
+          sha256sum "$root"/warm-* > "$root/evidence/binaries.sha256"
+          PYTHONPATH="$root/current/tests:$prior" python3 -B "$scripts/historical_deferred.py" "$root" "$root/original.zip" "$root/warm-historical" "$root/warm-current" "$root/warm-profile"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-historical-original-deferred-owner-evidence
+          path: ${{ runner.temp }}/g08-historical-deferred/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 90
