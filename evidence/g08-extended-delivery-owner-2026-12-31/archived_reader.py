@@ -87,10 +87,19 @@ def verify_archive(raw, original, scratch, expected):
             assert entry["files"] == file_hashes
             source_log = archive.read(path+"continued.log").decode(errors="replace").splitlines()
             duration = reduction(source_log)
+            archived_log = directory/"archived-native.log"
+            archived_log.write_bytes(archive.read(path+"continued.log"))
             if path+"timing.json" in members:
                 old_timing = read_json(archive, path+"timing.json")
-                assert old_timing["scopes"] == duration["scopes"]
-                assert old_timing["extended_units"] == sum(row[-1] for row in duration["receipt_units"])
+                # Reproduce the producer summary using its original parser,
+                # then separately account for rows prefixed by the shell prompt.
+                raw_totals, raw_outcomes = delivery.profile(directory/"archived-native.log")
+                assert old_timing["scopes"] == raw_totals
+                assert old_timing["receipt_semantic_resume_calls"] == raw_outcomes
+                assert sum(row["calls"] for row in duration["scopes"].values()) - sum(
+                    row["calls"] for row in raw_totals.values()) == duration["shell_prefixed_lines"].get("G08_OWNER", 0)
+                assert sum(row[-1] for row in duration["receipt_units"]) - old_timing["extended_units"] == (
+                    duration["shell_prefixed_lines"].get("G08_ADMITTED", 0))
             if path+"independent-stopped.json" in members:
                 old_stopped = read_json(archive, path+"independent-stopped.json")
                 for key in ("state", "position", "sealed", "verification", "observed_sources", "publication"):
