@@ -2,7 +2,7 @@ name: Test attributed foreground use after recovered original deferred delivery
 on:
   push:
     branches: [phase-g/experiment-g08-native-historical-deferred-2026-12-31]
-    paths: [.github/workflows/r2-phase-g-g08-historical-downstream.yml]
+    paths: [.github/workflows/r2-phase-g-g08-historical-downstream.yml, evidence/g08-selection-readiness-2026-12-31/verify_historical_downstream.py]
 permissions:
   contents: read
 jobs:
