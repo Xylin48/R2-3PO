@@ -1,0 +1,39 @@
+name: Verify final foreground follow-up reopen and exact receipt
+on:
+  push:
+    branches: [phase-g/experiment-g08-native-historical-deferred-2026-12-31]
+    paths: [.github/workflows/r2-phase-g-g08-historical-followup-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify cold continuation without a new native conversation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-followup-resume-verification"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          script="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/"{source,driver,readback}
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$script/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18389201605" > "$root/followup-resume-artifact.json"
+          jq -e '.workflow_run.id == 53108063757 and .workflow_run.head_sha == "a8062c3761e8f52365a5aeb9b95e36031a97a888" and .digest == "sha256:e2b382debf5a9efe2982614a5c31550f1f3dc21f6210862ad846a9edd4673f49"' "$root/followup-resume-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18389201605/zip" > "$root/followup-resume.zip"
+          PYTHONPATH="$root/source/tests:$root/driver:$prior:$script" python3 -B "$script/reconcile_followup_resume.py" \
+            "$root/followup-resume.zip" "$script/downstream.zip" "$root/readback" e2b382debf5a9efe2982614a5c31550f1f3dc21f6210862ad846a9edd4673f49
+          cp "$root/"{followup-resume.zip,followup-resume-artifact.json} "$root/readback/independent-followup-resume-readback.json" "$script/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$script/"{followup-resume.zip,followup-resume-artifact.json,independent-followup-resume-readback.json}
+          git commit -m 'Retain independently verified cold follow-up continuation'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-native-historical-deferred-2026-12-31
+          git rev-parse HEAD
