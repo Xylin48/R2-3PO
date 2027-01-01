@@ -53,13 +53,13 @@ if __name__ == "__main__":
     original_pin = inventory(original)
     original_rows, generation = native_snapshot(original)
     assert len(original_rows) == 4230
+    binary = fixture.compile_core(evidence, source_root=source, accelerate_reflection=False,
+                                  prepared_layout=True, accelerate_cognitive_model=True)
     work = evidence / "workspace"
-    shutil.copytree(original, work)
+    shutil.copytree(original, work, dirs_exist_ok=True)
     assert inventory(work) == original_pin
     flags = layout_flags("four-file")
     accepted = durable_history(work, **flags)
-    binary = fixture.compile_core(evidence, source_root=source, accelerate_reflection=False,
-                                  prepared_layout=True, accelerate_cognitive_model=True)
     server, server_thread = fixture.serve()
     observer = ModelObservation(fixture.CONVERSATION_OPENING)
     observer.set_phase("restart_process")
