@@ -1,0 +1,141 @@
+{
+  "arms": [
+    {
+      "arm": 1,
+      "binary_sha256": "0ee70957cd8d3270a1fbf8877710ed9e3e333cbb295a72bee50ae715249c7e56",
+      "cpu_ns": 258900650,
+      "elapsed_ns": 3171546533,
+      "root_cpu_ns": 0
+    },
+    {
+      "arm": 2,
+      "binary_sha256": "f45b9e1201cbc4668203a9a23258530682727fd3dee59e86c7026f32b24e4fb3",
+      "cpu_ns": 251915201,
+      "elapsed_ns": 841559786,
+      "root_cpu_ns": 250849540
+    },
+    {
+      "arm": 3,
+      "binary_sha256": "f45b9e1201cbc4668203a9a23258530682727fd3dee59e86c7026f32b24e4fb3",
+      "cpu_ns": 245490952,
+      "elapsed_ns": 279458555,
+      "root_cpu_ns": 244449693
+    },
+    {
+      "arm": 4,
+      "binary_sha256": "0ee70957cd8d3270a1fbf8877710ed9e3e333cbb295a72bee50ae715249c7e56",
+      "cpu_ns": 235836651,
+      "elapsed_ns": 260199179,
+      "root_cpu_ns": 0
+    }
+  ],
+  "cuts": {
+    "deferred": {
+      "audit": [],
+      "checkpoint": [
+        [
+          1,
+          120
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          52
+        ],
+        [
+          56,
+          53
+        ]
+      ],
+      "decisions": [],
+      "inner_sha256": "0a1603f5167344457b015b5e34e0992dc5184ea17be475c2d7e2668eae31532f",
+      "native_revision": "a72492f133f99255b5b9df787f64893957a266eb",
+      "projection": {
+        "ack_digest": "581e6e4279e8c8483ffb8593fac7a00d5040f0b5a95c2911f428f517980e5813",
+        "acknowledged": 11391,
+        "applied": 11391,
+        "applied_digest": "581e6e4279e8c8483ffb8593fac7a00d5040f0b5a95c2911f428f517980e5813",
+        "current_rows_verified": true,
+        "head": 11391
+      },
+      "protected_sha256": "1c003376f469a6da06a252e886c26268ceec9b10379c13e87217edcd93563efb",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [],
+      "synthesis": [
+        [
+          56,
+          12,
+          24
+        ]
+      ],
+      "verify": []
+    },
+    "full": {
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "checkpoint": [
+        [
+          1,
+          81
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          53
+        ]
+      ],
+      "decisions": [],
+      "inner_sha256": "6f5de260c1e0f0e782e1df116fb5bbbf0195d7b2e8b139105f95d989344bfb87",
+      "native_revision": "a72492f133f99255b5b9df787f64893957a266eb",
+      "projection": {
+        "ack_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+        "acknowledged": 9334,
+        "applied": 9334,
+        "applied_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+        "current_rows_verified": true,
+        "head": 9334
+      },
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [
+        [
+          "72EBE7F2343A8B9323A8F598A268A703954D2163D562699472577F96A41573E1",
+          80,
+          "5DBDF74FD291F1461D6B02CE55913A63B12CCE6FD012C4E123A80F2A05A9AD79"
+        ]
+      ],
+      "synthesis": [
+        [
+          2,
+          27,
+          53
+        ]
+      ],
+      "verify": [
+        [
+          63,
+          0
+        ]
+      ]
+    }
+  }
+}
