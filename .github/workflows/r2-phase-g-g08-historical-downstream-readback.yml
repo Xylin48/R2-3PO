@@ -1,0 +1,41 @@
+name: Verify archived attributed recall and feedback receipts
+on:
+  push:
+    branches: [phase-g/experiment-g08-native-historical-deferred-2026-12-31]
+    paths: [.github/workflows/r2-phase-g-g08-historical-downstream-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Restore exact donor and stopped output and recheck source attribution and transport
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-historical-downstream-reader"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          script="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/"{source,driver,readback}
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$script/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18387938706" > "$root/downstream-artifact.json"
+          jq -e '.workflow_run.id == 53107559583 and .workflow_run.head_sha == "153ee676c133e9a58949d2f2c3a085a990271c89" and .digest == "sha256:3df26b58e9f7687394f62931c7709eff24df785ca0a6b754ca06865aebd0bcc1"' "$root/downstream-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18387938706/zip" > "$root/downstream.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18388975959/zip" > "$root/downstream-preflight.zip"
+          printf '%s  %s\n' e541c6c977439fec0f834907fc84671c8c10b6be73f2b452fee6e765276ac3d3 "$root/downstream-preflight.zip" | sha256sum --strict -c
+          PYTHONPATH="$root/source/tests:$root/driver:$prior:$script" python3 -B "$script/reconcile_historical_downstream.py" \
+            "$root/downstream.zip" "$script/deferred-delivery.zip" "$root/readback" 3df26b58e9f7687394f62931c7709eff24df785ca0a6b754ca06865aebd0bcc1
+          cp "$root/"{downstream.zip,downstream-preflight.zip,downstream-artifact.json} "$root/readback/independent-downstream-readback.json" "$script/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$script/"{downstream.zip,downstream-preflight.zip,downstream-artifact.json,independent-downstream-readback.json}
+          git commit -m 'Retain attributed feedback diagnostic and separate stopped-cut verification'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-native-historical-deferred-2026-12-31
+          git rev-parse HEAD
