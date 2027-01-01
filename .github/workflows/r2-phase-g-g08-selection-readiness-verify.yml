@@ -1,0 +1,48 @@
+name: Verify and retain authentic G08 selection refresh profiles
+on:
+  push:
+    branches: [phase-g/experiment-g08-selection-readiness-2026-12-31]
+    paths: [.github/workflows/r2-phase-g-g08-selection-readiness-verify.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify raw trace and stopped native identities before retention
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-refresh-reader"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          path="evidence/g08-selection-readiness-2026-12-31"
+          branch=phase-g/experiment-g08-selection-readiness-2026-12-31
+          mkdir -p "$root/out" "$root/original"
+          for item in 18378748971:original 18379576407:matched; do
+            id="${item%:*}"
+            name="${item#*:}"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$root/out/$name-artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$root/$name-refresh.zip"
+          done
+          jq -e '.workflow_run.id == 53084298349 and .workflow_run.head_sha == "cc739f8ffb3c8a536cae1f00357c7a5d7ae32cb9"' "$root/out/original-artifact.json"
+          jq -e '.workflow_run.id == 53084525620 and .workflow_run.head_sha == "2ad3d17434ca17ede1fdd96c07470b28cb09cafe"' "$root/out/matched-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17884157383/zip" > "$root/donor.zip"
+          printf '%s  %s\n' 5f5c5f83ed9c03a71eb74b7926763199192b9e4be9d53f08f5ca71702174f769 "$root/donor.zip" | sha256sum --strict -c
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/original"
+          PYTHONPATH="$root/original/tests:$prior" python3 -B "$path/verify_refresh_archive.py" \
+            "$root/original-refresh.zip" "$root/matched-refresh.zip" "$prior/native-73.zip" "$root/donor.zip" "$root/out" \
+            e6481d9307c453eba19f1d3bc2151d7fbd10b0d7a92a34b1e6fff865e69fcda6 \
+            f3e5c169b455e35921dec16d24cb4bfa30311eee0bea75436df62c52e751de88
+          cp "$root/"*-refresh.zip "$root/out/"*.json "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/original-refresh.zip" "$path/matched-refresh.zip" "$path/original-artifact.json" "$path/matched-artifact.json" "$path/independent-refresh-readback.json"
+          git commit -m 'Retain original and matched G08 selection readiness evidence'
+          git push origin "HEAD:refs/heads/$branch"
+          git rev-parse HEAD
