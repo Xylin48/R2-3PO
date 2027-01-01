@@ -1,0 +1,152 @@
+{
+  "child_exit": 0,
+  "cohort": {
+    "cohorts": {
+      "followup": {
+        "acknowledged": 0,
+        "admitted": 1,
+        "historical_acknowledged": 0,
+        "historical_admitted": 1,
+        "historical_only": 0,
+        "historical_published": 0,
+        "observed_current": 1,
+        "published": 0,
+        "remaining": 1,
+        "total": 1
+      }
+    },
+    "event_stages": {
+      "4316": {
+        "acknowledged": false,
+        "admitted": true,
+        "digest": "5df3cc77542785b11e5571642d932a263ece2962ebe204981852fa69fb5a9415",
+        "published": false,
+        "revision": 1
+      }
+    },
+    "feed": [
+      1380,
+      4185
+    ],
+    "job_states": {
+      "1": 58,
+      "5": 1375
+    }
+  },
+  "diagnostics": [],
+  "disputed_followup": {
+    "candidate": 1,
+    "event": 4316,
+    "native_visible_ms": 233.8489750000008,
+    "result": 1
+  },
+  "feedback": {
+    "anchor": 19,
+    "cue": 1,
+    "event": 4315,
+    "offer": 36,
+    "reasoning_receipt": 136,
+    "slot": 1,
+    "source_revision": 1
+  },
+  "native_rows_original": 4230,
+  "new_conversations": {
+    "4315": [
+      "Copperplate amberwheel spindlecase filterbasket. Reported preference update: I changed my preference; the earlier reported preference no longer applies.",
+      "I received your message and can respond in this conversation."
+    ],
+    "4316": [
+      "Does the original reported preference still describe the current situation?",
+      "I received your message and can respond in this conversation."
+    ]
+  },
+  "projection_suffix": {
+    "events": [
+      [
+        "ci_owner_probe",
+        "update",
+        494
+      ],
+      [
+        "ci_ref",
+        "insert",
+        98
+      ],
+      [
+        "ci_source_revision",
+        "insert",
+        97
+      ],
+      [
+        "ci_source_revision",
+        "update",
+        397
+      ]
+    ],
+    "unprojected_groups": 0
+  },
+  "recall": {
+    "candidate": 1,
+    "cue": 71,
+    "event": 4315,
+    "native_visible_ms": 235.52422300002718,
+    "position": 17,
+    "result": 1,
+    "topic_timing": {
+      "late": 9,
+      "native_ms": 144,
+      "observed": 21,
+      "relation_lookup_observation": {
+        "adoption": 1,
+        "candidate": 1,
+        "cue": 71,
+        "cues": 21,
+        "extended": 1,
+        "position": 17,
+        "rc": 1,
+        "sources": 4,
+        "state": 1,
+        "verified": 4
+      },
+      "relation_ms": 21,
+      "rendered": 1,
+      "rows": 33
+    },
+    "verified_sources": 4
+  },
+  "stopped_projection": {
+    "ack_digest": "1fadab88eda664a5273cbdad154281df59e76a0c081acecd0aa07b55a82e863a",
+    "acknowledged": 19773,
+    "applied": 19773,
+    "applied_digest": "1fadab88eda664a5273cbdad154281df59e76a0c081acecd0aa07b55a82e863a",
+    "current_rows_verified": true,
+    "head": 19773
+  },
+  "timed_drain": {
+    "complete_at_last_sample_within_deadline": false,
+    "event_stages": {
+      "4316": {
+        "available_at_last_sample": true,
+        "first_seen": {
+          "admitted": {
+            "present_at_initial_sample": false,
+            "previous_negative_sample_started_ms": 26644.809624999994,
+            "sample_completed_ms": 27169.418032999998,
+            "sample_started_ms": 27157.14200299999
+          }
+        },
+        "identity": [
+          1,
+          "5df3cc77542785b11e5571642d932a263ece2962ebe204981852fa69fb5a9415"
+        ],
+        "identity_changes": 0,
+        "last_stages": {
+          "acknowledged": false,
+          "admitted": true,
+          "published": false
+        }
+      }
+    },
+    "process_exited": false
+  }
+}
