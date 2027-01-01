@@ -58,6 +58,10 @@ if __name__ == "__main__":
         verify_feedback_model_input([r["request"] for r in records], feedback, candidate,
                                     CROWDED_FEEDBACK_QUERY, original_rows[feedback["anchor"]][-2])
         report["feedback"] = feedback
+    if "drain" in producer:
+        drain = producer["drain"]
+        report["timed_drain"] = {key: drain[key] for key in (
+            "process_exited", "complete_at_last_sample_within_deadline", "event_stages")}
     if "disputed_followup" in producer:
         followup = producer["disputed_followup"]
         assert added[followup["event"]] == (DISPUTED_QUERY, fixture.REPLY)
