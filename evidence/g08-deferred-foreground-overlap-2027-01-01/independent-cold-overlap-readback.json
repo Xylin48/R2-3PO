@@ -1,0 +1,130 @@
+{
+  "ack_visible_ns": 1519526873,
+  "earlier_model_requests_by_window": [
+    [
+      "after-burst-before-first-reason",
+      "formation",
+      3
+    ],
+    [
+      "after-first-reason",
+      "concept_reasoning",
+      4
+    ],
+    [
+      "after-first-reason",
+      "formation",
+      13
+    ],
+    [
+      "foreground-burst",
+      "foreground_answer",
+      32
+    ],
+    [
+      "foreground-burst",
+      "formation",
+      4
+    ],
+    [
+      "foreground-burst",
+      "other",
+      64
+    ],
+    [
+      "foreground-burst",
+      "retrieval_planner",
+      32
+    ]
+  ],
+  "final": {
+    "audit": [],
+    "checkpoint": [
+      [
+        1,
+        22
+      ]
+    ],
+    "counts": [
+      [
+        2,
+        20
+      ]
+    ],
+    "decisions": [],
+    "projection": {
+      "ack_digest": "c2328efd1296dc852c48cc4c3aea248c8d38e6de9de5ec9120633494570d88dc",
+      "acknowledged": 3643,
+      "applied": 3643,
+      "applied_digest": "c2328efd1296dc852c48cc4c3aea248c8d38e6de9de5ec9120633494570d88dc",
+      "current_rows_verified": true,
+      "head": 3643
+    },
+    "protected_sha256": "77e2e9a03fd06d0cbec3223f05827416018fcc2db71250335c91c9bb4ae38188",
+    "quota": [
+      16,
+      16,
+      8,
+      8,
+      8
+    ],
+    "stage": [],
+    "synthesis": [],
+    "verify": []
+  },
+  "native_target_receipt": true,
+  "new_review_receipts": [
+    [
+      20,
+      38,
+      1,
+      1
+    ],
+    [
+      21,
+      39,
+      1,
+      1
+    ]
+  ],
+  "original_group_sha256": "5812853c7c5a1fade7c52050ecbba413b2310bde1934110b8570047a3762dd8f",
+  "projection_suffix": {
+    "events": [
+      [
+        "ci_owner_probe",
+        "update",
+        955
+      ],
+      [
+        "ci_ref",
+        "insert",
+        198
+      ],
+      [
+        "ci_source_revision",
+        "insert",
+        199
+      ],
+      [
+        "ci_source_revision",
+        "update",
+        756
+      ]
+    ],
+    "unprojected_groups": 0
+  },
+  "records": 9,
+  "resumed_endpoint": "original-group-ack-and-two-review-receipts",
+  "resumed_model_stages": [
+    "formation",
+    "formation",
+    "formation",
+    "formation",
+    "formation",
+    "formation",
+    "formation",
+    "concept_reasoning",
+    "concept_reasoning"
+  ],
+  "twenty_reviews_visible_ns": 46537284844
+}
