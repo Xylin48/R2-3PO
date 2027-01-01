@@ -1,0 +1,44 @@
+name: Resume actual persisted follow-up without issuing another turn
+on:
+  push:
+    branches: [phase-g/experiment-g08-native-historical-deferred-2026-12-31]
+    paths: [.github/workflows/r2-phase-g-g08-historical-followup-resume.yml]
+permissions:
+  contents: read
+jobs:
+  resume:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reopen the exact unfinished foreground event and sample its original durable receipt
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-historical-followup-resume"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          script="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/"{source,driver,evidence}
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 '*.h' '*.c' holidays tests tools | tar -x -C "$root/source"
+          test "$(git hash-object "$root/source/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object "$script/independent-downstream-readback.json")" = ef917b06e843cc724648d368f4928ca6da8d2523
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$script/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          PYTHONPATH="$root/source/tests:$root/driver:$prior:$script" python3 -B "$script/resume_historical_followup.py" \
+            "$script/downstream.zip" "$root/source" "$root"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-historical-deferred-followup-resume
+          path: ${{ runner.temp }}/g08-historical-followup-resume/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 90
