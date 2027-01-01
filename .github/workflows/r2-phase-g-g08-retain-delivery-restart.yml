@@ -1,0 +1,39 @@
+name: Retain G08 native restart archive
+on:
+  push:
+    branches: [phase-g/experiment-g08-extended-delivery-owner-2026-12-31]
+    paths: [.github/workflows/r2-phase-g-g08-retain-delivery-restart.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  retain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          path="evidence/g08-extended-delivery-owner-2026-12-31"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18368159749" > "$RUNNER_TEMP/restart-artifact.json"
+          jq -e '.digest == "sha256:8fce86dc446375506f4ff943559e3ac05e711729147b8a0e3dcbdfbb5206f8db" and .workflow_run.id == 53061370220 and .workflow_run.head_sha == "3bed68925a75e03ea45a1d0624f903bca6aace48"' "$RUNNER_TEMP/restart-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18368159749/zip" > "$RUNNER_TEMP/restart-evidence.zip"
+          printf '%s  %s\n' "8fce86dc446375506f4ff943559e3ac05e711729147b8a0e3dcbdfbb5206f8db" "$RUNNER_TEMP/restart-evidence.zip" | sha256sum --strict -c
+          unzip -tq "$RUNNER_TEMP/restart-evidence.zip"
+          unzip -p "$RUNNER_TEMP/restart-evidence.zip" restart-readback.json > "$RUNNER_TEMP/normalized-restart.json"
+          python3 - "$RUNNER_TEMP/normalized-restart.json" "$path/restart-readback.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          left, right = (json.loads(Path(name).read_text()) for name in sys.argv[1:])
+          assert left == right
+          PY
+          cp "$RUNNER_TEMP/restart-evidence.zip" "$RUNNER_TEMP/restart-artifact.json" "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/restart-evidence.zip" "$path/restart-artifact.json"
+          git commit -m 'Retain exact G08 native restart evidence'
+          git push origin "HEAD:refs/heads/phase-g/experiment-g08-extended-delivery-owner-2026-12-31"
+          git rev-parse HEAD
