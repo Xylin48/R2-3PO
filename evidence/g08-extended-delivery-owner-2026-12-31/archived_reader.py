@@ -1,5 +1,5 @@
 """Recheck the producer archive and recompute timing from raw rows."""
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import io
 import json
 from pathlib import Path
@@ -10,6 +10,7 @@ import zipfile
 import delivery
 
 from audit_trace import reduction
+from r2_cognitive_compatibility_common import projection_ro
 from r2_cognitive_layout_fixture import load_manifest, read_group_tx
 from r2_cognitive_prepared_cut_verification import E, TABLES, KEYS, validate_image
 
@@ -23,8 +24,8 @@ def verify_pending(work, projection):
     root = work / "cognitive-prepared"
     manifest = load_manifest(root)
     with ExitStack() as stack:
-        source = stack.enter_context(delivery.open_db(root/"episodic.db"))
-        target = stack.enter_context(delivery.open_db(root/"knowledge.db"))
+        source = stack.enter_context(closing(projection_ro(root/"episodic.db")))
+        target = stack.enter_context(closing(projection_ro(root/"knowledge.db")))
         source.execute("BEGIN")
         target.execute("BEGIN")
         group = read_group_tx(source, manifest.binding, cut)
