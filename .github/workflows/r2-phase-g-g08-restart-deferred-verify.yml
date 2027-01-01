@@ -1,0 +1,45 @@
+name: Independently verify the G08 cold restart and original deferred owner
+on:
+  push:
+    branches: [phase-g/experiment-g08-selection-readiness-2026-12-31]
+    paths: [.github/workflows/r2-phase-g-g08-restart-deferred-verify.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reconcile original databases, raw trace and stopped outcomes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-restart-deferred-reader"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          path="evidence/g08-selection-readiness-2026-12-31"
+          branch=phase-g/experiment-g08-selection-readiness-2026-12-31
+          mkdir -p "$root/out" "$root/source"
+          for item in 18379473827:interrupt 18380205643:deferred-owner; do
+            id="${item%:*}"
+            name="${item#*:}"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$root/$name-artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$root/$name.zip"
+          done
+          jq -e '.workflow_run.id == 53084762101 and .workflow_run.head_sha == "6aae479213c8a06ed0c4607a55cf57a16d7e0b5d"' "$root/interrupt-artifact.json"
+          jq -e '.workflow_run.id == 53085023616 and .workflow_run.head_sha == "31ff9faf4fc53aa36f6bbe2716b2a8b5b71aa3b2"' "$root/deferred-owner-artifact.json"
+          git show 2581dbb9c17c64f0d72cc8b25d20de52f3712ea0:docs/cognitive-integration/evidence/continuation-51185141061/raw/17605560408.zip > "$root/input.zip"
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          PYTHONPATH="$root/source/tests:$prior:$path" python3 -B "$path/verify_deferred_restart_archives.py" \
+            "$root/interrupt.zip" "$root/deferred-owner.zip" "$prior/native-73.zip" "$root/input.zip" "$root/out"
+          cp "$root/"{interrupt.zip,deferred-owner.zip,interrupt-artifact.json,deferred-owner-artifact.json} "$root/out/independent-restart-deferred-readback.json" "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/"{interrupt.zip,deferred-owner.zip,interrupt-artifact.json,deferred-owner-artifact.json,independent-restart-deferred-readback.json}
+          git commit -m 'Retain independently reconciled restart and deferred owner evidence'
+          git push origin "HEAD:refs/heads/$branch"
+          git rev-parse HEAD
