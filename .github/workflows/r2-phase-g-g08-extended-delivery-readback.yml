@@ -28,7 +28,7 @@ jobs:
           jq -e --arg sha "$sha" '.digest == ("sha256:"+$sha) and .workflow_run.id==53060259849 and .workflow_run.head_sha=="177b30bea9136818815e8a20bf03c5addd5e5bca"' "$root/output/artifact.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18369322399/zip" > "$root/g08-extended-delivery-owner-raw.zip"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18366111820/zip" > "$root/prior.zip"
-          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests | tar -x -C "$root/original"
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 '*.c' '*.h' holidays tests tools | tar -x -C "$root/original"
           git show 21f7e6154070334528c1db8d50db2497ec223fee:tests/g08_full_synthesis_readback.py > "$root/g08_full_synthesis_readback.py"
           test "$(git hash-object "$root/g08_full_synthesis_readback.py")" = 42068684d551275ee3fa1951f9debf22d334f52b
           PYTHONPATH="$root:$root/original/tests" python3 -B "$path/archived_reader.py" \
@@ -43,6 +43,34 @@ jobs:
           git commit -m 'Retain exact G08 delivery owner archives and independent readback'
           git push origin "HEAD:refs/heads/$branch"
           git rev-parse HEAD
+      - name: Reopen the authentic control cut and check no duplicate adoption
+        env:
+          R2_TEST_COGNITIVE: "1"
+          R2_TEST_SANITIZERS: "1"
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-delivery-readback"
+          path="evidence/g08-extended-delivery-owner-2026-12-31"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          export PYTHONPATH="$root:$root/original/tests"
+          set +e
+          python3 -B "$path/restart_control.py" "$root/check/control/workspace" "$root/original" "$root/restart" > "$root/output/restart-driver.log" 2>&1
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > "$root/output/restart-exit"
+          if test -d "$root/restart"; then
+            tar -czf "$root/output/restart-stopped.tar.gz" -C "$root" restart
+            sha256sum "$root/output/restart-stopped.tar.gz" > "$root/output/restart-stopped.sha256"
+          fi
+          if test -f "$root/restart/restart-readback.json"; then
+            cp "$root/restart/restart-readback.json" "$root/output/"
+            cat "$root/output/restart-readback.json"
+          fi
+          cat "$root/output/restart-driver.log"
+          test "$rc" = 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
