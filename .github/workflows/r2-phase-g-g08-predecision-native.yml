@@ -1,11 +1,11 @@
-name: Reconcile G08 predecision evidence and measure native scheduler admissions
+name: Measure actual G08 native scheduler preparation admissions
 on:
   push:
     branches: [phase-g/experiment-g08-predecision-owner-2026-12-31]
     paths: [.github/workflows/r2-phase-g-g08-predecision-native.yml]
 permissions:
   actions: read
-  contents: write
+  contents: read
 jobs:
   native:
     runs-on: ubuntu-24.04
@@ -19,49 +19,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Authenticate and retain the completed detached owner profile
+      - name: Recover the authenticated donor and retained independent profile
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/g08-predecision-native"
           path="evidence/g08-predecision-owner-2026-12-31"
-          branch=phase-g/experiment-g08-predecision-owner-2026-12-31
-          sha=17c42d604f2a70c460f4d1881b3714a5d679332c1f2b0334fb6be72f287adb1d
           mkdir -p "$root/evidence" "$root/control"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18374051769" > "$root/evidence/detached-artifact.json"
-          jq -e --arg sha "$sha" '.digest == ("sha256:"+$sha) and .workflow_run.id == 53070869207 and .workflow_run.head_sha == "2ec22e4bb69706bacf1c91668bc96e08c289107a"' "$root/evidence/detached-artifact.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18374051769/zip" > "$root/detached-raw.zip"
-          printf '%s  %s\n' "$sha" "$root/detached-raw.zip" | sha256sum --strict -c
-          python3 - "$root" <<'PY'
-          from pathlib import Path
-          import json,sys,zipfile
-          root=Path(sys.argv[1])
-          with zipfile.ZipFile(root/"detached-raw.zip") as z:
-              assert z.testzip() is None
-              report=json.loads(z.read("result.json"))
-              cuts=json.loads(z.read("archived-boundaries.json"))
-              output=[]
-              for n,arm in enumerate(report,1):
-                  assert arm == json.loads(z.read(f"full-donor-{n}/result.json"))
-                  assert arm["statuses"] == [2]*17+[3]*3
-                  assert arm["after"]["verify"] == [[80,1]]
-                  assert arm["after"]["protected_sha256"] == cuts["full"]["protected_sha256"]
-                  log=z.read(f"full-donor-{n}/owner-scopes.txt").decode().splitlines()
-                  root_calls=[line.split() for line in log if line.startswith("G08_OWNER r2_ci_prepared_extended_build_step 0 ")]
-                  assert len(root_calls) == (20 if n in (2,3) else 0)
-                  output.append(dict(arm=n,cpu_ns=arm["cpu_ns"],elapsed_ns=arm["elapsed_ns"],
-                                     root_cpu_ns=sum(int(r[8]) for r in root_calls),binary_sha256=arm["binary_sha256"]))
-          result=dict(cuts=cuts,arms=output)
-          (root/"evidence"/"detached-readback.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
-          print(json.dumps(result,indent=2,sort_keys=True))
-          PY
-          cp "$root/detached-raw.zip" "$root/evidence/detached-readback.json" "$root/evidence/detached-artifact.json" "$path/"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "$path/detached-raw.zip" "$path/detached-readback.json" "$path/detached-artifact.json"
-          git commit -m 'Retain authenticated G08 predecision owner results'
-          git push origin "HEAD:refs/heads/$branch"
+          test "$(git hash-object "$path/detached-readback.json")" = 5c12f4a9dee16732b19ffc98e42924a9d3ca6e00
+          cp "$path/detached-readback.json" "$root/evidence/"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17884157383/zip" > "$root/full.zip"
       - name: Run actual four-file host to bounded workspace verification
         run: |
