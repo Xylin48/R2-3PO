@@ -1,0 +1,458 @@
+{
+  "checkpoint": 82,
+  "cue_arms": [
+    {
+      "binary_sha256": "7d2e8c9ae3f20355b6aecf409492611d473c8c27fb14f17618ee18fb99b79864",
+      "build_units": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3
+      ],
+      "cpu_ns": 184558731,
+      "elapsed_ns": 194569939,
+      "kind": "original",
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e"
+    },
+    {
+      "binary_sha256": "5851fc737bb2509e645c0e925d2051b84d26175d87d41e04840f1abe91a1daec",
+      "build_units": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3
+      ],
+      "cpu_ns": 167943921,
+      "elapsed_ns": 178200369,
+      "kind": "cue",
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e"
+    },
+    {
+      "binary_sha256": "5851fc737bb2509e645c0e925d2051b84d26175d87d41e04840f1abe91a1daec",
+      "build_units": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3
+      ],
+      "cpu_ns": 169606152,
+      "elapsed_ns": 178855617,
+      "kind": "cue",
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e"
+    },
+    {
+      "binary_sha256": "7d2e8c9ae3f20355b6aecf409492611d473c8c27fb14f17618ee18fb99b79864",
+      "build_units": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3
+      ],
+      "cpu_ns": 183939386,
+      "elapsed_ns": 191737300,
+      "kind": "original",
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e"
+    }
+  ],
+  "effective_model_options": {
+    "min_p": 0.0,
+    "num_batch": 128,
+    "num_ctx": 8192,
+    "num_predict": 512,
+    "presence_penalty": 1.5,
+    "repeat_penalty": 1.0,
+    "temperature": 0.7,
+    "top_k": 20,
+    "top_p": 0.8
+  },
+  "operation": "57880aab5f5f10c89ffe89416efae1d0394ea791abee182ee0709f7e4879450a",
+  "original": {
+    "admitted": 10,
+    "after": {
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "checkpoint": [
+        [
+          1,
+          81
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          53
+        ]
+      ],
+      "decisions": [],
+      "projection": {
+        "ack_digest": "980fbcb6e63afcb1cee873847bd1d291402723b364f8b9e188970f4a5fc46e28",
+        "acknowledged": 9570,
+        "applied": 9570,
+        "applied_digest": "980fbcb6e63afcb1cee873847bd1d291402723b364f8b9e188970f4a5fc46e28",
+        "current_rows_verified": true,
+        "head": 9570
+      },
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [
+        [
+          "72EBE7F2343A8B9323A8F598A268A703954D2163D562699472577F96A41573E1",
+          80,
+          "5DBDF74FD291F1461D6B02CE55913A63B12CCE6FD012C4E123A80F2A05A9AD79"
+        ]
+      ],
+      "synthesis": [
+        [
+          2,
+          27,
+          53
+        ]
+      ],
+      "verify": [
+        [
+          73,
+          0
+        ]
+      ]
+    },
+    "before": {
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "checkpoint": [
+        [
+          1,
+          81
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          53
+        ]
+      ],
+      "decisions": [],
+      "projection": {
+        "ack_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+        "acknowledged": 9334,
+        "applied": 9334,
+        "applied_digest": "5ac929152862b32d42c4e0c03fca3b962cbc3f228e77073fe903c8354ac9fc7a",
+        "current_rows_verified": true,
+        "head": 9334
+      },
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [
+        [
+          "72EBE7F2343A8B9323A8F598A268A703954D2163D562699472577F96A41573E1",
+          80,
+          "5DBDF74FD291F1461D6B02CE55913A63B12CCE6FD012C4E123A80F2A05A9AD79"
+        ]
+      ],
+      "synthesis": [
+        [
+          2,
+          27,
+          53
+        ]
+      ],
+      "verify": [
+        [
+          63,
+          0
+        ]
+      ]
+    },
+    "binary_sha256": "9126de43aade4de3c77075ffe22905a39fc3176528e7a6968d6e81ea9287d499",
+    "end_reason": "deadline",
+    "exit_status": 0,
+    "host_metric_lines": [
+      "[R2 Prepared Scheduler] units=261 progress=135 blocked=0 yielded=0 optional=30 model_attempts=0 work_ms=9639 foreground_reads=0 foreground_offers=0 recent=22 recent_offers=22 slices=118 fast_slices=112 foreground_skips=0",
+      "[R2 Scheduler Optional] layout=four-file lane=formation visits=114 consumed=20 preparation_progress=20 model_attempts=0 accepted=0",
+      "[R2 Scheduler Optional] layout=four-file lane=reasoning visits=114 consumed=10 preparation_progress=10 model_attempts=0 accepted=0"
+    ],
+    "owner_elapsed_ns": 376580258,
+    "owner_visits": 10,
+    "requested_pause_ms": 36432,
+    "requests": 0,
+    "slice_ms": 9639,
+    "slices": 118,
+    "thread_cpu_ns": 80858900
+  },
+  "pending_receipt": 81,
+  "published": false,
+  "request_elapsed_ns": 27669664268,
+  "resume": {
+    "admitted": 7,
+    "after": {
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "checkpoint": [
+        [
+          1,
+          82
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          53
+        ]
+      ],
+      "decisions": [
+        [
+          81,
+          1,
+          "57880AAB5F5F10C89FFE89416EFAE1D0394EA791ABEE182EE0709F7E4879450A"
+        ]
+      ],
+      "projection": {
+        "ack_digest": "a00d26317b0885e61886ad6db7265efdf33380e62dd84db387da8781b0799ea9",
+        "acknowledged": 9818,
+        "applied": 9818,
+        "applied_digest": "a00d26317b0885e61886ad6db7265efdf33380e62dd84db387da8781b0799ea9",
+        "current_rows_verified": true,
+        "head": 9818
+      },
+      "protected_sha256": "fe68cba0bf44c8b388f5cee632137108457b78f9c91b716ccd4bd2ac859ac3c7",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [
+        [
+          "72EBE7F2343A8B9323A8F598A268A703954D2163D562699472577F96A41573E1",
+          80,
+          "5DBDF74FD291F1461D6B02CE55913A63B12CCE6FD012C4E123A80F2A05A9AD79"
+        ]
+      ],
+      "synthesis": [
+        [
+          2,
+          27,
+          53
+        ]
+      ],
+      "verify": [
+        [
+          80,
+          1
+        ]
+      ]
+    },
+    "before": {
+      "audit": [
+        [
+          53,
+          53,
+          53
+        ]
+      ],
+      "checkpoint": [
+        [
+          1,
+          81
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          53
+        ]
+      ],
+      "decisions": [],
+      "projection": {
+        "ack_digest": "980fbcb6e63afcb1cee873847bd1d291402723b364f8b9e188970f4a5fc46e28",
+        "acknowledged": 9570,
+        "applied": 9570,
+        "applied_digest": "980fbcb6e63afcb1cee873847bd1d291402723b364f8b9e188970f4a5fc46e28",
+        "current_rows_verified": true,
+        "head": 9570
+      },
+      "protected_sha256": "25203b1bef58bab3b0d4ac4962686d9742093060c7553aff210d7f632606061e",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [
+        [
+          "72EBE7F2343A8B9323A8F598A268A703954D2163D562699472577F96A41573E1",
+          80,
+          "5DBDF74FD291F1461D6B02CE55913A63B12CCE6FD012C4E123A80F2A05A9AD79"
+        ]
+      ],
+      "synthesis": [
+        [
+          2,
+          27,
+          53
+        ]
+      ],
+      "verify": [
+        [
+          73,
+          0
+        ]
+      ]
+    },
+    "binary_sha256": "e2c112192320cfdf6e56234dd884060cfd1977c73d60cb8a9b825a7f200ad4c3",
+    "end_reason": "verified-workspace-visible",
+    "exit_status": 0,
+    "host_metric_lines": [
+      "[R2 Prepared Scheduler] units=251 progress=132 blocked=0 yielded=0 optional=28 model_attempts=1 work_ms=5583 foreground_reads=0 foreground_offers=0 recent=21 recent_offers=21 slices=116 fast_slices=115 foreground_skips=0",
+      "[R2 Scheduler Optional] layout=four-file lane=formation visits=113 consumed=20 preparation_progress=20 model_attempts=0 accepted=0",
+      "[R2 Scheduler Optional] layout=four-file lane=reasoning visits=113 consumed=8 preparation_progress=7 model_attempts=1 accepted=1"
+    ],
+    "owner_elapsed_ns": 106507410,
+    "owner_visits": 8,
+    "reason_gate_counts": {
+      "G08_REASON_BUILD 2": 7,
+      "G08_REASON_BUILD 3": 1,
+      "G08_REASON_GATE 0 0 0 0": 1,
+      "G08_REASON_GATE 0 0 0 1": 5,
+      "G08_REASON_GATE 1 0 0 1": 99,
+      "G08_REASON_GATE 1 1 0 1": 1,
+      "G08_REASON_GATE 1 1 1 1": 1,
+      "G08_REASON_GATE 1 1 2 1": 1,
+      "G08_REASON_GATE 1 1 3 1": 1,
+      "G08_REASON_GATE 1 1 4 1": 1,
+      "G08_REASON_GATE 1 1 5 1": 1,
+      "G08_REASON_GATE 1 1 6 1": 1,
+      "G08_REASON_GATE 1 1 7 1": 1,
+      "G08_REASON_PROJECTION 0": 8
+    },
+    "requested_pause_ms": 21536,
+    "requests": 1,
+    "slice_ms": 5583,
+    "slices": 116,
+    "thread_cpu_ns": 96704346
+  },
+  "source_slots": [
+    [
+      1,
+      "92143fe31e5f5b6015cc42cb5860d8ac",
+      19,
+      256,
+      1,
+      "94e3dc6cdca95d8259dabf35bbd5e8421a7c3bc2fc2009004c8833525e31ec55"
+    ],
+    [
+      2,
+      "92143fe31e5f5b6015cc42cb5860d8ac",
+      20,
+      202,
+      1,
+      "8084367d14bb090481ee85fb7fd44878e8e42829c2c2739bbe0c02fda472e395"
+    ],
+    [
+      3,
+      "92143fe31e5f5b6015cc42cb5860d8ac",
+      40,
+      101,
+      1,
+      "1f8dda1e2a809213e4df9bb36b721b615a0bfac3230e3db9774aa72ac0c7a32e"
+    ]
+  ],
+  "workspace_verification": [
+    [
+      80,
+      1
+    ]
+  ]
+}
