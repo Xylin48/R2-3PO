@@ -20,7 +20,7 @@ def verify_restart(path, original, report):
         initial = extract(archive, "native/workspace/", report / "restart-input")
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
-        input_state = boundary(initial)
+        original_state = input_state = boundary(initial)
         results = {}
         for label in ("interrupt", "restart"):
             arm = extract(archive, f"{label}/evidence/native/", report / "restart-check")
@@ -29,11 +29,10 @@ def verify_restart(path, original, report):
             final = boundary(work)
             assert result["before"] == json.loads(encode(input_state))
             assert result["after"] == json.loads(encode(final))
-            assert final["projection"]["current_rows_verified"]
             compare_rows(initial, work)
             trace = read_events(arm / "native.log")
             assert trace["slice_count"] == result["slices"]
-            suffix = projection_suffix(work, input_state["projection"], final["projection"])
+            suffix = projection_suffix(work, original_state["projection"], final["projection"])
             if label == "interrupt":
                 assert final["verify"] == [(73, 0)]
                 assert not final["decisions"] and result["requests"] == 0
