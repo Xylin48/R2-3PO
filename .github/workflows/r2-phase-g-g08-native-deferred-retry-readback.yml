@@ -1,0 +1,40 @@
+name: Verify exact deferred retry publication and final native acknowledgement
+on:
+  push:
+    branches: [phase-g/experiment-g08-early-second-pass-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-native-deferred-retry-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Verify the original event revision, exact receipt and the independent ACK state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-deferred-retry-verifier"
+          path="evidence/g08-early-second-pass-2027-01-01"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/"{source,driver,output}
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18437758872" > "$root/deferred-retry-artifact.json"
+          jq -e '.workflow_run.id == 53232335610 and .workflow_run.head_sha == "2b36cddc5cd4ab08090467596d9e1b3b583c1c08" and .digest == "sha256:4c072b4238c931e88f90e38fbceeb315e290e46aa4ecb2457364496dfe2d0a6f"' "$root/deferred-retry-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18437758872/zip" > "$root/deferred-retry.zip"
+          PYTHONPATH="$root/source/tests:$root/driver:$prior:$helpers" python3 -B "$path/read_retry.py" \
+            "$root/deferred-retry.zip" "$path/claim-restart.zip" "$root/output" 4c072b4238c931e88f90e38fbceeb315e290e46aa4ecb2457364496dfe2d0a6f
+          cp "$root/"{deferred-retry.zip,deferred-retry-artifact.json} "$root/output/independent-deferred-retry-readback.json" "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/"{deferred-retry.zip,deferred-retry-artifact.json,independent-deferred-retry-readback.json}
+          git commit -m 'Preserve genuine deferred retry publication and independent current acknowledgement'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-early-second-pass-2027-01-01
+          git rev-parse HEAD
