@@ -1,0 +1,77 @@
+{
+  "endpoint": "released-job-published-and-acknowledged",
+  "first_ack_ns": 2208613997,
+  "input_claim": [
+    433,
+    382,
+    3,
+    1,
+    null,
+    1
+  ],
+  "projection": {
+    "ack_digest": "6f0ac5824001f9c29ae7220c535796300cc6908f0f5ee33dd36f69b5e54a0e94",
+    "acknowledged": 7634,
+    "applied": 7634,
+    "applied_digest": "6f0ac5824001f9c29ae7220c535796300cc6908f0f5ee33dd36f69b5e54a0e94",
+    "current_rows_verified": true,
+    "head": 7634
+  },
+  "projection_suffix": {
+    "events": [
+      [
+        "ci_owner_probe",
+        "update",
+        4
+      ],
+      [
+        "ci_ref",
+        "insert",
+        1
+      ],
+      [
+        "ci_source_revision",
+        "insert",
+        1
+      ],
+      [
+        "ci_source_revision",
+        "update",
+        3
+      ]
+    ],
+    "unprojected_groups": 0
+  },
+  "receipts": {
+    "381": {
+      "acknowledged": false,
+      "admitted": true,
+      "digest": "2e22b558803d63b9ddb2b80cac27525fcd266ab90d560a1821014e6c4fd57174",
+      "published": false,
+      "revision": 1
+    },
+    "382": {
+      "acknowledged": true,
+      "admitted": true,
+      "digest": "e3c54aa51e1ce89d20c6a4f19c1a38eb31eda9d0c51363af99c575eb4a775bdd",
+      "published": true,
+      "revision": 1
+    }
+  },
+  "stopped_claim": [
+    433,
+    382,
+    5,
+    2,
+    433,
+    1
+  ],
+  "unchanged_foreign_claim": [
+    432,
+    381,
+    2,
+    1,
+    null,
+    1
+  ]
+}
