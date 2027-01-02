@@ -1,0 +1,58 @@
+name: Reopen original deferred sanitizer cut at six second-pass roots
+on:
+  push:
+    branches: [phase-g/experiment-g08-early-second-pass-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-early-second-pass.yml]
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      R2_TEST_COGNITIVE: "1"
+      R2_TEST_SANITIZERS: "1"
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authenticate disposable recovery and measure genuine second-pass service
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-early-second"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          clocks="evidence/g08-deferred-foreground-overlap-2027-01-01"
+          path="evidence/g08-early-second-pass-2027-01-01"
+          mkdir -p "$root/"{historical,control,evidence}
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          git show 7d0ebea166f55d6d2fb622891cb7b33b62228bf2:docs/cognitive-integration/evidence/continuation-51177438827/raw/17600365410.zip > "$root/original.zip"
+          git archive 94b439771af30cba91e4e0171f19ab5f5ce7a489 '*.h' '*.c' holidays tests tools | tar -x -C "$root/historical"
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 '*.h' '*.c' holidays tests tools | tar -x -C "$root/control"
+          test "$(git hash-object "$root/historical/r2_ci_prepared_scheduler.h")" = d1428672c81f7a2f56da295b615b4521c91d58d9
+          test "$(git hash-object "$root/control/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object "$root/control/r2_ci_prepared_extended_build.h")" = d005da94662a6ee8cfedcd5ca6739bf010fd21b3
+          cp -a "$root/control" "$root/profile"
+          cp "$prior/g08_owner_clock.h" "$root/profile/"
+          sed -i 's/g08_rows\[256\]/g08_rows[1024]/' "$root/profile/g08_owner_clock.h"
+          python3 -B "$prior/instrument_native_tick.py" "$root/profile"
+          python3 -B "$prior/instrument_selection.py" "$root/profile"
+          python3 -B "$helpers/instrument_refresh.py" "$root/profile"
+          python3 -B "$clocks/instrument_overlap.py" "$root/profile"
+          python3 -B "$clocks/instrument_choice.py" "$root/profile"
+          python3 -B "$path/instrument_formation_returns.py" "$root/profile"
+          diff -ru "$root/control" "$root/profile" > "$root/evidence/instrumentation.diff" || test "$?" = 1
+          PYTHONPATH="$root/control/tests:$prior:$helpers:$clocks" python3 -B "$path/run_second.py" \
+            "$root" "$root/original.zip" "$root/historical" "$root/control" "$root/profile"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g08-early-second-pass
+          path: ${{ runner.temp }}/g08-early-second/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 90
