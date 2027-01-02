@@ -32,7 +32,7 @@ jobs:
           prior=evidence/g08-predecision-owner-2026-12-31
           helpers=evidence/g08-selection-readiness-2026-12-31
           clocks=evidence/g08-deferred-foreground-overlap-2027-01-01
-          mkdir -p "$root/"{later,evidence}
+          mkdir -p "$root/"{later,reader,evidence}
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
           git show 7d0ebea166f55d6d2fb622891cb7b33b62228bf2:docs/cognitive-integration/evidence/continuation-51177438827/raw/17600365410.zip > "$root/original.zip"
@@ -62,7 +62,7 @@ jobs:
         id: raw
         with:
           name: g08-early-second-selection-validation
-          path: ${{ runner.temp }}/g08-ordinary-lanes/evidence/
+          path: ${{ runner.temp }}/g08-selection-validation/evidence/
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 90
