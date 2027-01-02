@@ -49,6 +49,8 @@ if __name__ == "__main__":
     root, raw, historical, later = (Path(arg).resolve() for arg in sys.argv[1:5])
     output = root / "evidence"
     cases = (("historical-observed", historical), ("later-observed", later))
+    if sys.argv[6:] == ["later-only"]:
+        cases = cases[1:]
     if sys.argv[5] == "produce":
         original, info = authenticate(raw, root / "input")
         save(output / "authenticated-input.json", info)
@@ -69,8 +71,8 @@ if __name__ == "__main__":
     failures = {}
     for name, _ in cases:
         arm = output / name
-        if not (arm / "result.json").is_file():
-            failure_path = output / f"{name}-failure.txt"
+        failure_path = output / f"{name}-failure.txt"
+        if failure_path.is_file() or not (arm / "result.json").is_file():
             failures[name] = failure_path.read_text() if failure_path.is_file() else "Missing result.json"
             continue
         audit = verify_arm(arm, original, info)
