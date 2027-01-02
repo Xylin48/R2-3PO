@@ -1,0 +1,50 @@
+name: Verify original early second-pass recovery and native clocks
+on:
+  push:
+    branches: [phase-g/experiment-g08-early-second-pass-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-early-second-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reopen the original and all preserved stopped workspaces independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-early-second-reader"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          clocks="evidence/g08-deferred-foreground-overlap-2027-01-01"
+          path="evidence/g08-early-second-pass-2027-01-01"
+          mkdir -p "$root/"{source,driver,archives}
+          git show 7d0ebea166f55d6d2fb622891cb7b33b62228bf2:docs/cognitive-integration/evidence/continuation-51177438827/raw/17600365410.zip > "$root/original.zip"
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          export PYTHONPATH="$root/source/tests:$root/driver:$prior:$helpers:$clocks"
+          verify() {
+            local kind="$1" id="$2" run="$3" head="$4" sha="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" > "$root/archives/$kind-artifact.json"
+            jq -e --argjson run "$run" --arg head "$head" --arg sha "sha256:$sha" \
+              '.workflow_run.id == $run and .workflow_run.head_sha == $head and .digest == $sha' "$root/archives/$kind-artifact.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$root/archives/$kind.zip"
+            python3 -B "$path/read_second.py" "$root/original.zip" "$root/archives/$kind.zip" "$root/$kind" "$sha" "$kind"
+            cp "$root/$kind/$kind-readback.json" "$root/archives/"
+          }
+          verify pair 18438032384 53230842684 09d0c9956727bc54a2cff05d4cbe93561ebd3852 a1b8d8d391e6c5d75e07b5207d8981b58e63a12c849b18b1612446b10a8b2a0a
+          verify historical 18438027967 53231157506 38027b9eeb4397943f4a31e333435ad976f3c6f8 470fb57bd326ded10ba43009e8d8ccad30b717cdb2b3710f5b5be6960b4db35e
+          verify journal 18436774776 53230966697 033679ccf9d9182f900a1b5dd412f1c42c746fca 97067c1fec0c9c990334b7316cf57e9e69b581fbb50c69afa1824eb6ed4073d8
+          cp "$root/archives/"*.zip "$root/archives/"*.json "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/"{pair,historical,journal}{.zip,-artifact.json,-readback.json}
+          git commit -m 'Retain independently verified original early second-pass traces and journal recovery'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-early-second-pass-2027-01-01
+          git rev-parse HEAD
