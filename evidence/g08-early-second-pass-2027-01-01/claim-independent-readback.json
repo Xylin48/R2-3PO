@@ -1,0 +1,70 @@
+{
+  "first_release_ns": 6025378938,
+  "original_foreign_claim": [
+    432,
+    1,
+    0
+  ],
+  "owned_after": [
+    433,
+    382,
+    3,
+    1,
+    null,
+    1
+  ],
+  "projection_suffix": {
+    "events": [
+      [
+        "ci_owner_probe",
+        "update",
+        17
+      ],
+      [
+        "ci_ref",
+        "insert",
+        1
+      ],
+      [
+        "ci_source_revision",
+        "insert",
+        4
+      ],
+      [
+        "ci_source_revision",
+        "update",
+        13
+      ]
+    ],
+    "unprojected_groups": 0
+  },
+  "receipts": {
+    "381": {
+      "acknowledged": false,
+      "admitted": true,
+      "digest": "2e22b558803d63b9ddb2b80cac27525fcd266ab90d560a1821014e6c4fd57174",
+      "published": false,
+      "revision": 1
+    },
+    "382": {
+      "acknowledged": false,
+      "admitted": true,
+      "digest": "e3c54aa51e1ce89d20c6a4f19c1a38eb31eda9d0c51363af99c575eb4a775bdd",
+      "published": false,
+      "revision": 1
+    }
+  },
+  "same_directory_interrupted_claim": [
+    433,
+    1,
+    1
+  ],
+  "target_projection": {
+    "ack_digest": "2642351c06baff9f242f289b18bf58b3bf8210a85a4efcca3a0caac6770f8650",
+    "acknowledged": 7625,
+    "applied": 7625,
+    "applied_digest": "2642351c06baff9f242f289b18bf58b3bf8210a85a4efcca3a0caac6770f8650",
+    "current_rows_verified": true,
+    "head": 7625
+  }
+}
