@@ -1,0 +1,1195 @@
+{
+  "arms": {
+    "later-observed": {
+      "independently_verified": {
+        "actual_model_stages": {
+          "concept_reasoning": 3
+        },
+        "binary_sha256": "15122625f08a5cfab6639b95b8b56a20bf542dda1744d7638ccfa6cb8dc30f13",
+        "clocks": {
+          "actual_sleep_ns": 37563544834,
+          "earned": 51,
+          "formation_return_paths": {
+            "prepared-no-input": 228
+          },
+          "gate_counts": [
+            [
+              false,
+              0,
+              0,
+              0,
+              9
+            ],
+            [
+              true,
+              0,
+              0,
+              34,
+              3
+            ],
+            [
+              true,
+              0,
+              1,
+              34,
+              7
+            ],
+            [
+              true,
+              0,
+              2,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              3,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              4,
+              34,
+              10
+            ],
+            [
+              true,
+              0,
+              5,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              6,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              7,
+              34,
+              5
+            ],
+            [
+              true,
+              0,
+              8,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              9,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              10,
+              34,
+              10
+            ],
+            [
+              true,
+              0,
+              11,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              12,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              13,
+              34,
+              7
+            ],
+            [
+              true,
+              0,
+              14,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              15,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              16,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              17,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              18,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              19,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              20,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              21,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              22,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              23,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              24,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              25,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              26,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              27,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              28,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              29,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              30,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              31,
+              34,
+              6
+            ],
+            [
+              true,
+              0,
+              32,
+              34,
+              9
+            ],
+            [
+              true,
+              0,
+              33,
+              34,
+              6
+            ],
+            [
+              true,
+              1,
+              34,
+              34,
+              3
+            ]
+          ],
+          "ordinary": 51,
+          "per_selection": [
+            {
+              "advances": 34,
+              "complete": true,
+              "first_to_last_ns": 13997665866,
+              "version": 101
+            },
+            {
+              "advances": 34,
+              "complete": true,
+              "first_to_last_ns": 12911166070,
+              "version": 102
+            },
+            {
+              "advances": 34,
+              "complete": true,
+              "first_to_last_ns": 13136326113,
+              "version": 103
+            }
+          ],
+          "ready_due_rounds": [
+            {
+              "chosen": 0,
+              "first": 0,
+              "formation": [],
+              "formation_paths": [],
+              "observed_reason_status": [
+                [
+                  279963377467,
+                  5
+                ]
+              ],
+              "used": 1,
+              "v": 101
+            },
+            {
+              "chosen": 0,
+              "first": 0,
+              "formation": [],
+              "formation_paths": [],
+              "observed_reason_status": [
+                [
+                  294589967549,
+                  5
+                ]
+              ],
+              "used": 1,
+              "v": 102
+            },
+            {
+              "chosen": 0,
+              "first": 0,
+              "formation": [],
+              "formation_paths": [],
+              "observed_reason_status": [
+                [
+                  309411787493,
+                  5
+                ]
+              ],
+              "used": 1,
+              "v": 103
+            }
+          ],
+          "ready_to_reason_ns": [
+            116955529,
+            113634450,
+            113573633
+          ],
+          "requested_sleep_ms": 37536,
+          "scopes": {
+            "ack_commit": {
+              "calls": 318,
+              "elapsed_ns": 145892648,
+              "exclusive_elapsed_ns": 145892648,
+              "exclusive_thread_cpu_ns": 41070617,
+              "thread_cpu_ns": 41070617
+            },
+            "publication_commit": {
+              "calls": 272,
+              "elapsed_ns": 156409608,
+              "exclusive_elapsed_ns": 156409608,
+              "exclusive_thread_cpu_ns": 47461664,
+              "thread_cpu_ns": 47461664
+            },
+            "r2_ci_prepared_ack_next_proof": {
+              "calls": 318,
+              "elapsed_ns": 586188513,
+              "exclusive_elapsed_ns": 440295865,
+              "exclusive_thread_cpu_ns": 440339586,
+              "thread_cpu_ns": 481410203
+            },
+            "r2_ci_prepared_concept_feedback": {
+              "calls": 102,
+              "elapsed_ns": 82737699,
+              "exclusive_elapsed_ns": 82737699,
+              "exclusive_thread_cpu_ns": 82706885,
+              "thread_cpu_ns": 82706885
+            },
+            "r2_ci_prepared_concept_step": {
+              "calls": 102,
+              "elapsed_ns": 1574675476,
+              "exclusive_elapsed_ns": 763915,
+              "exclusive_thread_cpu_ns": 786806,
+              "thread_cpu_ns": 1449252207
+            },
+            "r2_ci_prepared_evidence_confirm_proof": {
+              "calls": 102,
+              "elapsed_ns": 71515808,
+              "exclusive_elapsed_ns": 71515808,
+              "exclusive_thread_cpu_ns": 71482686,
+              "thread_cpu_ns": 71482686
+            },
+            "r2_ci_prepared_evidence_observe_proof_using": {
+              "calls": 102,
+              "elapsed_ns": 1491173862,
+              "exclusive_elapsed_ns": 70632207,
+              "exclusive_thread_cpu_ns": 70782270,
+              "thread_cpu_ns": 1365758516
+            },
+            "r2_ci_prepared_project_next_proof": {
+              "calls": 272,
+              "elapsed_ns": 1231522103,
+              "exclusive_elapsed_ns": 1075112495,
+              "exclusive_thread_cpu_ns": 1075184530,
+              "thread_cpu_ns": 1122646194
+            },
+            "r2_ci_prepared_selection_check": {
+              "calls": 204,
+              "elapsed_ns": 1203057682,
+              "exclusive_elapsed_ns": 113929405,
+              "exclusive_thread_cpu_ns": 113844256,
+              "thread_cpu_ns": 1202849852
+            },
+            "r2_ci_prepared_selection_check_read": {
+              "calls": 204,
+              "elapsed_ns": 1089128277,
+              "exclusive_elapsed_ns": 6487116,
+              "exclusive_thread_cpu_ns": 6631547,
+              "thread_cpu_ns": 1089005596
+            },
+            "r2_ci_prepared_selection_step": {
+              "calls": 102,
+              "elapsed_ns": 2778304050,
+              "exclusive_elapsed_ns": 240309,
+              "exclusive_thread_cpu_ns": 306294,
+              "thread_cpu_ns": 2652739425
+            },
+            "r2_ci_prepared_write_source_proof": {
+              "calls": 370,
+              "elapsed_ns": 1912284922,
+              "exclusive_elapsed_ns": 16862985,
+              "exclusive_thread_cpu_ns": 18004331,
+              "thread_cpu_ns": 1738718671
+            },
+            "r2_ci_registry_prepare_using": {
+              "calls": 102,
+              "elapsed_ns": 53609076,
+              "exclusive_elapsed_ns": 53609076,
+              "exclusive_thread_cpu_ns": 53572946,
+              "thread_cpu_ns": 53572946
+            },
+            "r2_ci_revision_prepare_using": {
+              "calls": 102,
+              "elapsed_ns": 52583936,
+              "exclusive_elapsed_ns": 52583936,
+              "exclusive_thread_cpu_ns": 52554034,
+              "thread_cpu_ns": 52554034
+            },
+            "selection_after_observe": {
+              "calls": 99,
+              "elapsed_ns": 579341663,
+              "exclusive_elapsed_ns": 145691,
+              "exclusive_thread_cpu_ns": 142026,
+              "thread_cpu_ns": 579183367
+            },
+            "selection_before_observe": {
+              "calls": 102,
+              "elapsed_ns": 602546551,
+              "exclusive_elapsed_ns": 181271,
+              "exclusive_thread_cpu_ns": 185627,
+              "thread_cpu_ns": 602498808
+            },
+            "selection_comparison_cursor": {
+              "calls": 204,
+              "elapsed_ns": 24434203,
+              "exclusive_elapsed_ns": 24434203,
+              "exclusive_thread_cpu_ns": 24364555,
+              "thread_cpu_ns": 24364555
+            },
+            "selection_continuation": {
+              "calls": 204,
+              "elapsed_ns": 11382869,
+              "exclusive_elapsed_ns": 11382869,
+              "exclusive_thread_cpu_ns": 11246545,
+              "thread_cpu_ns": 11246545
+            },
+            "selection_decision_pending": {
+              "calls": 204,
+              "elapsed_ns": 43709719,
+              "exclusive_elapsed_ns": 43709719,
+              "exclusive_thread_cpu_ns": 43635202,
+              "thread_cpu_ns": 43635202
+            },
+            "selection_extended_attention": {
+              "calls": 204,
+              "elapsed_ns": 362668251,
+              "exclusive_elapsed_ns": 362668251,
+              "exclusive_thread_cpu_ns": 362486385,
+              "thread_cpu_ns": 362486385
+            },
+            "selection_finish_after_observe": {
+              "calls": 3,
+              "elapsed_ns": 21500051,
+              "exclusive_elapsed_ns": 3621,
+              "exclusive_thread_cpu_ns": 3419,
+              "thread_cpu_ns": 21498749
+            },
+            "selection_gap_current": {
+              "calls": 204,
+              "elapsed_ns": 875804,
+              "exclusive_elapsed_ns": 875804,
+              "exclusive_thread_cpu_ns": 819130,
+              "thread_cpu_ns": 819130
+            },
+            "selection_rank_read": {
+              "calls": 204,
+              "elapsed_ns": 1992577,
+              "exclusive_elapsed_ns": 1992577,
+              "exclusive_thread_cpu_ns": 1930672,
+              "thread_cpu_ns": 1930672
+            },
+            "selection_review": {
+              "calls": 204,
+              "elapsed_ns": 526167862,
+              "exclusive_elapsed_ns": 526167862,
+              "exclusive_thread_cpu_ns": 525986319,
+              "thread_cpu_ns": 525986319
+            },
+            "selection_root_current": {
+              "calls": 408,
+              "elapsed_ns": 2302852,
+              "exclusive_elapsed_ns": 2302852,
+              "exclusive_thread_cpu_ns": 2178710,
+              "thread_cpu_ns": 2178710
+            },
+            "selection_root_replay": {
+              "calls": 204,
+              "elapsed_ns": 2593887,
+              "exclusive_elapsed_ns": 2593887,
+              "exclusive_thread_cpu_ns": 2528820,
+              "thread_cpu_ns": 2528820
+            },
+            "selection_rotation": {
+              "calls": 204,
+              "elapsed_ns": 25719005,
+              "exclusive_elapsed_ns": 25719005,
+              "exclusive_thread_cpu_ns": 25650408,
+              "thread_cpu_ns": 25650408
+            },
+            "selection_scope_inputs": {
+              "calls": 204,
+              "elapsed_ns": 2681951,
+              "exclusive_elapsed_ns": 2681951,
+              "exclusive_thread_cpu_ns": 2618126,
+              "thread_cpu_ns": 2618126
+            },
+            "selection_snapshot": {
+              "calls": 204,
+              "elapsed_ns": 1009964683,
+              "exclusive_elapsed_ns": 5435703,
+              "exclusive_thread_cpu_ns": 6344410,
+              "thread_cpu_ns": 1009789282
+            },
+            "selection_workspace_binding": {
+              "calls": 204,
+              "elapsed_ns": 72676478,
+              "exclusive_elapsed_ns": 72676478,
+              "exclusive_thread_cpu_ns": 72584767,
+              "thread_cpu_ns": 72584767
+            },
+            "source_begin": {
+              "calls": 370,
+              "elapsed_ns": 3422799,
+              "exclusive_elapsed_ns": 3422799,
+              "exclusive_thread_cpu_ns": 3322635,
+              "thread_cpu_ns": 3322635
+            },
+            "source_callback": {
+              "calls": 370,
+              "elapsed_ns": 418629546,
+              "exclusive_elapsed_ns": 418629546,
+              "exclusive_thread_cpu_ns": 418468978,
+              "thread_cpu_ns": 418468978
+            },
+            "source_commit": {
+              "calls": 370,
+              "elapsed_ns": 242933782,
+              "exclusive_elapsed_ns": 242933782,
+              "exclusive_thread_cpu_ns": 69438778,
+              "thread_cpu_ns": 69438778
+            },
+            "source_cut_auth": {
+              "calls": 370,
+              "elapsed_ns": 205840292,
+              "exclusive_elapsed_ns": 205840292,
+              "exclusive_thread_cpu_ns": 205668352,
+              "thread_cpu_ns": 205668352
+            },
+            "source_preview": {
+              "calls": 318,
+              "elapsed_ns": 445390380,
+              "exclusive_elapsed_ns": 445390380,
+              "exclusive_thread_cpu_ns": 445271664,
+              "thread_cpu_ns": 445271664
+            },
+            "source_proof_release": {
+              "calls": 370,
+              "elapsed_ns": 477441,
+              "exclusive_elapsed_ns": 477441,
+              "exclusive_thread_cpu_ns": 381172,
+              "thread_cpu_ns": 381172
+            },
+            "source_release": {
+              "calls": 370,
+              "elapsed_ns": 205587,
+              "exclusive_elapsed_ns": 205587,
+              "exclusive_thread_cpu_ns": 95220,
+              "thread_cpu_ns": 95220
+            },
+            "source_roles_snapshot": {
+              "calls": 370,
+              "elapsed_ns": 208353132,
+              "exclusive_elapsed_ns": 208353132,
+              "exclusive_thread_cpu_ns": 208169430,
+              "thread_cpu_ns": 208169430
+            },
+            "source_stage": {
+              "calls": 370,
+              "elapsed_ns": 771448418,
+              "exclusive_elapsed_ns": 352818872,
+              "exclusive_thread_cpu_ns": 352754748,
+              "thread_cpu_ns": 771223726
+            },
+            "source_target_release": {
+              "calls": 370,
+              "elapsed_ns": 14444728,
+              "exclusive_elapsed_ns": 14444728,
+              "exclusive_thread_cpu_ns": 14347769,
+              "thread_cpu_ns": 14347769
+            },
+            "target_preview_begin": {
+              "calls": 370,
+              "elapsed_ns": 2905378,
+              "exclusive_elapsed_ns": 2905378,
+              "exclusive_thread_cpu_ns": 2795594,
+              "thread_cpu_ns": 2795594
+            }
+          },
+          "source_advances": 102
+        },
+        "endpoint": "three-new-second-pass-assessments",
+        "native": {
+          "audit": [],
+          "checkpoint": [
+            [
+              1,
+              104
+            ]
+          ],
+          "counts": [
+            [
+              2,
+              52
+            ],
+            [
+              56,
+              49
+            ]
+          ],
+          "decisions": [],
+          "projection": {
+            "ack_digest": "62255d75276d4231e1ab0f42313603da0cc3451c22dad9b51d7350f614c8a0e1",
+            "acknowledged": 10266,
+            "applied": 10266,
+            "applied_digest": "62255d75276d4231e1ab0f42313603da0cc3451c22dad9b51d7350f614c8a0e1",
+            "current_rows_verified": true,
+            "head": 10266
+          },
+          "protected_sha256": "d2f615e584244f6fe283a089236abe2722fa480e75da6b6b4f7b7e15912e25b0",
+          "quota": [
+            16,
+            16,
+            8,
+            8,
+            8
+          ],
+          "stage": [],
+          "synthesis": [],
+          "verify": []
+        },
+        "projection": {
+          "events": [
+            [
+              "ci_owner_probe",
+              "update",
+              284
+            ],
+            [
+              "ci_ref",
+              "insert",
+              52
+            ],
+            [
+              "ci_source_revision",
+              "insert",
+              52
+            ],
+            [
+              "ci_source_revision",
+              "update",
+              232
+            ]
+          ],
+          "unprojected_groups": 0
+        },
+        "three_new_visible_ns": 46518186199,
+        "verified_new_assessments": [
+          [
+            101,
+            47,
+            65,
+            1,
+            1
+          ],
+          [
+            102,
+            48,
+            66,
+            1,
+            1
+          ],
+          [
+            103,
+            49,
+            67,
+            1,
+            1
+          ]
+        ]
+      },
+      "refreshes": [
+        {
+          "actual_sleep_ns": 11332804893,
+          "lanes": {
+            "dispatch-1-metric-1-extra-0": {
+              "count": 17,
+              "cpu_ns": 397778418,
+              "elapsed_ns": 446272508,
+              "statuses": {
+                "1": 17
+              }
+            },
+            "dispatch-1-metric-2-extra-0": {
+              "count": 16,
+              "cpu_ns": 46014481,
+              "elapsed_ns": 46019687,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-3-extra-0": {
+              "count": 16,
+              "cpu_ns": 50266536,
+              "elapsed_ns": 50265645,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-4-extra-0": {
+              "count": 16,
+              "cpu_ns": 326359701,
+              "elapsed_ns": 360272160,
+              "statuses": {
+                "1": 16
+              }
+            },
+            "dispatch-1-metric-5-extra-0": {
+              "count": 16,
+              "cpu_ns": 45030841,
+              "elapsed_ns": 45030525,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-6-extra-0": {
+              "count": 16,
+              "cpu_ns": 34465251,
+              "elapsed_ns": 34464116,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-7-extra-0": {
+              "count": 16,
+              "cpu_ns": 10699776,
+              "elapsed_ns": 10698695,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-8-extra-0": {
+              "count": 33,
+              "cpu_ns": 882350132,
+              "elapsed_ns": 925923174,
+              "statuses": {
+                "1": 33
+              }
+            },
+            "dispatch-2-metric-19-extra-0": {
+              "count": 17,
+              "cpu_ns": 44619377,
+              "elapsed_ns": 50803410,
+              "statuses": {
+                "1": 17
+              }
+            },
+            "dispatch-4-metric-10-extra-0": {
+              "count": 16,
+              "cpu_ns": 319946369,
+              "elapsed_ns": 338609250,
+              "statuses": {
+                "1": 16
+              }
+            },
+            "dispatch-6-metric-13-extra-0": {
+              "count": 5,
+              "cpu_ns": 12095709,
+              "elapsed_ns": 12101933,
+              "statuses": {
+                "0": 5
+              }
+            },
+            "dispatch-6-metric-14-extra-0": {
+              "count": 5,
+              "cpu_ns": 60372148,
+              "elapsed_ns": 60378068,
+              "statuses": {
+                "0": 5
+              }
+            },
+            "dispatch-6-metric-15-extra-0": {
+              "count": 6,
+              "cpu_ns": 87963402,
+              "elapsed_ns": 92746278,
+              "statuses": {
+                "0": 3,
+                "1": 3
+              }
+            },
+            "dispatch-6-metric-16-extra-0": {
+              "count": 6,
+              "cpu_ns": 24872960,
+              "elapsed_ns": 24997344,
+              "statuses": {
+                "0": 6
+              }
+            },
+            "dispatch-6-metric-17-extra-0": {
+              "count": 6,
+              "cpu_ns": 18840328,
+              "elapsed_ns": 21569716,
+              "statuses": {
+                "0": 3,
+                "1": 3
+              }
+            },
+            "dispatch-6-metric-18-extra-0": {
+              "count": 5,
+              "cpu_ns": 118569459,
+              "elapsed_ns": 127811478,
+              "statuses": {
+                "1": 5
+              }
+            },
+            "host-post-dispatch-and-release": {
+              "count": 212,
+              "cpu_ns": 302308,
+              "elapsed_ns": 316524,
+              "statuses": {
+                "0": 102,
+                "1": 110
+              }
+            },
+            "host-reservation-and-prechecks": {
+              "count": 212,
+              "cpu_ns": 240515,
+              "elapsed_ns": 441405,
+              "statuses": {
+                "0": 102,
+                "1": 110
+              }
+            }
+          },
+          "other_ns": 187794534,
+          "units": 212,
+          "version": 101,
+          "window_ns": 14169321343
+        },
+        {
+          "actual_sleep_ns": 10480785827,
+          "lanes": {
+            "dispatch-1-metric-1-extra-0": {
+              "count": 17,
+              "cpu_ns": 394531630,
+              "elapsed_ns": 440352576,
+              "statuses": {
+                "1": 17
+              }
+            },
+            "dispatch-1-metric-2-extra-0": {
+              "count": 16,
+              "cpu_ns": 47102577,
+              "elapsed_ns": 47102409,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-3-extra-0": {
+              "count": 16,
+              "cpu_ns": 48008480,
+              "elapsed_ns": 48016916,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-4-extra-0": {
+              "count": 16,
+              "cpu_ns": 330343412,
+              "elapsed_ns": 361263828,
+              "statuses": {
+                "1": 16
+              }
+            },
+            "dispatch-1-metric-5-extra-0": {
+              "count": 16,
+              "cpu_ns": 43005209,
+              "elapsed_ns": 43018455,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-6-extra-0": {
+              "count": 16,
+              "cpu_ns": 34349958,
+              "elapsed_ns": 34349030,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-7-extra-0": {
+              "count": 16,
+              "cpu_ns": 13843467,
+              "elapsed_ns": 13842277,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-8-extra-0": {
+              "count": 33,
+              "cpu_ns": 865196057,
+              "elapsed_ns": 905997581,
+              "statuses": {
+                "1": 33
+              }
+            },
+            "dispatch-2-metric-19-extra-0": {
+              "count": 20,
+              "cpu_ns": 58760663,
+              "elapsed_ns": 66483909,
+              "statuses": {
+                "1": 20
+              }
+            },
+            "dispatch-4-metric-10-extra-0": {
+              "count": 16,
+              "cpu_ns": 298445911,
+              "elapsed_ns": 318885138,
+              "statuses": {
+                "1": 16
+              }
+            },
+            "dispatch-6-metric-13-extra-0": {
+              "count": 6,
+              "cpu_ns": 14373691,
+              "elapsed_ns": 14373846,
+              "statuses": {
+                "0": 6
+              }
+            },
+            "dispatch-6-metric-14-extra-0": {
+              "count": 6,
+              "cpu_ns": 72018308,
+              "elapsed_ns": 72018945,
+              "statuses": {
+                "0": 6
+              }
+            },
+            "dispatch-6-metric-15-extra-0": {
+              "count": 6,
+              "cpu_ns": 27559167,
+              "elapsed_ns": 27559311,
+              "statuses": {
+                "0": 6
+              }
+            },
+            "dispatch-6-metric-16-extra-0": {
+              "count": 5,
+              "cpu_ns": 20050396,
+              "elapsed_ns": 20050407,
+              "statuses": {
+                "0": 5
+              }
+            },
+            "dispatch-6-metric-17-extra-0": {
+              "count": 5,
+              "cpu_ns": 14747383,
+              "elapsed_ns": 16757398,
+              "statuses": {
+                "0": 3,
+                "1": 2
+              }
+            },
+            "dispatch-6-metric-18-extra-0": {
+              "count": 5,
+              "cpu_ns": 36074669,
+              "elapsed_ns": 37994761,
+              "statuses": {
+                "1": 5
+              }
+            },
+            "host-post-dispatch-and-release": {
+              "count": 215,
+              "cpu_ns": 291851,
+              "elapsed_ns": 304879,
+              "statuses": {
+                "0": 106,
+                "1": 109
+              }
+            },
+            "host-reservation-and-prechecks": {
+              "count": 215,
+              "cpu_ns": 238390,
+              "elapsed_ns": 407947,
+              "statuses": {
+                "0": 106,
+                "1": 109
+              }
+            }
+          },
+          "other_ns": 153271447,
+          "units": 215,
+          "version": 102,
+          "window_ns": 13102836887
+        },
+        {
+          "actual_sleep_ns": 10660619408,
+          "lanes": {
+            "dispatch-1-metric-1-extra-0": {
+              "count": 17,
+              "cpu_ns": 410048734,
+              "elapsed_ns": 451286510,
+              "statuses": {
+                "1": 17
+              }
+            },
+            "dispatch-1-metric-2-extra-0": {
+              "count": 16,
+              "cpu_ns": 46308786,
+              "elapsed_ns": 46307955,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-3-extra-0": {
+              "count": 16,
+              "cpu_ns": 45537894,
+              "elapsed_ns": 45552961,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-4-extra-0": {
+              "count": 16,
+              "cpu_ns": 344336144,
+              "elapsed_ns": 374936197,
+              "statuses": {
+                "1": 16
+              }
+            },
+            "dispatch-1-metric-5-extra-0": {
+              "count": 16,
+              "cpu_ns": 46281042,
+              "elapsed_ns": 46280607,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-6-extra-0": {
+              "count": 16,
+              "cpu_ns": 35331627,
+              "elapsed_ns": 35330274,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-7-extra-0": {
+              "count": 16,
+              "cpu_ns": 10434339,
+              "elapsed_ns": 10433871,
+              "statuses": {
+                "0": 16
+              }
+            },
+            "dispatch-1-metric-8-extra-0": {
+              "count": 33,
+              "cpu_ns": 883106816,
+              "elapsed_ns": 920583343,
+              "statuses": {
+                "1": 33
+              }
+            },
+            "dispatch-2-metric-19-extra-0": {
+              "count": 20,
+              "cpu_ns": 58832009,
+              "elapsed_ns": 65611139,
+              "statuses": {
+                "1": 20
+              }
+            },
+            "dispatch-4-metric-10-extra-0": {
+              "count": 16,
+              "cpu_ns": 305420574,
+              "elapsed_ns": 326120510,
+              "statuses": {
+                "1": 16
+              }
+            },
+            "dispatch-6-metric-13-extra-0": {
+              "count": 6,
+              "cpu_ns": 14952824,
+              "elapsed_ns": 14952668,
+              "statuses": {
+                "0": 6
+              }
+            },
+            "dispatch-6-metric-14-extra-0": {
+              "count": 5,
+              "cpu_ns": 58401367,
+              "elapsed_ns": 58401696,
+              "statuses": {
+                "0": 5
+              }
+            },
+            "dispatch-6-metric-15-extra-0": {
+              "count": 5,
+              "cpu_ns": 23073910,
+              "elapsed_ns": 23073686,
+              "statuses": {
+                "0": 5
+              }
+            },
+            "dispatch-6-metric-16-extra-0": {
+              "count": 5,
+              "cpu_ns": 22392632,
+              "elapsed_ns": 22392614,
+              "statuses": {
+                "0": 5
+              }
+            },
+            "dispatch-6-metric-17-extra-0": {
+              "count": 6,
+              "cpu_ns": 20980134,
+              "elapsed_ns": 24806204,
+              "statuses": {
+                "0": 3,
+                "1": 3
+              }
+            },
+            "dispatch-6-metric-18-extra-0": {
+              "count": 6,
+              "cpu_ns": 44353667,
+              "elapsed_ns": 46700857,
+              "statuses": {
+                "1": 6
+              }
+            },
+            "host-post-dispatch-and-release": {
+              "count": 215,
+              "cpu_ns": 307313,
+              "elapsed_ns": 323096,
+              "statuses": {
+                "0": 104,
+                "1": 111
+              }
+            },
+            "host-reservation-and-prechecks": {
+              "count": 215,
+              "cpu_ns": 257837,
+              "elapsed_ns": 457044,
+              "statuses": {
+                "0": 104,
+                "1": 111
+              }
+            }
+          },
+          "other_ns": 146188094,
+          "units": 215,
+          "version": 103,
+          "window_ns": 13320358734
+        }
+      ]
+    }
+  },
+  "failures": {}
+}

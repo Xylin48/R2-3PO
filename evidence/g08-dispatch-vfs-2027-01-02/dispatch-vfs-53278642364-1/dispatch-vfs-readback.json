@@ -1,0 +1,5322 @@
+{
+  "archive_sha256": "06b5858ef18bee58a717916e3cd60d03977674ecba0c3d192fe5585ffaa73866",
+  "binary_sha256": "15122625f08a5cfab6639b95b8b56a20bf542dda1744d7638ccfa6cb8dc30f13",
+  "by_commit": {
+    "ack_commit": {
+      "calls": 4770,
+      "cpu_ns": 34615480,
+      "max_wall_ns": 738516,
+      "off_cpu_ns": 106038489,
+      "rc": {
+        "0": 4452,
+        "522": 318
+      },
+      "wall_ns": 140653969
+    },
+    "publication_commit": {
+      "calls": 5505,
+      "cpu_ns": 42259910,
+      "max_wall_ns": 962277,
+      "off_cpu_ns": 110236397,
+      "rc": {
+        "0": 5233,
+        "522": 272
+      },
+      "wall_ns": 152496307
+    },
+    "source_commit": {
+      "calls": 7961,
+      "cpu_ns": 62089165,
+      "max_wall_ns": 1059725,
+      "off_cpu_ns": 175640597,
+      "rc": {
+        "0": 7591,
+        "522": 370
+      },
+      "wall_ns": 237729762
+    }
+  },
+  "by_commit_operation": {
+    "ack_commit/episodic/close": {
+      "calls": 318,
+      "cpu_ns": 404516,
+      "max_wall_ns": 8760,
+      "off_cpu_ns": 85433,
+      "rc": {
+        "0": 318
+      },
+      "wall_ns": 489949
+    },
+    "ack_commit/episodic/delete": {
+      "calls": 318,
+      "cpu_ns": 8055663,
+      "max_wall_ns": 51577,
+      "off_cpu_ns": 97511,
+      "rc": {
+        "0": 318
+      },
+      "wall_ns": 8153174
+    },
+    "ack_commit/episodic/lock": {
+      "calls": 318,
+      "cpu_ns": 733960,
+      "max_wall_ns": 18721,
+      "off_cpu_ns": 91835,
+      "rc": {
+        "0": 318
+      },
+      "wall_ns": 825795
+    },
+    "ack_commit/episodic/read": {
+      "calls": 318,
+      "cpu_ns": 634209,
+      "max_wall_ns": 20837,
+      "off_cpu_ns": 85694,
+      "rc": {
+        "522": 318
+      },
+      "wall_ns": 719903
+    },
+    "ack_commit/episodic/sync": {
+      "calls": 954,
+      "cpu_ns": 19311014,
+      "max_wall_ns": 738516,
+      "off_cpu_ns": 104991398,
+      "rc": {
+        "0": 954
+      },
+      "wall_ns": 124302412
+    },
+    "ack_commit/episodic/unlock": {
+      "calls": 636,
+      "cpu_ns": 888989,
+      "max_wall_ns": 20315,
+      "off_cpu_ns": 188082,
+      "rc": {
+        "0": 636
+      },
+      "wall_ns": 1077071
+    },
+    "ack_commit/episodic/write": {
+      "calls": 1908,
+      "cpu_ns": 4587129,
+      "max_wall_ns": 22069,
+      "off_cpu_ns": 498536,
+      "rc": {
+        "0": 1908
+      },
+      "wall_ns": 5085665
+    },
+    "publication_commit/knowledge/close": {
+      "calls": 272,
+      "cpu_ns": 356847,
+      "max_wall_ns": 10243,
+      "off_cpu_ns": 72773,
+      "rc": {
+        "0": 272
+      },
+      "wall_ns": 429620
+    },
+    "publication_commit/knowledge/delete": {
+      "calls": 272,
+      "cpu_ns": 7638188,
+      "max_wall_ns": 54968,
+      "off_cpu_ns": 77206,
+      "rc": {
+        "0": 272
+      },
+      "wall_ns": 7715394
+    },
+    "publication_commit/knowledge/lock": {
+      "calls": 272,
+      "cpu_ns": 938162,
+      "max_wall_ns": 18298,
+      "off_cpu_ns": 82490,
+      "rc": {
+        "0": 272
+      },
+      "wall_ns": 1020652
+    },
+    "publication_commit/knowledge/read": {
+      "calls": 272,
+      "cpu_ns": 557893,
+      "max_wall_ns": 5817,
+      "off_cpu_ns": 70331,
+      "rc": {
+        "522": 272
+      },
+      "wall_ns": 628224
+    },
+    "publication_commit/knowledge/sync": {
+      "calls": 816,
+      "cpu_ns": 23063022,
+      "max_wall_ns": 962277,
+      "off_cpu_ns": 108985951,
+      "rc": {
+        "0": 816
+      },
+      "wall_ns": 132048973
+    },
+    "publication_commit/knowledge/unlock": {
+      "calls": 544,
+      "cpu_ns": 834695,
+      "max_wall_ns": 4566,
+      "off_cpu_ns": 140309,
+      "rc": {
+        "0": 544
+      },
+      "wall_ns": 975004
+    },
+    "publication_commit/knowledge/write": {
+      "calls": 3057,
+      "cpu_ns": 8871103,
+      "max_wall_ns": 22344,
+      "off_cpu_ns": 807337,
+      "rc": {
+        "0": 3057
+      },
+      "wall_ns": 9678440
+    },
+    "source_commit/episodic/close": {
+      "calls": 370,
+      "cpu_ns": 574646,
+      "max_wall_ns": 18795,
+      "off_cpu_ns": 102887,
+      "rc": {
+        "0": 370
+      },
+      "wall_ns": 677533
+    },
+    "source_commit/episodic/delete": {
+      "calls": 370,
+      "cpu_ns": 11073427,
+      "max_wall_ns": 78189,
+      "off_cpu_ns": 110033,
+      "rc": {
+        "0": 370
+      },
+      "wall_ns": 11183460
+    },
+    "source_commit/episodic/lock": {
+      "calls": 370,
+      "cpu_ns": 1191219,
+      "max_wall_ns": 8173,
+      "off_cpu_ns": 106277,
+      "rc": {
+        "0": 370
+      },
+      "wall_ns": 1297496
+    },
+    "source_commit/episodic/read": {
+      "calls": 370,
+      "cpu_ns": 787599,
+      "max_wall_ns": 4775,
+      "off_cpu_ns": 96142,
+      "rc": {
+        "522": 370
+      },
+      "wall_ns": 883741
+    },
+    "source_commit/episodic/sync": {
+      "calls": 1110,
+      "cpu_ns": 35968031,
+      "max_wall_ns": 1059725,
+      "off_cpu_ns": 173806152,
+      "rc": {
+        "0": 1110
+      },
+      "wall_ns": 209774183
+    },
+    "source_commit/episodic/unlock": {
+      "calls": 740,
+      "cpu_ns": 1194613,
+      "max_wall_ns": 19330,
+      "off_cpu_ns": 192596,
+      "rc": {
+        "0": 740
+      },
+      "wall_ns": 1387209
+    },
+    "source_commit/episodic/write": {
+      "calls": 4631,
+      "cpu_ns": 11299630,
+      "max_wall_ns": 23269,
+      "off_cpu_ns": 1226510,
+      "rc": {
+        "0": 4631
+      },
+      "wall_ns": 12526140
+    }
+  },
+  "by_lane_operation": {
+    "1/1/0/episodic/close": {
+      "calls": 156,
+      "cpu_ns": 245877,
+      "max_wall_ns": 18795,
+      "off_cpu_ns": 42997,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 288874
+    },
+    "1/1/0/episodic/delete": {
+      "calls": 156,
+      "cpu_ns": 4312576,
+      "max_wall_ns": 51170,
+      "off_cpu_ns": 50729,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 4363305
+    },
+    "1/1/0/episodic/lock": {
+      "calls": 1820,
+      "cpu_ns": 2145591,
+      "max_wall_ns": 14162,
+      "off_cpu_ns": 484608,
+      "rc": {
+        "0": 1820
+      },
+      "wall_ns": 2630199
+    },
+    "1/1/0/episodic/open": {
+      "calls": 156,
+      "cpu_ns": 3140029,
+      "max_wall_ns": 46223,
+      "off_cpu_ns": 54369,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 3194398
+    },
+    "1/1/0/episodic/read": {
+      "calls": 1052,
+      "cpu_ns": 1372112,
+      "max_wall_ns": 16718,
+      "off_cpu_ns": 268743,
+      "rc": {
+        "0": 896,
+        "522": 156
+      },
+      "wall_ns": 1640855
+    },
+    "1/1/0/episodic/sync": {
+      "calls": 468,
+      "cpu_ns": 13743409,
+      "max_wall_ns": 863293,
+      "off_cpu_ns": 61366725,
+      "rc": {
+        "0": 468
+      },
+      "wall_ns": 75110134
+    },
+    "1/1/0/episodic/unlock": {
+      "calls": 1664,
+      "cpu_ns": 1624783,
+      "max_wall_ns": 17439,
+      "off_cpu_ns": 456937,
+      "rc": {
+        "0": 1664
+      },
+      "wall_ns": 2081720
+    },
+    "1/1/0/episodic/write": {
+      "calls": 5692,
+      "cpu_ns": 10470308,
+      "max_wall_ns": 28210,
+      "off_cpu_ns": 1516067,
+      "rc": {
+        "0": 5692
+      },
+      "wall_ns": 11986375
+    },
+    "1/1/0/knowledge/close": {
+      "calls": 156,
+      "cpu_ns": 136457,
+      "max_wall_ns": 1882,
+      "off_cpu_ns": 39800,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 176257
+    },
+    "1/1/0/knowledge/delete": {
+      "calls": 156,
+      "cpu_ns": 2342625,
+      "max_wall_ns": 45096,
+      "off_cpu_ns": 42385,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 2385010
+    },
+    "1/1/0/knowledge/lock": {
+      "calls": 728,
+      "cpu_ns": 1034227,
+      "max_wall_ns": 19841,
+      "off_cpu_ns": 233518,
+      "rc": {
+        "0": 728
+      },
+      "wall_ns": 1267745
+    },
+    "1/1/0/knowledge/open": {
+      "calls": 156,
+      "cpu_ns": 3355319,
+      "max_wall_ns": 45518,
+      "off_cpu_ns": 97216,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 3452535
+    },
+    "1/1/0/knowledge/read": {
+      "calls": 2248,
+      "cpu_ns": 1937379,
+      "max_wall_ns": 24253,
+      "off_cpu_ns": 586679,
+      "rc": {
+        "0": 2196,
+        "522": 52
+      },
+      "wall_ns": 2524058
+    },
+    "1/1/0/knowledge/sync": {
+      "calls": 156,
+      "cpu_ns": 4332531,
+      "max_wall_ns": 743347,
+      "off_cpu_ns": 20162228,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 24494759
+    },
+    "1/1/0/knowledge/unlock": {
+      "calls": 676,
+      "cpu_ns": 681396,
+      "max_wall_ns": 4566,
+      "off_cpu_ns": 202968,
+      "rc": {
+        "0": 676
+      },
+      "wall_ns": 884364
+    },
+    "1/1/0/knowledge/write": {
+      "calls": 2637,
+      "cpu_ns": 5836041,
+      "max_wall_ns": 30003,
+      "off_cpu_ns": 699915,
+      "rc": {
+        "0": 2637
+      },
+      "wall_ns": 6535956
+    },
+    "1/1/0/native/read": {
+      "calls": 3,
+      "cpu_ns": 4444,
+      "max_wall_ns": 2523,
+      "off_cpu_ns": 808,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 5252
+    },
+    "1/1/0/native/shm_lock": {
+      "calls": 208,
+      "cpu_ns": 268340,
+      "max_wall_ns": 4534,
+      "off_cpu_ns": 70305,
+      "rc": {
+        "0": 208
+      },
+      "wall_ns": 338645
+    },
+    "1/1/0/queue/close": {
+      "calls": 104,
+      "cpu_ns": 145478,
+      "max_wall_ns": 18470,
+      "off_cpu_ns": 30395,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 175873
+    },
+    "1/1/0/queue/delete": {
+      "calls": 104,
+      "cpu_ns": 2547464,
+      "max_wall_ns": 31776,
+      "off_cpu_ns": 30455,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2577919
+    },
+    "1/1/0/queue/lock": {
+      "calls": 572,
+      "cpu_ns": 794269,
+      "max_wall_ns": 18777,
+      "off_cpu_ns": 174628,
+      "rc": {
+        "0": 572
+      },
+      "wall_ns": 968897
+    },
+    "1/1/0/queue/open": {
+      "calls": 104,
+      "cpu_ns": 1965594,
+      "max_wall_ns": 40008,
+      "off_cpu_ns": 52477,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2018071
+    },
+    "1/1/0/queue/read": {
+      "calls": 416,
+      "cpu_ns": 507974,
+      "max_wall_ns": 5938,
+      "off_cpu_ns": 107806,
+      "rc": {
+        "0": 312,
+        "522": 104
+      },
+      "wall_ns": 615780
+    },
+    "1/1/0/queue/sync": {
+      "calls": 312,
+      "cpu_ns": 6493716,
+      "max_wall_ns": 691559,
+      "off_cpu_ns": 35928724,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 42422440
+    },
+    "1/1/0/queue/unlock": {
+      "calls": 468,
+      "cpu_ns": 461164,
+      "max_wall_ns": 16864,
+      "off_cpu_ns": 149834,
+      "rc": {
+        "0": 468
+      },
+      "wall_ns": 610998
+    },
+    "1/1/0/queue/write": {
+      "calls": 1664,
+      "cpu_ns": 3527877,
+      "max_wall_ns": 26409,
+      "off_cpu_ns": 433265,
+      "rc": {
+        "0": 1664
+      },
+      "wall_ns": 3961142
+    },
+    "1/1/0/workspace/close": {
+      "calls": 52,
+      "cpu_ns": 73346,
+      "max_wall_ns": 2978,
+      "off_cpu_ns": 13951,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 87297
+    },
+    "1/1/0/workspace/delete": {
+      "calls": 52,
+      "cpu_ns": 1576815,
+      "max_wall_ns": 48899,
+      "off_cpu_ns": 15308,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1592123
+    },
+    "1/1/0/workspace/lock": {
+      "calls": 208,
+      "cpu_ns": 307610,
+      "max_wall_ns": 5041,
+      "off_cpu_ns": 65504,
+      "rc": {
+        "0": 208
+      },
+      "wall_ns": 373114
+    },
+    "1/1/0/workspace/open": {
+      "calls": 52,
+      "cpu_ns": 1487442,
+      "max_wall_ns": 47775,
+      "off_cpu_ns": 19841,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1507283
+    },
+    "1/1/0/workspace/read": {
+      "calls": 156,
+      "cpu_ns": 312626,
+      "max_wall_ns": 20635,
+      "off_cpu_ns": 40363,
+      "rc": {
+        "0": 104,
+        "522": 52
+      },
+      "wall_ns": 352989
+    },
+    "1/1/0/workspace/sync": {
+      "calls": 156,
+      "cpu_ns": 3761405,
+      "max_wall_ns": 830500,
+      "off_cpu_ns": 22254984,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 26016389
+    },
+    "1/1/0/workspace/unlock": {
+      "calls": 156,
+      "cpu_ns": 202255,
+      "max_wall_ns": 16793,
+      "off_cpu_ns": 41901,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 244156
+    },
+    "1/1/0/workspace/write": {
+      "calls": 520,
+      "cpu_ns": 1614397,
+      "max_wall_ns": 20973,
+      "off_cpu_ns": 133551,
+      "rc": {
+        "0": 520
+      },
+      "wall_ns": 1747948
+    },
+    "1/2/0/episodic/lock": {
+      "calls": 312,
+      "cpu_ns": 328390,
+      "max_wall_ns": 7638,
+      "off_cpu_ns": 83987,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 412377
+    },
+    "1/2/0/episodic/read": {
+      "calls": 156,
+      "cpu_ns": 154535,
+      "max_wall_ns": 4724,
+      "off_cpu_ns": 39793,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 194328
+    },
+    "1/2/0/episodic/unlock": {
+      "calls": 312,
+      "cpu_ns": 284083,
+      "max_wall_ns": 8463,
+      "off_cpu_ns": 80921,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 365004
+    },
+    "1/2/0/knowledge/lock": {
+      "calls": 156,
+      "cpu_ns": 245532,
+      "max_wall_ns": 22974,
+      "off_cpu_ns": 51566,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 297098
+    },
+    "1/2/0/knowledge/read": {
+      "calls": 156,
+      "cpu_ns": 133523,
+      "max_wall_ns": 16213,
+      "off_cpu_ns": 39155,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 172678
+    },
+    "1/2/0/knowledge/unlock": {
+      "calls": 156,
+      "cpu_ns": 146859,
+      "max_wall_ns": 4918,
+      "off_cpu_ns": 54440,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 201299
+    },
+    "1/2/0/workspace/lock": {
+      "calls": 52,
+      "cpu_ns": 118800,
+      "max_wall_ns": 16504,
+      "off_cpu_ns": 19483,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 138283
+    },
+    "1/2/0/workspace/read": {
+      "calls": 52,
+      "cpu_ns": 69962,
+      "max_wall_ns": 4765,
+      "off_cpu_ns": 13189,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 83151
+    },
+    "1/2/0/workspace/unlock": {
+      "calls": 52,
+      "cpu_ns": 91106,
+      "max_wall_ns": 3382,
+      "off_cpu_ns": 32460,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 123566
+    },
+    "1/3/0/episodic/lock": {
+      "calls": 330,
+      "cpu_ns": 311947,
+      "max_wall_ns": 9593,
+      "off_cpu_ns": 94089,
+      "rc": {
+        "0": 330
+      },
+      "wall_ns": 406036
+    },
+    "1/3/0/episodic/read": {
+      "calls": 165,
+      "cpu_ns": 162099,
+      "max_wall_ns": 2424,
+      "off_cpu_ns": 41217,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 203316
+    },
+    "1/3/0/episodic/unlock": {
+      "calls": 330,
+      "cpu_ns": 290427,
+      "max_wall_ns": 6001,
+      "off_cpu_ns": 85571,
+      "rc": {
+        "0": 330
+      },
+      "wall_ns": 375998
+    },
+    "1/3/0/knowledge/lock": {
+      "calls": 165,
+      "cpu_ns": 227978,
+      "max_wall_ns": 5384,
+      "off_cpu_ns": 52630,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 280608
+    },
+    "1/3/0/knowledge/read": {
+      "calls": 165,
+      "cpu_ns": 123960,
+      "max_wall_ns": 1620,
+      "off_cpu_ns": 41329,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 165289
+    },
+    "1/3/0/knowledge/unlock": {
+      "calls": 165,
+      "cpu_ns": 147609,
+      "max_wall_ns": 5230,
+      "off_cpu_ns": 56504,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 204113
+    },
+    "1/3/0/workspace/lock": {
+      "calls": 52,
+      "cpu_ns": 93078,
+      "max_wall_ns": 5256,
+      "off_cpu_ns": 20189,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 113267
+    },
+    "1/3/0/workspace/read": {
+      "calls": 52,
+      "cpu_ns": 52242,
+      "max_wall_ns": 2401,
+      "off_cpu_ns": 13264,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 65506
+    },
+    "1/3/0/workspace/unlock": {
+      "calls": 52,
+      "cpu_ns": 89569,
+      "max_wall_ns": 4168,
+      "off_cpu_ns": 34814,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 124383
+    },
+    "1/4/0/episodic/close": {
+      "calls": 156,
+      "cpu_ns": 207483,
+      "max_wall_ns": 4397,
+      "off_cpu_ns": 41661,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 249144
+    },
+    "1/4/0/episodic/delete": {
+      "calls": 156,
+      "cpu_ns": 4341801,
+      "max_wall_ns": 78189,
+      "off_cpu_ns": 45638,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 4387439
+    },
+    "1/4/0/episodic/lock": {
+      "calls": 1456,
+      "cpu_ns": 1824240,
+      "max_wall_ns": 20264,
+      "off_cpu_ns": 391586,
+      "rc": {
+        "0": 1456
+      },
+      "wall_ns": 2215826
+    },
+    "1/4/0/episodic/open": {
+      "calls": 156,
+      "cpu_ns": 3255160,
+      "max_wall_ns": 51340,
+      "off_cpu_ns": 70212,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 3325372
+    },
+    "1/4/0/episodic/read": {
+      "calls": 885,
+      "cpu_ns": 1243732,
+      "max_wall_ns": 20942,
+      "off_cpu_ns": 225892,
+      "rc": {
+        "0": 729,
+        "522": 156
+      },
+      "wall_ns": 1469624
+    },
+    "1/4/0/episodic/sync": {
+      "calls": 468,
+      "cpu_ns": 12356163,
+      "max_wall_ns": 759515,
+      "off_cpu_ns": 64759861,
+      "rc": {
+        "0": 468
+      },
+      "wall_ns": 77116024
+    },
+    "1/4/0/episodic/unlock": {
+      "calls": 1300,
+      "cpu_ns": 1367459,
+      "max_wall_ns": 20315,
+      "off_cpu_ns": 364293,
+      "rc": {
+        "0": 1300
+      },
+      "wall_ns": 1731752
+    },
+    "1/4/0/episodic/write": {
+      "calls": 3503,
+      "cpu_ns": 8016920,
+      "max_wall_ns": 34505,
+      "off_cpu_ns": 970817,
+      "rc": {
+        "0": 3503
+      },
+      "wall_ns": 8987737
+    },
+    "1/4/0/knowledge/close": {
+      "calls": 104,
+      "cpu_ns": 110679,
+      "max_wall_ns": 4848,
+      "off_cpu_ns": 26933,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 137612
+    },
+    "1/4/0/knowledge/delete": {
+      "calls": 104,
+      "cpu_ns": 2049388,
+      "max_wall_ns": 45170,
+      "off_cpu_ns": 28971,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2078359
+    },
+    "1/4/0/knowledge/lock": {
+      "calls": 780,
+      "cpu_ns": 1067622,
+      "max_wall_ns": 17009,
+      "off_cpu_ns": 235895,
+      "rc": {
+        "0": 780
+      },
+      "wall_ns": 1303517
+    },
+    "1/4/0/knowledge/open": {
+      "calls": 104,
+      "cpu_ns": 2283908,
+      "max_wall_ns": 41642,
+      "off_cpu_ns": 88224,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2372132
+    },
+    "1/4/0/knowledge/read": {
+      "calls": 1627,
+      "cpu_ns": 1420399,
+      "max_wall_ns": 17924,
+      "off_cpu_ns": 425043,
+      "rc": {
+        "0": 1575,
+        "522": 52
+      },
+      "wall_ns": 1845442
+    },
+    "1/4/0/knowledge/sync": {
+      "calls": 156,
+      "cpu_ns": 4598583,
+      "max_wall_ns": 734708,
+      "off_cpu_ns": 19466663,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 24065246
+    },
+    "1/4/0/knowledge/unlock": {
+      "calls": 728,
+      "cpu_ns": 743978,
+      "max_wall_ns": 17882,
+      "off_cpu_ns": 216574,
+      "rc": {
+        "0": 728
+      },
+      "wall_ns": 960552
+    },
+    "1/4/0/knowledge/write": {
+      "calls": 2502,
+      "cpu_ns": 5069917,
+      "max_wall_ns": 21893,
+      "off_cpu_ns": 650648,
+      "rc": {
+        "0": 2502
+      },
+      "wall_ns": 5720565
+    },
+    "1/4/0/native/read": {
+      "calls": 5,
+      "cpu_ns": 16009,
+      "max_wall_ns": 4232,
+      "off_cpu_ns": 2028,
+      "rc": {
+        "0": 5
+      },
+      "wall_ns": 18037
+    },
+    "1/4/0/native/shm_lock": {
+      "calls": 312,
+      "cpu_ns": 376844,
+      "max_wall_ns": 16863,
+      "off_cpu_ns": 118916,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 495760
+    },
+    "1/4/0/queue/close": {
+      "calls": 52,
+      "cpu_ns": 70861,
+      "max_wall_ns": 6031,
+      "off_cpu_ns": 13759,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 84620
+    },
+    "1/4/0/queue/delete": {
+      "calls": 52,
+      "cpu_ns": 1447524,
+      "max_wall_ns": 55535,
+      "off_cpu_ns": 14961,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1462485
+    },
+    "1/4/0/queue/lock": {
+      "calls": 364,
+      "cpu_ns": 732764,
+      "max_wall_ns": 20223,
+      "off_cpu_ns": 132673,
+      "rc": {
+        "0": 364
+      },
+      "wall_ns": 865437
+    },
+    "1/4/0/queue/open": {
+      "calls": 52,
+      "cpu_ns": 1130172,
+      "max_wall_ns": 25424,
+      "off_cpu_ns": 17200,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1147372
+    },
+    "1/4/0/queue/read": {
+      "calls": 312,
+      "cpu_ns": 518601,
+      "max_wall_ns": 21529,
+      "off_cpu_ns": 81567,
+      "rc": {
+        "0": 260,
+        "522": 52
+      },
+      "wall_ns": 600168
+    },
+    "1/4/0/queue/sync": {
+      "calls": 156,
+      "cpu_ns": 3667174,
+      "max_wall_ns": 633881,
+      "off_cpu_ns": 18840588,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 22507762
+    },
+    "1/4/0/queue/unlock": {
+      "calls": 312,
+      "cpu_ns": 332537,
+      "max_wall_ns": 4759,
+      "off_cpu_ns": 93599,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 426136
+    },
+    "1/4/0/queue/write": {
+      "calls": 1254,
+      "cpu_ns": 2469821,
+      "max_wall_ns": 21267,
+      "off_cpu_ns": 322258,
+      "rc": {
+        "0": 1254
+      },
+      "wall_ns": 2792079
+    },
+    "1/5/0/episodic/lock": {
+      "calls": 306,
+      "cpu_ns": 299035,
+      "max_wall_ns": 5274,
+      "off_cpu_ns": 83130,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 382165
+    },
+    "1/5/0/episodic/read": {
+      "calls": 153,
+      "cpu_ns": 151454,
+      "max_wall_ns": 3159,
+      "off_cpu_ns": 38735,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 190189
+    },
+    "1/5/0/episodic/unlock": {
+      "calls": 306,
+      "cpu_ns": 296975,
+      "max_wall_ns": 20615,
+      "off_cpu_ns": 79428,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 376403
+    },
+    "1/5/0/knowledge/lock": {
+      "calls": 153,
+      "cpu_ns": 230640,
+      "max_wall_ns": 21631,
+      "off_cpu_ns": 50022,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 280662
+    },
+    "1/5/0/knowledge/read": {
+      "calls": 153,
+      "cpu_ns": 134585,
+      "max_wall_ns": 3182,
+      "off_cpu_ns": 38542,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 173127
+    },
+    "1/5/0/knowledge/unlock": {
+      "calls": 153,
+      "cpu_ns": 131644,
+      "max_wall_ns": 2321,
+      "off_cpu_ns": 49341,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 180985
+    },
+    "1/5/0/workspace/lock": {
+      "calls": 51,
+      "cpu_ns": 114408,
+      "max_wall_ns": 16894,
+      "off_cpu_ns": 19204,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 133612
+    },
+    "1/5/0/workspace/read": {
+      "calls": 51,
+      "cpu_ns": 62772,
+      "max_wall_ns": 2429,
+      "off_cpu_ns": 13191,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 75963
+    },
+    "1/5/0/workspace/unlock": {
+      "calls": 51,
+      "cpu_ns": 90102,
+      "max_wall_ns": 5584,
+      "off_cpu_ns": 31686,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 121788
+    },
+    "1/6/0/episodic/lock": {
+      "calls": 306,
+      "cpu_ns": 311093,
+      "max_wall_ns": 23437,
+      "off_cpu_ns": 80440,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 391533
+    },
+    "1/6/0/episodic/read": {
+      "calls": 153,
+      "cpu_ns": 143651,
+      "max_wall_ns": 2727,
+      "off_cpu_ns": 38448,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 182099
+    },
+    "1/6/0/episodic/unlock": {
+      "calls": 306,
+      "cpu_ns": 253647,
+      "max_wall_ns": 6340,
+      "off_cpu_ns": 79611,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 333258
+    },
+    "1/6/0/knowledge/lock": {
+      "calls": 153,
+      "cpu_ns": 210998,
+      "max_wall_ns": 6065,
+      "off_cpu_ns": 49812,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 260810
+    },
+    "1/6/0/knowledge/read": {
+      "calls": 153,
+      "cpu_ns": 121297,
+      "max_wall_ns": 3508,
+      "off_cpu_ns": 39067,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 160364
+    },
+    "1/6/0/knowledge/unlock": {
+      "calls": 153,
+      "cpu_ns": 133771,
+      "max_wall_ns": 13432,
+      "off_cpu_ns": 50514,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 184285
+    },
+    "1/6/0/workspace/lock": {
+      "calls": 51,
+      "cpu_ns": 102788,
+      "max_wall_ns": 15997,
+      "off_cpu_ns": 18400,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 121188
+    },
+    "1/6/0/workspace/read": {
+      "calls": 51,
+      "cpu_ns": 52931,
+      "max_wall_ns": 1812,
+      "off_cpu_ns": 13092,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 66023
+    },
+    "1/6/0/workspace/unlock": {
+      "calls": 51,
+      "cpu_ns": 46787,
+      "max_wall_ns": 4633,
+      "off_cpu_ns": 20610,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 67397
+    },
+    "1/7/0/episodic/lock": {
+      "calls": 138,
+      "cpu_ns": 155564,
+      "max_wall_ns": 23914,
+      "off_cpu_ns": 36491,
+      "rc": {
+        "0": 138
+      },
+      "wall_ns": 192055
+    },
+    "1/7/0/episodic/read": {
+      "calls": 69,
+      "cpu_ns": 63475,
+      "max_wall_ns": 3068,
+      "off_cpu_ns": 18295,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 81770
+    },
+    "1/7/0/episodic/unlock": {
+      "calls": 138,
+      "cpu_ns": 112806,
+      "max_wall_ns": 2074,
+      "off_cpu_ns": 35161,
+      "rc": {
+        "0": 138
+      },
+      "wall_ns": 147967
+    },
+    "1/7/0/knowledge/lock": {
+      "calls": 69,
+      "cpu_ns": 94733,
+      "max_wall_ns": 2908,
+      "off_cpu_ns": 22077,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 116810
+    },
+    "1/7/0/knowledge/read": {
+      "calls": 69,
+      "cpu_ns": 52999,
+      "max_wall_ns": 2013,
+      "off_cpu_ns": 17498,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 70497
+    },
+    "1/7/0/knowledge/unlock": {
+      "calls": 69,
+      "cpu_ns": 63896,
+      "max_wall_ns": 5608,
+      "off_cpu_ns": 23953,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 87849
+    },
+    "1/7/0/workspace/close": {
+      "calls": 2,
+      "cpu_ns": 2851,
+      "max_wall_ns": 1924,
+      "off_cpu_ns": 517,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 3368
+    },
+    "1/7/0/workspace/delete": {
+      "calls": 2,
+      "cpu_ns": 60757,
+      "max_wall_ns": 36209,
+      "off_cpu_ns": 615,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 61372
+    },
+    "1/7/0/workspace/lock": {
+      "calls": 11,
+      "cpu_ns": 23008,
+      "max_wall_ns": 4688,
+      "off_cpu_ns": 5399,
+      "rc": {
+        "0": 11
+      },
+      "wall_ns": 28407
+    },
+    "1/7/0/workspace/open": {
+      "calls": 2,
+      "cpu_ns": 50979,
+      "max_wall_ns": 28194,
+      "off_cpu_ns": 1977,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 52956
+    },
+    "1/7/0/workspace/read": {
+      "calls": 8,
+      "cpu_ns": 11997,
+      "max_wall_ns": 2247,
+      "off_cpu_ns": 2063,
+      "rc": {
+        "0": 6,
+        "522": 2
+      },
+      "wall_ns": 14060
+    },
+    "1/7/0/workspace/sync": {
+      "calls": 6,
+      "cpu_ns": 131595,
+      "max_wall_ns": 405642,
+      "off_cpu_ns": 771187,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 902782
+    },
+    "1/7/0/workspace/unlock": {
+      "calls": 9,
+      "cpu_ns": 20531,
+      "max_wall_ns": 4990,
+      "off_cpu_ns": 5935,
+      "rc": {
+        "0": 9
+      },
+      "wall_ns": 26466
+    },
+    "1/7/0/workspace/write": {
+      "calls": 28,
+      "cpu_ns": 86974,
+      "max_wall_ns": 10963,
+      "off_cpu_ns": 7620,
+      "rc": {
+        "0": 28
+      },
+      "wall_ns": 94594
+    },
+    "1/8/0/episodic/close": {
+      "calls": 204,
+      "cpu_ns": 287148,
+      "max_wall_ns": 7003,
+      "off_cpu_ns": 56877,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 344025
+    },
+    "1/8/0/episodic/delete": {
+      "calls": 204,
+      "cpu_ns": 5709261,
+      "max_wall_ns": 48813,
+      "off_cpu_ns": 60874,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 5770135
+    },
+    "1/8/0/episodic/lock": {
+      "calls": 2244,
+      "cpu_ns": 2812067,
+      "max_wall_ns": 18721,
+      "off_cpu_ns": 608875,
+      "rc": {
+        "0": 2244
+      },
+      "wall_ns": 3420942
+    },
+    "1/8/0/episodic/open": {
+      "calls": 204,
+      "cpu_ns": 4329195,
+      "max_wall_ns": 57595,
+      "off_cpu_ns": 92471,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 4421666
+    },
+    "1/8/0/episodic/read": {
+      "calls": 1328,
+      "cpu_ns": 2195831,
+      "max_wall_ns": 21787,
+      "off_cpu_ns": 344150,
+      "rc": {
+        "0": 1124,
+        "522": 204
+      },
+      "wall_ns": 2539981
+    },
+    "1/8/0/episodic/sync": {
+      "calls": 612,
+      "cpu_ns": 16047535,
+      "max_wall_ns": 754527,
+      "off_cpu_ns": 85059206,
+      "rc": {
+        "0": 612
+      },
+      "wall_ns": 101106741
+    },
+    "1/8/0/episodic/unlock": {
+      "calls": 2040,
+      "cpu_ns": 2150909,
+      "max_wall_ns": 17512,
+      "off_cpu_ns": 555363,
+      "rc": {
+        "0": 2040
+      },
+      "wall_ns": 2706272
+    },
+    "1/8/0/episodic/write": {
+      "calls": 4601,
+      "cpu_ns": 10343085,
+      "max_wall_ns": 29006,
+      "off_cpu_ns": 1293231,
+      "rc": {
+        "0": 4601
+      },
+      "wall_ns": 11636316
+    },
+    "1/8/0/knowledge/close": {
+      "calls": 204,
+      "cpu_ns": 204721,
+      "max_wall_ns": 2220,
+      "off_cpu_ns": 52325,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 257046
+    },
+    "1/8/0/knowledge/delete": {
+      "calls": 204,
+      "cpu_ns": 3712053,
+      "max_wall_ns": 43265,
+      "off_cpu_ns": 55887,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 3767940
+    },
+    "1/8/0/knowledge/lock": {
+      "calls": 1224,
+      "cpu_ns": 1791179,
+      "max_wall_ns": 18298,
+      "off_cpu_ns": 378416,
+      "rc": {
+        "0": 1224
+      },
+      "wall_ns": 2169595
+    },
+    "1/8/0/knowledge/open": {
+      "calls": 204,
+      "cpu_ns": 4592862,
+      "max_wall_ns": 41639,
+      "off_cpu_ns": 149448,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 4742310
+    },
+    "1/8/0/knowledge/read": {
+      "calls": 2652,
+      "cpu_ns": 2391801,
+      "max_wall_ns": 19898,
+      "off_cpu_ns": 674574,
+      "rc": {
+        "0": 2550,
+        "522": 102
+      },
+      "wall_ns": 3066375
+    },
+    "1/8/0/knowledge/sync": {
+      "calls": 306,
+      "cpu_ns": 8456628,
+      "max_wall_ns": 777342,
+      "off_cpu_ns": 40570804,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 49027432
+    },
+    "1/8/0/knowledge/unlock": {
+      "calls": 1122,
+      "cpu_ns": 1229831,
+      "max_wall_ns": 17858,
+      "off_cpu_ns": 354866,
+      "rc": {
+        "0": 1122
+      },
+      "wall_ns": 1584697
+    },
+    "1/8/0/knowledge/write": {
+      "calls": 4118,
+      "cpu_ns": 9175870,
+      "max_wall_ns": 49388,
+      "off_cpu_ns": 1166013,
+      "rc": {
+        "0": 4118
+      },
+      "wall_ns": 10341883
+    },
+    "1/8/0/native/read": {
+      "calls": 2,
+      "cpu_ns": 4427,
+      "max_wall_ns": 3722,
+      "off_cpu_ns": 543,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 4970
+    },
+    "1/8/0/native/shm_lock": {
+      "calls": 408,
+      "cpu_ns": 494068,
+      "max_wall_ns": 9297,
+      "off_cpu_ns": 136038,
+      "rc": {
+        "0": 408
+      },
+      "wall_ns": 630106
+    },
+    "1/8/0/workspace/lock": {
+      "calls": 204,
+      "cpu_ns": 364829,
+      "max_wall_ns": 11364,
+      "off_cpu_ns": 61863,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 426692
+    },
+    "1/8/0/workspace/read": {
+      "calls": 204,
+      "cpu_ns": 236467,
+      "max_wall_ns": 6926,
+      "off_cpu_ns": 51665,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 288132
+    },
+    "1/8/0/workspace/unlock": {
+      "calls": 204,
+      "cpu_ns": 621669,
+      "max_wall_ns": 20346,
+      "off_cpu_ns": 60721,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 682390
+    },
+    "2/19/0/episodic/close": {
+      "calls": 52,
+      "cpu_ns": 64310,
+      "max_wall_ns": 1730,
+      "off_cpu_ns": 13292,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 77602
+    },
+    "2/19/0/episodic/delete": {
+      "calls": 52,
+      "cpu_ns": 1354338,
+      "max_wall_ns": 41824,
+      "off_cpu_ns": 14928,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1369266
+    },
+    "2/19/0/episodic/lock": {
+      "calls": 400,
+      "cpu_ns": 481428,
+      "max_wall_ns": 8226,
+      "off_cpu_ns": 107646,
+      "rc": {
+        "0": 400
+      },
+      "wall_ns": 589074
+    },
+    "2/19/0/episodic/open": {
+      "calls": 52,
+      "cpu_ns": 1095154,
+      "max_wall_ns": 35244,
+      "off_cpu_ns": 18951,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1114105
+    },
+    "2/19/0/episodic/read": {
+      "calls": 226,
+      "cpu_ns": 362485,
+      "max_wall_ns": 17629,
+      "off_cpu_ns": 58013,
+      "rc": {
+        "0": 174,
+        "522": 52
+      },
+      "wall_ns": 420498
+    },
+    "2/19/0/episodic/sync": {
+      "calls": 156,
+      "cpu_ns": 3323575,
+      "max_wall_ns": 646142,
+      "off_cpu_ns": 18123245,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 21446820
+    },
+    "2/19/0/episodic/unlock": {
+      "calls": 348,
+      "cpu_ns": 352108,
+      "max_wall_ns": 16355,
+      "off_cpu_ns": 90959,
+      "rc": {
+        "0": 348
+      },
+      "wall_ns": 443067
+    },
+    "2/19/0/episodic/write": {
+      "calls": 520,
+      "cpu_ns": 1556887,
+      "max_wall_ns": 21580,
+      "off_cpu_ns": 149716,
+      "rc": {
+        "0": 520
+      },
+      "wall_ns": 1706603
+    },
+    "2/19/0/knowledge/close": {
+      "calls": 6,
+      "cpu_ns": 8435,
+      "max_wall_ns": 2140,
+      "off_cpu_ns": 1671,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 10106
+    },
+    "2/19/0/knowledge/delete": {
+      "calls": 6,
+      "cpu_ns": 236790,
+      "max_wall_ns": 54968,
+      "off_cpu_ns": 1732,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 238522
+    },
+    "2/19/0/knowledge/lock": {
+      "calls": 186,
+      "cpu_ns": 276605,
+      "max_wall_ns": 4752,
+      "off_cpu_ns": 61458,
+      "rc": {
+        "0": 186
+      },
+      "wall_ns": 338063
+    },
+    "2/19/0/knowledge/open": {
+      "calls": 6,
+      "cpu_ns": 199648,
+      "max_wall_ns": 43744,
+      "off_cpu_ns": 4844,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 204492
+    },
+    "2/19/0/knowledge/read": {
+      "calls": 180,
+      "cpu_ns": 231650,
+      "max_wall_ns": 3515,
+      "off_cpu_ns": 45772,
+      "rc": {
+        "0": 174,
+        "522": 6
+      },
+      "wall_ns": 277422
+    },
+    "2/19/0/knowledge/sync": {
+      "calls": 18,
+      "cpu_ns": 574445,
+      "max_wall_ns": 662138,
+      "off_cpu_ns": 2889545,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 3463990
+    },
+    "2/19/0/knowledge/unlock": {
+      "calls": 180,
+      "cpu_ns": 166684,
+      "max_wall_ns": 3041,
+      "off_cpu_ns": 57887,
+      "rc": {
+        "0": 180
+      },
+      "wall_ns": 224571
+    },
+    "2/19/0/knowledge/write": {
+      "calls": 180,
+      "cpu_ns": 407798,
+      "max_wall_ns": 20414,
+      "off_cpu_ns": 45694,
+      "rc": {
+        "0": 180
+      },
+      "wall_ns": 453492
+    },
+    "4/10/0/episodic/close": {
+      "calls": 104,
+      "cpu_ns": 154329,
+      "max_wall_ns": 8760,
+      "off_cpu_ns": 29393,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 183722
+    },
+    "4/10/0/episodic/delete": {
+      "calls": 104,
+      "cpu_ns": 2970790,
+      "max_wall_ns": 51577,
+      "off_cpu_ns": 30932,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 3001722
+    },
+    "4/10/0/episodic/lock": {
+      "calls": 1248,
+      "cpu_ns": 1530320,
+      "max_wall_ns": 19770,
+      "off_cpu_ns": 353147,
+      "rc": {
+        "0": 1248
+      },
+      "wall_ns": 1883467
+    },
+    "4/10/0/episodic/open": {
+      "calls": 104,
+      "cpu_ns": 2343567,
+      "max_wall_ns": 47231,
+      "off_cpu_ns": 35838,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2379405
+    },
+    "4/10/0/episodic/read": {
+      "calls": 736,
+      "cpu_ns": 1065280,
+      "max_wall_ns": 19753,
+      "off_cpu_ns": 189947,
+      "rc": {
+        "0": 632,
+        "522": 104
+      },
+      "wall_ns": 1255227
+    },
+    "4/10/0/episodic/sync": {
+      "calls": 312,
+      "cpu_ns": 8543700,
+      "max_wall_ns": 1059725,
+      "off_cpu_ns": 43213025,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 51756725
+    },
+    "4/10/0/episodic/unlock": {
+      "calls": 1144,
+      "cpu_ns": 1121704,
+      "max_wall_ns": 9103,
+      "off_cpu_ns": 303843,
+      "rc": {
+        "0": 1144
+      },
+      "wall_ns": 1425547
+    },
+    "4/10/0/episodic/write": {
+      "calls": 2324,
+      "cpu_ns": 5423726,
+      "max_wall_ns": 25544,
+      "off_cpu_ns": 628992,
+      "rc": {
+        "0": 2324
+      },
+      "wall_ns": 6052718
+    },
+    "4/10/0/knowledge/close": {
+      "calls": 104,
+      "cpu_ns": 113239,
+      "max_wall_ns": 10243,
+      "off_cpu_ns": 26924,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 140163
+    },
+    "4/10/0/knowledge/delete": {
+      "calls": 104,
+      "cpu_ns": 1922675,
+      "max_wall_ns": 47520,
+      "off_cpu_ns": 28305,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 1950980
+    },
+    "4/10/0/knowledge/lock": {
+      "calls": 676,
+      "cpu_ns": 998232,
+      "max_wall_ns": 20486,
+      "off_cpu_ns": 227163,
+      "rc": {
+        "0": 676
+      },
+      "wall_ns": 1225395
+    },
+    "4/10/0/knowledge/open": {
+      "calls": 104,
+      "cpu_ns": 2256696,
+      "max_wall_ns": 38628,
+      "off_cpu_ns": 72511,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2329207
+    },
+    "4/10/0/knowledge/read": {
+      "calls": 1404,
+      "cpu_ns": 1287207,
+      "max_wall_ns": 23276,
+      "off_cpu_ns": 366432,
+      "rc": {
+        "0": 1352,
+        "522": 52
+      },
+      "wall_ns": 1653639
+    },
+    "4/10/0/knowledge/sync": {
+      "calls": 156,
+      "cpu_ns": 4434926,
+      "max_wall_ns": 835765,
+      "off_cpu_ns": 21657553,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 26092479
+    },
+    "4/10/0/knowledge/unlock": {
+      "calls": 624,
+      "cpu_ns": 641583,
+      "max_wall_ns": 16671,
+      "off_cpu_ns": 188579,
+      "rc": {
+        "0": 624
+      },
+      "wall_ns": 830162
+    },
+    "4/10/0/knowledge/write": {
+      "calls": 2080,
+      "cpu_ns": 4772397,
+      "max_wall_ns": 29132,
+      "off_cpu_ns": 558478,
+      "rc": {
+        "0": 2080
+      },
+      "wall_ns": 5330875
+    },
+    "4/10/0/native/read": {
+      "calls": 27,
+      "cpu_ns": 66941,
+      "max_wall_ns": 9182,
+      "off_cpu_ns": 7813,
+      "rc": {
+        "0": 27
+      },
+      "wall_ns": 74754
+    },
+    "4/10/0/native/shm_lock": {
+      "calls": 316,
+      "cpu_ns": 377243,
+      "max_wall_ns": 4214,
+      "off_cpu_ns": 105560,
+      "rc": {
+        "0": 316
+      },
+      "wall_ns": 482803
+    },
+    "4/10/0/queue/lock": {
+      "calls": 312,
+      "cpu_ns": 573229,
+      "max_wall_ns": 24214,
+      "off_cpu_ns": 130135,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 703364
+    },
+    "4/10/0/queue/read": {
+      "calls": 208,
+      "cpu_ns": 244119,
+      "max_wall_ns": 6276,
+      "off_cpu_ns": 59006,
+      "rc": {
+        "0": 208
+      },
+      "wall_ns": 303125
+    },
+    "4/10/0/queue/unlock": {
+      "calls": 260,
+      "cpu_ns": 254442,
+      "max_wall_ns": 19856,
+      "off_cpu_ns": 80739,
+      "rc": {
+        "0": 260
+      },
+      "wall_ns": 335181
+    },
+    "6/13/0/episodic/lock": {
+      "calls": 124,
+      "cpu_ns": 127384,
+      "max_wall_ns": 8286,
+      "off_cpu_ns": 32866,
+      "rc": {
+        "0": 124
+      },
+      "wall_ns": 160250
+    },
+    "6/13/0/episodic/read": {
+      "calls": 63,
+      "cpu_ns": 59159,
+      "max_wall_ns": 4969,
+      "off_cpu_ns": 16124,
+      "rc": {
+        "0": 63
+      },
+      "wall_ns": 75283
+    },
+    "6/13/0/episodic/unlock": {
+      "calls": 124,
+      "cpu_ns": 104517,
+      "max_wall_ns": 1965,
+      "off_cpu_ns": 31638,
+      "rc": {
+        "0": 124
+      },
+      "wall_ns": 136155
+    },
+    "6/13/0/knowledge/lock": {
+      "calls": 62,
+      "cpu_ns": 91513,
+      "max_wall_ns": 4370,
+      "off_cpu_ns": 20836,
+      "rc": {
+        "0": 62
+      },
+      "wall_ns": 112349
+    },
+    "6/13/0/knowledge/read": {
+      "calls": 62,
+      "cpu_ns": 63026,
+      "max_wall_ns": 15626,
+      "off_cpu_ns": 15537,
+      "rc": {
+        "0": 62
+      },
+      "wall_ns": 78563
+    },
+    "6/13/0/knowledge/unlock": {
+      "calls": 62,
+      "cpu_ns": 50840,
+      "max_wall_ns": 1666,
+      "off_cpu_ns": 20260,
+      "rc": {
+        "0": 62
+      },
+      "wall_ns": 71100
+    },
+    "6/13/0/workspace/lock": {
+      "calls": 18,
+      "cpu_ns": 37106,
+      "max_wall_ns": 3054,
+      "off_cpu_ns": 6454,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 43560
+    },
+    "6/13/0/workspace/read": {
+      "calls": 18,
+      "cpu_ns": 23653,
+      "max_wall_ns": 2272,
+      "off_cpu_ns": 4566,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 28219
+    },
+    "6/13/0/workspace/unlock": {
+      "calls": 18,
+      "cpu_ns": 21221,
+      "max_wall_ns": 5129,
+      "off_cpu_ns": 6694,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 27915
+    },
+    "6/14/0/episodic/lock": {
+      "calls": 170,
+      "cpu_ns": 170237,
+      "max_wall_ns": 6406,
+      "off_cpu_ns": 45654,
+      "rc": {
+        "0": 170
+      },
+      "wall_ns": 215891
+    },
+    "6/14/0/episodic/read": {
+      "calls": 85,
+      "cpu_ns": 80530,
+      "max_wall_ns": 3805,
+      "off_cpu_ns": 22102,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 102632
+    },
+    "6/14/0/episodic/unlock": {
+      "calls": 170,
+      "cpu_ns": 147117,
+      "max_wall_ns": 2055,
+      "off_cpu_ns": 44289,
+      "rc": {
+        "0": 170
+      },
+      "wall_ns": 191406
+    },
+    "6/14/0/knowledge/lock": {
+      "calls": 85,
+      "cpu_ns": 128499,
+      "max_wall_ns": 5420,
+      "off_cpu_ns": 30160,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 158659
+    },
+    "6/14/0/knowledge/read": {
+      "calls": 85,
+      "cpu_ns": 66981,
+      "max_wall_ns": 2684,
+      "off_cpu_ns": 21605,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 88586
+    },
+    "6/14/0/knowledge/unlock": {
+      "calls": 85,
+      "cpu_ns": 102146,
+      "max_wall_ns": 17232,
+      "off_cpu_ns": 33549,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 135695
+    },
+    "6/14/0/workspace/lock": {
+      "calls": 34,
+      "cpu_ns": 47794,
+      "max_wall_ns": 3402,
+      "off_cpu_ns": 10160,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 57954
+    },
+    "6/14/0/workspace/read": {
+      "calls": 17,
+      "cpu_ns": 20401,
+      "max_wall_ns": 2106,
+      "off_cpu_ns": 4253,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 24654
+    },
+    "6/14/0/workspace/unlock": {
+      "calls": 34,
+      "cpu_ns": 82484,
+      "max_wall_ns": 6894,
+      "off_cpu_ns": 28481,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 110965
+    },
+    "6/15/0/episodic/close": {
+      "calls": 6,
+      "cpu_ns": 7947,
+      "max_wall_ns": 1884,
+      "off_cpu_ns": 1551,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 9498
+    },
+    "6/15/0/episodic/delete": {
+      "calls": 6,
+      "cpu_ns": 168766,
+      "max_wall_ns": 32466,
+      "off_cpu_ns": 1687,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 170453
+    },
+    "6/15/0/episodic/lock": {
+      "calls": 258,
+      "cpu_ns": 281489,
+      "max_wall_ns": 16142,
+      "off_cpu_ns": 67859,
+      "rc": {
+        "0": 258
+      },
+      "wall_ns": 349348
+    },
+    "6/15/0/episodic/open": {
+      "calls": 6,
+      "cpu_ns": 128657,
+      "max_wall_ns": 28548,
+      "off_cpu_ns": 2409,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 131066
+    },
+    "6/15/0/episodic/read": {
+      "calls": 135,
+      "cpu_ns": 142566,
+      "max_wall_ns": 5173,
+      "off_cpu_ns": 34230,
+      "rc": {
+        "0": 129,
+        "522": 6
+      },
+      "wall_ns": 176796
+    },
+    "6/15/0/episodic/sync": {
+      "calls": 18,
+      "cpu_ns": 489638,
+      "max_wall_ns": 619893,
+      "off_cpu_ns": 2380724,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 2870362
+    },
+    "6/15/0/episodic/unlock": {
+      "calls": 252,
+      "cpu_ns": 221291,
+      "max_wall_ns": 2884,
+      "off_cpu_ns": 65203,
+      "rc": {
+        "0": 252
+      },
+      "wall_ns": 286494
+    },
+    "6/15/0/episodic/write": {
+      "calls": 132,
+      "cpu_ns": 337557,
+      "max_wall_ns": 33519,
+      "off_cpu_ns": 35880,
+      "rc": {
+        "0": 132
+      },
+      "wall_ns": 373437
+    },
+    "6/15/0/knowledge/close": {
+      "calls": 6,
+      "cpu_ns": 6190,
+      "max_wall_ns": 1820,
+      "off_cpu_ns": 1472,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 7662
+    },
+    "6/15/0/knowledge/delete": {
+      "calls": 6,
+      "cpu_ns": 113800,
+      "max_wall_ns": 29785,
+      "off_cpu_ns": 1594,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 115394
+    },
+    "6/15/0/knowledge/lock": {
+      "calls": 166,
+      "cpu_ns": 225620,
+      "max_wall_ns": 3826,
+      "off_cpu_ns": 52232,
+      "rc": {
+        "0": 166
+      },
+      "wall_ns": 277852
+    },
+    "6/15/0/knowledge/open": {
+      "calls": 6,
+      "cpu_ns": 127227,
+      "max_wall_ns": 22849,
+      "off_cpu_ns": 4212,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 131439
+    },
+    "6/15/0/knowledge/read": {
+      "calls": 208,
+      "cpu_ns": 179718,
+      "max_wall_ns": 16394,
+      "off_cpu_ns": 51649,
+      "rc": {
+        "0": 205,
+        "522": 3
+      },
+      "wall_ns": 231367
+    },
+    "6/15/0/knowledge/sync": {
+      "calls": 9,
+      "cpu_ns": 259883,
+      "max_wall_ns": 375389,
+      "off_cpu_ns": 945948,
+      "rc": {
+        "0": 9
+      },
+      "wall_ns": 1205831
+    },
+    "6/15/0/knowledge/unlock": {
+      "calls": 163,
+      "cpu_ns": 138625,
+      "max_wall_ns": 3802,
+      "off_cpu_ns": 52354,
+      "rc": {
+        "0": 163
+      },
+      "wall_ns": 190979
+    },
+    "6/15/0/knowledge/write": {
+      "calls": 120,
+      "cpu_ns": 266974,
+      "max_wall_ns": 19515,
+      "off_cpu_ns": 47912,
+      "rc": {
+        "0": 120
+      },
+      "wall_ns": 314886
+    },
+    "6/15/0/native/read": {
+      "calls": 1,
+      "cpu_ns": 3202,
+      "max_wall_ns": 3540,
+      "off_cpu_ns": 338,
+      "rc": {
+        "0": 1
+      },
+      "wall_ns": 3540
+    },
+    "6/15/0/native/shm_lock": {
+      "calls": 12,
+      "cpu_ns": 13945,
+      "max_wall_ns": 2287,
+      "off_cpu_ns": 3820,
+      "rc": {
+        "0": 12
+      },
+      "wall_ns": 17765
+    },
+    "6/15/0/workspace/close": {
+      "calls": 3,
+      "cpu_ns": 3562,
+      "max_wall_ns": 1560,
+      "off_cpu_ns": 771,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 4333
+    },
+    "6/15/0/workspace/delete": {
+      "calls": 3,
+      "cpu_ns": 83751,
+      "max_wall_ns": 33267,
+      "off_cpu_ns": 855,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 84606
+    },
+    "6/15/0/workspace/lock": {
+      "calls": 43,
+      "cpu_ns": 83205,
+      "max_wall_ns": 4885,
+      "off_cpu_ns": 16385,
+      "rc": {
+        "0": 43
+      },
+      "wall_ns": 99590
+    },
+    "6/15/0/workspace/open": {
+      "calls": 3,
+      "cpu_ns": 70124,
+      "max_wall_ns": 24290,
+      "off_cpu_ns": 2111,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 72235
+    },
+    "6/15/0/workspace/read": {
+      "calls": 40,
+      "cpu_ns": 52356,
+      "max_wall_ns": 3670,
+      "off_cpu_ns": 10421,
+      "rc": {
+        "0": 37,
+        "522": 3
+      },
+      "wall_ns": 62777
+    },
+    "6/15/0/workspace/sync": {
+      "calls": 9,
+      "cpu_ns": 221321,
+      "max_wall_ns": 565875,
+      "off_cpu_ns": 1210961,
+      "rc": {
+        "0": 9
+      },
+      "wall_ns": 1432282
+    },
+    "6/15/0/workspace/unlock": {
+      "calls": 40,
+      "cpu_ns": 45591,
+      "max_wall_ns": 3028,
+      "off_cpu_ns": 15772,
+      "rc": {
+        "0": 40
+      },
+      "wall_ns": 61363
+    },
+    "6/15/0/workspace/write": {
+      "calls": 34,
+      "cpu_ns": 99021,
+      "max_wall_ns": 10995,
+      "off_cpu_ns": 8680,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 107701
+    },
+    "6/16/0/episodic/lock": {
+      "calls": 182,
+      "cpu_ns": 172769,
+      "max_wall_ns": 5085,
+      "off_cpu_ns": 47530,
+      "rc": {
+        "0": 182
+      },
+      "wall_ns": 220299
+    },
+    "6/16/0/episodic/read": {
+      "calls": 91,
+      "cpu_ns": 76979,
+      "max_wall_ns": 17474,
+      "off_cpu_ns": 39856,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 116835
+    },
+    "6/16/0/episodic/unlock": {
+      "calls": 182,
+      "cpu_ns": 152272,
+      "max_wall_ns": 1862,
+      "off_cpu_ns": 46786,
+      "rc": {
+        "0": 182
+      },
+      "wall_ns": 199058
+    },
+    "6/16/0/knowledge/lock": {
+      "calls": 91,
+      "cpu_ns": 127741,
+      "max_wall_ns": 3427,
+      "off_cpu_ns": 30500,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 158241
+    },
+    "6/16/0/knowledge/read": {
+      "calls": 91,
+      "cpu_ns": 69835,
+      "max_wall_ns": 2142,
+      "off_cpu_ns": 23104,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 92939
+    },
+    "6/16/0/knowledge/unlock": {
+      "calls": 91,
+      "cpu_ns": 76190,
+      "max_wall_ns": 4775,
+      "off_cpu_ns": 31153,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 107343
+    },
+    "6/16/0/workspace/lock": {
+      "calls": 34,
+      "cpu_ns": 62445,
+      "max_wall_ns": 3089,
+      "off_cpu_ns": 12378,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 74823
+    },
+    "6/16/0/workspace/read": {
+      "calls": 34,
+      "cpu_ns": 41190,
+      "max_wall_ns": 2182,
+      "off_cpu_ns": 8607,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 49797
+    },
+    "6/16/0/workspace/unlock": {
+      "calls": 34,
+      "cpu_ns": 33352,
+      "max_wall_ns": 2281,
+      "off_cpu_ns": 12884,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 46236
+    },
+    "6/17/0/episodic/lock": {
+      "calls": 118,
+      "cpu_ns": 120674,
+      "max_wall_ns": 7582,
+      "off_cpu_ns": 31289,
+      "rc": {
+        "0": 118
+      },
+      "wall_ns": 151963
+    },
+    "6/17/0/episodic/read": {
+      "calls": 59,
+      "cpu_ns": 60118,
+      "max_wall_ns": 4116,
+      "off_cpu_ns": 15155,
+      "rc": {
+        "0": 59
+      },
+      "wall_ns": 75273
+    },
+    "6/17/0/episodic/unlock": {
+      "calls": 118,
+      "cpu_ns": 106611,
+      "max_wall_ns": 2167,
+      "off_cpu_ns": 31065,
+      "rc": {
+        "0": 118
+      },
+      "wall_ns": 137676
+    },
+    "6/17/0/knowledge/close": {
+      "calls": 17,
+      "cpu_ns": 27554,
+      "max_wall_ns": 3882,
+      "off_cpu_ns": 4409,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 31963
+    },
+    "6/17/0/knowledge/delete": {
+      "calls": 17,
+      "cpu_ns": 514926,
+      "max_wall_ns": 39067,
+      "off_cpu_ns": 4944,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 519870
+    },
+    "6/17/0/knowledge/lock": {
+      "calls": 109,
+      "cpu_ns": 159981,
+      "max_wall_ns": 7112,
+      "off_cpu_ns": 39406,
+      "rc": {
+        "0": 109
+      },
+      "wall_ns": 199387
+    },
+    "6/17/0/knowledge/open": {
+      "calls": 17,
+      "cpu_ns": 489215,
+      "max_wall_ns": 44900,
+      "off_cpu_ns": 7267,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 496482
+    },
+    "6/17/0/knowledge/read": {
+      "calls": 76,
+      "cpu_ns": 73676,
+      "max_wall_ns": 3353,
+      "off_cpu_ns": 19217,
+      "rc": {
+        "0": 59,
+        "522": 17
+      },
+      "wall_ns": 92893
+    },
+    "6/17/0/knowledge/sync": {
+      "calls": 51,
+      "cpu_ns": 1320525,
+      "max_wall_ns": 914728,
+      "off_cpu_ns": 8575084,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 9895609
+    },
+    "6/17/0/knowledge/unlock": {
+      "calls": 84,
+      "cpu_ns": 94801,
+      "max_wall_ns": 3805,
+      "off_cpu_ns": 25786,
+      "rc": {
+        "0": 84
+      },
+      "wall_ns": 120587
+    },
+    "6/17/0/knowledge/write": {
+      "calls": 170,
+      "cpu_ns": 576553,
+      "max_wall_ns": 25889,
+      "off_cpu_ns": 43327,
+      "rc": {
+        "0": 170
+      },
+      "wall_ns": 619880
+    },
+    "6/18/0/episodic/close": {
+      "calls": 10,
+      "cpu_ns": 12068,
+      "max_wall_ns": 1654,
+      "off_cpu_ns": 2549,
+      "rc": {
+        "0": 10
+      },
+      "wall_ns": 14617
+    },
+    "6/18/0/episodic/delete": {
+      "calls": 10,
+      "cpu_ns": 271558,
+      "max_wall_ns": 35604,
+      "off_cpu_ns": 2756,
+      "rc": {
+        "0": 10
+      },
+      "wall_ns": 274314
+    },
+    "6/18/0/episodic/lock": {
+      "calls": 250,
+      "cpu_ns": 271814,
+      "max_wall_ns": 8522,
+      "off_cpu_ns": 66467,
+      "rc": {
+        "0": 250
+      },
+      "wall_ns": 338281
+    },
+    "6/18/0/episodic/open": {
+      "calls": 10,
+      "cpu_ns": 208757,
+      "max_wall_ns": 35115,
+      "off_cpu_ns": 3400,
+      "rc": {
+        "0": 10
+      },
+      "wall_ns": 212157
+    },
+    "6/18/0/episodic/read": {
+      "calls": 135,
+      "cpu_ns": 177482,
+      "max_wall_ns": 19323,
+      "off_cpu_ns": 34485,
+      "rc": {
+        "0": 125,
+        "522": 10
+      },
+      "wall_ns": 211967
+    },
+    "6/18/0/episodic/sync": {
+      "calls": 30,
+      "cpu_ns": 775025,
+      "max_wall_ns": 678262,
+      "off_cpu_ns": 3894764,
+      "rc": {
+        "0": 30
+      },
+      "wall_ns": 4669789
+    },
+    "6/18/0/episodic/unlock": {
+      "calls": 240,
+      "cpu_ns": 236551,
+      "max_wall_ns": 9413,
+      "off_cpu_ns": 65723,
+      "rc": {
+        "0": 240
+      },
+      "wall_ns": 302274
+    },
+    "6/18/0/episodic/write": {
+      "calls": 220,
+      "cpu_ns": 507790,
+      "max_wall_ns": 15962,
+      "off_cpu_ns": 62462,
+      "rc": {
+        "0": 220
+      },
+      "wall_ns": 570252
+    },
+    "6/18/0/knowledge/close": {
+      "calls": 27,
+      "cpu_ns": 37945,
+      "max_wall_ns": 7752,
+      "off_cpu_ns": 8084,
+      "rc": {
+        "0": 27
+      },
+      "wall_ns": 46029
+    },
+    "6/18/0/knowledge/delete": {
+      "calls": 27,
+      "cpu_ns": 657505,
+      "max_wall_ns": 40853,
+      "off_cpu_ns": 8638,
+      "rc": {
+        "0": 27
+      },
+      "wall_ns": 666143
+    },
+    "6/18/0/knowledge/lock": {
+      "calls": 174,
+      "cpu_ns": 278628,
+      "max_wall_ns": 6003,
+      "off_cpu_ns": 68311,
+      "rc": {
+        "0": 174
+      },
+      "wall_ns": 346939
+    },
+    "6/18/0/knowledge/open": {
+      "calls": 27,
+      "cpu_ns": 646376,
+      "max_wall_ns": 41554,
+      "off_cpu_ns": 23824,
+      "rc": {
+        "0": 27
+      },
+      "wall_ns": 670200
+    },
+    "6/18/0/knowledge/read": {
+      "calls": 217,
+      "cpu_ns": 195052,
+      "max_wall_ns": 2903,
+      "off_cpu_ns": 54460,
+      "rc": {
+        "0": 195,
+        "522": 22
+      },
+      "wall_ns": 249512
+    },
+    "6/18/0/knowledge/sync": {
+      "calls": 66,
+      "cpu_ns": 1675216,
+      "max_wall_ns": 962277,
+      "off_cpu_ns": 10044512,
+      "rc": {
+        "0": 66
+      },
+      "wall_ns": 11719728
+    },
+    "6/18/0/knowledge/unlock": {
+      "calls": 147,
+      "cpu_ns": 168463,
+      "max_wall_ns": 4583,
+      "off_cpu_ns": 49130,
+      "rc": {
+        "0": 147
+      },
+      "wall_ns": 217593
+    },
+    "6/18/0/knowledge/write": {
+      "calls": 410,
+      "cpu_ns": 1214071,
+      "max_wall_ns": 26985,
+      "off_cpu_ns": 108501,
+      "rc": {
+        "0": 410
+      },
+      "wall_ns": 1322572
+    },
+    "6/18/0/native/shm_lock": {
+      "calls": 20,
+      "cpu_ns": 24588,
+      "max_wall_ns": 2407,
+      "off_cpu_ns": 6837,
+      "rc": {
+        "0": 20
+      },
+      "wall_ns": 31425
+    }
+  },
+  "by_role": {
+    "episodic": {
+      "calls": 45247,
+      "cpu_ns": 154222879,
+      "max_wall_ns": 1059725,
+      "off_cpu_ns": 290585869,
+      "rc": {
+        "0": 44559,
+        "522": 688
+      },
+      "wall_ns": 444808748
+    },
+    "knowledge": {
+      "calls": 34188,
+      "cpu_ns": 99509723,
+      "max_wall_ns": 962277,
+      "off_cpu_ns": 133945968,
+      "rc": {
+        "0": 33882,
+        "522": 306
+      },
+      "wall_ns": 233455691
+    },
+    "native": {
+      "calls": 1314,
+      "cpu_ns": 1650051,
+      "max_wall_ns": 16863,
+      "off_cpu_ns": 453006,
+      "rc": {
+        "0": 1314
+      },
+      "wall_ns": 2103057
+    },
+    "queue": {
+      "calls": 7078,
+      "cpu_ns": 27884780,
+      "max_wall_ns": 691559,
+      "off_cpu_ns": 56694069,
+      "rc": {
+        "0": 6922,
+        "522": 156
+      },
+      "wall_ns": 84578849
+    },
+    "workspace": {
+      "calls": 3066,
+      "cpu_ns": 12960675,
+      "max_wall_ns": 830500,
+      "off_cpu_ns": 25164980,
+      "rc": {
+        "0": 3009,
+        "522": 57
+      },
+      "wall_ns": 38125655
+    }
+  },
+  "by_role_operation": {
+    "episodic/close": {
+      "calls": 688,
+      "cpu_ns": 979162,
+      "max_wall_ns": 18795,
+      "off_cpu_ns": 188320,
+      "rc": {
+        "0": 688
+      },
+      "wall_ns": 1167482
+    },
+    "episodic/delete": {
+      "calls": 688,
+      "cpu_ns": 19129090,
+      "max_wall_ns": 78189,
+      "off_cpu_ns": 207544,
+      "rc": {
+        "0": 688
+      },
+      "wall_ns": 19336634
+    },
+    "episodic/lock": {
+      "calls": 9662,
+      "cpu_ns": 11344042,
+      "max_wall_ns": 23914,
+      "off_cpu_ns": 2615664,
+      "rc": {
+        "0": 9662
+      },
+      "wall_ns": 13959706
+    },
+    "episodic/open": {
+      "calls": 688,
+      "cpu_ns": 14500519,
+      "max_wall_ns": 57595,
+      "off_cpu_ns": 277650,
+      "rc": {
+        "0": 688
+      },
+      "wall_ns": 14778169
+    },
+    "episodic/read": {
+      "calls": 5491,
+      "cpu_ns": 7511488,
+      "max_wall_ns": 21787,
+      "off_cpu_ns": 1425185,
+      "rc": {
+        "0": 4803,
+        "522": 688
+      },
+      "wall_ns": 8936673
+    },
+    "episodic/sync": {
+      "calls": 2064,
+      "cpu_ns": 55279045,
+      "max_wall_ns": 1059725,
+      "off_cpu_ns": 278797550,
+      "rc": {
+        "0": 2064
+      },
+      "wall_ns": 334076595
+    },
+    "episodic/unlock": {
+      "calls": 8974,
+      "cpu_ns": 8823260,
+      "max_wall_ns": 20615,
+      "off_cpu_ns": 2416791,
+      "rc": {
+        "0": 8974
+      },
+      "wall_ns": 11240051
+    },
+    "episodic/write": {
+      "calls": 16992,
+      "cpu_ns": 36656273,
+      "max_wall_ns": 34505,
+      "off_cpu_ns": 4657165,
+      "rc": {
+        "0": 16992
+      },
+      "wall_ns": 41313438
+    },
+    "knowledge/close": {
+      "calls": 624,
+      "cpu_ns": 645220,
+      "max_wall_ns": 10243,
+      "off_cpu_ns": 161618,
+      "rc": {
+        "0": 624
+      },
+      "wall_ns": 806838
+    },
+    "knowledge/delete": {
+      "calls": 624,
+      "cpu_ns": 11549762,
+      "max_wall_ns": 54968,
+      "off_cpu_ns": 172456,
+      "rc": {
+        "0": 624
+      },
+      "wall_ns": 11722218
+    },
+    "knowledge/lock": {
+      "calls": 4977,
+      "cpu_ns": 7189728,
+      "max_wall_ns": 22974,
+      "off_cpu_ns": 1604002,
+      "rc": {
+        "0": 4977
+      },
+      "wall_ns": 8793730
+    },
+    "knowledge/open": {
+      "calls": 624,
+      "cpu_ns": 13951251,
+      "max_wall_ns": 45518,
+      "off_cpu_ns": 447546,
+      "rc": {
+        "0": 624
+      },
+      "wall_ns": 14398797
+    },
+    "knowledge/read": {
+      "calls": 9546,
+      "cpu_ns": 8483088,
+      "max_wall_ns": 24253,
+      "off_cpu_ns": 2459663,
+      "rc": {
+        "0": 9240,
+        "522": 306
+      },
+      "wall_ns": 10942751
+    },
+    "knowledge/sync": {
+      "calls": 918,
+      "cpu_ns": 25652737,
+      "max_wall_ns": 962277,
+      "off_cpu_ns": 124312337,
+      "rc": {
+        "0": 918
+      },
+      "wall_ns": 149965074
+    },
+    "knowledge/unlock": {
+      "calls": 4658,
+      "cpu_ns": 4718316,
+      "max_wall_ns": 17882,
+      "off_cpu_ns": 1467858,
+      "rc": {
+        "0": 4658
+      },
+      "wall_ns": 6186174
+    },
+    "knowledge/write": {
+      "calls": 12217,
+      "cpu_ns": 27319621,
+      "max_wall_ns": 49388,
+      "off_cpu_ns": 3320488,
+      "rc": {
+        "0": 12217
+      },
+      "wall_ns": 30640109
+    },
+    "native/read": {
+      "calls": 38,
+      "cpu_ns": 95023,
+      "max_wall_ns": 9182,
+      "off_cpu_ns": 11530,
+      "rc": {
+        "0": 38
+      },
+      "wall_ns": 106553
+    },
+    "native/shm_lock": {
+      "calls": 1276,
+      "cpu_ns": 1555028,
+      "max_wall_ns": 16863,
+      "off_cpu_ns": 441476,
+      "rc": {
+        "0": 1276
+      },
+      "wall_ns": 1996504
+    },
+    "queue/close": {
+      "calls": 156,
+      "cpu_ns": 216339,
+      "max_wall_ns": 18470,
+      "off_cpu_ns": 44154,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 260493
+    },
+    "queue/delete": {
+      "calls": 156,
+      "cpu_ns": 3994988,
+      "max_wall_ns": 55535,
+      "off_cpu_ns": 45416,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 4040404
+    },
+    "queue/lock": {
+      "calls": 1248,
+      "cpu_ns": 2100262,
+      "max_wall_ns": 24214,
+      "off_cpu_ns": 437436,
+      "rc": {
+        "0": 1248
+      },
+      "wall_ns": 2537698
+    },
+    "queue/open": {
+      "calls": 156,
+      "cpu_ns": 3095766,
+      "max_wall_ns": 40008,
+      "off_cpu_ns": 69677,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 3165443
+    },
+    "queue/read": {
+      "calls": 936,
+      "cpu_ns": 1270694,
+      "max_wall_ns": 21529,
+      "off_cpu_ns": 248379,
+      "rc": {
+        "0": 780,
+        "522": 156
+      },
+      "wall_ns": 1519073
+    },
+    "queue/sync": {
+      "calls": 468,
+      "cpu_ns": 10160890,
+      "max_wall_ns": 691559,
+      "off_cpu_ns": 54769312,
+      "rc": {
+        "0": 468
+      },
+      "wall_ns": 64930202
+    },
+    "queue/unlock": {
+      "calls": 1040,
+      "cpu_ns": 1048143,
+      "max_wall_ns": 19856,
+      "off_cpu_ns": 324172,
+      "rc": {
+        "0": 1040
+      },
+      "wall_ns": 1372315
+    },
+    "queue/write": {
+      "calls": 2918,
+      "cpu_ns": 5997698,
+      "max_wall_ns": 26409,
+      "off_cpu_ns": 755523,
+      "rc": {
+        "0": 2918
+      },
+      "wall_ns": 6753221
+    },
+    "workspace/close": {
+      "calls": 57,
+      "cpu_ns": 79759,
+      "max_wall_ns": 2978,
+      "off_cpu_ns": 15239,
+      "rc": {
+        "0": 57
+      },
+      "wall_ns": 94998
+    },
+    "workspace/delete": {
+      "calls": 57,
+      "cpu_ns": 1721323,
+      "max_wall_ns": 48899,
+      "off_cpu_ns": 16778,
+      "rc": {
+        "0": 57
+      },
+      "wall_ns": 1738101
+    },
+    "workspace/lock": {
+      "calls": 758,
+      "cpu_ns": 1355071,
+      "max_wall_ns": 16894,
+      "off_cpu_ns": 255419,
+      "rc": {
+        "0": 758
+      },
+      "wall_ns": 1610490
+    },
+    "workspace/open": {
+      "calls": 57,
+      "cpu_ns": 1608545,
+      "max_wall_ns": 47775,
+      "off_cpu_ns": 23929,
+      "rc": {
+        "0": 57
+      },
+      "wall_ns": 1632474
+    },
+    "workspace/read": {
+      "calls": 683,
+      "cpu_ns": 936597,
+      "max_wall_ns": 20635,
+      "off_cpu_ns": 174674,
+      "rc": {
+        "0": 626,
+        "522": 57
+      },
+      "wall_ns": 1111271
+    },
+    "workspace/sync": {
+      "calls": 171,
+      "cpu_ns": 4114321,
+      "max_wall_ns": 830500,
+      "off_cpu_ns": 24237132,
+      "rc": {
+        "0": 171
+      },
+      "wall_ns": 28351453
+    },
+    "workspace/unlock": {
+      "calls": 701,
+      "cpu_ns": 1344667,
+      "max_wall_ns": 20346,
+      "off_cpu_ns": 291958,
+      "rc": {
+        "0": 701
+      },
+      "wall_ns": 1636625
+    },
+    "workspace/write": {
+      "calls": 582,
+      "cpu_ns": 1800392,
+      "max_wall_ns": 20973,
+      "off_cpu_ns": 149851,
+      "rc": {
+        "0": 582
+      },
+      "wall_ns": 1950243
+    }
+  },
+  "commit_scopes": {
+    "ack_commit": {
+      "calls": 318,
+      "cpu_ns": 41070617,
+      "off_cpu_ns": 104822031,
+      "wall_ns": 145892648
+    },
+    "publication_commit": {
+      "calls": 272,
+      "cpu_ns": 47461664,
+      "off_cpu_ns": 108947944,
+      "wall_ns": 156409608
+    },
+    "source_commit": {
+      "calls": 370,
+      "cpu_ns": 69438778,
+      "off_cpu_ns": 173495004,
+      "wall_ns": 242933782
+    }
+  },
+  "dispatch_count": 676,
+  "dispatches": {
+    "1/1/0": {
+      "calls": 52,
+      "cpu_ns": 1231212371,
+      "off_cpu_ns": 139349761,
+      "off_cpu_outside_measured_vfs_ns": -6520223,
+      "vfs": {
+        "calls": 23384,
+        "cpu_ns": 82762876,
+        "max_wall_ns": 863293,
+        "off_cpu_ns": 145869984,
+        "rc": {
+          "0": 23020,
+          "522": 364
+        },
+        "wall_ns": 228632860
+      },
+      "wall_ns": 1370562132
+    },
+    "1/2/0": {
+      "calls": 52,
+      "cpu_ns": 151059504,
+      "off_cpu_ns": 4325,
+      "off_cpu_outside_measured_vfs_ns": -410669,
+      "vfs": {
+        "calls": 1404,
+        "cpu_ns": 1572790,
+        "max_wall_ns": 22974,
+        "off_cpu_ns": 414994,
+        "rc": {
+          "0": 1404
+        },
+        "wall_ns": 1987784
+      },
+      "wall_ns": 151063829
+    },
+    "1/3/0": {
+      "calls": 52,
+      "cpu_ns": 154936185,
+      "off_cpu_ns": 22569,
+      "off_cpu_outside_measured_vfs_ns": -417038,
+      "vfs": {
+        "calls": 1476,
+        "cpu_ns": 1498909,
+        "max_wall_ns": 9593,
+        "off_cpu_ns": 439607,
+        "rc": {
+          "0": 1476
+        },
+        "wall_ns": 1938516
+      },
+      "wall_ns": 154958754
+    },
+    "1/4/0": {
+      "calls": 52,
+      "cpu_ns": 1085040161,
+      "off_cpu_ns": 102827159,
+      "off_cpu_outside_measured_vfs_ns": -4819301,
+      "vfs": {
+        "calls": 17056,
+        "cpu_ns": 60719739,
+        "max_wall_ns": 759515,
+        "off_cpu_ns": 107646460,
+        "rc": {
+          "0": 16796,
+          "522": 260
+        },
+        "wall_ns": 168366199
+      },
+      "wall_ns": 1187867320
+    },
+    "1/5/0": {
+      "calls": 51,
+      "cpu_ns": 143116414,
+      "off_cpu_ns": 12317,
+      "off_cpu_outside_measured_vfs_ns": -390962,
+      "vfs": {
+        "calls": 1377,
+        "cpu_ns": 1511615,
+        "max_wall_ns": 21631,
+        "off_cpu_ns": 403279,
+        "rc": {
+          "0": 1377
+        },
+        "wall_ns": 1914894
+      },
+      "wall_ns": 143128731
+    },
+    "1/6/0": {
+      "calls": 51,
+      "cpu_ns": 110448892,
+      "off_cpu_ns": -3402,
+      "off_cpu_outside_measured_vfs_ns": -393396,
+      "vfs": {
+        "calls": 1377,
+        "cpu_ns": 1376963,
+        "max_wall_ns": 23437,
+        "off_cpu_ns": 389994,
+        "rc": {
+          "0": 1377
+        },
+        "wall_ns": 1766957
+      },
+      "wall_ns": 110445490
+    },
+    "1/7/0": {
+      "calls": 51,
+      "cpu_ns": 85482898,
+      "off_cpu_ns": 766665,
+      "off_cpu_outside_measured_vfs_ns": -182123,
+      "vfs": {
+        "calls": 620,
+        "cpu_ns": 932165,
+        "max_wall_ns": 405642,
+        "off_cpu_ns": 948788,
+        "rc": {
+          "0": 618,
+          "522": 2
+        },
+        "wall_ns": 1880953
+      },
+      "wall_ns": 86249563
+    },
+    "1/8/0": {
+      "calls": 102,
+      "cpu_ns": 2719595781,
+      "off_cpu_ns": 125534070,
+      "off_cpu_outside_measured_vfs_ns": -6250140,
+      "vfs": {
+        "calls": 22493,
+        "cpu_ns": 77151436,
+        "max_wall_ns": 777342,
+        "off_cpu_ns": 131784210,
+        "rc": {
+          "0": 22187,
+          "522": 306
+        },
+        "wall_ns": 208935646
+      },
+      "wall_ns": 2845129851
+    },
+    "2/19/0": {
+      "calls": 58,
+      "cpu_ns": 165490813,
+      "off_cpu_ns": 20964378,
+      "off_cpu_outside_measured_vfs_ns": -720975,
+      "vfs": {
+        "calls": 2568,
+        "cpu_ns": 10692340,
+        "max_wall_ns": 662138,
+        "off_cpu_ns": 21685353,
+        "rc": {
+          "0": 2510,
+          "522": 58
+        },
+        "wall_ns": 32377693
+      },
+      "wall_ns": 186455191
+    },
+    "4/10/0": {
+      "calls": 52,
+      "cpu_ns": 1011976717,
+      "off_cpu_ns": 64788230,
+      "off_cpu_outside_measured_vfs_ns": -3506085,
+      "vfs": {
+        "calls": 12451,
+        "cpu_ns": 41096345,
+        "max_wall_ns": 1059725,
+        "off_cpu_ns": 68294315,
+        "rc": {
+          "0": 12295,
+          "522": 156
+        },
+        "wall_ns": 109390660
+      },
+      "wall_ns": 1076764947
+    },
+    "6/13/0": {
+      "calls": 18,
+      "cpu_ns": 45907000,
+      "off_cpu_ns": 6175,
+      "off_cpu_outside_measured_vfs_ns": -148800,
+      "vfs": {
+        "calls": 551,
+        "cpu_ns": 578419,
+        "max_wall_ns": 15626,
+        "off_cpu_ns": 154975,
+        "rc": {
+          "0": 551
+        },
+        "wall_ns": 733394
+      },
+      "wall_ns": 45913175
+    },
+    "6/14/0": {
+      "calls": 17,
+      "cpu_ns": 204961384,
+      "off_cpu_ns": 6909,
+      "off_cpu_outside_measured_vfs_ns": -233344,
+      "vfs": {
+        "calls": 765,
+        "cpu_ns": 846189,
+        "max_wall_ns": 17232,
+        "off_cpu_ns": 240253,
+        "rc": {
+          "0": 765
+        },
+        "wall_ns": 1086442
+      },
+      "wall_ns": 204968293
+    },
+    "6/15/0": {
+      "calls": 17,
+      "cpu_ns": 138596479,
+      "off_cpu_ns": 4782796,
+      "off_cpu_outside_measured_vfs_ns": -234234,
+      "vfs": {
+        "calls": 1685,
+        "cpu_ns": 3772026,
+        "max_wall_ns": 619893,
+        "off_cpu_ns": 5017030,
+        "rc": {
+          "0": 1673,
+          "522": 12
+        },
+        "wall_ns": 8789056
+      },
+      "wall_ns": 143379275
+    },
+    "6/16/0": {
+      "calls": 17,
+      "cpu_ns": 71421119,
+      "off_cpu_ns": 124301,
+      "off_cpu_outside_measured_vfs_ns": -128497,
+      "vfs": {
+        "calls": 830,
+        "cpu_ns": 812773,
+        "max_wall_ns": 17474,
+        "off_cpu_ns": 252798,
+        "rc": {
+          "0": 830
+        },
+        "wall_ns": 1065571
+      },
+      "wall_ns": 71545420
+    },
+    "6/17/0": {
+      "calls": 17,
+      "cpu_ns": 54567845,
+      "off_cpu_ns": 8565473,
+      "off_cpu_outside_measured_vfs_ns": -231476,
+      "vfs": {
+        "calls": 836,
+        "cpu_ns": 3544634,
+        "max_wall_ns": 914728,
+        "off_cpu_ns": 8796949,
+        "rc": {
+          "0": 819,
+          "522": 17
+        },
+        "wall_ns": 12341583
+      },
+      "wall_ns": 63133318
+    },
+    "6/18/0": {
+      "calls": 17,
+      "cpu_ns": 206000784,
+      "off_cpu_ns": 13916881,
+      "off_cpu_outside_measured_vfs_ns": -588022,
+      "vfs": {
+        "calls": 2020,
+        "cpu_ns": 7358889,
+        "max_wall_ns": 962277,
+        "off_cpu_ns": 14504903,
+        "rc": {
+          "0": 1988,
+          "522": 32
+        },
+        "wall_ns": 21863792
+      },
+      "wall_ns": 219917665
+    }
+  },
+  "endpoint": "three-new-second-pass-assessments",
+  "events": 90893,
+  "outside_measured_transaction_owners": {
+    "1/1/0/episodic/lock": {
+      "calls": 1248,
+      "cpu_ns": 1260861,
+      "max_wall_ns": 14162,
+      "off_cpu_ns": 331624,
+      "rc": {
+        "0": 1248
+      },
+      "wall_ns": 1592485
+    },
+    "1/1/0/episodic/read": {
+      "calls": 676,
+      "cpu_ns": 773118,
+      "max_wall_ns": 16718,
+      "off_cpu_ns": 170936,
+      "rc": {
+        "0": 676
+      },
+      "wall_ns": 944054
+    },
+    "1/1/0/episodic/unlock": {
+      "calls": 1248,
+      "cpu_ns": 1042284,
+      "max_wall_ns": 5040,
+      "off_cpu_ns": 333478,
+      "rc": {
+        "0": 1248
+      },
+      "wall_ns": 1375762
+    },
+    "1/1/0/knowledge/lock": {
+      "calls": 312,
+      "cpu_ns": 501061,
+      "max_wall_ns": 19841,
+      "off_cpu_ns": 104193,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 605254
+    },
+    "1/1/0/knowledge/read": {
+      "calls": 312,
+      "cpu_ns": 356331,
+      "max_wall_ns": 17667,
+      "off_cpu_ns": 79444,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 435775
+    },
+    "1/1/0/knowledge/unlock": {
+      "calls": 312,
+      "cpu_ns": 271597,
+      "max_wall_ns": 3711,
+      "off_cpu_ns": 110516,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 382113
+    },
+    "1/1/0/native/read": {
+      "calls": 3,
+      "cpu_ns": 4444,
+      "max_wall_ns": 2523,
+      "off_cpu_ns": 808,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 5252
+    },
+    "1/1/0/native/shm_lock": {
+      "calls": 208,
+      "cpu_ns": 268340,
+      "max_wall_ns": 4534,
+      "off_cpu_ns": 70305,
+      "rc": {
+        "0": 208
+      },
+      "wall_ns": 338645
+    },
+    "1/1/0/queue/close": {
+      "calls": 104,
+      "cpu_ns": 145478,
+      "max_wall_ns": 18470,
+      "off_cpu_ns": 30395,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 175873
+    },
+    "1/1/0/queue/delete": {
+      "calls": 104,
+      "cpu_ns": 2547464,
+      "max_wall_ns": 31776,
+      "off_cpu_ns": 30455,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2577919
+    },
+    "1/1/0/queue/lock": {
+      "calls": 572,
+      "cpu_ns": 794269,
+      "max_wall_ns": 18777,
+      "off_cpu_ns": 174628,
+      "rc": {
+        "0": 572
+      },
+      "wall_ns": 968897
+    },
+    "1/1/0/queue/open": {
+      "calls": 104,
+      "cpu_ns": 1965594,
+      "max_wall_ns": 40008,
+      "off_cpu_ns": 52477,
+      "rc": {
+        "0": 104
+      },
+      "wall_ns": 2018071
+    },
+    "1/1/0/queue/read": {
+      "calls": 416,
+      "cpu_ns": 507974,
+      "max_wall_ns": 5938,
+      "off_cpu_ns": 107806,
+      "rc": {
+        "0": 312,
+        "522": 104
+      },
+      "wall_ns": 615780
+    },
+    "1/1/0/queue/sync": {
+      "calls": 312,
+      "cpu_ns": 6493716,
+      "max_wall_ns": 691559,
+      "off_cpu_ns": 35928724,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 42422440
+    },
+    "1/1/0/queue/unlock": {
+      "calls": 468,
+      "cpu_ns": 461164,
+      "max_wall_ns": 16864,
+      "off_cpu_ns": 149834,
+      "rc": {
+        "0": 468
+      },
+      "wall_ns": 610998
+    },
+    "1/1/0/queue/write": {
+      "calls": 1664,
+      "cpu_ns": 3527877,
+      "max_wall_ns": 26409,
+      "off_cpu_ns": 433265,
+      "rc": {
+        "0": 1664
+      },
+      "wall_ns": 3961142
+    },
+    "1/1/0/workspace/close": {
+      "calls": 52,
+      "cpu_ns": 73346,
+      "max_wall_ns": 2978,
+      "off_cpu_ns": 13951,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 87297
+    },
+    "1/1/0/workspace/delete": {
+      "calls": 52,
+      "cpu_ns": 1576815,
+      "max_wall_ns": 48899,
+      "off_cpu_ns": 15308,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1592123
+    },
+    "1/1/0/workspace/lock": {
+      "calls": 208,
+      "cpu_ns": 307610,
+      "max_wall_ns": 5041,
+      "off_cpu_ns": 65504,
+      "rc": {
+        "0": 208
+      },
+      "wall_ns": 373114
+    },
+    "1/1/0/workspace/open": {
+      "calls": 52,
+      "cpu_ns": 1487442,
+      "max_wall_ns": 47775,
+      "off_cpu_ns": 19841,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1507283
+    },
+    "1/1/0/workspace/read": {
+      "calls": 156,
+      "cpu_ns": 312626,
+      "max_wall_ns": 20635,
+      "off_cpu_ns": 40363,
+      "rc": {
+        "0": 104,
+        "522": 52
+      },
+      "wall_ns": 352989
+    },
+    "1/1/0/workspace/sync": {
+      "calls": 156,
+      "cpu_ns": 3761405,
+      "max_wall_ns": 830500,
+      "off_cpu_ns": 22254984,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 26016389
+    },
+    "1/1/0/workspace/unlock": {
+      "calls": 156,
+      "cpu_ns": 202255,
+      "max_wall_ns": 16793,
+      "off_cpu_ns": 41901,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 244156
+    },
+    "1/1/0/workspace/write": {
+      "calls": 520,
+      "cpu_ns": 1614397,
+      "max_wall_ns": 20973,
+      "off_cpu_ns": 133551,
+      "rc": {
+        "0": 520
+      },
+      "wall_ns": 1747948
+    },
+    "1/2/0/episodic/lock": {
+      "calls": 312,
+      "cpu_ns": 328390,
+      "max_wall_ns": 7638,
+      "off_cpu_ns": 83987,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 412377
+    },
+    "1/2/0/episodic/read": {
+      "calls": 156,
+      "cpu_ns": 154535,
+      "max_wall_ns": 4724,
+      "off_cpu_ns": 39793,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 194328
+    },
+    "1/2/0/episodic/unlock": {
+      "calls": 312,
+      "cpu_ns": 284083,
+      "max_wall_ns": 8463,
+      "off_cpu_ns": 80921,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 365004
+    },
+    "1/2/0/knowledge/lock": {
+      "calls": 156,
+      "cpu_ns": 245532,
+      "max_wall_ns": 22974,
+      "off_cpu_ns": 51566,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 297098
+    },
+    "1/2/0/knowledge/read": {
+      "calls": 156,
+      "cpu_ns": 133523,
+      "max_wall_ns": 16213,
+      "off_cpu_ns": 39155,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 172678
+    },
+    "1/2/0/knowledge/unlock": {
+      "calls": 156,
+      "cpu_ns": 146859,
+      "max_wall_ns": 4918,
+      "off_cpu_ns": 54440,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 201299
+    },
+    "1/2/0/workspace/lock": {
+      "calls": 52,
+      "cpu_ns": 118800,
+      "max_wall_ns": 16504,
+      "off_cpu_ns": 19483,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 138283
+    },
+    "1/2/0/workspace/read": {
+      "calls": 52,
+      "cpu_ns": 69962,
+      "max_wall_ns": 4765,
+      "off_cpu_ns": 13189,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 83151
+    },
+    "1/2/0/workspace/unlock": {
+      "calls": 52,
+      "cpu_ns": 91106,
+      "max_wall_ns": 3382,
+      "off_cpu_ns": 32460,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 123566
+    },
+    "1/3/0/episodic/lock": {
+      "calls": 330,
+      "cpu_ns": 311947,
+      "max_wall_ns": 9593,
+      "off_cpu_ns": 94089,
+      "rc": {
+        "0": 330
+      },
+      "wall_ns": 406036
+    },
+    "1/3/0/episodic/read": {
+      "calls": 165,
+      "cpu_ns": 162099,
+      "max_wall_ns": 2424,
+      "off_cpu_ns": 41217,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 203316
+    },
+    "1/3/0/episodic/unlock": {
+      "calls": 330,
+      "cpu_ns": 290427,
+      "max_wall_ns": 6001,
+      "off_cpu_ns": 85571,
+      "rc": {
+        "0": 330
+      },
+      "wall_ns": 375998
+    },
+    "1/3/0/knowledge/lock": {
+      "calls": 165,
+      "cpu_ns": 227978,
+      "max_wall_ns": 5384,
+      "off_cpu_ns": 52630,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 280608
+    },
+    "1/3/0/knowledge/read": {
+      "calls": 165,
+      "cpu_ns": 123960,
+      "max_wall_ns": 1620,
+      "off_cpu_ns": 41329,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 165289
+    },
+    "1/3/0/knowledge/unlock": {
+      "calls": 165,
+      "cpu_ns": 147609,
+      "max_wall_ns": 5230,
+      "off_cpu_ns": 56504,
+      "rc": {
+        "0": 165
+      },
+      "wall_ns": 204113
+    },
+    "1/3/0/workspace/lock": {
+      "calls": 52,
+      "cpu_ns": 93078,
+      "max_wall_ns": 5256,
+      "off_cpu_ns": 20189,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 113267
+    },
+    "1/3/0/workspace/read": {
+      "calls": 52,
+      "cpu_ns": 52242,
+      "max_wall_ns": 2401,
+      "off_cpu_ns": 13264,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 65506
+    },
+    "1/3/0/workspace/unlock": {
+      "calls": 52,
+      "cpu_ns": 89569,
+      "max_wall_ns": 4168,
+      "off_cpu_ns": 34814,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 124383
+    },
+    "1/4/0/episodic/lock": {
+      "calls": 884,
+      "cpu_ns": 953341,
+      "max_wall_ns": 20264,
+      "off_cpu_ns": 236374,
+      "rc": {
+        "0": 884
+      },
+      "wall_ns": 1189715
+    },
+    "1/4/0/episodic/read": {
+      "calls": 520,
+      "cpu_ns": 641364,
+      "max_wall_ns": 20942,
+      "off_cpu_ns": 131719,
+      "rc": {
+        "0": 520
+      },
+      "wall_ns": 773083
+    },
+    "1/4/0/episodic/unlock": {
+      "calls": 884,
+      "cpu_ns": 764982,
+      "max_wall_ns": 16280,
+      "off_cpu_ns": 254770,
+      "rc": {
+        "0": 884
+      },
+      "wall_ns": 1019752
+    },
+    "1/4/0/knowledge/lock": {
+      "calls": 364,
+      "cpu_ns": 536852,
+      "max_wall_ns": 17009,
+      "off_cpu_ns": 118752,
+      "rc": {
+        "0": 364
+      },
+      "wall_ns": 655604
+    },
+    "1/4/0/knowledge/read": {
+      "calls": 364,
+      "cpu_ns": 333857,
+      "max_wall_ns": 2705,
+      "off_cpu_ns": 92389,
+      "rc": {
+        "0": 364
+      },
+      "wall_ns": 426246
+    },
+    "1/4/0/knowledge/unlock": {
+      "calls": 364,
+      "cpu_ns": 309808,
+      "max_wall_ns": 4477,
+      "off_cpu_ns": 122192,
+      "rc": {
+        "0": 364
+      },
+      "wall_ns": 432000
+    },
+    "1/4/0/native/read": {
+      "calls": 5,
+      "cpu_ns": 16009,
+      "max_wall_ns": 4232,
+      "off_cpu_ns": 2028,
+      "rc": {
+        "0": 5
+      },
+      "wall_ns": 18037
+    },
+    "1/4/0/native/shm_lock": {
+      "calls": 312,
+      "cpu_ns": 376844,
+      "max_wall_ns": 16863,
+      "off_cpu_ns": 118916,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 495760
+    },
+    "1/4/0/queue/close": {
+      "calls": 52,
+      "cpu_ns": 70861,
+      "max_wall_ns": 6031,
+      "off_cpu_ns": 13759,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 84620
+    },
+    "1/4/0/queue/delete": {
+      "calls": 52,
+      "cpu_ns": 1447524,
+      "max_wall_ns": 55535,
+      "off_cpu_ns": 14961,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1462485
+    },
+    "1/4/0/queue/lock": {
+      "calls": 312,
+      "cpu_ns": 604329,
+      "max_wall_ns": 20223,
+      "off_cpu_ns": 115478,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 719807
+    },
+    "1/4/0/queue/open": {
+      "calls": 52,
+      "cpu_ns": 1130172,
+      "max_wall_ns": 25424,
+      "off_cpu_ns": 17200,
+      "rc": {
+        "0": 52
+      },
+      "wall_ns": 1147372
+    },
+    "1/4/0/queue/read": {
+      "calls": 260,
+      "cpu_ns": 388317,
+      "max_wall_ns": 6112,
+      "off_cpu_ns": 67586,
+      "rc": {
+        "0": 208,
+        "522": 52
+      },
+      "wall_ns": 455903
+    },
+    "1/4/0/queue/sync": {
+      "calls": 156,
+      "cpu_ns": 3667174,
+      "max_wall_ns": 633881,
+      "off_cpu_ns": 18840588,
+      "rc": {
+        "0": 156
+      },
+      "wall_ns": 22507762
+    },
+    "1/4/0/queue/unlock": {
+      "calls": 312,
+      "cpu_ns": 332537,
+      "max_wall_ns": 4759,
+      "off_cpu_ns": 93599,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 426136
+    },
+    "1/4/0/queue/write": {
+      "calls": 1254,
+      "cpu_ns": 2469821,
+      "max_wall_ns": 21267,
+      "off_cpu_ns": 322258,
+      "rc": {
+        "0": 1254
+      },
+      "wall_ns": 2792079
+    },
+    "1/5/0/episodic/lock": {
+      "calls": 306,
+      "cpu_ns": 299035,
+      "max_wall_ns": 5274,
+      "off_cpu_ns": 83130,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 382165
+    },
+    "1/5/0/episodic/read": {
+      "calls": 153,
+      "cpu_ns": 151454,
+      "max_wall_ns": 3159,
+      "off_cpu_ns": 38735,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 190189
+    },
+    "1/5/0/episodic/unlock": {
+      "calls": 306,
+      "cpu_ns": 296975,
+      "max_wall_ns": 20615,
+      "off_cpu_ns": 79428,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 376403
+    },
+    "1/5/0/knowledge/lock": {
+      "calls": 153,
+      "cpu_ns": 230640,
+      "max_wall_ns": 21631,
+      "off_cpu_ns": 50022,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 280662
+    },
+    "1/5/0/knowledge/read": {
+      "calls": 153,
+      "cpu_ns": 134585,
+      "max_wall_ns": 3182,
+      "off_cpu_ns": 38542,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 173127
+    },
+    "1/5/0/knowledge/unlock": {
+      "calls": 153,
+      "cpu_ns": 131644,
+      "max_wall_ns": 2321,
+      "off_cpu_ns": 49341,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 180985
+    },
+    "1/5/0/workspace/lock": {
+      "calls": 51,
+      "cpu_ns": 114408,
+      "max_wall_ns": 16894,
+      "off_cpu_ns": 19204,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 133612
+    },
+    "1/5/0/workspace/read": {
+      "calls": 51,
+      "cpu_ns": 62772,
+      "max_wall_ns": 2429,
+      "off_cpu_ns": 13191,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 75963
+    },
+    "1/5/0/workspace/unlock": {
+      "calls": 51,
+      "cpu_ns": 90102,
+      "max_wall_ns": 5584,
+      "off_cpu_ns": 31686,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 121788
+    },
+    "1/6/0/episodic/lock": {
+      "calls": 306,
+      "cpu_ns": 311093,
+      "max_wall_ns": 23437,
+      "off_cpu_ns": 80440,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 391533
+    },
+    "1/6/0/episodic/read": {
+      "calls": 153,
+      "cpu_ns": 143651,
+      "max_wall_ns": 2727,
+      "off_cpu_ns": 38448,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 182099
+    },
+    "1/6/0/episodic/unlock": {
+      "calls": 306,
+      "cpu_ns": 253647,
+      "max_wall_ns": 6340,
+      "off_cpu_ns": 79611,
+      "rc": {
+        "0": 306
+      },
+      "wall_ns": 333258
+    },
+    "1/6/0/knowledge/lock": {
+      "calls": 153,
+      "cpu_ns": 210998,
+      "max_wall_ns": 6065,
+      "off_cpu_ns": 49812,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 260810
+    },
+    "1/6/0/knowledge/read": {
+      "calls": 153,
+      "cpu_ns": 121297,
+      "max_wall_ns": 3508,
+      "off_cpu_ns": 39067,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 160364
+    },
+    "1/6/0/knowledge/unlock": {
+      "calls": 153,
+      "cpu_ns": 133771,
+      "max_wall_ns": 13432,
+      "off_cpu_ns": 50514,
+      "rc": {
+        "0": 153
+      },
+      "wall_ns": 184285
+    },
+    "1/6/0/workspace/lock": {
+      "calls": 51,
+      "cpu_ns": 102788,
+      "max_wall_ns": 15997,
+      "off_cpu_ns": 18400,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 121188
+    },
+    "1/6/0/workspace/read": {
+      "calls": 51,
+      "cpu_ns": 52931,
+      "max_wall_ns": 1812,
+      "off_cpu_ns": 13092,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 66023
+    },
+    "1/6/0/workspace/unlock": {
+      "calls": 51,
+      "cpu_ns": 46787,
+      "max_wall_ns": 4633,
+      "off_cpu_ns": 20610,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 67397
+    },
+    "1/7/0/episodic/lock": {
+      "calls": 138,
+      "cpu_ns": 155564,
+      "max_wall_ns": 23914,
+      "off_cpu_ns": 36491,
+      "rc": {
+        "0": 138
+      },
+      "wall_ns": 192055
+    },
+    "1/7/0/episodic/read": {
+      "calls": 69,
+      "cpu_ns": 63475,
+      "max_wall_ns": 3068,
+      "off_cpu_ns": 18295,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 81770
+    },
+    "1/7/0/episodic/unlock": {
+      "calls": 138,
+      "cpu_ns": 112806,
+      "max_wall_ns": 2074,
+      "off_cpu_ns": 35161,
+      "rc": {
+        "0": 138
+      },
+      "wall_ns": 147967
+    },
+    "1/7/0/knowledge/lock": {
+      "calls": 69,
+      "cpu_ns": 94733,
+      "max_wall_ns": 2908,
+      "off_cpu_ns": 22077,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 116810
+    },
+    "1/7/0/knowledge/read": {
+      "calls": 69,
+      "cpu_ns": 52999,
+      "max_wall_ns": 2013,
+      "off_cpu_ns": 17498,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 70497
+    },
+    "1/7/0/knowledge/unlock": {
+      "calls": 69,
+      "cpu_ns": 63896,
+      "max_wall_ns": 5608,
+      "off_cpu_ns": 23953,
+      "rc": {
+        "0": 69
+      },
+      "wall_ns": 87849
+    },
+    "1/7/0/workspace/close": {
+      "calls": 2,
+      "cpu_ns": 2851,
+      "max_wall_ns": 1924,
+      "off_cpu_ns": 517,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 3368
+    },
+    "1/7/0/workspace/delete": {
+      "calls": 2,
+      "cpu_ns": 60757,
+      "max_wall_ns": 36209,
+      "off_cpu_ns": 615,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 61372
+    },
+    "1/7/0/workspace/lock": {
+      "calls": 11,
+      "cpu_ns": 23008,
+      "max_wall_ns": 4688,
+      "off_cpu_ns": 5399,
+      "rc": {
+        "0": 11
+      },
+      "wall_ns": 28407
+    },
+    "1/7/0/workspace/open": {
+      "calls": 2,
+      "cpu_ns": 50979,
+      "max_wall_ns": 28194,
+      "off_cpu_ns": 1977,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 52956
+    },
+    "1/7/0/workspace/read": {
+      "calls": 8,
+      "cpu_ns": 11997,
+      "max_wall_ns": 2247,
+      "off_cpu_ns": 2063,
+      "rc": {
+        "0": 6,
+        "522": 2
+      },
+      "wall_ns": 14060
+    },
+    "1/7/0/workspace/sync": {
+      "calls": 6,
+      "cpu_ns": 131595,
+      "max_wall_ns": 405642,
+      "off_cpu_ns": 771187,
+      "rc": {
+        "0": 6
+      },
+      "wall_ns": 902782
+    },
+    "1/7/0/workspace/unlock": {
+      "calls": 9,
+      "cpu_ns": 20531,
+      "max_wall_ns": 4990,
+      "off_cpu_ns": 5935,
+      "rc": {
+        "0": 9
+      },
+      "wall_ns": 26466
+    },
+    "1/7/0/workspace/write": {
+      "calls": 28,
+      "cpu_ns": 86974,
+      "max_wall_ns": 10963,
+      "off_cpu_ns": 7620,
+      "rc": {
+        "0": 28
+      },
+      "wall_ns": 94594
+    },
+    "1/8/0/episodic/lock": {
+      "calls": 1428,
+      "cpu_ns": 1562023,
+      "max_wall_ns": 17525,
+      "off_cpu_ns": 374622,
+      "rc": {
+        "0": 1428
+      },
+      "wall_ns": 1936645
+    },
+    "1/8/0/episodic/read": {
+      "calls": 817,
+      "cpu_ns": 1278271,
+      "max_wall_ns": 21787,
+      "off_cpu_ns": 208947,
+      "rc": {
+        "0": 817
+      },
+      "wall_ns": 1487218
+    },
+    "1/8/0/episodic/unlock": {
+      "calls": 1428,
+      "cpu_ns": 1350538,
+      "max_wall_ns": 17512,
+      "off_cpu_ns": 390044,
+      "rc": {
+        "0": 1428
+      },
+      "wall_ns": 1740582
+    },
+    "1/8/0/knowledge/lock": {
+      "calls": 612,
+      "cpu_ns": 900830,
+      "max_wall_ns": 17437,
+      "off_cpu_ns": 200290,
+      "rc": {
+        "0": 612
+      },
+      "wall_ns": 1101120
+    },
+    "1/8/0/knowledge/read": {
+      "calls": 612,
+      "cpu_ns": 602418,
+      "max_wall_ns": 4275,
+      "off_cpu_ns": 157147,
+      "rc": {
+        "0": 612
+      },
+      "wall_ns": 759565
+    },
+    "1/8/0/knowledge/unlock": {
+      "calls": 612,
+      "cpu_ns": 610707,
+      "max_wall_ns": 15588,
+      "off_cpu_ns": 223547,
+      "rc": {
+        "0": 612
+      },
+      "wall_ns": 834254
+    },
+    "1/8/0/native/read": {
+      "calls": 2,
+      "cpu_ns": 4427,
+      "max_wall_ns": 3722,
+      "off_cpu_ns": 543,
+      "rc": {
+        "0": 2
+      },
+      "wall_ns": 4970
+    },
+    "1/8/0/native/shm_lock": {
+      "calls": 408,
+      "cpu_ns": 494068,
+      "max_wall_ns": 9297,
+      "off_cpu_ns": 136038,
+      "rc": {
+        "0": 408
+      },
+      "wall_ns": 630106
+    },
+    "1/8/0/workspace/lock": {
+      "calls": 204,
+      "cpu_ns": 364829,
+      "max_wall_ns": 11364,
+      "off_cpu_ns": 61863,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 426692
+    },
+    "1/8/0/workspace/read": {
+      "calls": 204,
+      "cpu_ns": 236467,
+      "max_wall_ns": 6926,
+      "off_cpu_ns": 51665,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 288132
+    },
+    "1/8/0/workspace/unlock": {
+      "calls": 204,
+      "cpu_ns": 621669,
+      "max_wall_ns": 20346,
+      "off_cpu_ns": 60721,
+      "rc": {
+        "0": 204
+      },
+      "wall_ns": 682390
+    },
+    "2/19/0/episodic/lock": {
+      "calls": 232,
+      "cpu_ns": 260501,
+      "max_wall_ns": 8226,
+      "off_cpu_ns": 63511,
+      "rc": {
+        "0": 232
+      },
+      "wall_ns": 324012
+    },
+    "2/19/0/episodic/read": {
+      "calls": 116,
+      "cpu_ns": 178192,
+      "max_wall_ns": 13623,
+      "off_cpu_ns": 29965,
+      "rc": {
+        "0": 116
+      },
+      "wall_ns": 208157
+    },
+    "2/19/0/episodic/unlock": {
+      "calls": 232,
+      "cpu_ns": 191253,
+      "max_wall_ns": 2206,
+      "off_cpu_ns": 60315,
+      "rc": {
+        "0": 232
+      },
+      "wall_ns": 251568
+    },
+    "2/19/0/knowledge/lock": {
+      "calls": 116,
+      "cpu_ns": 175599,
+      "max_wall_ns": 4752,
+      "off_cpu_ns": 40372,
+      "rc": {
+        "0": 116
+      },
+      "wall_ns": 215971
+    },
+    "2/19/0/knowledge/read": {
+      "calls": 116,
+      "cpu_ns": 181078,
+      "max_wall_ns": 3515,
+      "off_cpu_ns": 29789,
+      "rc": {
+        "0": 116
+      },
+      "wall_ns": 210867
+    },
+    "2/19/0/knowledge/unlock": {
+      "calls": 116,
+      "cpu_ns": 105391,
+      "max_wall_ns": 2024,
+      "off_cpu_ns": 41336,
+      "rc": {
+        "0": 116
+      },
+      "wall_ns": 146727
+    },
+    "4/10/0/episodic/lock": {
+      "calls": 832,
+      "cpu_ns": 881608,
+      "max_wall_ns": 8965,
+      "off_cpu_ns": 222902,
+      "rc": {
+        "0": 832
+      },
+      "wall_ns": 1104510
+    },
+    "4/10/0/episodic/read": {
+      "calls": 476,
+      "cpu_ns": 620563,
+      "max_wall_ns": 19753,
+      "off_cpu_ns": 123003,
+      "rc": {
+        "0": 476
+      },
+      "wall_ns": 743566
+    },
+    "4/10/0/episodic/unlock": {
+      "calls": 832,
+      "cpu_ns": 704357,
+      "max_wall_ns": 5802,
+      "off_cpu_ns": 222021,
+      "rc": {
+        "0": 832
+      },
+      "wall_ns": 926378
+    },
+    "4/10/0/knowledge/lock": {
+      "calls": 364,
+      "cpu_ns": 551352,
+      "max_wall_ns": 20486,
+      "off_cpu_ns": 139996,
+      "rc": {
+        "0": 364
+      },
+      "wall_ns": 691348
+    },
+    "4/10/0/knowledge/read": {
+      "calls": 364,
+      "cpu_ns": 344087,
+      "max_wall_ns": 3710,
+      "off_cpu_ns": 92395,
+      "rc": {
+        "0": 364
+      },
+      "wall_ns": 436482
+    },
+    "4/10/0/knowledge/unlock": {
+      "calls": 364,
+      "cpu_ns": 317199,
+      "max_wall_ns": 5027,
+      "off_cpu_ns": 121565,
+      "rc": {
+        "0": 364
+      },
+      "wall_ns": 438764
+    },
+    "4/10/0/native/read": {
+      "calls": 27,
+      "cpu_ns": 66941,
+      "max_wall_ns": 9182,
+      "off_cpu_ns": 7813,
+      "rc": {
+        "0": 27
+      },
+      "wall_ns": 74754
+    },
+    "4/10/0/native/shm_lock": {
+      "calls": 316,
+      "cpu_ns": 377243,
+      "max_wall_ns": 4214,
+      "off_cpu_ns": 105560,
+      "rc": {
+        "0": 316
+      },
+      "wall_ns": 482803
+    },
+    "4/10/0/queue/lock": {
+      "calls": 312,
+      "cpu_ns": 573229,
+      "max_wall_ns": 24214,
+      "off_cpu_ns": 130135,
+      "rc": {
+        "0": 312
+      },
+      "wall_ns": 703364
+    },
+    "4/10/0/queue/read": {
+      "calls": 208,
+      "cpu_ns": 244119,
+      "max_wall_ns": 6276,
+      "off_cpu_ns": 59006,
+      "rc": {
+        "0": 208
+      },
+      "wall_ns": 303125
+    },
+    "4/10/0/queue/unlock": {
+      "calls": 260,
+      "cpu_ns": 254442,
+      "max_wall_ns": 19856,
+      "off_cpu_ns": 80739,
+      "rc": {
+        "0": 260
+      },
+      "wall_ns": 335181
+    },
+    "6/13/0/episodic/lock": {
+      "calls": 124,
+      "cpu_ns": 127384,
+      "max_wall_ns": 8286,
+      "off_cpu_ns": 32866,
+      "rc": {
+        "0": 124
+      },
+      "wall_ns": 160250
+    },
+    "6/13/0/episodic/read": {
+      "calls": 63,
+      "cpu_ns": 59159,
+      "max_wall_ns": 4969,
+      "off_cpu_ns": 16124,
+      "rc": {
+        "0": 63
+      },
+      "wall_ns": 75283
+    },
+    "6/13/0/episodic/unlock": {
+      "calls": 124,
+      "cpu_ns": 104517,
+      "max_wall_ns": 1965,
+      "off_cpu_ns": 31638,
+      "rc": {
+        "0": 124
+      },
+      "wall_ns": 136155
+    },
+    "6/13/0/knowledge/lock": {
+      "calls": 62,
+      "cpu_ns": 91513,
+      "max_wall_ns": 4370,
+      "off_cpu_ns": 20836,
+      "rc": {
+        "0": 62
+      },
+      "wall_ns": 112349
+    },
+    "6/13/0/knowledge/read": {
+      "calls": 62,
+      "cpu_ns": 63026,
+      "max_wall_ns": 15626,
+      "off_cpu_ns": 15537,
+      "rc": {
+        "0": 62
+      },
+      "wall_ns": 78563
+    },
+    "6/13/0/knowledge/unlock": {
+      "calls": 62,
+      "cpu_ns": 50840,
+      "max_wall_ns": 1666,
+      "off_cpu_ns": 20260,
+      "rc": {
+        "0": 62
+      },
+      "wall_ns": 71100
+    },
+    "6/13/0/workspace/lock": {
+      "calls": 18,
+      "cpu_ns": 37106,
+      "max_wall_ns": 3054,
+      "off_cpu_ns": 6454,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 43560
+    },
+    "6/13/0/workspace/read": {
+      "calls": 18,
+      "cpu_ns": 23653,
+      "max_wall_ns": 2272,
+      "off_cpu_ns": 4566,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 28219
+    },
+    "6/13/0/workspace/unlock": {
+      "calls": 18,
+      "cpu_ns": 21221,
+      "max_wall_ns": 5129,
+      "off_cpu_ns": 6694,
+      "rc": {
+        "0": 18
+      },
+      "wall_ns": 27915
+    },
+    "6/14/0/episodic/lock": {
+      "calls": 170,
+      "cpu_ns": 170237,
+      "max_wall_ns": 6406,
+      "off_cpu_ns": 45654,
+      "rc": {
+        "0": 170
+      },
+      "wall_ns": 215891
+    },
+    "6/14/0/episodic/read": {
+      "calls": 85,
+      "cpu_ns": 80530,
+      "max_wall_ns": 3805,
+      "off_cpu_ns": 22102,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 102632
+    },
+    "6/14/0/episodic/unlock": {
+      "calls": 170,
+      "cpu_ns": 147117,
+      "max_wall_ns": 2055,
+      "off_cpu_ns": 44289,
+      "rc": {
+        "0": 170
+      },
+      "wall_ns": 191406
+    },
+    "6/14/0/knowledge/lock": {
+      "calls": 85,
+      "cpu_ns": 128499,
+      "max_wall_ns": 5420,
+      "off_cpu_ns": 30160,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 158659
+    },
+    "6/14/0/knowledge/read": {
+      "calls": 85,
+      "cpu_ns": 66981,
+      "max_wall_ns": 2684,
+      "off_cpu_ns": 21605,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 88586
+    },
+    "6/14/0/knowledge/unlock": {
+      "calls": 85,
+      "cpu_ns": 102146,
+      "max_wall_ns": 17232,
+      "off_cpu_ns": 33549,
+      "rc": {
+        "0": 85
+      },
+      "wall_ns": 135695
+    },
+    "6/14/0/workspace/lock": {
+      "calls": 34,
+      "cpu_ns": 47794,
+      "max_wall_ns": 3402,
+      "off_cpu_ns": 10160,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 57954
+    },
+    "6/14/0/workspace/read": {
+      "calls": 17,
+      "cpu_ns": 20401,
+      "max_wall_ns": 2106,
+      "off_cpu_ns": 4253,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 24654
+    },
+    "6/14/0/workspace/unlock": {
+      "calls": 34,
+      "cpu_ns": 82484,
+      "max_wall_ns": 6894,
+      "off_cpu_ns": 28481,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 110965
+    },
+    "6/15/0/episodic/lock": {
+      "calls": 234,
+      "cpu_ns": 245554,
+      "max_wall_ns": 16142,
+      "off_cpu_ns": 61661,
+      "rc": {
+        "0": 234
+      },
+      "wall_ns": 307215
+    },
+    "6/15/0/episodic/read": {
+      "calls": 120,
+      "cpu_ns": 117549,
+      "max_wall_ns": 5173,
+      "off_cpu_ns": 30482,
+      "rc": {
+        "0": 120
+      },
+      "wall_ns": 148031
+    },
+    "6/15/0/episodic/unlock": {
+      "calls": 234,
+      "cpu_ns": 197773,
+      "max_wall_ns": 2344,
+      "off_cpu_ns": 60549,
+      "rc": {
+        "0": 234
+      },
+      "wall_ns": 258322
+    },
+    "6/15/0/knowledge/lock": {
+      "calls": 148,
+      "cpu_ns": 199923,
+      "max_wall_ns": 3826,
+      "off_cpu_ns": 47309,
+      "rc": {
+        "0": 148
+      },
+      "wall_ns": 247232
+    },
+    "6/15/0/knowledge/read": {
+      "calls": 148,
+      "cpu_ns": 127496,
+      "max_wall_ns": 16394,
+      "off_cpu_ns": 37147,
+      "rc": {
+        "0": 148
+      },
+      "wall_ns": 164643
+    },
+    "6/15/0/knowledge/unlock": {
+      "calls": 148,
+      "cpu_ns": 120652,
+      "max_wall_ns": 3802,
+      "off_cpu_ns": 48553,
+      "rc": {
+        "0": 148
+      },
+      "wall_ns": 169205
+    },
+    "6/15/0/native/read": {
+      "calls": 1,
+      "cpu_ns": 3202,
+      "max_wall_ns": 3540,
+      "off_cpu_ns": 338,
+      "rc": {
+        "0": 1
+      },
+      "wall_ns": 3540
+    },
+    "6/15/0/native/shm_lock": {
+      "calls": 12,
+      "cpu_ns": 13945,
+      "max_wall_ns": 2287,
+      "off_cpu_ns": 3820,
+      "rc": {
+        "0": 12
+      },
+      "wall_ns": 17765
+    },
+    "6/15/0/workspace/close": {
+      "calls": 3,
+      "cpu_ns": 3562,
+      "max_wall_ns": 1560,
+      "off_cpu_ns": 771,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 4333
+    },
+    "6/15/0/workspace/delete": {
+      "calls": 3,
+      "cpu_ns": 83751,
+      "max_wall_ns": 33267,
+      "off_cpu_ns": 855,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 84606
+    },
+    "6/15/0/workspace/lock": {
+      "calls": 43,
+      "cpu_ns": 83205,
+      "max_wall_ns": 4885,
+      "off_cpu_ns": 16385,
+      "rc": {
+        "0": 43
+      },
+      "wall_ns": 99590
+    },
+    "6/15/0/workspace/open": {
+      "calls": 3,
+      "cpu_ns": 70124,
+      "max_wall_ns": 24290,
+      "off_cpu_ns": 2111,
+      "rc": {
+        "0": 3
+      },
+      "wall_ns": 72235
+    },
+    "6/15/0/workspace/read": {
+      "calls": 40,
+      "cpu_ns": 52356,
+      "max_wall_ns": 3670,
+      "off_cpu_ns": 10421,
+      "rc": {
+        "0": 37,
+        "522": 3
+      },
+      "wall_ns": 62777
+    },
+    "6/15/0/workspace/sync": {
+      "calls": 9,
+      "cpu_ns": 221321,
+      "max_wall_ns": 565875,
+      "off_cpu_ns": 1210961,
+      "rc": {
+        "0": 9
+      },
+      "wall_ns": 1432282
+    },
+    "6/15/0/workspace/unlock": {
+      "calls": 40,
+      "cpu_ns": 45591,
+      "max_wall_ns": 3028,
+      "off_cpu_ns": 15772,
+      "rc": {
+        "0": 40
+      },
+      "wall_ns": 61363
+    },
+    "6/15/0/workspace/write": {
+      "calls": 34,
+      "cpu_ns": 99021,
+      "max_wall_ns": 10995,
+      "off_cpu_ns": 8680,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 107701
+    },
+    "6/16/0/episodic/lock": {
+      "calls": 182,
+      "cpu_ns": 172769,
+      "max_wall_ns": 5085,
+      "off_cpu_ns": 47530,
+      "rc": {
+        "0": 182
+      },
+      "wall_ns": 220299
+    },
+    "6/16/0/episodic/read": {
+      "calls": 91,
+      "cpu_ns": 76979,
+      "max_wall_ns": 17474,
+      "off_cpu_ns": 39856,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 116835
+    },
+    "6/16/0/episodic/unlock": {
+      "calls": 182,
+      "cpu_ns": 152272,
+      "max_wall_ns": 1862,
+      "off_cpu_ns": 46786,
+      "rc": {
+        "0": 182
+      },
+      "wall_ns": 199058
+    },
+    "6/16/0/knowledge/lock": {
+      "calls": 91,
+      "cpu_ns": 127741,
+      "max_wall_ns": 3427,
+      "off_cpu_ns": 30500,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 158241
+    },
+    "6/16/0/knowledge/read": {
+      "calls": 91,
+      "cpu_ns": 69835,
+      "max_wall_ns": 2142,
+      "off_cpu_ns": 23104,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 92939
+    },
+    "6/16/0/knowledge/unlock": {
+      "calls": 91,
+      "cpu_ns": 76190,
+      "max_wall_ns": 4775,
+      "off_cpu_ns": 31153,
+      "rc": {
+        "0": 91
+      },
+      "wall_ns": 107343
+    },
+    "6/16/0/workspace/lock": {
+      "calls": 34,
+      "cpu_ns": 62445,
+      "max_wall_ns": 3089,
+      "off_cpu_ns": 12378,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 74823
+    },
+    "6/16/0/workspace/read": {
+      "calls": 34,
+      "cpu_ns": 41190,
+      "max_wall_ns": 2182,
+      "off_cpu_ns": 8607,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 49797
+    },
+    "6/16/0/workspace/unlock": {
+      "calls": 34,
+      "cpu_ns": 33352,
+      "max_wall_ns": 2281,
+      "off_cpu_ns": 12884,
+      "rc": {
+        "0": 34
+      },
+      "wall_ns": 46236
+    },
+    "6/17/0/episodic/lock": {
+      "calls": 118,
+      "cpu_ns": 120674,
+      "max_wall_ns": 7582,
+      "off_cpu_ns": 31289,
+      "rc": {
+        "0": 118
+      },
+      "wall_ns": 151963
+    },
+    "6/17/0/episodic/read": {
+      "calls": 59,
+      "cpu_ns": 60118,
+      "max_wall_ns": 4116,
+      "off_cpu_ns": 15155,
+      "rc": {
+        "0": 59
+      },
+      "wall_ns": 75273
+    },
+    "6/17/0/episodic/unlock": {
+      "calls": 118,
+      "cpu_ns": 106611,
+      "max_wall_ns": 2167,
+      "off_cpu_ns": 31065,
+      "rc": {
+        "0": 118
+      },
+      "wall_ns": 137676
+    },
+    "6/17/0/knowledge/close": {
+      "calls": 17,
+      "cpu_ns": 27554,
+      "max_wall_ns": 3882,
+      "off_cpu_ns": 4409,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 31963
+    },
+    "6/17/0/knowledge/delete": {
+      "calls": 17,
+      "cpu_ns": 514926,
+      "max_wall_ns": 39067,
+      "off_cpu_ns": 4944,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 519870
+    },
+    "6/17/0/knowledge/lock": {
+      "calls": 109,
+      "cpu_ns": 159981,
+      "max_wall_ns": 7112,
+      "off_cpu_ns": 39406,
+      "rc": {
+        "0": 109
+      },
+      "wall_ns": 199387
+    },
+    "6/17/0/knowledge/open": {
+      "calls": 17,
+      "cpu_ns": 489215,
+      "max_wall_ns": 44900,
+      "off_cpu_ns": 7267,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 496482
+    },
+    "6/17/0/knowledge/read": {
+      "calls": 76,
+      "cpu_ns": 73676,
+      "max_wall_ns": 3353,
+      "off_cpu_ns": 19217,
+      "rc": {
+        "0": 59,
+        "522": 17
+      },
+      "wall_ns": 92893
+    },
+    "6/17/0/knowledge/sync": {
+      "calls": 51,
+      "cpu_ns": 1320525,
+      "max_wall_ns": 914728,
+      "off_cpu_ns": 8575084,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 9895609
+    },
+    "6/17/0/knowledge/unlock": {
+      "calls": 84,
+      "cpu_ns": 94801,
+      "max_wall_ns": 3805,
+      "off_cpu_ns": 25786,
+      "rc": {
+        "0": 84
+      },
+      "wall_ns": 120587
+    },
+    "6/17/0/knowledge/write": {
+      "calls": 170,
+      "cpu_ns": 576553,
+      "max_wall_ns": 25889,
+      "off_cpu_ns": 43327,
+      "rc": {
+        "0": 170
+      },
+      "wall_ns": 619880
+    },
+    "6/18/0/episodic/lock": {
+      "calls": 210,
+      "cpu_ns": 210975,
+      "max_wall_ns": 8522,
+      "off_cpu_ns": 55723,
+      "rc": {
+        "0": 210
+      },
+      "wall_ns": 266698
+    },
+    "6/18/0/episodic/read": {
+      "calls": 110,
+      "cpu_ns": 135595,
+      "max_wall_ns": 19323,
+      "off_cpu_ns": 28050,
+      "rc": {
+        "0": 110
+      },
+      "wall_ns": 163645
+    },
+    "6/18/0/episodic/unlock": {
+      "calls": 210,
+      "cpu_ns": 198090,
+      "max_wall_ns": 9413,
+      "off_cpu_ns": 58060,
+      "rc": {
+        "0": 210
+      },
+      "wall_ns": 256150
+    },
+    "6/18/0/knowledge/close": {
+      "calls": 17,
+      "cpu_ns": 28138,
+      "max_wall_ns": 7752,
+      "off_cpu_ns": 5572,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 33710
+    },
+    "6/18/0/knowledge/delete": {
+      "calls": 17,
+      "cpu_ns": 480540,
+      "max_wall_ns": 40853,
+      "off_cpu_ns": 5906,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 486446
+    },
+    "6/18/0/knowledge/lock": {
+      "calls": 144,
+      "cpu_ns": 231728,
+      "max_wall_ns": 5353,
+      "off_cpu_ns": 59987,
+      "rc": {
+        "0": 144
+      },
+      "wall_ns": 291715
+    },
+    "6/18/0/knowledge/open": {
+      "calls": 17,
+      "cpu_ns": 432732,
+      "max_wall_ns": 41554,
+      "off_cpu_ns": 16849,
+      "rc": {
+        "0": 17
+      },
+      "wall_ns": 449581
+    },
+    "6/18/0/knowledge/read": {
+      "calls": 117,
+      "cpu_ns": 107700,
+      "max_wall_ns": 2325,
+      "off_cpu_ns": 29900,
+      "rc": {
+        "0": 100,
+        "522": 17
+      },
+      "wall_ns": 137600
+    },
+    "6/18/0/knowledge/sync": {
+      "calls": 51,
+      "cpu_ns": 1269190,
+      "max_wall_ns": 647656,
+      "off_cpu_ns": 6751302,
+      "rc": {
+        "0": 51
+      },
+      "wall_ns": 8020492
+    },
+    "6/18/0/knowledge/unlock": {
+      "calls": 122,
+      "cpu_ns": 139327,
+      "max_wall_ns": 4583,
+      "off_cpu_ns": 42777,
+      "rc": {
+        "0": 122
+      },
+      "wall_ns": 182104
+    },
+    "6/18/0/knowledge/write": {
+      "calls": 210,
+      "cpu_ns": 729051,
+      "max_wall_ns": 19621,
+      "off_cpu_ns": 55602,
+      "rc": {
+        "0": 210
+      },
+      "wall_ns": 784653
+    },
+    "6/18/0/native/shm_lock": {
+      "calls": 20,
+      "cpu_ns": 24588,
+      "max_wall_ns": 2407,
+      "off_cpu_ns": 6837,
+      "rc": {
+        "0": 20
+      },
+      "wall_ns": 31425
+    }
+  },
+  "roots": 756,
+  "tails_over_50ms": []
+}
