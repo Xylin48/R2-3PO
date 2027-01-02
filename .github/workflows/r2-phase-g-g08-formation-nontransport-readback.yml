@@ -1,0 +1,44 @@
+name: Verify the exact native formation non-transport return
+on:
+  push:
+    branches: [phase-g/experiment-g08-early-second-pass-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-formation-nontransport-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Independently reconcile the stopped workspace and actual no-transport return
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-formation-return-reader"
+          path="evidence/g08-early-second-pass-2027-01-01"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          clocks="evidence/g08-deferred-foreground-overlap-2027-01-01"
+          mkdir -p "$root/"{source,driver,output}
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          export PYTHONPATH="$root/source/tests:$root/driver:$prior:$helpers:$clocks"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18438384080" > "$root/nontransport-artifact.json"
+          jq -e '.workflow_run.id == 53231554073 and .workflow_run.head_sha == "8c81696c6eadce8e40fb9bd709c2d26b19dde296" and .digest == "sha256:dd5228808784bcb0c9387a602eb89c8f0071e9ffea294e89237e22270e606ade"' "$root/nontransport-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18438384080/zip" > "$root/nontransport.zip"
+          python3 -B "$clocks/read_choice.py" "$root/nontransport.zip" "$clocks/foreground-overlap.zip" "$root/output" \
+            dd5228808784bcb0c9387a602eb89c8f0071e9ffea294e89237e22270e606ade
+          python3 -B "$path/nontransport_readback.py" "$root/nontransport.zip" "$root/output/nontransport-readback.json" \
+            dd5228808784bcb0c9387a602eb89c8f0071e9ffea294e89237e22270e606ade
+          cp "$root/"{nontransport.zip,nontransport-artifact.json} "$root/output/"{nontransport-readback.json,independent-option-arbitration-readback.json} "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/"{nontransport.zip,nontransport-artifact.json,nontransport-readback.json,independent-option-arbitration-readback.json}
+          git commit -m 'Retain independently verified optional formation return and receipt evidence'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-early-second-pass-2027-01-01
+          git rev-parse HEAD
