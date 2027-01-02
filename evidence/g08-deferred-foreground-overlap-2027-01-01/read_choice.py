@@ -61,10 +61,18 @@ def parse(lines):
 if __name__=="__main__":
     raw,previous,out=(Path(arg).resolve() for arg in sys.argv[1:4])
     assert digest(raw)==sys.argv[4]
-    assert digest(previous)=="dcd1a88a5bb4c29b307c4b42de7b99091be57addf805b416617039db5284c175"
+    donor=digest(previous)
+    boundaries={
+        "dcd1a88a5bb4c29b307c4b42de7b99091be57addf805b416617039db5284c175":
+            ("workspace/","workspace/"),
+        "300c2018441d32a6916e6904f6971c3b97b939e9d9c256fb3b614746a5915ada":
+            ("evidence/original/workspace/","evidence/common-deferral/workspace/"),
+    }
+    prefix, suffix_prefix = boundaries[donor]
     with zipfile.ZipFile(previous) as archive:
         assert archive.testzip() is None
-        before_work=extract(archive,"workspace/",out/"previous")
+        before_work=extract(archive,prefix,out/"previous")
+        canonical_entry=before_work if prefix==suffix_prefix else extract(archive,suffix_prefix,out/"entry")
     with zipfile.ZipFile(raw) as archive:
         assert archive.testzip() is None
         work=extract(archive,"workspace/",out/"measured")
@@ -99,6 +107,6 @@ if __name__=="__main__":
         formation_dispositions=Counter(str(a.get("result","none")) for _,a in formation),
         formed_while_ready=[a for _,a in formation if a["selected_ready"]],
         reasoning_transport=len(reasoning),review_receipts=linked,endpoint=recorded["endpoint"],
-        native_projection=after["projection"],projection_lineage=projection_suffix(work,before["projection"],after["projection"]))
+        native_projection=after["projection"],projection_lineage=projection_suffix(work,boundary(canonical_entry)["projection"],after["projection"]))
     (out/"independent-option-arbitration-readback.json").write_text(encode(proof)+"\n")
     print(encode(proof))
