@@ -1,0 +1,24 @@
+name: Reconcile early review scheduler waits from immutable traces
+on:
+  push:
+    branches: [phase-g/experiment-g08-early-second-pass-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-early-second-wait-partition.yml]
+permissions:
+  contents: write
+jobs:
+  reconcile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Partition archived timing windows and preserve the result
+        run: |
+          set -euo pipefail
+          path=evidence/g08-early-second-pass-2027-01-01
+          python3 -B "$path/partition_review_waits.py" "$path"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/scheduler-wait-partition.json"
+          git commit -m 'Preserve disjoint early review wait intervals from original traces'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-early-second-pass-2027-01-01
+          git rev-parse HEAD
