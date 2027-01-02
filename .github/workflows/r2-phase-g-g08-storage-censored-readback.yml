@@ -1,0 +1,64 @@
+name: Verify all retained storage arms including the incomplete bound
+on:
+  push:
+    branches: [phase-g/experiment-g08-storage-placement-2027-01-02]
+    paths: [.github/workflows/r2-phase-g-g08-storage-censored-readback.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  R2_TEST_COGNITIVE: "1"
+  R2_TEST_SANITIZERS: "1"
+  ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+  UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+  LATER: 46eae71a4760a7daeb4e247af809fb5140ec6532
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reopen native data, receipts and recorded disjoint costs on a separate worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: "18464698268"
+          ARTIFACT_SHA: eeb0da30599c97fb99f9aebdc7d31a0d91300130f7dad698fdecdbd5fcd98f08
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-storage-placement-readback"
+          path=evidence/g08-later-second-pass-2027-01-02
+          early=evidence/g08-early-second-pass-2027-01-01
+          prior=evidence/g08-predecision-owner-2026-12-31
+          helpers=evidence/g08-selection-readiness-2026-12-31
+          clocks=evidence/g08-deferred-foreground-overlap-2027-01-01
+          mkdir -p "$root/"{source,reader,evidence}
+          git archive "$LATER" tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/reader/verify_refresh_archive.py"
+          git show b4c33b1b2095ddb6e25402212a6efcd74b9dc071:docs/cognitive-integration/evidence/continuation-g08-combined-native-matrices/raw/original-deferred-review-san-independent-readback/raw/18099864416.zip > "$root/original.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$root/selection-validation-artifact.json"
+          jq -e --arg sha "$ARTIFACT_SHA" --arg head "6cb4ba1739bdf11747926be80890bdec2d97f42e" --argjson run 53295097684 '.digest == ("sha256:"+$sha) and .workflow_run.head_sha == $head and .workflow_run.id == $run' "$root/selection-validation-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$root/ordinary-lanes.zip"
+          printf '%s  %s\n' "$ARTIFACT_SHA" "$root/ordinary-lanes.zip" | sha256sum -c -
+          unzip -q "$root/ordinary-lanes.zip" -d "$root/evidence"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export PYTHONPATH="$root/source/tests:$root/reader:$prior:$helpers:$clocks:$early"
+          verify_exit=0
+          python3 -B evidence/g08-storage-placement-2027-01-02/read_placement_censored.py "$root" "$root/original.zip" > "$root/selection-validation-reader.log" 2>&1 || verify_exit=$?
+          cat "$root/selection-validation-reader.log"
+          retained="evidence/g08-storage-placement-2027-01-02/censored-53295097684-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$retained"
+          cp "$root/"{selection-validation-artifact.json,selection-validation-reader.log} "$retained/"
+          if test -f "$root/evidence/placement-censored-readback.json"; then
+            cp "$root/evidence/placement-censored-readback.json" "$retained/"
+          fi
+          git add -- "$retained/"
+          git commit -m 'Retain independent right-censored placement readback'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-storage-placement-2027-01-02
+          git rev-parse HEAD
+          exit "$verify_exit"
