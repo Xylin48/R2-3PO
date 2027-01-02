@@ -1,0 +1,33 @@
+name: Verify outcomes at every ready-and-due native optional round
+on:
+  push:
+    branches: [phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-archived-readiness-choice.yml]
+permissions:
+  contents: write
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reconcile actual consumer and reasoning status at every retained ready and due round
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-readiness-choice"
+          path="evidence/g08-deferred-foreground-overlap-2027-01-01"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/control"
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/control"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/verify_refresh_archive.py"
+          PYTHONPATH="$root:$root/control/tests:$prior:$helpers" python3 -B "$path/audit_ready_choices.py" \
+            "$path/option-arbitration-early.zip" "$path/option-arbitration.zip" "$path/ready-and-due-rounds-readback.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/ready-and-due-rounds-readback.json"
+          git commit -m 'Retain exact native ready-and-due decision outcomes'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01
+          git rev-parse HEAD
