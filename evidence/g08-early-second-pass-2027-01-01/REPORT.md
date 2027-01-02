@@ -67,6 +67,55 @@ A fresh copy of the stopped, independently verified deferred cut ran the ordinar
 
 Retry producer `2b36cddc5cd4ab08090467596d9e1b3b583c1c08`, run 53232335610/job 164848084681, ZIP 18437758872 SHA-256 `4c072b4238c931e88f90e38fbceeb315e290e46aa4ecb2457364496dfe2d0a6f`. Independent reader run 53233040916/job 164850322601, raw retention commit `9c9c249fd02962c97baf84aa6b9821b89b17c71e`, readback blob `6cfc3c6fc1c29440b9cf22a7423965b28abc4177`.
 
+## Same-worker ordinary-lane attribution
+
+The first attempt (53233712634, producer 164852561212, reader 164853534827, artifact 18439801729) was retained at `0aa37ef1d2c62e1138cdf95572397c1825061af4`. The historical fixture failed compilation because its scheduler report has no `maintenance_extra` member. Its later arm reached the requested stop, but the paired reader could not verify a missing historical result. This was a measurement-harness failure.
+
+Revision `a2e7ed4bb71433efbfae80674c3a15b6dd697afb` records the historical field as unavailable and reads the actual flag in the later fixture. Run 53264070967 used one worker with historical first, a fresh authenticated clone per arm, original four-second model interval and leak-enabled ASan/UBSan. Each build issued three reasoning requests and reached the three-assessment stop with exit zero. The separate reader independently matched receipts 61–63 to native events 25–27 at revision and slot 1, preserved all 4,230 native conversations, and verified the original target receipt, ACK and stopped canonical projections. The original group ACK was visible at 1.780/1.781 seconds. The third assessment was visible at 79.714/75.464 seconds, with canonical stopped cuts 8213/8209. One fixed-order comparison controls placement within its pair but cannot establish a revision speedup or original 900-second qualification.
+
+| Three source-refresh windows | Historical | Later |
+|---|---:|---:|
+| First source through complete readiness | 70.955 s | 68.098 s |
+| Measured scheduler sleep in window | 56.753 s | 54.180 s |
+| Time outside both traced units and sleep | 0.745 s | 1.099 s |
+| Fully enclosed scheduler units | 654 | 641 |
+
+| Dispatch grouped by returned lane | Historical count / wall s / CPU s | Later count / wall s / CPU s |
+|---|---:|---:|
+| selected source | 102 / 5.332 / 5.011 | 102 / 4.513 / 4.081 |
+| intent | 115 / 2.213 / 2.039 | 102 / 2.119 / 1.719 |
+| recent | 51 / 1.598 / 1.428 | 51 / 1.956 / 1.423 |
+| historical source | 51 / 1.856 / 1.610 | 51 / 1.892 / 1.603 |
+| maintenance | 51 / 1.491 / 1.239 | 51 / 1.335 / 1.128 |
+| projection | 29 / 0.141 / 0.116 | 29 / 0.140 / 0.110 |
+
+Returned-lane labels include preliminary guard and idle probes that occur inside dispatch. They do not apportion exclusive time among every internal owner. Inline evidence delivery can occur inside selected-source refresh, while a projection-only dispatch is independently classified. The nested selected-source scope covered 105 calls in each arm, totaling 5.409/4.569 seconds wall and 5.078/4.128 seconds thread CPU, across all three refreshes. In the later arm, the 210 selection checks used 1.901 seconds elapsed and the 105 concept steps used 2.667 seconds elapsed. Observing the source includes separate source commit (1.005 s), target publication (0.827 s), ACK (0.333 s), and exact post-delivery confirmation (0.101 s). Those scopes are contained in the selection path and must not be added to its elapsed total.
+
+Producer 164949416801, independent reader 164951033175, ZIP 18452256197 SHA-256 `8a002aa56a2f21398c11e54d17b43c26e8c09ad0812c195f9a93d92bb0b726b2`, durable archival commit `9ba6a64aae36977b810223c73eaf3771e9f73af0`, readback `1c94c1b258f247b67373fec9fa20e4c500b7e175`.
+
+## Native selection validation by operation
+
+The first route, run 53264886626/job 164951980236, stopped before compilation because the producer reader directory and artifact upload path did not match the new fixture root. Logs and the failed revision `923e42ecc673d79207468225ff950e19147a90d9` remain available. Corrected harness revision `75a59f096ba91d07ca59f6e4686c1d367c0515f0` reran only the later original source on a fresh authenticated clone with the same bounded scope. Producer 164952397552 and independent reader 164953285780 of run 53265022561 completed. Exact ZIP 18452117802 SHA-256 `33e5bc9150e6d722ed091cddefaa20aed37decdbaf718c68d494dd748dc0229c`. Durable commit `65cd94d9ebc3dd8865aaa76eb2d31a6190276782`, independent readback `f36053bf459fad175f301401c79cdde9cabb4665`.
+
+The independently reopened state preserved the corpus, confirmed exact receipts 61–63, and verified the original pending group was acknowledged by the 1.778-second sample. The third assessment was visible at 71.400 seconds and the stopped head/applied/ACK was 8209 with exact canonical rows. There were three actual reasoning requests. The diagnostic did not run through synthesis, adoption or downstream delivery.
+
+| Validation scope | Calls | Wall s | Thread CPU s |
+|---|---:|---:|---:|
+| Before native observation | 105 | 0.856 | 0.856 |
+| After observation, ordinary | 102 | 0.844 | 0.844 |
+| After observation, final source | 3 | 0.030 | 0.030 |
+| Workspace binding | 210 | 0.106 | 0.106 |
+| Selection snapshot | 210 | 1.448 | 1.447 |
+| Concept review | 210 | 0.749 | 0.749 |
+| Extended attention | 210 | 0.503 | 0.503 |
+| Root current | 420 | 0.013 | 0.013 |
+| Root resume | 210 | 0.004 | 0.004 |
+| Rank read | 210 | 0.003 | 0.003 |
+
+Concept review and extended attention together occupied 1.252 s of the 1.731 s spent in guard checks for the 105 selected-source visits. The nested workspace binding and snapshot figures are parts of the before/after totals; review, attention, root and rank scopes are inside the snapshot. There was no gap replay in this archived cut. Root-current checks and saved-root resume totaled approximately 17 ms, so this sample gives little reason to tune those cursor reads.
+
+The exact later source paths are `r2_ci_prepared_concept_selection.h` lines 163–237 and 255–312, and `r2_ci_prepared_read.h`'s classified reserved read. The first guard validates the thread, review, extended attention and saved proof before the native read. Native observation separately commits a source group, publishes that group to the target, independently ACKs it, rechecks the result and may enqueue feedback before the second guard. The native operation therefore crosses the original source and target snapshot boundaries. Review input uses exact observed statuses, revisions, provenance, classifications and scope. Extended attention validates current progress and the next inventory root. Near-equal guard times alone supply no authority to reuse a released proof. A later material improvement must preserve both current cuts and first check whether this distribution and its effect on the original deadline persist into deeper second-pass work.
+
 ## Qualification discipline
 
 Original 900-second predicate, original scheduler cadence, finite-round fairness, native proof ownership and frozen G11 comparator remain authoritative. Source 55/55, historical repairs 28/28, individual 41/42, matched 39/42, formal 9/11, prerequisites 49 executed, five partial and one blocked. G08-A3/A4/A5 and G11-A3/A6/A7 remain open. G12 remains deferred.
