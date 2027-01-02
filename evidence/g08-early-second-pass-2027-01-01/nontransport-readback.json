@@ -1,0 +1,36 @@
+{
+  "actual_formation_paths": {
+    "model-return": 7,
+    "prepared-no-input": 90
+  },
+  "ready_and_due": [
+    {
+      "consumed": 1,
+      "formation_requests": 0,
+      "formation_return": [
+        [
+          "prepared-no-input",
+          0,
+          0
+        ]
+      ],
+      "native_lane": 0,
+      "reasoning_statuses": [
+        5
+      ],
+      "thread": 1,
+      "version": 20
+    },
+    {
+      "consumed": 1,
+      "formation_requests": 0,
+      "formation_return": [],
+      "native_lane": 0,
+      "reasoning_statuses": [
+        5
+      ],
+      "thread": 1,
+      "version": 21
+    }
+  ]
+}
