@@ -1,0 +1,77 @@
+"""Run independent native lanes on two verified copies and attribute disjoint costs."""
+from collections import defaultdict
+import json
+from pathlib import Path
+import sys
+
+from auth_second import authenticate
+from partition_review_waits import rows
+from read_second import verify_arm
+from run_second import run, save
+
+
+def totals(log, version):
+    refresh = [row for row in rows(log, "G08_REFRESH") if row[2] == version]
+    assert len(refresh) == 35 and all(row[4] == row[3]+1 for row in refresh)
+    first = refresh[0][0]
+    gate = next(at for at, thread, result, cursor, size in rows(log, "G08_GATE_CURSOR")
+                if at >= refresh[-1][0] and thread > 0 and result == 1 and cursor == size)
+    units = rows(log, "G08_LANE")
+    waits = rows(log, "G08_WAIT")
+    assert all(left[3] <= right[0] for left, right in zip(units, units[1:]))
+    assert all(left[1] <= right[0] for left, right in zip(waits, waits[1:]))
+    counts = defaultdict(lambda: dict(count=0, elapsed_ns=0, cpu_ns=0, statuses={}))
+    bracketed = 0
+    for begin, dispatch, dispatched, end, cpu, cpu_dispatch, cpu_dispatched, cpu_end, outer, inner, status, extra in units:
+        assert begin <= dispatch <= dispatched <= end and cpu <= cpu_dispatch <= cpu_dispatched <= cpu_end
+        if begin < first or end > gate:
+            continue
+        bracketed += 1
+        phases = (
+            ("host-reservation-and-prechecks", dispatch-begin, cpu_dispatch-cpu),
+            (f"dispatch-{outer}-metric-{inner}-extra-{extra}", dispatched-dispatch, cpu_dispatched-cpu_dispatch),
+            ("host-post-dispatch-and-release", end-dispatched, cpu_end-cpu_dispatched),
+        )
+        for name, wall, thread in phases:
+            slot = counts[name]
+            slot["count"] += 1
+            slot["elapsed_ns"] += wall
+            slot["cpu_ns"] += thread
+            slot["statuses"][status] = slot["statuses"].get(status, 0) + 1
+    sleep = sum(max(0, min(gate, end) - max(first, begin)) for begin, end, _ in waits)
+    attributed = sum(value["elapsed_ns"] for value in counts.values())
+    assert bracketed > 0 and attributed+sleep <= gate-first
+    return dict(version=version, units=bracketed, lanes=counts, actual_sleep_ns=sleep,
+                window_ns=gate-first, other_ns=gate-first-sleep-attributed)
+
+
+if __name__ == "__main__":
+    root, raw, historical, later = (Path(arg).resolve() for arg in sys.argv[1:5])
+    output = root / "evidence"
+    cases = (("historical-observed", historical), ("later-observed", later))
+    if sys.argv[5] == "produce":
+        original, info = authenticate(raw, root / "input")
+        save(output / "authenticated-input.json", info)
+        failed = False
+        for name, source in cases:
+            try:
+                run(output / name, name, source, original, info)
+            except Exception:
+                import traceback
+                failure = traceback.format_exc()
+                (output / f"{name}-failure.txt").write_text(failure)
+                print(failure, flush=True)
+                failed = True
+        raise SystemExit(failed)
+    assert sys.argv[5] == "verify"
+    original, info = authenticate(raw, root / "independent-input")
+    records = {}
+    for name, _ in cases:
+        arm = output / name
+        audit = verify_arm(arm, original, info)
+        log = (arm / "native.log").read_text(errors="replace")
+        versions = [row["version"] for row in audit["clocks"]["per_selection"] if row["complete"]]
+        records[name] = dict(independently_verified=audit, refreshes=[totals(log, version) for version in versions])
+    save(output / "ordinary-lane-readback.json", records)
+    print(json.dumps({name:[(r["version"],r["units"],r["window_ns"],r["actual_sleep_ns"],r["other_ns"])
+                            for r in arm["refreshes"]] for name,arm in records.items()}),flush=True)
