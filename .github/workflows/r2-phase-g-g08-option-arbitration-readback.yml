@@ -1,0 +1,40 @@
+name: Verify native option arbitration and preserve original successor decisions
+on:
+  push:
+    branches: [phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-option-arbitration-readback.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Independently read exact durable review receipts and original optional choices
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-option-choice-reader"
+          path="evidence/g08-deferred-foreground-overlap-2027-01-01"
+          prior="evidence/g08-predecision-owner-2026-12-31"
+          helpers="evidence/g08-selection-readiness-2026-12-31"
+          mkdir -p "$root/"{source,driver,output}
+          git archive 46eae71a4760a7daeb4e247af809fb5140ec6532 tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/driver/verify_refresh_archive.py"
+          export PYTHONPATH="$root/source/tests:$root/driver:$prior:$helpers"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18437337568" > "$root/option-arbitration-artifact.json"
+          jq -e '.workflow_run.id == 53228507415 and .workflow_run.head_sha == "1a2b4ea863dbf6306189b434cf853faddf9736f2" and .digest == "sha256:53c055503b3495a59953174b2af6138061b0b9d15740c3ff7e1e9f25f48dbea0"' "$root/option-arbitration-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18437337568/zip" > "$root/option-arbitration.zip"
+          python3 -B "$path/read_choice.py" "$root/option-arbitration.zip" "$path/cold-overlap.zip" "$root/output" 53c055503b3495a59953174b2af6138061b0b9d15740c3ff7e1e9f25f48dbea0
+          cp "$root/"{option-arbitration.zip,option-arbitration-artifact.json} "$root/output/independent-option-arbitration-readback.json" "$path/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$path/"{option-arbitration.zip,option-arbitration-artifact.json,independent-option-arbitration-readback.json}
+          git commit -m 'Retain independently verified native option arbitration evidence'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-deferred-foreground-overlap-2027-01-01
+          git rev-parse HEAD
