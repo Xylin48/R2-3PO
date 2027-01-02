@@ -33,7 +33,7 @@ jobs:
           prior=evidence/g08-predecision-owner-2026-12-31
           helpers=evidence/g08-selection-readiness-2026-12-31
           clocks=evidence/g08-deferred-foreground-overlap-2027-01-01
-          mkdir -p "$root/"{historical,later,evidence}
+          mkdir -p "$root/"{historical,later,reader,evidence}
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
           git show 7d0ebea166f55d6d2fb622891cb7b33b62228bf2:docs/cognitive-integration/evidence/continuation-51177438827/raw/17600365410.zip > "$root/original.zip"
@@ -61,7 +61,8 @@ jobs:
             fi
             diff -ru "$root/$arm" "$profile" > "$root/evidence/$arm-instrumentation.diff" || test "$?" = 1
           done
-          export PYTHONPATH="$root/later/tests:$prior:$helpers:$clocks"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/reader/verify_refresh_archive.py"
+          export PYTHONPATH="$root/later/tests:$root/reader:$prior:$helpers:$clocks"
           python3 -B "$path/measure_ordinary_lanes.py" "$root" "$root/original.zip" "$root/historical-profile" "$root/later-profile" produce
       - uses: actions/upload-artifact@v4
         if: always()
