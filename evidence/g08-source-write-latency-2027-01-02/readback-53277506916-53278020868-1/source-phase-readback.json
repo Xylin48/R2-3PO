@@ -1,0 +1,1421 @@
+{
+  "archive_sha256": "d91caab262cba3b1202a26e6eb96cd8ca9b7d2dcceaefcfed0c203014e73d05a",
+  "binary_sha256": "cf00871976eacec6a03020e9d3fc0709cdfba927e347517ccea947851242d519",
+  "by_lane": {
+    "1/1/0": {
+      "r2_ci_prepared_ack_next_proof": {
+        "direct": {
+          "ack_commit": {
+            "calls": 52,
+            "cpu_ns": 5621335,
+            "exclusive_cpu_ns": 5621335,
+            "exclusive_wall_ns": 22877532,
+            "max_off_cpu_ns": 1364279,
+            "max_wall_ns": 1507860,
+            "median_wall_ns": 372143.5,
+            "off_cpu_ns": 17256197,
+            "p90_wall_ns": 636481,
+            "wall_ns": 22877532
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 78666233,
+          "exclusive_cpu_ns": 73044898,
+          "exclusive_wall_ns": 73012558,
+          "max_off_cpu_ns": 1363229,
+          "max_wall_ns": 3606760,
+          "median_wall_ns": 1676165.5,
+          "off_cpu_ns": 17223857,
+          "p90_wall_ns": 2066770,
+          "wall_ns": 95890090
+        }
+      },
+      "r2_ci_prepared_project_next_proof": {
+        "direct": {
+          "publication_commit": {
+            "calls": 52,
+            "cpu_ns": 7841372,
+            "exclusive_cpu_ns": 7841372,
+            "exclusive_wall_ns": 26139864,
+            "max_off_cpu_ns": 642954,
+            "max_wall_ns": 784721,
+            "median_wall_ns": 519239.5,
+            "off_cpu_ns": 18298492,
+            "p90_wall_ns": 631657,
+            "wall_ns": 26139864
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 208868957,
+          "exclusive_cpu_ns": 201027585,
+          "exclusive_wall_ns": 200981188,
+          "max_off_cpu_ns": 642142,
+          "max_wall_ns": 5643530,
+          "median_wall_ns": 4284417.5,
+          "off_cpu_ns": 18252095,
+          "p90_wall_ns": 4563070,
+          "wall_ns": 227121052
+        }
+      },
+      "r2_ci_prepared_write_source_proof": {
+        "direct": {
+          "source_begin": {
+            "calls": 104,
+            "cpu_ns": 647576,
+            "exclusive_cpu_ns": 647576,
+            "exclusive_wall_ns": 680891,
+            "max_off_cpu_ns": 451,
+            "max_wall_ns": 26122,
+            "median_wall_ns": 6045.0,
+            "off_cpu_ns": 33315,
+            "p90_wall_ns": 7173,
+            "wall_ns": 680891
+          },
+          "source_commit": {
+            "calls": 104,
+            "cpu_ns": 18556438,
+            "exclusive_cpu_ns": 18556438,
+            "exclusive_wall_ns": 64036022,
+            "max_off_cpu_ns": 1064604,
+            "max_wall_ns": 1284583,
+            "median_wall_ns": 569561.0,
+            "off_cpu_ns": 45479584,
+            "p90_wall_ns": 841598,
+            "wall_ns": 64036022
+          },
+          "source_cut_auth": {
+            "calls": 104,
+            "cpu_ns": 63150506,
+            "exclusive_cpu_ns": 63150506,
+            "exclusive_wall_ns": 63199187,
+            "max_off_cpu_ns": 1359,
+            "max_wall_ns": 2586672,
+            "median_wall_ns": 527034.5,
+            "off_cpu_ns": 48681,
+            "p90_wall_ns": 610956,
+            "wall_ns": 63199187
+          },
+          "source_preview": {
+            "calls": 104,
+            "cpu_ns": 124529847,
+            "exclusive_cpu_ns": 124529847,
+            "exclusive_wall_ns": 124595449,
+            "max_off_cpu_ns": 1018,
+            "max_wall_ns": 3413967,
+            "median_wall_ns": 1189880.0,
+            "off_cpu_ns": 65602,
+            "p90_wall_ns": 1508135,
+            "wall_ns": 124595449
+          },
+          "source_proof_release": {
+            "calls": 104,
+            "cpu_ns": 119083,
+            "exclusive_cpu_ns": 119083,
+            "exclusive_wall_ns": 146977,
+            "max_off_cpu_ns": 390,
+            "max_wall_ns": 2143,
+            "median_wall_ns": 1388.0,
+            "off_cpu_ns": 27894,
+            "p90_wall_ns": 1646,
+            "wall_ns": 146977
+          },
+          "source_release": {
+            "calls": 104,
+            "cpu_ns": 27694,
+            "exclusive_cpu_ns": 27694,
+            "exclusive_wall_ns": 54476,
+            "max_off_cpu_ns": 458,
+            "max_wall_ns": 811,
+            "median_wall_ns": 514.5,
+            "off_cpu_ns": 26782,
+            "p90_wall_ns": 541,
+            "wall_ns": 54476
+          },
+          "source_roles_snapshot": {
+            "calls": 104,
+            "cpu_ns": 65212261,
+            "exclusive_cpu_ns": 65212261,
+            "exclusive_wall_ns": 65266801,
+            "max_off_cpu_ns": 1226,
+            "max_wall_ns": 6828772,
+            "median_wall_ns": 540682.5,
+            "off_cpu_ns": 54540,
+            "p90_wall_ns": 572014,
+            "wall_ns": 65266801
+          },
+          "source_stage": {
+            "calls": 104,
+            "cpu_ns": 196177299,
+            "exclusive_cpu_ns": 96912525,
+            "exclusive_wall_ns": 96907897,
+            "max_off_cpu_ns": 19652,
+            "max_wall_ns": 4415991,
+            "median_wall_ns": 2160927.0,
+            "off_cpu_ns": 84095,
+            "p90_wall_ns": 2456444,
+            "wall_ns": 196261394
+          },
+          "source_target_release": {
+            "calls": 104,
+            "cpu_ns": 2946779,
+            "exclusive_cpu_ns": 2946779,
+            "exclusive_wall_ns": 2977766,
+            "max_off_cpu_ns": 420,
+            "max_wall_ns": 54382,
+            "median_wall_ns": 27393.5,
+            "off_cpu_ns": 30987,
+            "p90_wall_ns": 30314,
+            "wall_ns": 2977766
+          },
+          "target_preview_begin": {
+            "calls": 104,
+            "cpu_ns": 551294,
+            "exclusive_cpu_ns": 551294,
+            "exclusive_wall_ns": 585107,
+            "max_off_cpu_ns": 517,
+            "max_wall_ns": 8420,
+            "median_wall_ns": 5458.5,
+            "off_cpu_ns": 33813,
+            "p90_wall_ns": 6393,
+            "wall_ns": 585107
+          }
+        },
+        "owner": {
+          "calls": 104,
+          "cpu_ns": 477648232,
+          "exclusive_cpu_ns": 5729455,
+          "exclusive_wall_ns": 5389987,
+          "max_off_cpu_ns": 1064934,
+          "max_wall_ns": 10320504,
+          "median_wall_ns": 5336039.5,
+          "off_cpu_ns": 45545825,
+          "p90_wall_ns": 7107078,
+          "wall_ns": 523194057
+        }
+      }
+    },
+    "1/4/0": {
+      "r2_ci_prepared_ack_next_proof": {
+        "direct": {
+          "ack_commit": {
+            "calls": 52,
+            "cpu_ns": 5592931,
+            "exclusive_cpu_ns": 5592931,
+            "exclusive_wall_ns": 22134551,
+            "max_off_cpu_ns": 666593,
+            "max_wall_ns": 762528,
+            "median_wall_ns": 377885.5,
+            "off_cpu_ns": 16541620,
+            "p90_wall_ns": 562553,
+            "wall_ns": 22134551
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 80691598,
+          "exclusive_cpu_ns": 75098667,
+          "exclusive_wall_ns": 75063701,
+          "max_off_cpu_ns": 658016,
+          "max_wall_ns": 3831583,
+          "median_wall_ns": 1732455.0,
+          "off_cpu_ns": 16506654,
+          "p90_wall_ns": 2061117,
+          "wall_ns": 97198252
+        }
+      },
+      "r2_ci_prepared_project_next_proof": {
+        "direct": {
+          "publication_commit": {
+            "calls": 52,
+            "cpu_ns": 8464700,
+            "exclusive_cpu_ns": 8464700,
+            "exclusive_wall_ns": 28106891,
+            "max_off_cpu_ns": 1046110,
+            "max_wall_ns": 1233282,
+            "median_wall_ns": 528433.0,
+            "off_cpu_ns": 19642191,
+            "p90_wall_ns": 664408,
+            "wall_ns": 28106891
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 210886721,
+          "exclusive_cpu_ns": 202422021,
+          "exclusive_wall_ns": 202370380,
+          "max_off_cpu_ns": 1045058,
+          "max_wall_ns": 9113567,
+          "median_wall_ns": 4171199.0,
+          "off_cpu_ns": 19590550,
+          "p90_wall_ns": 5128385,
+          "wall_ns": 230477271
+        }
+      },
+      "r2_ci_prepared_write_source_proof": {
+        "direct": {
+          "source_begin": {
+            "calls": 104,
+            "cpu_ns": 795996,
+            "exclusive_cpu_ns": 795996,
+            "exclusive_wall_ns": 829142,
+            "max_off_cpu_ns": 455,
+            "max_wall_ns": 22289,
+            "median_wall_ns": 8608.0,
+            "off_cpu_ns": 33146,
+            "p90_wall_ns": 9460,
+            "wall_ns": 829142
+          },
+          "source_commit": {
+            "calls": 104,
+            "cpu_ns": 16564615,
+            "exclusive_cpu_ns": 16564615,
+            "exclusive_wall_ns": 60046231,
+            "max_off_cpu_ns": 1020324,
+            "max_wall_ns": 1250660,
+            "median_wall_ns": 556079.5,
+            "off_cpu_ns": 43481616,
+            "p90_wall_ns": 817481,
+            "wall_ns": 60046231
+          },
+          "source_cut_auth": {
+            "calls": 104,
+            "cpu_ns": 60393980,
+            "exclusive_cpu_ns": 60393980,
+            "exclusive_wall_ns": 60444421,
+            "max_off_cpu_ns": 1350,
+            "max_wall_ns": 2449075,
+            "median_wall_ns": 539566.0,
+            "off_cpu_ns": 50441,
+            "p90_wall_ns": 565663,
+            "wall_ns": 60444421
+          },
+          "source_preview": {
+            "calls": 52,
+            "cpu_ns": 72675606,
+            "exclusive_cpu_ns": 72675606,
+            "exclusive_wall_ns": 72728964,
+            "max_off_cpu_ns": 9431,
+            "max_wall_ns": 3181496,
+            "median_wall_ns": 1301220.0,
+            "off_cpu_ns": 53358,
+            "p90_wall_ns": 1558378,
+            "wall_ns": 72728964
+          },
+          "source_proof_release": {
+            "calls": 104,
+            "cpu_ns": 116655,
+            "exclusive_cpu_ns": 116655,
+            "exclusive_wall_ns": 144324,
+            "max_off_cpu_ns": 402,
+            "max_wall_ns": 2673,
+            "median_wall_ns": 1336.0,
+            "off_cpu_ns": 27669,
+            "p90_wall_ns": 1751,
+            "wall_ns": 144324
+          },
+          "source_release": {
+            "calls": 104,
+            "cpu_ns": 27819,
+            "exclusive_cpu_ns": 27819,
+            "exclusive_wall_ns": 54702,
+            "max_off_cpu_ns": 292,
+            "max_wall_ns": 765,
+            "median_wall_ns": 520.5,
+            "off_cpu_ns": 26883,
+            "p90_wall_ns": 545,
+            "wall_ns": 54702
+          },
+          "source_roles_snapshot": {
+            "calls": 104,
+            "cpu_ns": 55172013,
+            "exclusive_cpu_ns": 55172013,
+            "exclusive_wall_ns": 55223526,
+            "max_off_cpu_ns": 798,
+            "max_wall_ns": 710737,
+            "median_wall_ns": 526808.5,
+            "off_cpu_ns": 51513,
+            "p90_wall_ns": 565769,
+            "wall_ns": 55223526
+          },
+          "source_stage": {
+            "calls": 104,
+            "cpu_ns": 187512890,
+            "exclusive_cpu_ns": 84099536,
+            "exclusive_wall_ns": 84083683,
+            "max_off_cpu_ns": 1255,
+            "max_wall_ns": 3168597,
+            "median_wall_ns": 2088124.5,
+            "off_cpu_ns": 55215,
+            "p90_wall_ns": 2384929,
+            "wall_ns": 187568105
+          },
+          "source_target_release": {
+            "calls": 104,
+            "cpu_ns": 2002680,
+            "exclusive_cpu_ns": 2002680,
+            "exclusive_wall_ns": 2033035,
+            "max_off_cpu_ns": 416,
+            "max_wall_ns": 52380,
+            "median_wall_ns": 21309.0,
+            "off_cpu_ns": 30355,
+            "p90_wall_ns": 35053,
+            "wall_ns": 2033035
+          },
+          "target_preview_begin": {
+            "calls": 104,
+            "cpu_ns": 588554,
+            "exclusive_cpu_ns": 588554,
+            "exclusive_wall_ns": 623383,
+            "max_off_cpu_ns": 529,
+            "max_wall_ns": 21767,
+            "median_wall_ns": 5570.0,
+            "off_cpu_ns": 34829,
+            "p90_wall_ns": 6858,
+            "wall_ns": 623383
+          }
+        },
+        "owner": {
+          "calls": 104,
+          "cpu_ns": 399275545,
+          "exclusive_cpu_ns": 3424737,
+          "exclusive_wall_ns": 3110856,
+          "max_off_cpu_ns": 1020738,
+          "max_wall_ns": 7574109,
+          "median_wall_ns": 4834409.5,
+          "off_cpu_ns": 43531144,
+          "p90_wall_ns": 5804263,
+          "wall_ns": 442806689
+        }
+      }
+    },
+    "1/8/0": {
+      "r2_ci_prepared_ack_next_proof": {
+        "direct": {
+          "ack_commit": {
+            "calls": 102,
+            "cpu_ns": 10988346,
+            "exclusive_cpu_ns": 10988346,
+            "exclusive_wall_ns": 43461388,
+            "max_off_cpu_ns": 724987,
+            "max_wall_ns": 830374,
+            "median_wall_ns": 367061.5,
+            "off_cpu_ns": 32473042,
+            "p90_wall_ns": 624790,
+            "wall_ns": 43461388
+          }
+        },
+        "owner": {
+          "calls": 102,
+          "cpu_ns": 148877374,
+          "exclusive_cpu_ns": 137889028,
+          "exclusive_wall_ns": 137834564,
+          "max_off_cpu_ns": 724284,
+          "max_wall_ns": 3519735,
+          "median_wall_ns": 1696815.0,
+          "off_cpu_ns": 32418578,
+          "p90_wall_ns": 1998216,
+          "wall_ns": 181295952
+        }
+      },
+      "r2_ci_prepared_project_next_proof": {
+        "direct": {
+          "publication_commit": {
+            "calls": 102,
+            "cpu_ns": 15807269,
+            "exclusive_cpu_ns": 15807269,
+            "exclusive_wall_ns": 54115260,
+            "max_off_cpu_ns": 780721,
+            "max_wall_ns": 1063183,
+            "median_wall_ns": 510847.5,
+            "off_cpu_ns": 38307991,
+            "p90_wall_ns": 709196,
+            "wall_ns": 54115260
+          }
+        },
+        "owner": {
+          "calls": 102,
+          "cpu_ns": 426881455,
+          "exclusive_cpu_ns": 411074186,
+          "exclusive_wall_ns": 410991473,
+          "max_off_cpu_ns": 779285,
+          "max_wall_ns": 7172915,
+          "median_wall_ns": 4313872.5,
+          "off_cpu_ns": 38225278,
+          "p90_wall_ns": 5950763,
+          "wall_ns": 465106733
+        }
+      },
+      "r2_ci_prepared_write_source_proof": {
+        "direct": {
+          "source_begin": {
+            "calls": 102,
+            "cpu_ns": 692945,
+            "exclusive_cpu_ns": 692945,
+            "exclusive_wall_ns": 722921,
+            "max_off_cpu_ns": 578,
+            "max_wall_ns": 22868,
+            "median_wall_ns": 6779.0,
+            "off_cpu_ns": 29976,
+            "p90_wall_ns": 7746,
+            "wall_ns": 722921
+          },
+          "source_commit": {
+            "calls": 102,
+            "cpu_ns": 17134036,
+            "exclusive_cpu_ns": 17134036,
+            "exclusive_wall_ns": 64609416,
+            "max_off_cpu_ns": 828649,
+            "max_wall_ns": 993555,
+            "median_wall_ns": 625768.5,
+            "off_cpu_ns": 47475380,
+            "p90_wall_ns": 828922,
+            "wall_ns": 64609416
+          },
+          "source_cut_auth": {
+            "calls": 102,
+            "cpu_ns": 58222055,
+            "exclusive_cpu_ns": 58222055,
+            "exclusive_wall_ns": 58334648,
+            "max_off_cpu_ns": 63763,
+            "max_wall_ns": 3051461,
+            "median_wall_ns": 536907.0,
+            "off_cpu_ns": 112593,
+            "p90_wall_ns": 610553,
+            "wall_ns": 58334648
+          },
+          "source_preview": {
+            "calls": 102,
+            "cpu_ns": 151682001,
+            "exclusive_cpu_ns": 151682001,
+            "exclusive_wall_ns": 151763248,
+            "max_off_cpu_ns": 12803,
+            "max_wall_ns": 4125211,
+            "median_wall_ns": 1432046.0,
+            "off_cpu_ns": 81247,
+            "p90_wall_ns": 1550408,
+            "wall_ns": 151763248
+          },
+          "source_proof_release": {
+            "calls": 102,
+            "cpu_ns": 136990,
+            "exclusive_cpu_ns": 136990,
+            "exclusive_wall_ns": 165272,
+            "max_off_cpu_ns": 495,
+            "max_wall_ns": 18184,
+            "median_wall_ns": 1422.5,
+            "off_cpu_ns": 28282,
+            "p90_wall_ns": 1620,
+            "wall_ns": 165272
+          },
+          "source_release": {
+            "calls": 102,
+            "cpu_ns": 26989,
+            "exclusive_cpu_ns": 26989,
+            "exclusive_wall_ns": 53691,
+            "max_off_cpu_ns": 467,
+            "max_wall_ns": 754,
+            "median_wall_ns": 516.0,
+            "off_cpu_ns": 26702,
+            "p90_wall_ns": 548,
+            "wall_ns": 53691
+          },
+          "source_roles_snapshot": {
+            "calls": 102,
+            "cpu_ns": 62416701,
+            "exclusive_cpu_ns": 62416701,
+            "exclusive_wall_ns": 62471544,
+            "max_off_cpu_ns": 1239,
+            "max_wall_ns": 2560076,
+            "median_wall_ns": 553318.0,
+            "off_cpu_ns": 54843,
+            "p90_wall_ns": 573684,
+            "wall_ns": 62471544
+          },
+          "source_stage": {
+            "calls": 102,
+            "cpu_ns": 246191155,
+            "exclusive_cpu_ns": 107542274,
+            "exclusive_wall_ns": 107572340,
+            "max_off_cpu_ns": 30435,
+            "max_wall_ns": 6924269,
+            "median_wall_ns": 2294739.0,
+            "off_cpu_ns": 112718,
+            "p90_wall_ns": 2536971,
+            "wall_ns": 246303873
+          },
+          "source_target_release": {
+            "calls": 102,
+            "cpu_ns": 2812837,
+            "exclusive_cpu_ns": 2812837,
+            "exclusive_wall_ns": 2843527,
+            "max_off_cpu_ns": 370,
+            "max_wall_ns": 38933,
+            "median_wall_ns": 27561.5,
+            "off_cpu_ns": 30690,
+            "p90_wall_ns": 29910,
+            "wall_ns": 2843527
+          },
+          "target_preview_begin": {
+            "calls": 102,
+            "cpu_ns": 572683,
+            "exclusive_cpu_ns": 572683,
+            "exclusive_wall_ns": 605919,
+            "max_off_cpu_ns": 527,
+            "max_wall_ns": 8578,
+            "median_wall_ns": 5845.5,
+            "off_cpu_ns": 33236,
+            "p90_wall_ns": 6497,
+            "wall_ns": 605919
+          }
+        },
+        "owner": {
+          "calls": 102,
+          "cpu_ns": 545622984,
+          "exclusive_cpu_ns": 5734592,
+          "exclusive_wall_ns": 5320569,
+          "max_off_cpu_ns": 828520,
+          "max_wall_ns": 10200701,
+          "median_wall_ns": 5558521.5,
+          "off_cpu_ns": 47571644,
+          "p90_wall_ns": 6979842,
+          "wall_ns": 593194628
+        }
+      }
+    },
+    "2/19/0": {
+      "r2_ci_prepared_ack_next_proof": {
+        "direct": {
+          "ack_commit": {
+            "calls": 52,
+            "cpu_ns": 5885753,
+            "exclusive_cpu_ns": 5885753,
+            "exclusive_wall_ns": 21710224,
+            "max_off_cpu_ns": 522944,
+            "max_wall_ns": 646341,
+            "median_wall_ns": 374047.0,
+            "off_cpu_ns": 15824471,
+            "p90_wall_ns": 619241,
+            "wall_ns": 21710224
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 74283767,
+          "exclusive_cpu_ns": 68398014,
+          "exclusive_wall_ns": 68399656,
+          "max_off_cpu_ns": 522574,
+          "max_wall_ns": 3954907,
+          "median_wall_ns": 1626610.0,
+          "off_cpu_ns": 15826113,
+          "p90_wall_ns": 1977900,
+          "wall_ns": 90109880
+        }
+      },
+      "r2_ci_prepared_project_next_proof": {
+        "direct": {
+          "publication_commit": {
+            "calls": 6,
+            "cpu_ns": 1194052,
+            "exclusive_cpu_ns": 1194052,
+            "exclusive_wall_ns": 4203214,
+            "max_off_cpu_ns": 677545,
+            "max_wall_ns": 863137,
+            "median_wall_ns": 715760.0,
+            "off_cpu_ns": 3009162,
+            "p90_wall_ns": 863137,
+            "wall_ns": 4203214
+          }
+        },
+        "owner": {
+          "calls": 6,
+          "cpu_ns": 18729639,
+          "exclusive_cpu_ns": 17535587,
+          "exclusive_wall_ns": 17531973,
+          "max_off_cpu_ns": 676953,
+          "max_wall_ns": 3780037,
+          "median_wall_ns": 3708673.0,
+          "off_cpu_ns": 3005548,
+          "p90_wall_ns": 3780037,
+          "wall_ns": 21735187
+        }
+      }
+    },
+    "4/10/0": {
+      "r2_ci_prepared_ack_next_proof": {
+        "direct": {
+          "ack_commit": {
+            "calls": 52,
+            "cpu_ns": 7399001,
+            "exclusive_cpu_ns": 7399001,
+            "exclusive_wall_ns": 23297845,
+            "max_off_cpu_ns": 652664,
+            "max_wall_ns": 2004265,
+            "median_wall_ns": 372353.5,
+            "off_cpu_ns": 15898844,
+            "p90_wall_ns": 590237,
+            "wall_ns": 23297845
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 79351889,
+          "exclusive_cpu_ns": 71952888,
+          "exclusive_wall_ns": 71920624,
+          "max_off_cpu_ns": 651997,
+          "max_wall_ns": 4313879,
+          "median_wall_ns": 1698585.0,
+          "off_cpu_ns": 15866580,
+          "p90_wall_ns": 2007966,
+          "wall_ns": 95218469
+        }
+      },
+      "r2_ci_prepared_project_next_proof": {
+        "direct": {
+          "publication_commit": {
+            "calls": 52,
+            "cpu_ns": 8285438,
+            "exclusive_cpu_ns": 8285438,
+            "exclusive_wall_ns": 28109287,
+            "max_off_cpu_ns": 762153,
+            "max_wall_ns": 1228479,
+            "median_wall_ns": 515847.5,
+            "off_cpu_ns": 19823849,
+            "p90_wall_ns": 744771,
+            "wall_ns": 28109287
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 236358263,
+          "exclusive_cpu_ns": 228072825,
+          "exclusive_wall_ns": 228039688,
+          "max_off_cpu_ns": 761030,
+          "max_wall_ns": 13783906,
+          "median_wall_ns": 4401933.0,
+          "off_cpu_ns": 19790712,
+          "p90_wall_ns": 6182739,
+          "wall_ns": 256148975
+        }
+      },
+      "r2_ci_prepared_write_source_proof": {
+        "direct": {
+          "source_begin": {
+            "calls": 52,
+            "cpu_ns": 339197,
+            "exclusive_cpu_ns": 339197,
+            "exclusive_wall_ns": 355717,
+            "max_off_cpu_ns": 437,
+            "max_wall_ns": 24490,
+            "median_wall_ns": 6476.5,
+            "off_cpu_ns": 16520,
+            "p90_wall_ns": 7217,
+            "wall_ns": 355717
+          },
+          "source_commit": {
+            "calls": 52,
+            "cpu_ns": 9318261,
+            "exclusive_cpu_ns": 9318261,
+            "exclusive_wall_ns": 34211746,
+            "max_off_cpu_ns": 953251,
+            "max_wall_ns": 1197425,
+            "median_wall_ns": 619897.5,
+            "off_cpu_ns": 24893485,
+            "p90_wall_ns": 927165,
+            "wall_ns": 34211746
+          },
+          "source_cut_auth": {
+            "calls": 52,
+            "cpu_ns": 30950822,
+            "exclusive_cpu_ns": 30950822,
+            "exclusive_wall_ns": 30976028,
+            "max_off_cpu_ns": 928,
+            "max_wall_ns": 3151428,
+            "median_wall_ns": 537637.0,
+            "off_cpu_ns": 25206,
+            "p90_wall_ns": 561377,
+            "wall_ns": 30976028
+          },
+          "source_preview": {
+            "calls": 52,
+            "cpu_ns": 80973298,
+            "exclusive_cpu_ns": 80973298,
+            "exclusive_wall_ns": 81019370,
+            "max_off_cpu_ns": 6805,
+            "max_wall_ns": 3554508,
+            "median_wall_ns": 1463083.5,
+            "off_cpu_ns": 46072,
+            "p90_wall_ns": 1644428,
+            "wall_ns": 81019370
+          },
+          "source_proof_release": {
+            "calls": 52,
+            "cpu_ns": 65150,
+            "exclusive_cpu_ns": 65150,
+            "exclusive_wall_ns": 79090,
+            "max_off_cpu_ns": 358,
+            "max_wall_ns": 2200,
+            "median_wall_ns": 1514.5,
+            "off_cpu_ns": 13940,
+            "p90_wall_ns": 1704,
+            "wall_ns": 79090
+          },
+          "source_release": {
+            "calls": 52,
+            "cpu_ns": 13500,
+            "exclusive_cpu_ns": 13500,
+            "exclusive_wall_ns": 26792,
+            "max_off_cpu_ns": 329,
+            "max_wall_ns": 650,
+            "median_wall_ns": 512.0,
+            "off_cpu_ns": 13292,
+            "p90_wall_ns": 527,
+            "wall_ns": 26792
+          },
+          "source_roles_snapshot": {
+            "calls": 52,
+            "cpu_ns": 29512327,
+            "exclusive_cpu_ns": 29512327,
+            "exclusive_wall_ns": 29540552,
+            "max_off_cpu_ns": 714,
+            "max_wall_ns": 734002,
+            "median_wall_ns": 558748.0,
+            "off_cpu_ns": 28225,
+            "p90_wall_ns": 584441,
+            "wall_ns": 29540552
+          },
+          "source_stage": {
+            "calls": 52,
+            "cpu_ns": 126167339,
+            "exclusive_cpu_ns": 55051506,
+            "exclusive_wall_ns": 55052541,
+            "max_off_cpu_ns": 6078,
+            "max_wall_ns": 4773881,
+            "median_wall_ns": 2362913.0,
+            "off_cpu_ns": 37002,
+            "p90_wall_ns": 2507924,
+            "wall_ns": 126204341
+          },
+          "source_target_release": {
+            "calls": 52,
+            "cpu_ns": 1540074,
+            "exclusive_cpu_ns": 1540074,
+            "exclusive_wall_ns": 1555479,
+            "max_off_cpu_ns": 354,
+            "max_wall_ns": 48864,
+            "median_wall_ns": 28902.5,
+            "off_cpu_ns": 15405,
+            "p90_wall_ns": 33741,
+            "wall_ns": 1555479
+          },
+          "target_preview_begin": {
+            "calls": 52,
+            "cpu_ns": 332049,
+            "exclusive_cpu_ns": 332049,
+            "exclusive_wall_ns": 348939,
+            "max_off_cpu_ns": 517,
+            "max_wall_ns": 27724,
+            "median_wall_ns": 6210.0,
+            "off_cpu_ns": 16890,
+            "p90_wall_ns": 6885,
+            "wall_ns": 348939
+          }
+        },
+        "owner": {
+          "calls": 52,
+          "cpu_ns": 282259271,
+          "exclusive_cpu_ns": 3047254,
+          "exclusive_wall_ns": 2855843,
+          "max_off_cpu_ns": 953543,
+          "max_wall_ns": 8181404,
+          "median_wall_ns": 5714045.5,
+          "off_cpu_ns": 24914626,
+          "p90_wall_ns": 6728842,
+          "wall_ns": 307173897
+        }
+      }
+    },
+    "6/15/0": {
+      "r2_ci_prepared_ack_next_proof": {
+        "direct": {
+          "ack_commit": {
+            "calls": 3,
+            "cpu_ns": 344555,
+            "exclusive_cpu_ns": 344555,
+            "exclusive_wall_ns": 1578809,
+            "max_off_cpu_ns": 606076,
+            "max_wall_ns": 716870,
+            "median_wall_ns": 471599,
+            "off_cpu_ns": 1234254,
+            "p90_wall_ns": 716870,
+            "wall_ns": 1578809
+          }
+        },
+        "owner": {
+          "calls": 3,
+          "cpu_ns": 4491764,
+          "exclusive_cpu_ns": 4147209,
+          "exclusive_wall_ns": 4145182,
+          "max_off_cpu_ns": 605123,
+          "max_wall_ns": 2269157,
+          "median_wall_ns": 1798269,
+          "off_cpu_ns": 1232227,
+          "p90_wall_ns": 2269157,
+          "wall_ns": 5723991
+        }
+      },
+      "r2_ci_prepared_project_next_proof": {
+        "direct": {
+          "publication_commit": {
+            "calls": 3,
+            "cpu_ns": 473614,
+            "exclusive_cpu_ns": 473614,
+            "exclusive_wall_ns": 1613303,
+            "max_off_cpu_ns": 413168,
+            "max_wall_ns": 572416,
+            "median_wall_ns": 527760,
+            "off_cpu_ns": 1139689,
+            "p90_wall_ns": 572416,
+            "wall_ns": 1613303
+          }
+        },
+        "owner": {
+          "calls": 3,
+          "cpu_ns": 12169441,
+          "exclusive_cpu_ns": 11695827,
+          "exclusive_wall_ns": 11692891,
+          "max_off_cpu_ns": 412370,
+          "max_wall_ns": 4792910,
+          "median_wall_ns": 4299636,
+          "off_cpu_ns": 1136753,
+          "p90_wall_ns": 4792910,
+          "wall_ns": 13306194
+        }
+      },
+      "r2_ci_prepared_write_source_proof": {
+        "direct": {
+          "source_begin": {
+            "calls": 3,
+            "cpu_ns": 18655,
+            "exclusive_cpu_ns": 18655,
+            "exclusive_wall_ns": 19609,
+            "max_off_cpu_ns": 327,
+            "max_wall_ns": 6711,
+            "median_wall_ns": 6471,
+            "off_cpu_ns": 954,
+            "p90_wall_ns": 6711,
+            "wall_ns": 19609
+          },
+          "source_commit": {
+            "calls": 3,
+            "cpu_ns": 540584,
+            "exclusive_cpu_ns": 540584,
+            "exclusive_wall_ns": 1806792,
+            "max_off_cpu_ns": 461276,
+            "max_wall_ns": 648258,
+            "median_wall_ns": 627140,
+            "off_cpu_ns": 1266208,
+            "p90_wall_ns": 648258,
+            "wall_ns": 1806792
+          },
+          "source_cut_auth": {
+            "calls": 3,
+            "cpu_ns": 1620163,
+            "exclusive_cpu_ns": 1620163,
+            "exclusive_wall_ns": 1621544,
+            "max_off_cpu_ns": 480,
+            "max_wall_ns": 581280,
+            "median_wall_ns": 526640,
+            "off_cpu_ns": 1381,
+            "p90_wall_ns": 581280,
+            "wall_ns": 1621544
+          },
+          "source_preview": {
+            "calls": 3,
+            "cpu_ns": 4490478,
+            "exclusive_cpu_ns": 4490478,
+            "exclusive_wall_ns": 4492174,
+            "max_off_cpu_ns": 634,
+            "max_wall_ns": 1585599,
+            "median_wall_ns": 1472427,
+            "off_cpu_ns": 1696,
+            "p90_wall_ns": 1585599,
+            "wall_ns": 4492174
+          },
+          "source_proof_release": {
+            "calls": 3,
+            "cpu_ns": 3137,
+            "exclusive_cpu_ns": 3137,
+            "exclusive_wall_ns": 4058,
+            "max_off_cpu_ns": 393,
+            "max_wall_ns": 1433,
+            "median_wall_ns": 1319,
+            "off_cpu_ns": 921,
+            "p90_wall_ns": 1433,
+            "wall_ns": 4058
+          },
+          "source_release": {
+            "calls": 3,
+            "cpu_ns": 795,
+            "exclusive_cpu_ns": 795,
+            "exclusive_wall_ns": 1572,
+            "max_off_cpu_ns": 261,
+            "max_wall_ns": 534,
+            "median_wall_ns": 520,
+            "off_cpu_ns": 777,
+            "p90_wall_ns": 534,
+            "wall_ns": 1572
+          },
+          "source_roles_snapshot": {
+            "calls": 3,
+            "cpu_ns": 1672066,
+            "exclusive_cpu_ns": 1672066,
+            "exclusive_wall_ns": 1673352,
+            "max_off_cpu_ns": 474,
+            "max_wall_ns": 609231,
+            "median_wall_ns": 534063,
+            "off_cpu_ns": 1286,
+            "p90_wall_ns": 609231,
+            "wall_ns": 1673352
+          },
+          "source_stage": {
+            "calls": 3,
+            "cpu_ns": 6977198,
+            "exclusive_cpu_ns": 3129810,
+            "exclusive_wall_ns": 3129690,
+            "max_off_cpu_ns": 704,
+            "max_wall_ns": 2540851,
+            "median_wall_ns": 2226053,
+            "off_cpu_ns": 1914,
+            "p90_wall_ns": 2540851,
+            "wall_ns": 6979112
+          },
+          "source_target_release": {
+            "calls": 3,
+            "cpu_ns": 84239,
+            "exclusive_cpu_ns": 84239,
+            "exclusive_wall_ns": 85113,
+            "max_off_cpu_ns": 310,
+            "max_wall_ns": 29365,
+            "median_wall_ns": 28906,
+            "off_cpu_ns": 874,
+            "p90_wall_ns": 29365,
+            "wall_ns": 85113
+          },
+          "target_preview_begin": {
+            "calls": 3,
+            "cpu_ns": 18040,
+            "exclusive_cpu_ns": 18040,
+            "exclusive_wall_ns": 18970,
+            "max_off_cpu_ns": 318,
+            "max_wall_ns": 7026,
+            "median_wall_ns": 6053,
+            "off_cpu_ns": 930,
+            "p90_wall_ns": 7026,
+            "wall_ns": 18970
+          }
+        },
+        "owner": {
+          "calls": 3,
+          "cpu_ns": 15598821,
+          "exclusive_cpu_ns": 173466,
+          "exclusive_wall_ns": 164241,
+          "max_off_cpu_ns": 461908,
+          "max_wall_ns": 6066548,
+          "median_wall_ns": 5428990,
+          "off_cpu_ns": 1267716,
+          "p90_wall_ns": 6066548,
+          "wall_ns": 16866537
+        }
+      }
+    },
+    "6/18/0": {
+      "r2_ci_prepared_ack_next_proof": {
+        "direct": {
+          "ack_commit": {
+            "calls": 5,
+            "cpu_ns": 546889,
+            "exclusive_cpu_ns": 546889,
+            "exclusive_wall_ns": 2572646,
+            "max_off_cpu_ns": 588155,
+            "max_wall_ns": 684953,
+            "median_wall_ns": 453422,
+            "off_cpu_ns": 2025757,
+            "p90_wall_ns": 684953,
+            "wall_ns": 2572646
+          }
+        },
+        "owner": {
+          "calls": 5,
+          "cpu_ns": 7368834,
+          "exclusive_cpu_ns": 6821945,
+          "exclusive_wall_ns": 6819197,
+          "max_off_cpu_ns": 587614,
+          "max_wall_ns": 2049486,
+          "median_wall_ns": 1954653,
+          "off_cpu_ns": 2023009,
+          "p90_wall_ns": 2049486,
+          "wall_ns": 9391843
+        }
+      },
+      "r2_ci_prepared_project_next_proof": {
+        "direct": {
+          "publication_commit": {
+            "calls": 5,
+            "cpu_ns": 762082,
+            "exclusive_cpu_ns": 762082,
+            "exclusive_wall_ns": 3547161,
+            "max_off_cpu_ns": 780745,
+            "max_wall_ns": 946959,
+            "median_wall_ns": 713399,
+            "off_cpu_ns": 2785079,
+            "p90_wall_ns": 946959,
+            "wall_ns": 3547161
+          }
+        },
+        "owner": {
+          "calls": 5,
+          "cpu_ns": 19979004,
+          "exclusive_cpu_ns": 19216922,
+          "exclusive_wall_ns": 19212328,
+          "max_off_cpu_ns": 779912,
+          "max_wall_ns": 5334858,
+          "median_wall_ns": 4358307,
+          "off_cpu_ns": 2780485,
+          "p90_wall_ns": 5334858,
+          "wall_ns": 22759489
+        }
+      },
+      "r2_ci_prepared_write_source_proof": {
+        "direct": {
+          "source_begin": {
+            "calls": 5,
+            "cpu_ns": 30210,
+            "exclusive_cpu_ns": 30210,
+            "exclusive_wall_ns": 31768,
+            "max_off_cpu_ns": 334,
+            "max_wall_ns": 7211,
+            "median_wall_ns": 6072,
+            "off_cpu_ns": 1558,
+            "p90_wall_ns": 7211,
+            "wall_ns": 31768
+          },
+          "source_commit": {
+            "calls": 5,
+            "cpu_ns": 777143,
+            "exclusive_cpu_ns": 777143,
+            "exclusive_wall_ns": 3074524,
+            "max_off_cpu_ns": 647260,
+            "max_wall_ns": 819167,
+            "median_wall_ns": 579464,
+            "off_cpu_ns": 2297381,
+            "p90_wall_ns": 819167,
+            "wall_ns": 3074524
+          },
+          "source_cut_auth": {
+            "calls": 5,
+            "cpu_ns": 2787481,
+            "exclusive_cpu_ns": 2787481,
+            "exclusive_wall_ns": 2790063,
+            "max_off_cpu_ns": 604,
+            "max_wall_ns": 685777,
+            "median_wall_ns": 529959,
+            "off_cpu_ns": 2582,
+            "p90_wall_ns": 685777,
+            "wall_ns": 2790063
+          },
+          "source_preview": {
+            "calls": 5,
+            "cpu_ns": 7292088,
+            "exclusive_cpu_ns": 7292088,
+            "exclusive_wall_ns": 7295448,
+            "max_off_cpu_ns": 761,
+            "max_wall_ns": 1806219,
+            "median_wall_ns": 1374719,
+            "off_cpu_ns": 3360,
+            "p90_wall_ns": 1806219,
+            "wall_ns": 7295448
+          },
+          "source_proof_release": {
+            "calls": 5,
+            "cpu_ns": 5530,
+            "exclusive_cpu_ns": 5530,
+            "exclusive_wall_ns": 6929,
+            "max_off_cpu_ns": 356,
+            "max_wall_ns": 1564,
+            "median_wall_ns": 1389,
+            "off_cpu_ns": 1399,
+            "p90_wall_ns": 1564,
+            "wall_ns": 6929
+          },
+          "source_release": {
+            "calls": 5,
+            "cpu_ns": 1286,
+            "exclusive_cpu_ns": 1286,
+            "exclusive_wall_ns": 2580,
+            "max_off_cpu_ns": 277,
+            "max_wall_ns": 534,
+            "median_wall_ns": 510,
+            "off_cpu_ns": 1294,
+            "p90_wall_ns": 534,
+            "wall_ns": 2580
+          },
+          "source_roles_snapshot": {
+            "calls": 5,
+            "cpu_ns": 2870654,
+            "exclusive_cpu_ns": 2870654,
+            "exclusive_wall_ns": 2873307,
+            "max_off_cpu_ns": 595,
+            "max_wall_ns": 682475,
+            "median_wall_ns": 558296,
+            "off_cpu_ns": 2653,
+            "p90_wall_ns": 682475,
+            "wall_ns": 2873307
+          },
+          "source_stage": {
+            "calls": 5,
+            "cpu_ns": 13213650,
+            "exclusive_cpu_ns": 5226420,
+            "exclusive_wall_ns": 5225692,
+            "max_off_cpu_ns": 695,
+            "max_wall_ns": 3750905,
+            "median_wall_ns": 2213450,
+            "off_cpu_ns": 3201,
+            "p90_wall_ns": 3750905,
+            "wall_ns": 13216851
+          },
+          "source_target_release": {
+            "calls": 5,
+            "cpu_ns": 136778,
+            "exclusive_cpu_ns": 136778,
+            "exclusive_wall_ns": 138251,
+            "max_off_cpu_ns": 337,
+            "max_wall_ns": 29040,
+            "median_wall_ns": 26853,
+            "off_cpu_ns": 1473,
+            "p90_wall_ns": 29040,
+            "wall_ns": 138251
+          },
+          "target_preview_begin": {
+            "calls": 5,
+            "cpu_ns": 28893,
+            "exclusive_cpu_ns": 28893,
+            "exclusive_wall_ns": 30546,
+            "max_off_cpu_ns": 387,
+            "max_wall_ns": 7329,
+            "median_wall_ns": 5754,
+            "off_cpu_ns": 1653,
+            "p90_wall_ns": 7329,
+            "wall_ns": 30546
+          }
+        },
+        "owner": {
+          "calls": 5,
+          "cpu_ns": 27422816,
+          "exclusive_cpu_ns": 279103,
+          "exclusive_wall_ns": 262471,
+          "max_off_cpu_ns": 647908,
+          "max_wall_ns": 7046186,
+          "median_wall_ns": 5338298,
+          "off_cpu_ns": 2299922,
+          "p90_wall_ns": 7046186,
+          "wall_ns": 29722738
+        }
+      }
+    }
+  },
+  "endpoint": "three-new-second-pass-assessments",
+  "owner_scopes": {
+    "r2_ci_prepared_ack_next_proof": {
+      "calls": 318,
+      "cpu_ns": 473731459,
+      "exclusive_cpu_ns": 437352649,
+      "exclusive_wall_ns": 437195482,
+      "max_off_cpu_ns": 1363229,
+      "max_wall_ns": 4313879,
+      "median_wall_ns": 1687111.0,
+      "off_cpu_ns": 101097018,
+      "p90_wall_ns": 2049486,
+      "wall_ns": 574828477
+    },
+    "r2_ci_prepared_project_next_proof": {
+      "calls": 272,
+      "cpu_ns": 1133873480,
+      "exclusive_cpu_ns": 1091044953,
+      "exclusive_wall_ns": 1090819921,
+      "max_off_cpu_ns": 1045058,
+      "max_wall_ns": 13783906,
+      "median_wall_ns": 4286915.0,
+      "off_cpu_ns": 102781421,
+      "p90_wall_ns": 5722169,
+      "wall_ns": 1236654901
+    },
+    "r2_ci_prepared_write_source_proof": {
+      "calls": 370,
+      "cpu_ns": 1747827669,
+      "exclusive_cpu_ns": 18388607,
+      "exclusive_wall_ns": 17103967,
+      "max_off_cpu_ns": 1064934,
+      "max_wall_ns": 10320504,
+      "median_wall_ns": 5454996.0,
+      "off_cpu_ns": 165130877,
+      "p90_wall_ns": 6416124,
+      "wall_ns": 1912958546
+    }
+  },
+  "raw_counts": {
+    "roots": 756,
+    "slices": 268,
+    "units": 676,
+    "waits": 268
+  },
+  "selected_callback": {
+    "calls": 102,
+    "cpu_ns": 138648881,
+    "exclusive_cpu_ns": 138648881,
+    "exclusive_wall_ns": 138731533,
+    "max_off_cpu_ns": 7251,
+    "max_wall_ns": 5783818,
+    "median_wall_ns": 1260383.0,
+    "off_cpu_ns": 82652,
+    "p90_wall_ns": 1439961,
+    "wall_ns": 138731533
+  },
+  "selected_source": {
+    "calls": 102,
+    "cpu_ns": 545622984,
+    "exclusive_cpu_ns": 5734592,
+    "exclusive_wall_ns": 5320569,
+    "max_off_cpu_ns": 828520,
+    "max_wall_ns": 10200701,
+    "median_wall_ns": 5558521.5,
+    "off_cpu_ns": 47571644,
+    "p90_wall_ns": 6979842,
+    "wall_ns": 593194628
+  },
+  "selected_source_direct": {
+    "source_begin": {
+      "calls": 102,
+      "cpu_ns": 692945,
+      "exclusive_cpu_ns": 692945,
+      "exclusive_wall_ns": 722921,
+      "max_off_cpu_ns": 578,
+      "max_wall_ns": 22868,
+      "median_wall_ns": 6779.0,
+      "off_cpu_ns": 29976,
+      "p90_wall_ns": 7746,
+      "wall_ns": 722921
+    },
+    "source_commit": {
+      "calls": 102,
+      "cpu_ns": 17134036,
+      "exclusive_cpu_ns": 17134036,
+      "exclusive_wall_ns": 64609416,
+      "max_off_cpu_ns": 828649,
+      "max_wall_ns": 993555,
+      "median_wall_ns": 625768.5,
+      "off_cpu_ns": 47475380,
+      "p90_wall_ns": 828922,
+      "wall_ns": 64609416
+    },
+    "source_cut_auth": {
+      "calls": 102,
+      "cpu_ns": 58222055,
+      "exclusive_cpu_ns": 58222055,
+      "exclusive_wall_ns": 58334648,
+      "max_off_cpu_ns": 63763,
+      "max_wall_ns": 3051461,
+      "median_wall_ns": 536907.0,
+      "off_cpu_ns": 112593,
+      "p90_wall_ns": 610553,
+      "wall_ns": 58334648
+    },
+    "source_preview": {
+      "calls": 102,
+      "cpu_ns": 151682001,
+      "exclusive_cpu_ns": 151682001,
+      "exclusive_wall_ns": 151763248,
+      "max_off_cpu_ns": 12803,
+      "max_wall_ns": 4125211,
+      "median_wall_ns": 1432046.0,
+      "off_cpu_ns": 81247,
+      "p90_wall_ns": 1550408,
+      "wall_ns": 151763248
+    },
+    "source_proof_release": {
+      "calls": 102,
+      "cpu_ns": 136990,
+      "exclusive_cpu_ns": 136990,
+      "exclusive_wall_ns": 165272,
+      "max_off_cpu_ns": 495,
+      "max_wall_ns": 18184,
+      "median_wall_ns": 1422.5,
+      "off_cpu_ns": 28282,
+      "p90_wall_ns": 1620,
+      "wall_ns": 165272
+    },
+    "source_release": {
+      "calls": 102,
+      "cpu_ns": 26989,
+      "exclusive_cpu_ns": 26989,
+      "exclusive_wall_ns": 53691,
+      "max_off_cpu_ns": 467,
+      "max_wall_ns": 754,
+      "median_wall_ns": 516.0,
+      "off_cpu_ns": 26702,
+      "p90_wall_ns": 548,
+      "wall_ns": 53691
+    },
+    "source_roles_snapshot": {
+      "calls": 102,
+      "cpu_ns": 62416701,
+      "exclusive_cpu_ns": 62416701,
+      "exclusive_wall_ns": 62471544,
+      "max_off_cpu_ns": 1239,
+      "max_wall_ns": 2560076,
+      "median_wall_ns": 553318.0,
+      "off_cpu_ns": 54843,
+      "p90_wall_ns": 573684,
+      "wall_ns": 62471544
+    },
+    "source_stage": {
+      "calls": 102,
+      "cpu_ns": 246191155,
+      "exclusive_cpu_ns": 107542274,
+      "exclusive_wall_ns": 107572340,
+      "max_off_cpu_ns": 30435,
+      "max_wall_ns": 6924269,
+      "median_wall_ns": 2294739.0,
+      "off_cpu_ns": 112718,
+      "p90_wall_ns": 2536971,
+      "wall_ns": 246303873
+    },
+    "source_target_release": {
+      "calls": 102,
+      "cpu_ns": 2812837,
+      "exclusive_cpu_ns": 2812837,
+      "exclusive_wall_ns": 2843527,
+      "max_off_cpu_ns": 370,
+      "max_wall_ns": 38933,
+      "median_wall_ns": 27561.5,
+      "off_cpu_ns": 30690,
+      "p90_wall_ns": 29910,
+      "wall_ns": 2843527
+    },
+    "target_preview_begin": {
+      "calls": 102,
+      "cpu_ns": 572683,
+      "exclusive_cpu_ns": 572683,
+      "exclusive_wall_ns": 605919,
+      "max_off_cpu_ns": 527,
+      "max_wall_ns": 8578,
+      "median_wall_ns": 5845.5,
+      "off_cpu_ns": 33236,
+      "p90_wall_ns": 6497,
+      "wall_ns": 605919
+    }
+  },
+  "source_slices": 264,
+  "source_tail_over_50ms": []
+}
