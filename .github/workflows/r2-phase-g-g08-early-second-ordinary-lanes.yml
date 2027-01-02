@@ -1,0 +1,123 @@
+name: Attribute original early second-pass scheduler unit costs
+on:
+  push:
+    branches: [phase-g/experiment-g08-early-second-pass-2027-01-01]
+    paths: [.github/workflows/r2-phase-g-g08-early-second-ordinary-lanes.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  R2_TEST_COGNITIVE: "1"
+  R2_TEST_SANITIZERS: "1"
+  ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+  UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+  OLD: 94b439771af30cba91e4e0171f19ab5f5ce7a489
+  LATER: 46eae71a4760a7daeb4e247af809fb5140ec6532
+jobs:
+  produce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    outputs:
+      id: ${{ steps.raw.outputs.artifact-id }}
+      digest: ${{ steps.raw.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Observe both original controls on one worker and separate authenticated copies
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-ordinary-lanes"
+          path=evidence/g08-early-second-pass-2027-01-01
+          prior=evidence/g08-predecision-owner-2026-12-31
+          helpers=evidence/g08-selection-readiness-2026-12-31
+          clocks=evidence/g08-deferred-foreground-overlap-2027-01-01
+          mkdir -p "$root/"{historical,later,evidence}
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential libcurl4-openssl-dev libsqlite3-dev libjson-c-dev libpulse-dev libssl-dev
+          git show 7d0ebea166f55d6d2fb622891cb7b33b62228bf2:docs/cognitive-integration/evidence/continuation-51177438827/raw/17600365410.zip > "$root/original.zip"
+          git archive "$OLD" '*.h' '*.c' holidays tests tools | tar -x -C "$root/historical"
+          git archive "$LATER" '*.h' '*.c' holidays tests tools | tar -x -C "$root/later"
+          test "$(git hash-object "$root/historical/r2_ci_prepared_scheduler.h")" = d1428672c81f7a2f56da295b615b4521c91d58d9
+          test "$(git hash-object "$root/later/r2_ci_prepared_scheduler.h")" = 73d276b52fa0f67b95545457ebc65bd829182c1d
+          test "$(git hash-object "$root/historical/tests/r2_ci_prepared_host_experiment.h")" = ac13ad382bd55e6074fa0b2d505be8d63fc6fc77
+          test "$(git hash-object "$root/later/tests/r2_ci_prepared_host_experiment.h")" = 4c0799ff6127e6dcc13dee595ae0e75f13bb8b7c
+          for arm in historical later; do
+            profile="$root/$arm-profile"
+            cp -a "$root/$arm" "$profile"
+            cp "$prior/g08_owner_clock.h" "$profile/"
+            sed -i 's/g08_rows\[256\]/g08_rows[1024]/' "$profile/g08_owner_clock.h"
+            python3 -B "$prior/instrument_native_tick.py" "$profile"
+            python3 -B "$clocks/instrument_overlap.py" "$profile"
+            python3 -B "$clocks/instrument_choice.py" "$profile"
+            python3 -B "$path/instrument_formation_returns.py" "$profile"
+            python3 -B "$path/instrument_ordinary_lanes.py" "$profile"
+            if [[ "$arm" == "historical" ]]; then
+              python3 -B "$path/instrument_historical.py" "$profile"
+            else
+              python3 -B "$prior/instrument_selection.py" "$profile"
+              python3 -B "$helpers/instrument_refresh.py" "$profile"
+            fi
+            diff -ru "$root/$arm" "$profile" > "$root/evidence/$arm-instrumentation.diff" || test "$?" = 1
+          done
+          export PYTHONPATH="$root/later/tests:$prior:$helpers:$clocks"
+          python3 -B "$path/measure_ordinary_lanes.py" "$root" "$root/original.zip" "$root/historical-profile" "$root/later-profile" produce
+      - uses: actions/upload-artifact@v4
+        if: always()
+        id: raw
+        with:
+          name: g08-early-second-ordinary-lanes
+          path: ${{ runner.temp }}/g08-ordinary-lanes/evidence/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 90
+  verify:
+    needs: produce
+    if: ${{ always() && needs.produce.outputs.id != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Reopen native data, receipts and recorded disjoint costs on a separate worker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.produce.outputs.id }}
+          ARTIFACT_SHA: ${{ needs.produce.outputs.digest }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/g08-ordinary-lanes-readback"
+          path=evidence/g08-early-second-pass-2027-01-01
+          prior=evidence/g08-predecision-owner-2026-12-31
+          helpers=evidence/g08-selection-readiness-2026-12-31
+          clocks=evidence/g08-deferred-foreground-overlap-2027-01-01
+          mkdir -p "$root/"{source,reader,evidence}
+          git archive "$LATER" tests tools | tar -x -C "$root/source"
+          git show "5b5df3abcdf6c21eb1dc3388190eeaf64405b84e:$helpers/verify_refresh_archive.py" > "$root/reader/verify_refresh_archive.py"
+          git show 7d0ebea166f55d6d2fb622891cb7b33b62228bf2:docs/cognitive-integration/evidence/continuation-51177438827/raw/17600365410.zip > "$root/original.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > "$root/ordinary-lanes-artifact.json"
+          jq -e --arg sha "$ARTIFACT_SHA" --arg head "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" '.digest == ("sha256:"+$sha) and .workflow_run.head_sha == $head and .workflow_run.id == $run' "$root/ordinary-lanes-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$root/ordinary-lanes.zip"
+          printf '%s  %s\n' "$ARTIFACT_SHA" "$root/ordinary-lanes.zip" | sha256sum -c -
+          unzip -q "$root/ordinary-lanes.zip" -d "$root/evidence"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export PYTHONPATH="$root/source/tests:$root/reader:$prior:$helpers:$clocks"
+          verify_exit=0
+          python3 -B "$path/measure_ordinary_lanes.py" "$root" "$root/original.zip" "$root/source" "$root/source" verify > "$root/ordinary-lanes-reader.log" 2>&1 || verify_exit=$?
+          cat "$root/ordinary-lanes-reader.log"
+          cp "$root/"{ordinary-lanes.zip,ordinary-lanes-artifact.json,ordinary-lanes-reader.log} "$path/"
+          git add -- "$path/"{ordinary-lanes.zip,ordinary-lanes-artifact.json,ordinary-lanes-reader.log}
+          if test -f "$root/evidence/ordinary-lane-readback.json"; then
+            cp "$root/evidence/ordinary-lane-readback.json" "$path/"
+            git add -- "$path/ordinary-lane-readback.json"
+          fi
+          git commit -m 'Retain native ordinary-lane traces and independently attributed results'
+          git push origin HEAD:refs/heads/phase-g/experiment-g08-early-second-pass-2027-01-01
+          git rev-parse HEAD
+          exit "$verify_exit"
