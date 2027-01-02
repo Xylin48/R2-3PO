@@ -1,0 +1,70 @@
+{
+  "early": [
+    {
+      "thread": 1,
+      "version": 20,
+      "first_lane": "formation",
+      "consumed_lane": "formation",
+      "reasoning_statuses": [],
+      "reason_transport_calls": 0,
+      "formation_offers": []
+    },
+    {
+      "thread": 1,
+      "version": 20,
+      "first_lane": "reasoning",
+      "consumed_lane": "reasoning",
+      "reasoning_statuses": [
+        5
+      ],
+      "reason_transport_calls": 1,
+      "formation_offers": []
+    },
+    {
+      "thread": 1,
+      "version": 21,
+      "first_lane": "reasoning",
+      "consumed_lane": "reasoning",
+      "reasoning_statuses": [
+        5
+      ],
+      "reason_transport_calls": 1,
+      "formation_offers": []
+    }
+  ],
+  "later": [
+    {
+      "thread": 1,
+      "version": 22,
+      "first_lane": "reasoning",
+      "consumed_lane": "reasoning",
+      "reasoning_statuses": [
+        5
+      ],
+      "reason_transport_calls": 1,
+      "formation_offers": []
+    },
+    {
+      "thread": 1,
+      "version": 23,
+      "first_lane": "reasoning",
+      "consumed_lane": "reasoning",
+      "reasoning_statuses": [
+        5
+      ],
+      "reason_transport_calls": 1,
+      "formation_offers": []
+    },
+    {
+      "thread": 1,
+      "version": 24,
+      "first_lane": "reasoning",
+      "consumed_lane": "reasoning",
+      "reasoning_statuses": [
+        5
+      ],
+      "reason_transport_calls": 1,
+      "formation_offers": []
+    }
+  ]
+}
