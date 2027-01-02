@@ -1,0 +1,84 @@
+{
+  "input_prior_claim": {
+    "independent_delivery": {
+      "acknowledged": false,
+      "admitted": true,
+      "digest": "2e22b558803d63b9ddb2b80cac27525fcd266ab90d560a1821014e6c4fd57174",
+      "published": false,
+      "revision": 1
+    },
+    "queue_rows": [
+      [
+        432,
+        381,
+        1,
+        2,
+        null,
+        1
+      ]
+    ]
+  },
+  "native-original-journal": {
+    "endpoint": "native-hot-journal-recovery-and-original-group-ack",
+    "first_ack_without_journal_ns": 1517915051,
+    "journal_present_at_launch": true,
+    "native": {
+      "audit": [],
+      "checkpoint": [
+        [
+          1,
+          61
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          52
+        ],
+        [
+          56,
+          6
+        ]
+      ],
+      "decisions": [],
+      "projection": {
+        "ack_digest": "c598fa969f25d1c68121f979e08d0d78dd3b7f0260a89d430896388b45e7e486",
+        "acknowledged": 7600,
+        "applied": 7600,
+        "applied_digest": "c598fa969f25d1c68121f979e08d0d78dd3b7f0260a89d430896388b45e7e486",
+        "current_rows_verified": true,
+        "head": 7600
+      },
+      "protected_sha256": "5d492d413bf660d060a0e91314f9a4364296ce4799036c919e3d495f0afaa6f4",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [],
+      "synthesis": [],
+      "verify": []
+    },
+    "prior_claim_fate": {
+      "independent_delivery": {
+        "acknowledged": false,
+        "admitted": true,
+        "digest": "2e22b558803d63b9ddb2b80cac27525fcd266ab90d560a1821014e6c4fd57174",
+        "published": false,
+        "revision": 1
+      },
+      "queue_rows": [
+        [
+          432,
+          381,
+          1,
+          2,
+          null,
+          1
+        ]
+      ]
+    }
+  }
+}

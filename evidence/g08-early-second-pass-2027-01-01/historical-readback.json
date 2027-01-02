@@ -1,0 +1,491 @@
+{
+  "historical-observed": {
+    "actual_model_stages": {
+      "concept_reasoning": 3
+    },
+    "binary_sha256": "ce1864bcda21d7e6012e7116d8e5bc144f4bdfce76d367184f031f425cec982f",
+    "clocks": {
+      "actual_sleep_ns": 41217607163,
+      "earned": 52,
+      "formation_return_paths": {
+        "prepared-no-input": 260
+      },
+      "gate_counts": [
+        [
+          false,
+          0,
+          0,
+          0,
+          13
+        ],
+        [
+          true,
+          0,
+          0,
+          35,
+          4
+        ],
+        [
+          true,
+          0,
+          1,
+          35,
+          9
+        ],
+        [
+          true,
+          0,
+          2,
+          35,
+          12
+        ],
+        [
+          true,
+          0,
+          3,
+          35,
+          4
+        ],
+        [
+          true,
+          0,
+          4,
+          35,
+          10
+        ],
+        [
+          true,
+          0,
+          5,
+          35,
+          7
+        ],
+        [
+          true,
+          0,
+          6,
+          35,
+          12
+        ],
+        [
+          true,
+          0,
+          7,
+          35,
+          5
+        ],
+        [
+          true,
+          0,
+          8,
+          35,
+          11
+        ],
+        [
+          true,
+          0,
+          9,
+          35,
+          5
+        ],
+        [
+          true,
+          0,
+          10,
+          35,
+          11
+        ],
+        [
+          true,
+          0,
+          11,
+          35,
+          3
+        ],
+        [
+          true,
+          0,
+          12,
+          35,
+          11
+        ],
+        [
+          true,
+          0,
+          13,
+          35,
+          7
+        ],
+        [
+          true,
+          0,
+          14,
+          35,
+          12
+        ],
+        [
+          true,
+          0,
+          15,
+          35,
+          3
+        ],
+        [
+          true,
+          0,
+          16,
+          35,
+          10
+        ],
+        [
+          true,
+          0,
+          17,
+          35,
+          7
+        ],
+        [
+          true,
+          0,
+          18,
+          35,
+          12
+        ],
+        [
+          true,
+          0,
+          19,
+          35,
+          4
+        ],
+        [
+          true,
+          0,
+          20,
+          35,
+          11
+        ],
+        [
+          true,
+          0,
+          21,
+          35,
+          7
+        ],
+        [
+          true,
+          0,
+          22,
+          35,
+          12
+        ],
+        [
+          true,
+          0,
+          23,
+          35,
+          4
+        ],
+        [
+          true,
+          0,
+          24,
+          35,
+          10
+        ],
+        [
+          true,
+          0,
+          25,
+          35,
+          7
+        ],
+        [
+          true,
+          0,
+          26,
+          35,
+          11
+        ],
+        [
+          true,
+          0,
+          27,
+          35,
+          3
+        ],
+        [
+          true,
+          0,
+          28,
+          35,
+          10
+        ],
+        [
+          true,
+          0,
+          29,
+          35,
+          7
+        ],
+        [
+          true,
+          0,
+          30,
+          35,
+          12
+        ],
+        [
+          true,
+          0,
+          31,
+          35,
+          3
+        ],
+        [
+          true,
+          0,
+          32,
+          35,
+          11
+        ],
+        [
+          true,
+          0,
+          33,
+          35,
+          7
+        ],
+        [
+          true,
+          0,
+          34,
+          35,
+          12
+        ],
+        [
+          true,
+          1,
+          35,
+          35,
+          3
+        ]
+      ],
+      "ordinary": 55,
+      "per_selection": [
+        {
+          "advances": 35,
+          "complete": true,
+          "first_to_last_ns": 14400610685,
+          "version": 61
+        },
+        {
+          "advances": 35,
+          "complete": true,
+          "first_to_last_ns": 14492250896,
+          "version": 62
+        },
+        {
+          "advances": 35,
+          "complete": true,
+          "first_to_last_ns": 14553820642,
+          "version": 63
+        },
+        {
+          "advances": 2,
+          "complete": false,
+          "first_to_last_ns": 316056446,
+          "version": 64
+        }
+      ],
+      "ready_due_rounds": [
+        {
+          "chosen": 0,
+          "first": 0,
+          "formation": [],
+          "formation_paths": [],
+          "observed_reason_status": [
+            [
+              531472960550,
+              5
+            ]
+          ],
+          "used": 1,
+          "v": 61
+        },
+        {
+          "chosen": 0,
+          "first": 0,
+          "formation": [],
+          "formation_paths": [],
+          "observed_reason_status": [
+            [
+              548018365413,
+              5
+            ]
+          ],
+          "used": 1,
+          "v": 62
+        },
+        {
+          "chosen": 0,
+          "first": 0,
+          "formation": [],
+          "formation_paths": [],
+          "observed_reason_status": [
+            [
+              564575275867,
+              5
+            ]
+          ],
+          "used": 1,
+          "v": 63
+        }
+      ],
+      "ready_to_reason_ns": [
+        229713465,
+        223750157,
+        226019455
+      ],
+      "requested_sleep_ms": 41188,
+      "scopes": {
+        "r2_ci_prepared_selection_step": {
+          "calls": 107,
+          "elapsed_ns": 3443184716,
+          "exclusive_elapsed_ns": 3443184716,
+          "exclusive_thread_cpu_ns": 3317437849,
+          "thread_cpu_ns": 3317437849
+        }
+      },
+      "source_advances": 107
+    },
+    "endpoint": "three-new-second-pass-assessments",
+    "native": {
+      "audit": [],
+      "checkpoint": [
+        [
+          1,
+          64
+        ]
+      ],
+      "counts": [
+        [
+          2,
+          52
+        ],
+        [
+          56,
+          9
+        ]
+      ],
+      "decisions": [],
+      "projection": {
+        "ack_digest": "06b43906a66b0760737eabf7e2f7d1a7784de534d908f9c42ce1d8aff8191574",
+        "acknowledged": 8226,
+        "applied": 8226,
+        "applied_digest": "06b43906a66b0760737eabf7e2f7d1a7784de534d908f9c42ce1d8aff8191574",
+        "current_rows_verified": true,
+        "head": 8226
+      },
+      "protected_sha256": "d5a2e988f2488f2f83c010abda66fff99b35e2f21582b79f258986ad84463c05",
+      "quota": [
+        16,
+        16,
+        8,
+        8,
+        8
+      ],
+      "stage": [],
+      "synthesis": [],
+      "verify": []
+    },
+    "prior_claim_fate": {
+      "independent_delivery": {
+        "acknowledged": false,
+        "admitted": true,
+        "digest": "2e22b558803d63b9ddb2b80cac27525fcd266ab90d560a1821014e6c4fd57174",
+        "published": false,
+        "revision": 1
+      },
+      "queue_rows": [
+        [
+          432,
+          381,
+          1,
+          2,
+          null,
+          1
+        ]
+      ]
+    },
+    "projection": {
+      "events": [
+        [
+          "ci_owner_probe",
+          "update",
+          304
+        ],
+        [
+          "ci_ref",
+          "insert",
+          28
+        ],
+        [
+          "ci_source_revision",
+          "insert",
+          55
+        ],
+        [
+          "ci_source_revision",
+          "update",
+          249
+        ]
+      ],
+      "unprojected_groups": 0
+    },
+    "receipt_visible_ns": 1518453593,
+    "three_new_visible_ns": 50530674262,
+    "verified_new_assessments": [
+      [
+        61,
+        7,
+        25,
+        1,
+        1
+      ],
+      [
+        62,
+        8,
+        26,
+        1,
+        1
+      ],
+      [
+        63,
+        9,
+        27,
+        1,
+        1
+      ]
+    ]
+  },
+  "input_prior_claim": {
+    "independent_delivery": {
+      "acknowledged": false,
+      "admitted": true,
+      "digest": "2e22b558803d63b9ddb2b80cac27525fcd266ab90d560a1821014e6c4fd57174",
+      "published": false,
+      "revision": 1
+    },
+    "queue_rows": [
+      [
+        432,
+        381,
+        1,
+        2,
+        null,
+        1
+      ]
+    ]
+  }
+}
