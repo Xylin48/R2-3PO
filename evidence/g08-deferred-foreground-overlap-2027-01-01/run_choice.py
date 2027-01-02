@@ -21,13 +21,21 @@ import r2_offline_conversation_integration as fixture
 
 
 def run(raw, source, root):
-    assert digest(raw)=="dcd1a88a5bb4c29b307c4b42de7b99091be57addf805b416617039db5284c175"
+    donors = {
+        "dcd1a88a5bb4c29b307c4b42de7b99091be57addf805b416617039db5284c175":
+            ("workspace/", 20, 3643, 3643, 3),
+        "300c2018441d32a6916e6904f6971c3b97b939e9d9c256fb3b614746a5915ada":
+            ("evidence/original/workspace/", 18, 2984, 2983, 2),
+    }
+    prefix, count_at_entry, head_at_entry, applied_at_entry, new_assessments = donors[digest(raw)]
     with zipfile.ZipFile(raw) as archive:
         assert archive.testzip() is None
-        original=extract(archive,"workspace/",root/"original")
+        original=extract(archive,prefix,root/"original")
     start=boundary(original)
-    assert start["counts"]==[(2,20)] and start["checkpoint"]==[(1,22)] and not start["decisions"]
-    assert start["projection"]["head"]==3643 and start["projection"]["current_rows_verified"]
+    assert start["counts"]==[(2,count_at_entry)] and start["checkpoint"]==[(1,count_at_entry+2)]
+    assert not start["decisions"]
+    cut=start["projection"]
+    assert (cut["head"],cut["applied"],cut["acknowledged"]) == (head_at_entry,applied_at_entry,applied_at_entry)
     pin=inventory(original)
     native=native_snapshot(original)
     assert len(native[0])==4230
@@ -58,8 +66,8 @@ def run(raw, source, root):
                 while child.poll() is None and time.monotonic_ns()-launch<105*10**9:
                     with closing(db_ro(work/"cognitive-workspace.db")) as db:
                         (count,),=db.execute("SELECT count(*) FROM ci_extended_assessment").fetchall()
-                    if count>=23:
-                        endpoint="three-new-durable-assessments"
+                    if count>=count_at_entry+new_assessments:
+                        endpoint="target-durable-assessments"
                         break
                     time.sleep(.25)
             finally:
