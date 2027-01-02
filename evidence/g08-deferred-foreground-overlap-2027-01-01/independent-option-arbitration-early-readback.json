@@ -1,0 +1,80 @@
+{
+  "eligible_at_entry": 3,
+  "endpoint": "target-durable-assessments",
+  "formation_dispositions": {
+    "2": 7
+  },
+  "formation_offer_ids": {
+    "29": 1,
+    "30": 1,
+    "31": 1,
+    "32": 1,
+    "33": 1,
+    "34": 1,
+    "35": 1
+  },
+  "formation_states": [
+    [
+      0,
+      0,
+      0,
+      1
+    ],
+    [
+      0,
+      0,
+      1,
+      6
+    ]
+  ],
+  "formed_while_ready": [],
+  "native_projection": {
+    "ack_digest": "bee6a0c7090077bdaebdc47bc7129197cd959f3d943148c2566515ec4f4d1359",
+    "acknowledged": 3538,
+    "applied": 3538,
+    "applied_digest": "bee6a0c7090077bdaebdc47bc7129197cd959f3d943148c2566515ec4f4d1359",
+    "current_rows_verified": false,
+    "head": 3539
+  },
+  "projection_lineage": {
+    "events": [
+      [
+        "ci_owner_probe",
+        "update",
+        910
+      ],
+      [
+        "ci_ref",
+        "insert",
+        184
+      ],
+      [
+        "ci_source_revision",
+        "insert",
+        184
+      ],
+      [
+        "ci_source_revision",
+        "update",
+        726
+      ]
+    ],
+    "unprojected_groups": 1
+  },
+  "reasoning_transport": 2,
+  "review_receipts": [
+    [
+      20,
+      38,
+      1,
+      1
+    ],
+    [
+      21,
+      39,
+      1,
+      1
+    ]
+  ],
+  "ticks": 224
+}
