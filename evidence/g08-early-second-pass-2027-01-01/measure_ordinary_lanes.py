@@ -66,12 +66,26 @@ if __name__ == "__main__":
     assert sys.argv[5] == "verify"
     original, info = authenticate(raw, root / "independent-input")
     records = {}
+    failures = {}
     for name, _ in cases:
         arm = output / name
+        if not (arm / "result.json").is_file():
+            failure_path = output / f"{name}-failure.txt"
+            failures[name] = failure_path.read_text() if failure_path.is_file() else "Missing result.json"
+            continue
         audit = verify_arm(arm, original, info)
         log = (arm / "native.log").read_text(errors="replace")
         versions = [row["version"] for row in audit["clocks"]["per_selection"] if row["complete"]]
         records[name] = dict(independently_verified=audit, refreshes=[totals(log, version) for version in versions])
-    save(output / "ordinary-lane-readback.json", records)
+    expected = [(61, 7, 25, 1, 1), (62, 8, 26, 1, 1), (63, 9, 27, 1, 1)]
+    for name, result in records.items():
+        if result["independently_verified"]["verified_new_assessments"] != expected:
+            failures[name] = "Stopped without the three exact original bounded assessments"
+        elif [item["version"] for item in result["refreshes"]][:3] != [61, 62, 63]:
+            failures[name] = "Missing complete measured refresh for an accepted assessment"
+    save(output / "ordinary-lane-readback.json", dict(arms=records, failures=failures))
+    for name, failure in failures.items():
+        print(f"{name}: {failure}", file=sys.stderr, flush=True)
     print(json.dumps({name:[(r["version"],r["units"],r["window_ns"],r["actual_sleep_ns"],r["other_ns"])
                             for r in arm["refreshes"]] for name,arm in records.items()}),flush=True)
+    raise SystemExit(bool(failures))

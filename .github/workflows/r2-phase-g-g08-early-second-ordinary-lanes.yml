@@ -52,7 +52,7 @@ jobs:
             python3 -B "$clocks/instrument_overlap.py" "$profile"
             python3 -B "$clocks/instrument_choice.py" "$profile"
             python3 -B "$path/instrument_formation_returns.py" "$profile"
-            python3 -B "$path/instrument_ordinary_lanes.py" "$profile"
+            python3 -B "$path/instrument_ordinary_lanes.py" "$profile" "$arm"
             if [[ "$arm" == "historical" ]]; then
               python3 -B "$path/instrument_historical.py" "$profile"
             else
@@ -112,12 +112,13 @@ jobs:
           verify_exit=0
           python3 -B "$path/measure_ordinary_lanes.py" "$root" "$root/original.zip" "$root/source" "$root/source" verify > "$root/ordinary-lanes-reader.log" 2>&1 || verify_exit=$?
           cat "$root/ordinary-lanes-reader.log"
-          cp "$root/"{ordinary-lanes.zip,ordinary-lanes-artifact.json,ordinary-lanes-reader.log} "$path/"
-          git add -- "$path/"{ordinary-lanes.zip,ordinary-lanes-artifact.json,ordinary-lanes-reader.log}
+          retained="$path/ordinary-lanes-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$retained"
+          cp "$root/"{ordinary-lanes.zip,ordinary-lanes-artifact.json,ordinary-lanes-reader.log} "$retained/"
           if test -f "$root/evidence/ordinary-lane-readback.json"; then
-            cp "$root/evidence/ordinary-lane-readback.json" "$path/"
-            git add -- "$path/ordinary-lane-readback.json"
+            cp "$root/evidence/ordinary-lane-readback.json" "$retained/"
           fi
+          git add -- "$retained/"
           git commit -m 'Retain native ordinary-lane traces and independently attributed results'
           git push origin HEAD:refs/heads/phase-g/experiment-g08-early-second-pass-2027-01-01
           git rev-parse HEAD

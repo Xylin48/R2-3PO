@@ -4,6 +4,8 @@ import sys
 
 path = Path(sys.argv[1]) / "tests/r2_ci_prepared_host_experiment.h"
 source = path.read_text()
+# The historical report predates the additional-maintenance flag.
+extra_metric = "-1" if sys.argv[2] == "historical" else "(int)(report.maintenance_extra != 0)"
 first = source.index("static unsigned r2_layout_host_tick(uint64_t now)")
 last = source.index("static void r2_layout_host_close(void)", first)
 body = source[first:last]
@@ -36,6 +38,6 @@ insert("        h->steps++;", before=r'''
             (unsigned long long)unit_cpu,(unsigned long long)dispatch_cpu,
             (unsigned long long)dispatch_cpu_end,(unsigned long long)unit_cpu_end,
             (unsigned)report.lane,r2_prepared_host_metrics_lane(&report),
-            (int)status,report.maintenance_extra!=0);
+            (int)status,G08_EXTRA_METRIC);
 ''')
-path.write_text(source[:first] + body + source[last:])
+path.write_text(source[:first] + body.replace("G08_EXTRA_METRIC", extra_metric) + source[last:])
